@@ -9,9 +9,9 @@
 | 항목 | 2026-09-25에 확인한 상태 |
 |---|---|
 | GitHub | `https://github.com/yurowa90/researchtrace` 비공개 저장소(2026-09-25 전환), `origin` 연결과 원격 조회 확인 |
-| GitHub `main` | `f15645fbd73b894e07be7a69c6411744ebd77d8c` — 2026-09-18 커밋 |
-| 최신 학교 작업 | `codex/researchtrace-stabilization` 브랜치가 코드·테스트·문서의 공동 작업 기준. 원격 반영 결과는 `git ls-remote --heads origin`으로 확인 |
-| 별도 `main` worktree | 이전 코드와 별도 미커밋 README·AGENTS·CLAUDE·개발 환경 문서가 있음. 최신 학교 작업과 자동 동기화되지 않음 |
+| GitHub `main` | `ef689a6` — 2026-09-25 PR #1 squash 병합. 학교 코드·테스트·문서의 공동 작업 기준 |
+| 이전 작업 브랜치 | `codex/researchtrace-stabilization`은 PR #1로 병합 완료. 새 작업은 최신 `main`에서 분기한다 |
+| `main` worktree (Claude) | `~/Projects/researchtrace`. 병합본으로 동기화했고, 이전 미커밋 파일 6개는 로컬 전용 `backup/main-local-20260925`에 보존 |
 | GitHub 공유 범위 | 이 작업본의 학교 코드·검사·설정·인계 문서를 함께 공유. 운영 배포·실자료 이전은 포함하지 않음 |
 
 작업 전 다음 읽기 명령으로 실제 위치와 차이를 확인한다.
@@ -59,6 +59,7 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 
 ### 배포·검사 증거의 시점
 
+- **2026-09-25 D1 교사 시험판 배포**: `main` `ef689a6`을 `researchtrace-school-d1-preview`에 배포했다(코드 버전 `ac95d188`, 초기 설정키 삭제 뒤 활성 버전 `b4a3e403`, 되돌릴 버전 `6f861c62`). 미적용 D1 마이그레이션은 없었고 `TRACE_PILOT_MODE`는 유지된다. 배포 전 대상 계정·DB·저장소 ID·주소를 설정 파일과 별개의 출처에서 확인해 대조했고, 산출물 검사와 dry-run을 통과했다. 비로그인 원격 점검: `/school` 200, 화면 자산이 새 빌드와 일치, 보호 API 10개 거부(백업은 POST만 받아 GET 405, 미인증 POST 403/401), 제거한 `student-files` 404, 로그인 시작 302 → accounts.google.com, 새 인증키 안내 문구 있음·옛 학교 아이디 문구 없음. 실제 교사 계정 로그인은 아직 확인하지 않았다. Google 학교 사이트는 `d2ca54bb` 그대로다.
 - 마지막으로 기록된 Google 학교 배포는 **2026-09-21 `d2ca54bb-32d2-4e70-842f-62a971697b62`**, 새 그룹 화면 수정이다. 직전은 `ab74fea4-ffb3-4dfb-b9b1-05d8da065b7a`다. 이번에 Cloudflare 배포 목록을 새로 조회한 것은 아니다.
 - [배포 기록](CLOUDFLARE_START.md)은 당시 그룹 회귀 2/2, lint·타입·빌드·산출물·dry-run, 원격 기본 응답·UI 자산 검사 8/8을 기록한다. 실제 학생 그룹을 시험 삼아 만들지 않았다.
 - 로컬 `work/group-editor-browser.log`의 2/2와 `work/student-pdf-browser.log`의 5/5 요약을 문서 정리 중 읽어 확인했다. 이는 9월 21일 실행 결과이고 새로 실행한 검사가 아니다. Git 제외 로그는 다른 clone에 없을 수 있다.
