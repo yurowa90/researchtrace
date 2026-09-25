@@ -8,7 +8,7 @@
 
 | 항목 | 2026-09-25에 확인한 상태 |
 |---|---|
-| GitHub | `https://github.com/yurowa90/researchtrace` 공개 저장소, `origin` 연결과 원격 조회 확인 |
+| GitHub | `https://github.com/yurowa90/researchtrace` 비공개 저장소(2026-09-25 전환), `origin` 연결과 원격 조회 확인 |
 | GitHub `main` | `f15645fbd73b894e07be7a69c6411744ebd77d8c` — 2026-09-18 커밋 |
 | 최신 학교 작업 | `codex/researchtrace-stabilization` 브랜치가 코드·테스트·문서의 공동 작업 기준. 원격 반영 결과는 `git ls-remote --heads origin`으로 확인 |
 | 별도 `main` worktree | 이전 코드와 별도 미커밋 README·AGENTS·CLAUDE·개발 환경 문서가 있음. 최신 학교 작업과 자동 동기화되지 않음 |
@@ -86,6 +86,9 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 - 전체 `pnpm test:e2e`는 레거시 테스트가 내부에서 금지된 Wrangler CLI를 실행하므로 실행하지 않았다. `pnpm exec node --test --test-concurrency=1 tests/browser/school.test.mjs tests/browser/trace-auth-cookies.test.mjs`로 허용되는 부분을 시도했으며 **0 통과 / 44 실패**였다. 모두 로컬 서버 시작의 `listen EPERM 127.0.0.1`로 막혔다. 레거시 7개는 미실행이다. 샌드박스 우회는 하지 않았다.
 - 이번 로그는 `/tmp/trace-pretester-{lint,typecheck,build,test,test-bounded,test-timeout,e2e}.log`에 있다. 위 실패는 전체 검사 통과나 배포 승인의 근거로 바꾸지 않는다.
 - 네트워크·push·배포·Wrangler CLI·실제 계정/학생 자료·비공개 설정을 사용하지 않았다. 로드맵은 수정하지 않았다.
+- Claude 재검사(샌드박스 밖, 대상 `0535ed2`, Node 24.21.0 — `.node-version`은 24.19.0): `pnpm check:release` 통과(lint·typecheck·서버 893/893·레거시/Google 학교/D1 빌드·산출물 검사·브라우저 51/51), `pnpm test:e2e` 재실행 51/51. 위 샌드박스 실패는 로컬 포트 바인딩 금지에 따른 환경 문제로 확인됐다.
+- 저장소를 비공개로 전환했다(포크·별표 0). 전환 뒤 비로그인 접근은 저장소·커밋 모두 404다. 학교명이 들어간 커밋 `c8b8585`는 PR 브랜치 이력에만 있고 `main`에는 없다.
+- D1 교사 시험판 원격 점검(읽기 전용): 배포 버전 `6f861c62`(2026-09-21), 미적용 D1 마이그레이션 없음, `TRACE_PILOT_MODE` 비밀값 등록됨, 초기 설정키 `TRACE_BOOTSTRAP_KEY`가 남아 있다(코드는 설정된 학교에 409로 거부). 운영 Google 학교 Worker(`d2ca54bb`)에는 초기 설정키가 없다.
 
 ## 4. 다음 작업 순서와 완료 기준
 

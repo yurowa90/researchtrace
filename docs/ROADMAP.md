@@ -2,7 +2,7 @@
 
 기준일: 2026-09-25. 이 문서는 **작업 순서, 담당, 사용자 승인 지점**만 정한다. 기능별 세부 요구와 현재 상태는 [제품 요구사항](PRODUCT_REQUIREMENTS.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md) §4를 따르며 여기서 반복하지 않는다. 항목을 마치면 아래 표의 상태 칸과 인계 문서의 해당 상태를 함께 갱신한다.
 
-**다음 항목: 0-3** — 0-1·0-2의 실행 완료를 재확인했다. Claude의 기준선 검토와 이번 상태 문서의 추가 push 승인은 별도로 남아 있다. 이번 작업에서는 0-3 이동을 실행하지 않았다.
+**다음 항목: T-3** — PR #1 병합과 D1 교사 시험판 배포의 사용자 승인 대기. 아래 테스터 우선 트랙이 0단계의 남은 항목보다 먼저다.
 
 ## 1. 두 에이전트의 작업 방식
 
@@ -18,28 +18,49 @@
 
 **검토 강도.** ★ 항목은 선 테스트와 교차 검토를 모두 거친다. 나머지 기능 항목은 교차 검토만, 문구·문서만 바꾸는 수정은 CI 통과로 병합할 수 있다.
 
+**실행 방식.** 2026-09-25부터 Claude가 `codex exec`로 Codex에 항목을 지시하고 결과를 받아 검토한다. 사용자는 승인 지점에서만 개입하며, Codex 앱 대화에 같은 작업을 따로 지시하지 않는다(같은 폴더에서 작업이 겹친다).
+
+**검사 분담.** Codex 샌드박스(`workspace-write`)는 로컬 포트 바인딩(`listen EPERM`)과 네트워크를 막아 서버 통합 테스트·브라우저 테스트·Wrangler가 실행되지 않는다. Codex는 lint·typecheck·대상 모드 빌드·`pnpm check:school-artifact`까지 실행하고, `pnpm check:release`와 `pnpm test:e2e`는 Claude가 샌드박스 밖에서 실행한다. push·배포도 샌드박스 밖의 Claude가 승인 범위 안에서 한다.
+
 ## 2. 한 항목의 순환
 
 1. (★만) Claude: 항목 브랜치 생성 → 실패 테스트 커밋 → 테스트 의도를 커밋 메시지에 기록
-2. Codex: 구현 → `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, 대상 모드 빌드와 `pnpm check:school-artifact` → 커밋 → PR 설명 작성
-3. Claude: 별도 worktree에서 diff 검토와 검사 재실행 → 결함 목록
+2. Codex: 구현 → `pnpm lint`, `pnpm typecheck`, 대상 모드 빌드와 `pnpm check:school-artifact` → 작업별 커밋 → 변경 요약 보고
+3. Claude: diff 검토, 샌드박스 밖에서 `pnpm check:release`·`pnpm test:e2e` → 결함 목록. 결함이 없으면 PR 브랜치 push와 PR 설명 갱신
 4. Codex: 결함 수정 → 3으로 돌아간다(결함이 없을 때까지)
-5. 사용자: 병합 승인 → Codex가 이 문서의 상태 갱신
+5. 사용자: 병합 승인 → Claude가 병합하고 이 문서의 상태 갱신
 
 PR 설명은 [개발 인계](DEVELOPMENT_HANDOFF.md) §5의 인계 양식을 쓴다. 실행하지 않은 검사는 실행하지 않았다고 적는다.
 
 ## 3. 사용자 승인 지점
 
-아래 네 가지를 제외한 작업은 에이전트가 승인 범위 안에서 진행한다. 이 지점에서는 멈추고 사용자에게 묻는다.
+아래 세 가지를 제외한 작업은 에이전트가 승인 범위 안에서 진행한다. 이 지점에서는 멈추고 사용자에게 묻는다.
 
-- 원격 push와 PR 생성: 공개 저장소이므로 push하는 순간 공개된다
 - `main` 병합
-- Google 학교·Cloudflare 배포
+- Google 학교·Cloudflare 배포, Worker 비밀값 변경
 - 실제 학생 자료 접근·복사·이전, 유료 요금제·결제 변경
 
-push를 매번 승인하기 번거로우면 "기능 브랜치 push와 draft PR은 상시 허용"처럼 범위를 한 번 정할 수 있다. 정하면 AGENTS.md에 적는다.
+PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용한다(AGENTS.md에 기록). 저장소는 같은 날 비공개로 전환했다. 비공개여도 학교 식별 정보·실제 자료를 커밋하지 않는 규칙은 그대로다.
 
 ## 4. 단계별 항목
+
+### 테스터 우선 트랙 (2026-09-25 결정)
+
+사용자 결정: 교사가 먼저 체험하고 반응을 본 뒤 학생을 초대한다. 교사 체험은 가상 학생과 [15분 체험 시나리오](TEACHER_PILOT.md)가 준비된 D1 교사 시험판에서 한다. 실제 학생 자료가 생기는 학생 단계는 승인된 저장소인 Google 학교 사이트를 쓴다.
+
+| ID | 작업 | 담당 | 승인 | 상태 |
+|---|---|---|---|---|
+| T-1 | 배포 전 정리: 학교 식별 정보 제거, 미완성 학생부 가져오기 API 제거, AGENTS 규칙 보완 | Codex 구현·Claude 검토 | — | 완료 — `a330419`·`4357409`·`0535ed2`, 샌드박스 밖 `check:release`·e2e 통과 |
+| T-2 | 저장소 비공개 전환 | Claude | 사용자 | 완료 — 2026-09-25 |
+| T-3 | PR #1 병합 → D1 교사 시험판에 최신 코드 배포, 남은 초기 설정키 제거 | Claude | 병합·배포 | 승인 대기 |
+| T-4 | 교사 로그인 준비: Google OAuth 동의 화면의 게시 상태 확인(테스트 모드면 교사 이메일을 테스트 사용자로 등록), 교사 1명이 먼저 실로그인해 교육청 계정의 앱 허용 확인 | 사용자 | — | |
+| T-5 | 테스터 교사 등록, 인증키 개별 전달, 가상 학생 A 담당 배정 | 사용자(관리자 화면) | — | |
+| T-6 | 교사 체험과 의견 수집 → 수정 순환 | Codex 구현·Claude 검토 | 배포마다 | |
+| T-7 | 학생 단계 준비: 의견 수집 전용 설정 분리, Google 학교 사이트 배포, Apps Script 갱신, 학생 등록 | Codex·Claude·사용자 | 배포·실자료 | |
+
+T-3의 시험판 배포 설정(`work/private-d1-preview/`)은 이 worktree의 `dist/` 절대 경로를 가리킨다. 그래서 0-3(worktree 이동)은 T-3 뒤에 설정을 다시 만들 때 함께 한다. 0-5(포매터)는 T-3 배포 직후, T-6 수정 순환 전에 한다.
+
+Google 학교 사이트의 Apps Script는 2026-09-20 설치본이다. 현재 소스와 함수·RPC 목록이 같고 백업·복구 관련 12줄만 다르므로 T-7 전까지 갱신하지 않아도 Worker 배포는 가능하다. 갱신에는 계정 소유자의 수동 설치가 필요하다.
 
 ### 0단계 — 기준선 확보 (기능 작업 전 필수)
 
@@ -47,10 +68,10 @@ push를 매번 승인하기 번거로우면 "기능 브랜치 push와 draft PR�
 |---|---|---|---|---|---|---|
 | 0-1 | 현재 작업본 커밋 | Codex | Claude | 디렉터리 단위로 명시해 스테이징, `work/`·`.env*`·`.dev.vars*` 제외 확인, 커밋 직전 민감정보 스캔 | — | 커밋 완료: `c8b8585`, 263개 파일. 비공개 경로 제외·공개 전 패턴 검사 확인. Claude 검토 대기 |
 | 0-2 | 원격 공유 | Codex | Claude | 브랜치 push, draft PR, CI 전체 통과 | push | 기존 승인으로 push·[draft PR #1](https://github.com/yurowa90/researchtrace/pull/1) 생성 완료. `c8b8585` [CI 성공](https://github.com/yurowa90/researchtrace/actions/runs/36099412607), Claude 검토 대기 |
-| 0-3 | worktree를 iCloud 밖으로 이동 | 사용자·Codex | — | `git worktree move`로 `~/Projects/` 아래로 이동, Codex를 새 경로에서 재개 | — | |
-| 0-4 | `main` worktree 미커밋 파일 6개 정리 | 사용자 결정 | Claude | 폐기 또는 반영 결정 후 0-2 PR 병합 | 병합 | |
-| 0-5 | 포매터 도입 | Codex | Claude | Prettier 추가(TS·TSX·MJS 대상, `.md`·`.gs` 제외), 포맷만 바꾼 단독 커밋, `.git-blame-ignore-revs` 등록, 검사 전체 통과 | 의존성 추가 | |
-| 0-6 | 검토 결함 보완 | Codex | Claude | 아래 세 가지 | — | |
+| 0-3 | worktree를 iCloud 밖으로 이동 | 사용자·Codex | — | `git worktree move`로 `~/Projects/` 아래로 이동, Codex를 새 경로에서 재개 | — | T-3 뒤로 연기 |
+| 0-4 | `main` worktree 미커밋 파일 6개 정리 | 사용자 결정 | Claude | 폐기 또는 반영 결정 후 0-2 PR 병합 | 병합 | T-3 병합 때 처리: 6개 파일은 로컬 백업 브랜치에 보존 |
+| 0-5 | 포매터 도입 | Codex | Claude | Prettier 추가(TS·TSX·MJS 대상, `.md`·`.gs` 제외), 포맷만 바꾼 단독 커밋, `.git-blame-ignore-revs` 등록, 검사 전체 통과 | 의존성 추가 | T-3 직후 |
+| 0-6 | 검토 결함 보완 | Codex | Claude | 아래 세 가지 | — | 완료(T-1). Node 버전 항목은 `.node-version`이 24.19.0으로 고정돼 있어 수정 불필요 |
 
 0-6의 세 가지:
 - `app/api/trace/student-files/route.ts`에 교사·학생·origin 불일치 거부 테스트 추가. 또는 기능 완성 전까지 이 경로를 비활성화한다.
