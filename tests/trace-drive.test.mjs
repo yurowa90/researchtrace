@@ -109,14 +109,12 @@ test("shared, foreign-owned, shared-drive inheritance, published and trashed dat
         .get("source-file-0001")
         .push({ type: "user", role: "reader", emailAddress: "other@example.test" }),
     (f) =>
-      f.permissions
-        .get("source-file-0001")
-        .push({
-          type: "user",
-          role: "reader",
-          emailAddress: "other@example.test",
-          permissionDetails: [{ inherited: true }],
-        }),
+      f.permissions.get("source-file-0001").push({
+        type: "user",
+        role: "reader",
+        emailAddress: "other@example.test",
+        permissionDetails: [{ inherited: true }],
+      }),
     (f) => {
       f.permissions.get("source-file-0001")[0].permissionDetails = [{ inherited: "true" }];
     },

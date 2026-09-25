@@ -308,12 +308,10 @@ export async function commitOperation(viewer: Viewer, input: unknown, token: unk
       checks.push(
         sql`EXISTS(SELECT 1 FROM ${users} WHERE ${users.id}=${row.after.teacherId} AND ${users.status}='approved' AND ${users.role} IN ('admin','teacher'))`,
       );
-    const log = db
-      .insert(schoolOperations)
-      .values({
-        ...event,
-        operationKey: sql`CASE WHEN ${and(...checks)} THEN ${event.operationKey} ELSE NULL END`,
-      });
+    const log = db.insert(schoolOperations).values({
+      ...event,
+      operationKey: sql`CASE WHEN ${and(...checks)} THEN ${event.operationKey} ELSE NULL END`,
+    });
     const update =
       row.targetType === "class"
         ? db

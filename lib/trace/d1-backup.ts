@@ -823,9 +823,7 @@ export class D1Backup {
       throw new Conflict();
     return this.step(row as Versioned<Job> & { value: Job }, auth);
   }
-  private async prepare(
-    job: Job,
-  ): Promise<{
+  private async prepare(job: Job): Promise<{
     bytes: Uint8Array | null;
     next: Position;
     kind: BackupPart["kind"];
