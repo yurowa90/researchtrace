@@ -36,6 +36,7 @@ Claude Code와 Codex가 같은 제품 요구사항을 유지하기 위한 규칙
 - 현재 기능은 `app/school`, `app/api/trace`, `lib/trace`에서 시작한다. React/Next.js App Router 구조를 Vinext/Vite로 실행한다. `next dev/build`로 실행 경로를 임의 변경하지 않는다.
 - `dev:school`·`build:school`은 Google 학교, `build:school:d1`은 별도 D1 후보다. `dev`·`build`는 레거시 경로다.
 - 현재 Google 서버는 `google/SchoolStore.gs`·`SchoolLibrary.gs`·`SchoolBackup.gs`, D1 후보 마이그레이션은 `migrations/trace-school/`다. 레거시 Drizzle의 `db/schema.ts`·`drizzle/`와 구분한다.
+- drizzle/meta/는 임의로 편집하지 않는다.
 - 적용된 마이그레이션은 수정하지 않고 새 마이그레이션을 추가한다. 로컬 생성과 운영 적용은 별도다.
 - 빌드와 브라우저 회귀는 공유 `dist`·Vite 캐시를 사용하므로 동시 실행하지 않는다.
 
