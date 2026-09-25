@@ -89,10 +89,10 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", Inter,
-    system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
+  --font-sans: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", Inter, system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -134,8 +134,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", Inter,
-    system-ui, sans-serif;
+  font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", Inter, system-ui, sans-serif;
   min-width: 320px;
   text-rendering: optimizeLegibility;
 }
@@ -178,10 +177,27 @@ textarea,
 }
 
 @media print {
-  body:has(.trace-print-target) * { visibility: hidden; }
-  body:has(.trace-print-target) .trace-print-target, body:has(.trace-print-target) .trace-print-target * { visibility: visible; }
-  .trace-print-target { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; }
-  .trace-print-target button { display: none; }
+  body:has(.trace-print-target) * {
+    visibility: hidden;
+  }
+  body:has(.trace-print-target) .trace-print-target,
+  body:has(.trace-print-target) .trace-print-target * {
+    visibility: visible;
+  }
+  .trace-print-target {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    padding: 0;
+  }
+  .trace-print-target button {
+    display: none;
+  }
 }
 
-@media print { .trace-print-target .trace-inline-link { display: inline !important; } }
+@media print {
+  .trace-print-target .trace-inline-link {
+    display: inline !important;
+  }
+}

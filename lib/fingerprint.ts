@@ -48,7 +48,10 @@ function extractKeywords(text: string): WeightedTerm[] {
     .trim();
   const counts = new Map<string, number>();
   for (const raw of normalized.split(" ")) {
-    const term = raw.replace(/(으로|에서|에게|까지|부터|보다|처럼|하고|하며|하여|했다|한다|이다|이며|적인|하게|하기|들의|에는|과의|와의|을|를|은|는|이|가|에|의)$/u, "");
+    const term = raw.replace(
+      /(으로|에서|에게|까지|부터|보다|처럼|하고|하며|하여|했다|한다|이다|이며|적인|하게|하기|들의|에는|과의|와의|을|를|은|는|이|가|에|의)$/u,
+      "",
+    );
     if (term.length < 2 || stopWords.has(term) || /^\d+$/.test(term)) continue;
     counts.set(term, (counts.get(term) ?? 0) + 1);
   }
@@ -79,9 +82,8 @@ export function analyzeActivityText(title: string, rawText: string) {
     .map((value) => value.trim())
     .filter(Boolean);
   const summarySource = sentences.slice(0, 2).join(" ") || rawText;
-  const summary = summarySource.length > 210
-    ? `${summarySource.slice(0, 207).trim()}…`
-    : summarySource;
+  const summary =
+    summarySource.length > 210 ? `${summarySource.slice(0, 207).trim()}…` : summarySource;
 
   const first = keywords[0]?.term ?? "핵심 개념";
   const second = keywords[1]?.term ?? "활동 결과";

@@ -82,7 +82,13 @@ export type PortalData = {
   fingerprints: Fingerprint[];
   threads: InquiryThread[];
   threadActivities: Array<{ threadId: number; activityId: number; sequence: number }>;
-  files: Array<{ id: number; activityId: number; originalName: string; contentType: string; sizeBytes: number }>;
+  files: Array<{
+    id: number;
+    activityId: number;
+    originalName: string;
+    contentType: string;
+    sizeBytes: number;
+  }>;
   records: StudentRecord[];
   referenceMaterials: ReferenceMaterial[];
   selectedReferenceMaterialIds: number[];
@@ -116,10 +122,19 @@ export type StudentRecord = {
 
 export type RecordCoverage = { grade: number; schoolYear: number };
 export type ReferenceMaterial = {
-  id: number; title: string; institution: string; admissionsYear: number | null;
-  admissionTrack: string; category: "admission_guide" | "evaluation_criteria" | "preparation_guide" | "other";
-  note: string; originalName: string; contentType: string; sizeBytes: number;
-  sha256: string; status: "active" | "archived"; createdAt: string;
+  id: number;
+  title: string;
+  institution: string;
+  admissionsYear: number | null;
+  admissionTrack: string;
+  category: "admission_guide" | "evaluation_criteria" | "preparation_guide" | "other";
+  note: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  sha256: string;
+  status: "active" | "archived";
+  createdAt: string;
 };
 
 export type ProfileSnapshot = {
@@ -127,7 +142,13 @@ export type ProfileSnapshot = {
   studentId: number;
   versionLabel: string;
   schemaVersion: string;
-  analysisContext?: { asOf?: string; admissionsYear: number | null; curriculum: string; gradingSystem: string; limitations: string[] };
+  analysisContext?: {
+    asOf?: string;
+    admissionsYear: number | null;
+    curriculum: string;
+    gradingSystem: string;
+    limitations: string[];
+  };
   oneLineProfile: string;
   narrative: string;
   strengths: string[];
@@ -144,7 +165,8 @@ export type ProfileSection = {
   studentId: number;
   sectionType: string;
   sectionKey?: string;
-  sourceState?: "recorded" | "self_report" | "interpretation" | "planned" | "unknown" | "not_applicable";
+  sourceState?:
+    "recorded" | "self_report" | "interpretation" | "planned" | "unknown" | "not_applicable";
   recordId?: number | null;
   page?: number | null;
   sourceLocation?: string;
@@ -329,13 +351,9 @@ export function splitTerms(value: string) {
     .filter(Boolean);
 }
 
-export function statusClass(
-  status: StudentActivity["status"] | Fingerprint["status"],
-) {
-  if (status === "approved")
-    return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  if (status === "returned")
-    return "border-amber-200 bg-amber-50 text-amber-700";
+export function statusClass(status: StudentActivity["status"] | Fingerprint["status"]) {
+  if (status === "approved") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "returned") return "border-amber-200 bg-amber-50 text-amber-700";
   if (status === "draft" || status === "analyzed")
     return "border-blue-200 bg-blue-50 text-blue-700";
   return "border-slate-200 bg-slate-50 text-slate-600";

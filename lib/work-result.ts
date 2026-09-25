@@ -13,24 +13,32 @@ export function profileReferenceIssues(profile: ProfileImport): string[] {
   }
   const evidence = (refs: string[], label: string) => {
     const missing = refs.filter((id) => !sections.has(id));
-    if (missing.length) issues.push(`${label}: 연결한 학생부 근거를 찾을 수 없습니다 (${missing.join(", ")}).`);
+    if (missing.length)
+      issues.push(`${label}: 연결한 학생부 근거를 찾을 수 없습니다 (${missing.join(", ")}).`);
   };
   profile.researchFingerprint.forEach((item) => evidence(item.evidenceRefs, item.keyword));
   profile.ontology.nodes.forEach((item) => evidence(item.evidenceRefs, item.label));
   profile.academicAnalysis.courses.forEach((item) => evidence(item.evidenceRefs, item.subject));
   profile.academicAnalysis.trends.forEach((item) => evidence(item.evidenceRefs, item.subjectGroup));
-  profile.academicAnalysis.creditSummary.forEach((item) => evidence(item.evidenceRefs, item.subjectGroup));
+  profile.academicAnalysis.creditSummary.forEach((item) =>
+    evidence(item.evidenceRefs, item.subjectGroup),
+  );
   const nodes = new Set<string>();
   for (const item of profile.ontology.nodes) {
     if (nodes.has(item.id)) issues.push(`온톨로지 노드 ID가 중복됩니다: ${item.id}`);
     nodes.add(item.id);
   }
-  profile.ontology.edges.forEach((item) => { evidence(item.evidenceRefs, item.relation); if (!nodes.has(item.source) || !nodes.has(item.target)) issues.push(`온톨로지 연결 노드를 찾을 수 없습니다: ${item.source} → ${item.target}`); });
+  profile.ontology.edges.forEach((item) => {
+    evidence(item.evidenceRefs, item.relation);
+    if (!nodes.has(item.source) || !nodes.has(item.target))
+      issues.push(`온톨로지 연결 노드를 찾을 수 없습니다: ${item.source} → ${item.target}`);
+  });
   const slugs = new Set<string>();
   profile.wikiPages.forEach((item) => {
     if (slugs.has(item.slug)) issues.push(`위키 주소가 중복됩니다: ${item.slug}`);
     slugs.add(item.slug);
-    if (item.linkedNodeIds.some((id) => !nodes.has(id))) issues.push(`${item.title}: 위키에 연결한 노드를 찾을 수 없습니다.`);
+    if (item.linkedNodeIds.some((id) => !nodes.has(id)))
+      issues.push(`${item.title}: 위키에 연결한 노드를 찾을 수 없습니다.`);
   });
   const sourceIds = new Set<string>();
   profile.evaluationAnalysis.references.forEach((item) => {
@@ -38,10 +46,12 @@ export function profileReferenceIssues(profile: ProfileImport): string[] {
     sourceIds.add(item.id);
   });
   profile.evaluationAnalysis.competencies.forEach((item) => {
-    if (!sourceIds.has(item.sourceId)) issues.push(`${item.competency}: 연결한 평가 기준이 없습니다.`);
+    if (!sourceIds.has(item.sourceId))
+      issues.push(`${item.competency}: 연결한 평가 기준이 없습니다.`);
     evidence(item.evidenceRefs, item.competency);
   });
-  if (new Set(profile.sourceYears).size !== profile.sourceYears.length) issues.push("분석 대상 학년도가 중복됩니다.");
+  if (new Set(profile.sourceYears).size !== profile.sourceYears.length)
+    issues.push("분석 대상 학년도가 중복됩니다.");
   return issues;
 }
 
@@ -51,20 +61,47 @@ export function readWorkResult(text: string): { profile: ProfileImport | null; i
     const clean = text.trim().replace(/^\uFEFF/, "");
     const fence = clean.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
     input = JSON.parse(fence ? fence[1] : clean);
-  } catch { return { profile: null, issues: ["JSON을 읽지 못했습니다. Work에서 받은 JSON 전체만 붙여넣거나 .json 파일을 선택하세요."] }; }
+  } catch {
+    return {
+      profile: null,
+      issues: [
+        "JSON을 읽지 못했습니다. Work에서 받은 JSON 전체만 붙여넣거나 .json 파일을 선택하세요.",
+      ],
+    };
+  }
   const result = profileImportSchema.safeParse(input);
-  if (!result.success) return {
-    profile: null,
-    issues: result.error.issues.slice(0, 12).map((issue) => `${issue.path.join(".") || "결과 전체"}: ${issue.code === "invalid_type" ? "필수 항목 또는 값의 자료형을 확인하세요." : issue.code === "invalid_enum_value" ? "허용된 선택값인지 확인하세요." : "값의 범위·길이·형식을 JSON 예시와 대조하세요."}`),
-  };
+  if (!result.success)
+    return {
+      profile: null,
+      issues: result.error.issues
+        .slice(0, 12)
+        .map(
+          (issue) =>
+            `${issue.path.join(".") || "결과 전체"}: ${issue.code === "invalid_type" ? "필수 항목 또는 값의 자료형을 확인하세요." : issue.code === "invalid_enum_value" ? "허용된 선택값인지 확인하세요." : "값의 범위·길이·형식을 JSON 예시와 대조하세요."}`,
+        ),
+    };
   const issues = profileReferenceIssues(result.data);
   return { profile: issues.length ? null : result.data, issues };
 }
 
-export function workRequestText(student: Student, classroom: Classroom | undefined, records: StudentRecord[] = [], materials: ReferenceMaterial[] = [], guidance: GuidanceEntry[] = []) {
+export function workRequestText(
+  student: Student,
+  classroom: Classroom | undefined,
+  records: StudentRecord[] = [],
+  materials: ReferenceMaterial[] = [],
+  guidance: GuidanceEntry[] = [],
+) {
   const grades = classroom?.grade === 3 ? "1·2학년" : "1학년";
   const currentGrade = classroom?.grade ?? 2;
-  const registered = records.filter((row) => row.studentId === student.id).map((row) => `원본 ID ${row.id} / ${row.originalName}: ${recordCoverage(row).map((item) => `${item.grade}학년(${item.schoolYear}학년도)`).join(", ")}`).join("\n");
+  const registered = records
+    .filter((row) => row.studentId === student.id)
+    .map(
+      (row) =>
+        `원본 ID ${row.id} / ${row.originalName}: ${recordCoverage(row)
+          .map((item) => `${item.grade}학년(${item.schoolYear}학년도)`)
+          .join(", ")}`,
+    )
+    .join("\n");
   return `첨부한 학생부와 평가 자료를 분석하여 TRACE 사이트에 가져올 JSON 파일을 작성해 주세요.
 
 대상 학생: 학번 ${student.studentNumber}, 이름 ${student.name}
@@ -75,12 +112,12 @@ ${registered || "등록 목록 없음. 제공받은 실제 원본을 확인하�
 
 이번 학생의 자료: 학생부 원본과 trace-work-result-example.json. 동일 Work 공간에서 이미 접근 가능한 형식 예시와 공용 자료는 재첨부하지 않아도 됩니다.
 사이트의 업로드 목록만으로 원문을 읽었다고 간주하지 마세요. 실제 접근 가능한 파일만 근거로 사용하세요.
-${referenceContextText(materials,guidance)}
+${referenceContextText(materials, guidance)}
 
 학생이 저장한 계획(이수 실적으로 간주하지 않음):
-${JSON.stringify(studentPlan(guidance,student.id)?.payload.plan??null)}
+${JSON.stringify(studentPlan(guidance, student.id)?.payload.plan ?? null)}
 이번 Work 분석에 포함하도록 지정된 지도 기록(학생 자기보고·교사 확인을 구분하고, 학생부 원문으로 간주하지 않음):
-${JSON.stringify(guidanceWorkContext(guidance,student.id))}
+${JSON.stringify(guidanceWorkContext(guidance, student.id))}
 
 작성 원칙:
 1. 첨부한 JSON 예시의 키·자료형·선택값을 따르되 예시 학생의 내용을 복사하지 마세요. schemaVersion은 "1.2"입니다. analysisContext에 분석 기준일, 목표 입학연도, 적용 교육과정과 성적 체계를 기록하세요. 모르는 정보는 추정하지 마세요.

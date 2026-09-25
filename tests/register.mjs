@@ -8,11 +8,22 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 globalThis.__portalTestEnv = {};
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "cloudflare:workers") return { url: "data:text/javascript,export const env=globalThis.__portalTestEnv", shortCircuit: true };
-    if (specifier === "@/lib/server-auth") return { url: "data:text/javascript,export async function getRequestUser(){return globalThis.__portalTestUser??null}", shortCircuit: true };
+    if (specifier === "cloudflare:workers")
+      return {
+        url: "data:text/javascript,export const env=globalThis.__portalTestEnv",
+        shortCircuit: true,
+      };
+    if (specifier === "@/lib/server-auth")
+      return {
+        url: "data:text/javascript,export async function getRequestUser(){return globalThis.__portalTestUser??null}",
+        shortCircuit: true,
+      };
     if (specifier.startsWith("@/") && specifier.endsWith("?raw")) {
       const text = readFileSync(resolve(root, specifier.slice(2, -4)), "utf8");
-      return { url: "data:text/javascript," + encodeURIComponent("export default " + JSON.stringify(text)), shortCircuit: true };
+      return {
+        url: "data:text/javascript," + encodeURIComponent("export default " + JSON.stringify(text)),
+        shortCircuit: true,
+      };
     }
     if (specifier.startsWith("@/")) {
       const base = resolve(root, specifier.slice(2));
