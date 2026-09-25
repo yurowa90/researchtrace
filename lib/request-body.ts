@@ -17,11 +17,22 @@ export const JSON_BODY_LIMITS = {
   operations: { maxBytes: 300_000, maxCharacters: 100_000 },
 } as const;
 
-const invalid = () => new RequestBodyError(400, "요청 내용을 읽지 못했습니다. 올바른 JSON 객체로 다시 보내세요.");
-const tooLarge = () => new RequestBodyError(413, "한 번에 저장할 내용이 너무 큽니다. 내용을 줄여 다시 시도하세요.");
+const invalid = () =>
+  new RequestBodyError(400, "요청 내용을 읽지 못했습니다. 올바른 JSON 객체로 다시 보내세요.");
+const tooLarge = () =>
+  new RequestBodyError(413, "한 번에 저장할 내용이 너무 큽니다. 내용을 줄여 다시 시도하세요.");
 
-export async function readLimitedJson(request: Request, limits: { maxBytes: number; maxCharacters?: number }): Promise<Record<string, unknown>> {
-  if (!Number.isSafeInteger(limits.maxBytes) || limits.maxBytes < 1 || limits.maxCharacters !== undefined && (!Number.isSafeInteger(limits.maxCharacters) || limits.maxCharacters < 1)) throw new RangeError("Invalid JSON request size limit.");
+export async function readLimitedJson(
+  request: Request,
+  limits: { maxBytes: number; maxCharacters?: number },
+): Promise<Record<string, unknown>> {
+  if (
+    !Number.isSafeInteger(limits.maxBytes) ||
+    limits.maxBytes < 1 ||
+    (limits.maxCharacters !== undefined &&
+      (!Number.isSafeInteger(limits.maxCharacters) || limits.maxCharacters < 1))
+  )
+    throw new RangeError("Invalid JSON request size limit.");
   const declared = request.headers.get("Content-Length");
   if (declared !== null && (!/^\d+$/.test(declared) || !Number.isSafeInteger(Number(declared)))) {
     void request.body?.cancel().catch(() => undefined);
@@ -38,7 +49,8 @@ export async function readLimitedJson(request: Request, limits: { maxBytes: numb
     reader = request.body.getReader();
     const decoder = new TextDecoder("utf-8", { fatal: true });
     const parts: string[] = [];
-    let bytes = 0, characters = 0;
+    let bytes = 0,
+      characters = 0;
     // Consolidate tiny network chunks so their metadata cannot dominate memory.
     const block = new Uint8Array(Math.min(64 * 1024, limits.maxBytes));
     let used = 0;
@@ -57,8 +69,12 @@ export async function readLimitedJson(request: Request, limits: { maxBytes: numb
       for (let offset = 0; offset < result.value.byteLength;) {
         const length = Math.min(block.length - used, result.value.byteLength - offset);
         block.set(result.value.subarray(offset, offset + length), used);
-        used += length; offset += length;
-        if (used === block.length) { decode(block, true); used = 0; }
+        used += length;
+        offset += length;
+        if (used === block.length) {
+          decode(block, true);
+          used = 0;
+        }
       }
     }
     decode(block.subarray(0, used), false);
@@ -77,16 +93,33 @@ export async function readLimitedJson(request: Request, limits: { maxBytes: numb
 }
 
 export function requestBodyFailure(error: unknown): Response | null {
-  return error instanceof RequestBodyError ? Response.json({ error: error.message }, {
-    status: error.status,
-    headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
-  }) : null;
+  return error instanceof RequestBodyError
+    ? Response.json(
+        { error: error.message },
+        {
+          status: error.status,
+          headers: { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+        },
+      )
+    : null;
 }
 
 // Keep actionable validation messages while hiding database/driver diagnostics.
 // This does not replace domain validation or authorization at the call site.
 export function publicRequestError(error: unknown, fallback: string): string {
-  if (!(error instanceof Error) || error instanceof SyntaxError || error instanceof TypeError || error instanceof RangeError) return fallback;
+  if (
+    !(error instanceof Error) ||
+    error instanceof SyntaxError ||
+    error instanceof TypeError ||
+    error instanceof RangeError
+  )
+    return fallback;
   const message = error.message;
-  return message && message.length <= 1000 && !/Failed query|D1_ERROR|SQLITE|constraint|no such (?:table|column)|database (?:is locked|disk image)|datatype mismatch|\b(?:SELECT|INSERT|UPDATE|DELETE|ALTER|CREATE|DROP)\b|\bparams:|\b(?:ECONN\w*|ENOTFOUND)\b|fetch failed|(?:^|\n)\s*at\s/i.test(message) ? message : fallback;
+  return message &&
+    message.length <= 1000 &&
+    !/Failed query|D1_ERROR|SQLITE|constraint|no such (?:table|column)|database (?:is locked|disk image)|datatype mismatch|\b(?:SELECT|INSERT|UPDATE|DELETE|ALTER|CREATE|DROP)\b|\bparams:|\b(?:ECONN\w*|ENOTFOUND)\b|fetch failed|(?:^|\n)\s*at\s/i.test(
+      message,
+    )
+    ? message
+    : fallback;
 }

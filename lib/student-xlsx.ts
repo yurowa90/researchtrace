@@ -47,7 +47,8 @@ function zipEntries(bytes: Uint8Array) {
   const entries = new Map<string, ZipEntry>();
   let offset = directoryOffset;
   for (let index = 0; index < totalEntries; index += 1) {
-    if (readUint32(view, offset) !== 0x02014b50) throw new Error("XLSX 파일 목록을 읽을 수 없습니다.");
+    if (readUint32(view, offset) !== 0x02014b50)
+      throw new Error("XLSX 파일 목록을 읽을 수 없습니다.");
     const method = readUint16(view, offset + 10);
     const compressedSize = readUint32(view, offset + 20);
     const uncompressedSize = readUint32(view, offset + 24);
@@ -64,10 +65,16 @@ function zipEntries(bytes: Uint8Array) {
   return { entries, view };
 }
 
-async function readZipText(bytes: Uint8Array, entries: Map<string, ZipEntry>, view: DataView, name: string) {
+async function readZipText(
+  bytes: Uint8Array,
+  entries: Map<string, ZipEntry>,
+  view: DataView,
+  name: string,
+) {
   const entry = entries.get(name);
   if (!entry) return null;
-  if (readUint32(view, entry.localOffset) !== 0x04034b50) throw new Error("XLSX 내부 파일을 읽을 수 없습니다.");
+  if (readUint32(view, entry.localOffset) !== 0x04034b50)
+    throw new Error("XLSX 내부 파일을 읽을 수 없습니다.");
   const nameLength = readUint16(view, entry.localOffset + 26);
   const extraLength = readUint16(view, entry.localOffset + 28);
   const start = entry.localOffset + 30 + nameLength + extraLength;
@@ -76,19 +83,28 @@ async function readZipText(bytes: Uint8Array, entries: Map<string, ZipEntry>, vi
   if (entry.method === 0) {
     output = compressed;
   } else if (entry.method === 8) {
-    const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw" as CompressionFormat)).getReader();
+    const reader = new Blob([compressed])
+      .stream()
+      .pipeThrough(new DecompressionStream("deflate-raw" as CompressionFormat))
+      .getReader();
     const pieces: Uint8Array[] = [];
     let size = 0;
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > MAX_ENTRY_SIZE) { await reader.cancel(); throw new Error("엑셀 내부 파일이 너무 큽니다."); }
+      if (size > MAX_ENTRY_SIZE) {
+        await reader.cancel();
+        throw new Error("엑셀 내부 파일이 너무 큽니다.");
+      }
       pieces.push(value);
     }
     output = new Uint8Array(size);
     let position = 0;
-    for (const piece of pieces) { output.set(piece, position); position += piece.length; }
+    for (const piece of pieces) {
+      output.set(piece, position);
+      position += piece.length;
+    }
   } else {
     throw new Error("지원하지 않는 XLSX 압축 방식입니다.");
   }
@@ -98,7 +114,8 @@ async function readZipText(bytes: Uint8Array, entries: Map<string, ZipEntry>, vi
 
 function parseXml(value: string, label: string) {
   const document = new DOMParser().parseFromString(value, "application/xml");
-  if (document.getElementsByTagName("parsererror").length) throw new Error(`${label}을(를) 읽을 수 없습니다.`);
+  if (document.getElementsByTagName("parsererror").length)
+    throw new Error(`${label}을(를) 읽을 수 없습니다.`);
   return document;
 }
 
@@ -117,7 +134,9 @@ function columnIndex(reference: string) {
 function cellText(cell: Element, sharedStrings: string[]) {
   const type = cell.getAttribute("t");
   if (type === "inlineStr") {
-    return Array.from(cell.getElementsByTagNameNS("*", "t")).map((node) => node.textContent ?? "").join("");
+    return Array.from(cell.getElementsByTagNameNS("*", "t"))
+      .map((node) => node.textContent ?? "")
+      .join("");
   }
   const raw = cell.getElementsByTagNameNS("*", "v")[0]?.textContent ?? "";
   if (type === "s") return sharedStrings[Number(raw)] ?? "";
@@ -138,29 +157,46 @@ function worksheetRows(document: Document, sharedStrings: string[]) {
 }
 
 export async function parseStudentWorkbook(file: File): Promise<StudentWorkbookResult> {
-  if (!file.name.toLowerCase().endsWith(".xlsx")) throw new Error(".xlsx 형식의 엑셀 파일을 선택하세요.");
+  if (!file.name.toLowerCase().endsWith(".xlsx"))
+    throw new Error(".xlsx 형식의 엑셀 파일을 선택하세요.");
   if (file.size > MAX_FILE_SIZE) throw new Error("엑셀 파일은 5MB 이하만 업로드할 수 있습니다.");
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { entries, view } = zipEntries(bytes);
   const workbookText = await readZipText(bytes, entries, view, "xl/workbook.xml");
   const relationshipsText = await readZipText(bytes, entries, view, "xl/_rels/workbook.xml.rels");
-  if (!workbookText || !relationshipsText) throw new Error("XLSX 통합문서 정보를 찾을 수 없습니다.");
+  if (!workbookText || !relationshipsText)
+    throw new Error("XLSX 통합문서 정보를 찾을 수 없습니다.");
 
   const workbook = parseXml(workbookText, "통합문서");
   const relationships = parseXml(relationshipsText, "통합문서 연결 정보");
-  const sheet = Array.from(workbook.getElementsByTagNameNS("*", "sheet")).find((item) => item.getAttribute("name") === "학생등록");
+  const sheet = Array.from(workbook.getElementsByTagNameNS("*", "sheet")).find(
+    (item) => item.getAttribute("name") === "학생등록",
+  );
   if (!sheet) throw new Error("‘학생등록’ 시트가 없습니다. 내려받은 양식을 그대로 사용하세요.");
-  const relationId = sheet.getAttribute("r:id") ?? sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
-  const relationship = Array.from(relationships.getElementsByTagNameNS("*", "Relationship")).find((item) => item.getAttribute("Id") === relationId);
+  const relationId =
+    sheet.getAttribute("r:id") ??
+    sheet.getAttributeNS(
+      "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+      "id",
+    );
+  const relationship = Array.from(relationships.getElementsByTagNameNS("*", "Relationship")).find(
+    (item) => item.getAttribute("Id") === relationId,
+  );
   const target = relationship?.getAttribute("Target");
-  if (!target || relationship?.getAttribute("TargetMode") === "External") throw new Error("학생등록 시트 연결 정보가 올바르지 않습니다.");
+  if (!target || relationship?.getAttribute("TargetMode") === "External")
+    throw new Error("학생등록 시트 연결 정보가 올바르지 않습니다.");
 
   const worksheetText = await readZipText(bytes, entries, view, normalizedTarget(target));
   if (!worksheetText) throw new Error("학생등록 시트를 찾을 수 없습니다.");
   const sharedText = await readZipText(bytes, entries, view, "xl/sharedStrings.xml");
   const sharedStrings = sharedText
-    ? Array.from(parseXml(sharedText, "공유 문자열").getElementsByTagNameNS("*", "si")).map((item) => Array.from(item.getElementsByTagNameNS("*", "t")).map((node) => node.textContent ?? "").join(""))
+    ? Array.from(parseXml(sharedText, "공유 문자열").getElementsByTagNameNS("*", "si")).map(
+        (item) =>
+          Array.from(item.getElementsByTagNameNS("*", "t"))
+            .map((node) => node.textContent ?? "")
+            .join(""),
+      )
     : [];
   const rows = worksheetRows(parseXml(worksheetText, "학생등록 시트"), sharedStrings);
   const header = rows.find((item) => item.rowNumber === 1)?.values ?? [];
@@ -178,6 +214,14 @@ export async function parseStudentWorkbook(file: File): Promise<StudentWorkbookR
       email: item.values[2]?.trim().toLowerCase() ?? "",
     }))
     .filter((item) => item.studentNumber || item.name || item.email);
-  if (dataRows.length > MAX_STUDENTS) throw new Error(`한 번에 최대 ${MAX_STUDENTS}명까지 등록할 수 있습니다. 파일을 나누어 올리세요.`);
-  return { rows: dataRows, issues: validateStudentRows(dataRows).map((issue) => `${issue.rowNumber ? `${issue.rowNumber}행: ` : ""}${issue.message}`) };
+  if (dataRows.length > MAX_STUDENTS)
+    throw new Error(
+      `한 번에 최대 ${MAX_STUDENTS}명까지 등록할 수 있습니다. 파일을 나누어 올리세요.`,
+    );
+  return {
+    rows: dataRows,
+    issues: validateStudentRows(dataRows).map(
+      (issue) => `${issue.rowNumber ? `${issue.rowNumber}행: ` : ""}${issue.message}`,
+    ),
+  };
 }

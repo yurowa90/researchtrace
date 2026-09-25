@@ -35,21 +35,40 @@ const execEndpoint = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{2
 function contentLocation(value: string | null): string | null {
   // Require an absolute URL with this exact authority and path. This also
   // excludes userinfo, ports (including explicit :443), fragments and aliases.
-  if (!value || !/^https:\/\/script\.googleusercontent\.com\/macros\/echo(?:\?[^\s#\\]*)?$/.test(value)) return null;
+  if (
+    !value ||
+    !/^https:\/\/script\.googleusercontent\.com\/macros\/echo(?:\?[^\s#\\]*)?$/.test(value)
+  )
+    return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.hostname === "script.googleusercontent.com" &&
-      !url.username && !url.password && !url.port && !url.hash && url.pathname === "/macros/echo"
-      ? url.href : null;
-  } catch { return null; }
+    return url.protocol === "https:" &&
+      url.hostname === "script.googleusercontent.com" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !url.hash &&
+      url.pathname === "/macros/echo"
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Follow only ContentService response redirects; never repeat the signed POST.
  * The caller owns the shared deadline, final body read, and response size limit.
  */
-export async function fetchGoogleResponse(endpoint: string, envelope: string, signal: AbortSignal): Promise<GoogleResponse> {
-  let phase: GoogleResponsePhase = "initial", status = 0, redirectHops = 0;
-  const failure = (kind: "transport" | "redirect") => new GoogleResponseError(kind, phase, status, redirectHops);
+export async function fetchGoogleResponse(
+  endpoint: string,
+  envelope: string,
+  signal: AbortSignal,
+): Promise<GoogleResponse> {
+  let phase: GoogleResponsePhase = "initial",
+    status = 0,
+    redirectHops = 0;
+  const failure = (kind: "transport" | "redirect") =>
+    new GoogleResponseError(kind, phase, status, redirectHops);
   if (!execEndpoint.test(endpoint)) throw failure("redirect");
   if (signal.aborted) throw failure("transport");
   let url = endpoint;
@@ -58,13 +77,29 @@ export async function fetchGoogleResponse(endpoint: string, envelope: string, si
     if (signal.aborted) throw failure("transport");
     let response: Response;
     try {
-      response = await fetch(url, phase === "initial" ? {
-        method: "POST", body: envelope, headers: { "Content-Type": "application/json" },
-        redirect: "manual", credentials: "omit", referrerPolicy: "no-referrer", signal,
-      } : {
-        method: "GET", redirect: "manual", credentials: "omit", referrerPolicy: "no-referrer", signal,
-      });
-    } catch { throw failure("transport"); }
+      response = await fetch(
+        url,
+        phase === "initial"
+          ? {
+              method: "POST",
+              body: envelope,
+              headers: { "Content-Type": "application/json" },
+              redirect: "manual",
+              credentials: "omit",
+              referrerPolicy: "no-referrer",
+              signal,
+            }
+          : {
+              method: "GET",
+              redirect: "manual",
+              credentials: "omit",
+              referrerPolicy: "no-referrer",
+              signal,
+            },
+      );
+    } catch {
+      throw failure("transport");
+    }
     status = response.status;
     if (response.status < 300 || response.status >= 400) {
       return { response, phase, redirected: redirectHops > 0, redirectHops };
@@ -74,7 +109,8 @@ export async function fetchGoogleResponse(endpoint: string, envelope: string, si
     void response.body?.cancel().catch(() => {});
     // Standard 301/302/303 redirects convert the initial POST to GET. Never
     // forward the envelope under method-preserving 307/308 redirects.
-    if (![301, 302, 303].includes(response.status) || redirectHops >= maxContentRedirects) throw failure("redirect");
+    if (![301, 302, 303].includes(response.status) || redirectHops >= maxContentRedirects)
+      throw failure("redirect");
     const target = contentLocation(response.headers.get("Location"));
     if (signal.aborted) throw failure("transport");
     if (!target || seen.has(target)) throw failure("redirect");

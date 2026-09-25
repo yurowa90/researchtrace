@@ -1,0 +1,16 @@
+dist/
+work/
+node_modules/
+.wrangler/
+.sites-runtime/
+.next/
+outputs/
+drizzle/
+migrations/
+google/
+public/
+cloudflare-env.d.ts
+pnpm-lock.yaml
+**/*.md
+next-env.d.ts
+vendor/
