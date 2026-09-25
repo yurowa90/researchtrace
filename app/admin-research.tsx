@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useResettableState } from "@/hooks/use-resettable-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { archiveStudents,schoolResearchSummary,type ArchiveFilter } from "@/lib/admin-analytics";
@@ -23,8 +24,10 @@ export function AdminResearch({data,onKeyword}:{data:PortalData;onKeyword:(keywo
     <section className={card}><h2 className="text-lg font-bold">학급별 자료 준비</h2><div className="mt-4 overflow-auto"><table className="w-full min-w-[600px] text-left text-sm"><caption className="sr-only">선택 범위의 학급별 자료 등록 현황</caption><thead className="bg-[#edf2f8]"><tr>{["현재·최종 학급","학생","기본 학생부 준비","활성 분석","교과 기록 있음"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{summary.classes.map(c=><tr key={c.id} className="border-b"><td className="p-3">{c.label}</td>{[c.students,c.records,c.profiles,c.academics].map((n,i)=><td key={i} className="p-3">{n}명</td>)}</tr>)}</tbody></table></div>{!summary.classes.length&&<p className="py-5 text-sm text-[#596d85]">해당하는 학생이 없습니다.</p>}</section></div>;
 }
 function ArchivedVersion({id}:{id:number}){
-  const [value,setValue]=React.useState<{profile:ProfileImport|null;warning:string|null}|null>(null),[error,setError]=React.useState(""),[retry,setRetry]=React.useState(0);
-  React.useEffect(()=>{const abort=new AbortController();setValue(null);setError("");fetch(`/api/admin/archive?snapshotId=${id}`,{cache:"no-store",signal:abort.signal}).then(async r=>{const data=await r.json() as {profile:ProfileImport|null;warning:string|null;error?:string};if(!r.ok)throw new Error(data.error||"분석을 열지 못했습니다.");return data;}).then(setValue).catch(e=>{if(!abort.signal.aborted)setError(e.message);});return()=>abort.abort();},[id,retry]);
+  const [retry,setRetry]=React.useState(0);
+  const requestKey=`${id}:${retry}`;
+  const [value,setValue]=useResettableState<{profile:ProfileImport|null;warning:string|null}|null>(requestKey,null),[error,setError]=useResettableState(requestKey,"");
+  React.useEffect(()=>{const abort=new AbortController();fetch(`/api/admin/archive?snapshotId=${id}`,{cache:"no-store",signal:abort.signal}).then(async r=>{const data=await r.json() as {profile:ProfileImport|null;warning:string|null;error?:string};if(!r.ok)throw new Error(data.error||"분석을 열지 못했습니다.");return data;}).then(value=>{if(!abort.signal.aborted)setValue(value);}).catch(e=>{if(!abort.signal.aborted)setError(e.message);});return()=>abort.abort();},[id,retry,setValue,setError]);
   if(error)return <div role="alert" className="mt-4 space-y-3 text-sm"><p>{error}</p><Button variant="outline" onClick={()=>setRetry(x=>x+1)}>다시 불러오기</Button></div>;
   if(!value)return <p className="mt-4 text-sm" role="status">저장된 분석 버전을 불러옵니다.</p>;
   const p=value.profile;

@@ -1,64 +1,121 @@
-# TRACE 학생 연구 프로파일
+# ResearchTrace · TRACE
 
-2·3학년 학생부와 Work 분석 결과를 누적 관리하는 학교 포털입니다.
+한 학교에서 학생의 탐구 계획·활동·성찰을 기록하고, 담당 교사들이 학생부 근거를 살펴보며 상담·모의 서류평가·토론을 이어 가는 서비스다. 학생에게는 자신의 연구 기록과 공개된 피드백을 제공한다. 학생부 원문과 교사의 서류평가·토론은 학생에게 공개하지 않는다.
 
-현재 주소는 학교 관리자 사이트입니다. 운영 현황·학생 관리·학급 배정·계정 승인·자료실·저장소를 관리하며, 학생별 상세 자료는 ‘학생 자료 열람’에서 확인합니다. 교사 지도실과 학생 전용 사이트는 별도 주소에서 같은 공통 소스를 사용합니다. 실제 공동 사용은 Google 연결·자료 이전과 학교 계정 승인을 마친 뒤 시작합니다.
+개발 방향은 작은 프로토타입을 교사들에게 배포하고 사용 의견을 받아 반복 개선하는 것이다. 유료 AI나 API 지식 없이 핵심 기능을 사용할 수 있어야 한다.
 
-- 학생 본인 · 담당 학급 담임 · 학교 관리자 권한을 구분합니다.
-- 엑셀 양식과 붙여넣기로 학생을 최대 300명까지 일괄 등록합니다.
-- 이전 학년과 현재 학년의 실제 기록을 함께 분석하고 버전을 보존합니다.
-- 교과 선택, 성적 변화, 과목군별 학점, 연구지문, 온톨로지, LLM 위키를 표시합니다.
-- 관리자가 공용 모집요강·평가 기준을 등록하고 교사가 Work에서 재사용합니다.
-- 질문·실행 결과·교사 관찰·피드백을 수정 이력과 함께 보존합니다.
-- 네 단계 목표와 과목 계획을 실제 이수 내역과 구분하며, 기준 개정 시 재점검을 안내합니다.
-- 원본 최대 50개를 대상 학생·포함 학년 확인 후 등록하고 학생별 Work 자료 ZIP을 받습니다.
-- 원본 파일은 소유자 Google Drive, 구조화된 기록은 Google Sheets로 연결할 수 있습니다.
-- 관리자 학교 설정에서 자료 연결·권한 기준을 점검하고, 원본과 모든 분석 버전을 포함한 전체 백업을 내려받아 검증합니다.
-- 새 사이트의 로그인을 기존 학교 계정에 관리자 승인으로 연결하고, 연결 해제와 처리 이력을 관리합니다.
+## Claude·Codex가 처음 읽을 문서
 
-AI 분석은 Work에서 진행합니다. 웹사이트는 외부 LLM을 자동 호출하지 않습니다.
+1. [확정 요구사항](docs/PRODUCT_REQUIREMENTS.md): 사용자의 구상, 사용자 흐름, 역할별 권한과 바뀌면 안 되는 정책.
+2. [개발 인계](docs/DEVELOPMENT_HANDOFF.md): 현재 작업본, 구현·배포·검증의 구분, 중단 지점과 다음 작업.
+3. [공통 작업 규칙](AGENTS.md): 협업 방식, 개인정보 보호, 검사와 변경 범위. [CLAUDE.md](CLAUDE.md)는 이 문서들을 연결한다.
 
-## 구글 저장소 연결
+**공동 작업 기준:** 최신 학교 코드와 인계 문서는 `codex/researchtrace-stabilization` 브랜치에서 관리한다. GitHub에서 이 브랜치를 선택하고 코드·테스트·설정을 함께 받는다. 2026-09-25 공유 준비 시점의 `main`은 `f15645f`이며, PR 병합 전까지 최신 학교 작업과 다르다. [개발 인계](docs/DEVELOPMENT_HANDOFF.md)의 상태와 원격 브랜치를 확인한다.
 
-[설치와 보관 위치 안내](docs/GOOGLE_SETUP.md)를 따라 사이트의 학교 설정에서 개인 설치 코드를 받고 Google 실행 권한을 한 번 승인합니다. 연결과 데이터 이전 검증이 끝나기 전까지 기존 D1/R2 저장소가 유지됩니다. 구글 전환은 코드를 GitHub에 올리는 것만으로 완료되지 않습니다.
+## 현재 구조와 과거 구조
 
-[현재 학년 분석·공용 평가 자료 사용 안내](docs/WORK_ANALYSIS.md) · [지도 기능과 검증 범위](docs/GUIDANCE.md)
+| 구분 | 실행·저장 구조 | 사용 범위 |
+|---|---|---|
+| 현재 학교 사이트 | Cloudflare Workers + Google OAuth + Apps Script + Google Sheets/Drive | `/school`, Worker `researchtrace-school`. 운영 배포의 마지막 확인 기록은 2026-09-21이며 [배포 기록](docs/CLOUDFLARE_START.md)을 참고한다. |
+| 별도 D1 후보 | Cloudflare Workers + D1 + 비공개 TRACE Drive | Worker `researchtrace-school-d1-preview`. 가상 자료로 개발·검증하며 실제 학교 자료의 전환은 보류 중이다. |
+| 레거시 Sites | Sites 인증 + 기존 D1/R2 및 Google 전환 계층 | 기존 관리자·교사·학생 분리 포털. 현재 학교 기능의 기본 개발 대상이 아니다. |
 
-[사이트 분리 1단계 구현·권한·데이터 기준과 남은 운영 확인](docs/PHASE_1_BASELINE.md)
+Google 학교와 D1 시험판은 주소·설정·계정 저장소가 다르다. 한쪽 로그인 성공이나 인증키가 다른 쪽의 성공을 보장하지 않는다. D1 시험판의 `teacher-review` 모드에서는 원본 PDF와 자료실 파일 전송을 제한한다.
 
-[사이트 분리 2단계 공통 계정·권한·저장소 기반과 운영 절차](docs/PHASE_2_SHARED_FOUNDATION.md)
+```mermaid
+flowchart LR
+  U[한 주소로 접속] --> L[Google 계정 확인 · 인증키]
+  L --> A[서버에서 등록 신원과 대상 학생 권한 검사]
+  A --> S[학생 연구 기록 · 공개 피드백]
+  A --> T[담당 교사 평가 · 상담 · 토론]
+  A --> M[관리자 명부 · 배정 · 자료 관리]
+  S --> API[학교 API]
+  T --> API
+  M --> API
+  API --> G[현재: Apps Script · Sheets · Drive]
+  API -. 별도 시험 설정 .-> D[후보: D1 · Drive]
+```
 
-[사이트 분리 3단계 관리자 사이트와 사용 순서](docs/PHASE_3_ADMIN_SITE.md)
+## 확정한 사용자 흐름
 
-[사이트 분리 4단계 교사 지도실](docs/PHASE_4_TEACHER_SITE.md)
+- 한 학교의 공통 주소에서 **Google 계정 확인 → 인증키** 순서로 로그인한다. 학교 아이디·학교 공통 비밀번호·로그인 역할 선택을 다시 요구하지 않는다. 서버가 사전 등록된 계정의 권한을 결정한다.
+- 관리자는 명부를 등록하고 학급·동아리·희망 진로·1학사 그룹에 교사와 학생을 배정한다. 교사·학생 모두 여러 그룹에 속할 수 있다. 교사 전교 조회 권한은 별도이며 졸업 자료는 관리자만 본다.
+- 학생은 계획·활동·성찰·질문을 작성한다. 1학년은 완성된 학생부 없이 시작할 수 있다. 교사는 담당 학생의 기록을 보고 상담과 학생용 피드백을 작성한다.
+- 교사 공동 모의 서류평가에서는 성적·출결·창체·세특과 출처를 확인하고, 각자의 초안을 공유해 관점을 비교·토론한다. 학교 전체 집계와 대학·학과별 과거 지원자 비교 자료는 출처와 모집단을 구분한다.
+- 대입 자료는 TRACE Drive에서 가져와 관리자가 자료와 공개 범위를 확인한 뒤 게시한다. 개인 학생부는 이 공개 자료실과 분리한다.
 
-[사이트 분리 5단계 학생 사이트와 계정 연결](docs/PHASE_5_STUDENT_SITE.md)
+## 구현 상태를 읽는 방법
 
-[사이트 분리 6단계 관리자 통계·누적 보관·일괄 학적 관리](docs/PHASE_6_ADMIN_EXPANSION.md)
+| 기능 | 현재 확인된 범위 |
+|---|---|
+| 공통 로그인·명부·학번 자동 입력·그룹 | 로컬 구현 및 기존 Google 학교 배포 기록이 있다. 사용자 로그인 성공도 확인했으나 장기 안정성과 전체 계정 검증을 뜻하지 않는다. |
+| 공동 서류평가·표·그래프·근거·기록 지도 | 학교 코드와 가상 자료 검사, 별도 교사 시험판 기록이 있다. 세부 범위는 [평가](docs/MOCK_DOCUMENT_REVIEW.md)·[기록 지도](docs/RECORD_MAP.md) 문서를 본다. |
+| 학생부 PDF 독립 탭 | 로컬 UI 및 관련 브라우저 검사 통과. 이 탭의 운영 배포 완료는 아직 확인되지 않았다. 기존 PDF 보관 API와 별개로 구분한다. |
+| 기존 Drive 학생부 자동 가져오기 | **미완성.** 원본 폴더·2026학년도 기준은 확인했으며 API 초안은 배포본에서 제거했다(복원 위치는 개발 인계 §4.2 참고). 가져오기 화면과 Apps Script 처리 구현·검증이 남아 있다. |
+| PDF 내용 자동 추출·성적/활동 자동 채우기 | 현재 제공하지 않는다. 파일 보관과 [구조화 시트 등록](docs/REVIEW_SHEETS.md)은 별개다. |
+| 실제 자료 D1 이전 | 보류. 가상 자료 검증과 운영 전환을 구분한다. |
 
-[사이트 분리 7단계 연결 점검·백업 검증·통합 전환](docs/PHASE_7_INTEGRATION.md)
+완료 여부는 [개발 인계](docs/DEVELOPMENT_HANDOFF.md)를 먼저 확인하고, [완료 기준과 과거 검증 기록](docs/IMPLEMENTATION_ACCEPTANCE.md)을 대조한다. 과거 테스트 수치를 현재 작업본 전체의 통과 결과로 사용하지 않는다.
 
-[그릴미 검토: 재현된 결함·수정·검증 결과](docs/GRILL_REVIEW.md)
+## 코드 지도
 
-이 공개 저장소에는 소스 코드와 가상 테스트 데이터만 저장합니다. 실제 학생부, 학생 명단, 개인정보, Google 연결 키, 개인 설치 코드를 커밋하지 않습니다.
+| 작업 | 시작할 파일·디렉터리 |
+|---|---|
+| 학교 화면·로그인·명부·PDF | `app/school/page.tsx`, `app/school/portal.tsx`, `app/school/roster-panel.tsx` |
+| 학교 서버 API | `app/api/trace/` |
+| 인증·서버 권한·도메인 모델 | `lib/trace/auth.ts`, `lib/trace/access.ts`, `lib/trace/model.ts`, `lib/trace/service.ts` |
+| 저장소 선택·Google 요청 | `lib/trace/http.ts`, `lib/trace/config.ts`, `lib/trace/store.ts`, `lib/trace/google-response.ts` |
+| Google 서버 처리 | `google/Code.gs`, `google/SchoolStore.gs`, `google/SchoolLibrary.gs`, `google/SchoolBackup.gs` |
+| D1 후보·Drive | `lib/trace/d1-*.ts`, `lib/trace/drive.ts`, `migrations/trace-school/` |
+| 서류평가·근거·기록 지도 | `app/school/document-review.tsx`, `app/school/review-evidence.tsx`, `app/school/record-map.tsx`, `lib/trace/review-*.ts`, `lib/trace/record-map-*.ts` |
+| 모드별 실행·빌드 | `scripts/school-framework.mjs`, `scripts/run-framework.mjs`, `vite.config.ts` |
+| 테스트 | `tests/trace-*.test.mjs`, `tests/browser/`, 가상 자료용 fixture/harness |
 
-## 개발
+레거시의 `db/schema.ts`, `lib/data.ts`, `lib/google-school.ts`, `lib/school-permissions.ts`는 별도 모델이다. 새 학교 기능을 추가할 때 레거시 테이블·인증과 혼용하지 않는다.
 
-Node.js 24와 프로젝트의 pnpm 버전을 사용합니다.
+## 개발과 검증
+
+`.node-version`의 Node **24.19.0**, `package.json`의 pnpm **11.25.0**을 따른다. 셸에서 버전을 먼저 확인한다. 이 맥의 fnm 환경에서 다른 Node가 잡히면 `fnm exec --using=.node-version pnpm <명령>`으로 명시한다. 개인 머신의 절대 경로는 설정에 넣지 않는다.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm dev
-pnpm build
-node --import ./tests/register.mjs --test tests/*.test.mjs
+pnpm dev:school                  # 현재 학교 모드 개발
+pnpm build:school                # Google 학교 모드 빌드
+pnpm check:school-artifact       # 방금 만든 산출물 검사
+
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+
+pnpm build:school:d1             # 별도 D1 후보 빌드
+pnpm check:school-artifact
+pnpm check:release              # 세 모드 빌드와 전체 검사, 실제 배포 없음
 ```
 
-React · Vinext · Drizzle 기반이며 Sites에서 호스팅합니다. Sites의 서버 로그인 정보를 사용하므로 다른 호스팅으로 옮길 때에는 인증 연동을 별도로 구현해야 합니다. 로컬 개발용 로그인은 실제 학생 데이터에 사용하지 않습니다.
+학교 모드 실행에는 OAuth·HTTPS origin·저장소 설정이 필요하다. 설정 없이 `dev:school`을 실행한다고 관리자 로그인이 제공되지는 않는다. 설정의 종류는 [학교 설정 예시](docs/school.env.example)·[D1 예시](docs/d1.env.example)와 [설치 안내](docs/SCHOOL_DEPLOYMENT.md)를 참고하고, 실제 값은 Git 제외 환경 파일이나 호스트 비밀 설정에 둔다. 가상 테스트는 운영 자격증명 없이 실행한다.
 
-데이터 구조는 `db/schema.ts`, 사이트 권한과 기존 저장 방식은 `lib/data.ts`, Google 저장 방식은 `lib/google-school.ts`, Google 서버 템플릿은 `google/Code.gs`에 있습니다. 적용된 마이그레이션을 수정하지 말고 새 마이그레이션을 추가합니다.
+`pnpm dev`·`pnpm build`·`pnpm check`는 레거시 기본 빌드를 사용한다. 현재 학교 변경은 `build:school` 검사까지 필요하다. 로그인 없는 `TRACE_ENABLE_LOCAL_DEMO=true pnpm dev`도 가상 자료용 레거시 데모이며 학교 Google 인증을 대체하지 않는다.
 
-## 게시
+빌드와 브라우저 테스트는 공유 산출물·Vite 캐시 충돌을 피하도록 순차 실행한다. CI 정의는 `.github/workflows/ci.yml`이며 PR·main push 검사에 사용한다. 로컬 검사 통과와 GitHub Actions 실행 결과는 별도로 확인한다. CI에는 실제 배포나 운영 데이터 이전 단계가 없다.
 
-GitHub는 소스 관리에 사용하고 현재 웹사이트는 Sites에 게시합니다. 이 저장소에 커밋하는 것만으로 Sites에 자동 배포되는 CI 연결은 설정하지 않았습니다. Sites의 빌드·버전 저장·게시 절차를 거쳐 변경 사항을 반영합니다.
+## 배포·보안·운영 문서
 
-실제 Google 배포·권한 승인과 데이터 이전은 학교 관리자 설정에서 완료해야 합니다. 검증 범위와 운영 한도는 [연결 안내](docs/GOOGLE_SETUP.md#운영과-검증-범위)에 설명했습니다.
+GitHub는 소스 관리, 현재 학교 배포 대상은 Cloudflare Workers다. GitHub 연결이나 push만으로 배포가 끝나지 않는다. 학교 빌드·산출물 검사·배포 사전 검사 후 승인된 대상에 반영하고 원격 버전과 실제 동작을 확인한다. Apps Script 변경은 Worker와 별도로 설치·배포해야 한다.
+
+- [Cloudflare 연결과 배포 기록](docs/CLOUDFLARE_START.md)
+- [로그인·인증키·권한 운영](docs/AUTH_OPERATIONS.md)
+- [학생부 PDF와 Drive 가져오기](docs/STUDENT_FILES.md)
+- [백업·복구](docs/BACKUP_RECOVERY.md)
+- [D1 후보 검증](docs/D1_DEVELOPMENT.md) · [교사 프로토타입](docs/TEACHER_PILOT.md)
+- [개발 명세 인사이트와 적용 범위](docs/SPEC_INSIGHTS_REVIEW.md)
+- [안정화 기록](docs/STABILIZATION.md) · [배포 전 점검](docs/PREDEPLOY_READINESS.md)
+
+저장소에는 공개 여부와 관계없이 소스와 가상 테스트 데이터만 둔다. 실제 학생부·명부·개인정보·학교 식별 정보·자격증명·Google 연결값·백업을 커밋하지 않는다. `work/`, `.env*`, `.dev.vars*`, `.wrangler/` 등 Git 제외 경로는 다른 개발자에게 자동 전달되지 않는다. 유료 전환은 사용자 승인 사항이고, 실제 운영 저장소 이전은 승인 범위와 최신 백업·복구 검증이 필요하다.
+
+## 레거시 참고 문서
+
+다음 문서는 Sites 및 이전 단계의 기록이다. 확정 요구사항과 현재 학교 구현에 충돌하는 설명을 새 기능의 기준으로 적용하지 않는다.
+
+[Google 전환](docs/GOOGLE_SETUP.md) · [Work 분석](docs/WORK_ANALYSIS.md) · [지도 기능](docs/GUIDANCE.md) · [1단계](docs/PHASE_1_BASELINE.md) · [2단계](docs/PHASE_2_SHARED_FOUNDATION.md) · [3단계](docs/PHASE_3_ADMIN_SITE.md) · [4단계](docs/PHASE_4_TEACHER_SITE.md) · [5단계](docs/PHASE_5_STUDENT_SITE.md) · [6단계](docs/PHASE_6_ADMIN_EXPANSION.md) · [7단계](docs/PHASE_7_INTEGRATION.md) · [초기 검토](docs/GRILL_REVIEW.md)

@@ -34,11 +34,29 @@ function IdentityRow({row,report,busy,onReview}:{row:Link;report:Report;busy:boo
     </div>}
   </div>;
 }
+async function readSchoolAccess(signal?:AbortSignal) {
+  const response=await fetch("/api/school-access",{cache:"no-store",signal});
+  const body=await response.json() as Report&{error?:string};
+  if(!response.ok)throw new Error(body.error||"연결 현황을 읽지 못했습니다.");
+  return body;
+}
 export function SchoolAccessPanel({onChanged,refreshKey}:{onChanged?:()=>Promise<void>;refreshKey?:string} = {}) {
   const [report,setReport]=React.useState<Report|null>(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState(""),[message,setMessage]=React.useState("");
-  const lock=React.useRef(false);
-  const refresh=React.useCallback(async()=>{const response=await fetch("/api/school-access",{cache:"no-store"});const body=await response.json() as Report&{error?:string};if(!response.ok)throw new Error(body.error||"연결 현황을 읽지 못했습니다.");setReport(body);},[]);
-  React.useEffect(()=>{void refresh().catch(e=>setError(e instanceof Error?e.message:"연결 현황을 읽지 못했습니다."));},[refresh,refreshKey]);
+  const lock=React.useRef(false),requestGeneration=React.useRef(0);
+  const refresh=React.useCallback(async()=>{
+    const generation=++requestGeneration.current;
+    const body=await readSchoolAccess();
+    if(generation===requestGeneration.current){setReport(body);setError("");}
+  },[]);
+  React.useEffect(()=>{
+    const abort=new AbortController(),generation=++requestGeneration.current;
+    readSchoolAccess(abort.signal).then(body=>{
+      if(!abort.signal.aborted&&generation===requestGeneration.current){setReport(body);setError("");}
+    }).catch(e=>{
+      if(!abort.signal.aborted&&generation===requestGeneration.current)setError(e instanceof Error?e.message:"연결 현황을 읽지 못했습니다.");
+    });
+    return()=>abort.abort();
+  },[refreshKey]);
   const review=async(body:Record<string,unknown>)=>{
     if(lock.current)return false;lock.current=true;setBusy(true);setError("");setMessage("");
     try{const response=await fetch("/api/school-access",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const result=await response.json() as {error?:string};if(!response.ok)throw new Error(result.error||"계정 연결을 처리하지 못했습니다.");await refresh();await onChanged?.();setMessage("계정 연결 상태와 처리 이력을 저장했습니다.");return true;}

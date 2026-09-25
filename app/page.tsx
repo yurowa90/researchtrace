@@ -3,15 +3,19 @@ import { AdminPortal } from "@/app/admin-portal";
 import { StudentPortal } from "@/app/student-portal";
 import { TeacherPortal } from "@/app/teacher-portal";
 import { portalLink, schoolSite } from "@/lib/site-runtime";
+import { localDemoEnabled } from "@/lib/local-demo";
 import { Button } from "@/components/ui/button";
 import { BookOpenText, LockKeyhole } from "lucide-react";
+import { traceEnabled } from "@/lib/trace/config";
+import { SchoolPortal } from "@/app/school/portal";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata() { return {title:schoolSite().mode==="student"?"TRACE | 나의 탐구 기록":schoolSite().mode==="teacher"?"TRACE | 교사 지도실":"TRACE | 학교 관리자"}; }
 
 export default async function Home() {
+  if (traceEnabled()) return <SchoolPortal enabled />;
   const user = await getChatGPTUser();
-  const allowLocalPreview = process.env.NODE_ENV !== "production";
+  const allowLocalPreview = localDemoEnabled();
   const teacher = schoolSite().mode === "teacher", student = schoolSite().mode === "student";
 
   if (!user && !allowLocalPreview) {

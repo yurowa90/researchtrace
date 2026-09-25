@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import hostingConfig from "./.openai/hosting.json";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
 import { sites } from "./build/sites-vite-plugin";
+import { fileURLToPath } from "node:url";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
@@ -35,7 +36,10 @@ const localBindingConfig = {
     : [],
 };
 
-export default defineConfig(async () => {
+export default defineConfig(async ({ command, mode }) => {
+  const school = process.env.TRACE_BUILD_TARGET === "school";
+  const schoolD1 = school && process.env.TRACE_BUILD_STORAGE === "d1";
+  const localDemo = command === "serve" && mode === "development" && process.env.TRACE_ENABLE_LOCAL_DEMO === "true";
   // Use Miniflare's local Request.cf placeholder unless fetching is requested.
   process.env.CLOUDFLARE_CF_FETCH_ENABLED ??= "false";
   process.env.WRANGLER_SEND_METRICS ??= "false";
@@ -57,11 +61,16 @@ export default defineConfig(async () => {
     },
     plugins: [
       vinext(),
-      sites({ mockAuth: !managedLinux }),
+      ...(school ? [] : [sites({ mockAuth: !managedLinux })]),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
-        config: localBindingConfig,
+        config: school ? {
+          name:schoolD1?"researchtrace-school-d1-preview":"researchtrace-school",
+          main:"vinext/server/fetch-handler",compatibility_date:"2026-05-15",compatibility_flags:["nodejs_compat"],
+          vars:{TRACE_AUTH_MODE:"google",...(schoolD1?{TRACE_SCHOOL_STORAGE:"d1"}:{})},
+          ...(schoolD1?{d1_databases:[{binding:"TRACE_SCHOOL_DB",database_name:"trace-school-local",database_id:"00000000-0000-4000-8000-000000000001",migrations_dir:fileURLToPath(new URL("./migrations/trace-school",import.meta.url))}]}:{}),
+        } : { ...localBindingConfig, vars: localDemo ? { TRACE_ENABLE_LOCAL_DEMO: "true" } : {} },
       }),
     ],
   };

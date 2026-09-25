@@ -12,7 +12,7 @@ import {schoolSite} from '../lib/site-runtime.ts';
 class MemoryD1 {
  sql=new DatabaseSync(':memory:');
  constructor(){this.sql.exec('PRAGMA foreign_keys=ON');for(const n of readdirSync(new URL('../drizzle/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())this.sql.exec(readFileSync(new URL('../drizzle/'+n,import.meta.url),'utf8'));}
- prepare(query){const db=this;const make=params=>({bind(...args){return make(args);},async raw(){const s=db.sql.prepare(query);s.setReturnArrays(true);return s.all(...params);},async all(){return{success:true,results:db.sql.prepare(query).all(...params),meta:{}};},async run(){db.sql.prepare(query).run(...params);return{success:true,results:[],meta:{}};}});return make([]);}
+ prepare(query){const {sql}=this;const make=params=>({bind(...args){return make(args);},async raw(){const s=sql.prepare(query);s.setReturnArrays(true);return s.all(...params);},async all(){return{success:true,results:sql.prepare(query).all(...params),meta:{}};},async run(){sql.prepare(query).run(...params);return{success:true,results:[],meta:{}};}});return make([]);}
  async batch(queries){this.sql.exec('BEGIN');try{const result=[];for(const q of queries)result.push(await q.all());this.sql.exec('COMMIT');return result;}catch(e){this.sql.exec('ROLLBACK');throw e;}}
 }
 const login=n=>({userId:n,email:`${n}@example.test`,displayName:n});

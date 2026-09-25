@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { BookOpenText, Compass, FileText, GraduationCap, LayoutDashboard, MessageSquareText, NotebookPen, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,11 @@ const researchTabs=[["fingerprint","연구지문"],["academics","교과·성적"
 type Access="loading"|"ready"|"choose"|"unlinked"|"setup"|"pending"|"forbidden"|"login"|"error";
 type Ready=Extract<StudentReport,{state:"ready"}>;
 
-export function StudentPortal({adminUrl}:{adminUrl:string|null}) {
+export function StudentPortal({adminUrl,basePath="/"}:{adminUrl:string|null;basePath?:string}) {
   const [report,setReport]=React.useState<StudentReport|null>(null),[access,setAccess]=React.useState<Access>("loading"),[error,setError]=React.useState("");
   const [view,setView]=React.useState<StudentView>("home"),[entryKey,setEntryKey]=React.useState<string|undefined>(),[refreshing,setRefreshing]=React.useState(false),[busy,setBusy]=React.useState(false);
   const requested=React.useRef<number|undefined>(undefined),requestSeq=React.useRef(0),lock=React.useRef(false),readyRef=React.useRef<Ready|null>(null);
-  readyRef.current=report?.state==="ready"?report:null;
+  React.useEffect(()=>{readyRef.current=report?.state==="ready"?report:null;},[report]);
   const load=React.useCallback(async(id=requested.current)=>{
     const sequence=++requestSeq.current;setRefreshing(true);
     try {
@@ -38,10 +39,12 @@ export function StudentPortal({adminUrl}:{adminUrl:string|null}) {
   },[]);
   React.useEffect(()=>{
     const sync=()=>{const p=new URLSearchParams(window.location.search),v=p.get("view"),raw=p.get("student");setView(isStudentView(v)?v:"home");setEntryKey(p.get("entry")||undefined);requested.current=raw===null?undefined:Number(raw);setReport(null);setAccess("loading");void load();};
-    sync();window.addEventListener("popstate",sync);return()=>{requestSeq.current++;window.removeEventListener("popstate",sync);};
+    const invalidate=()=>{requestSeq.current++;};
+    sync();window.addEventListener("popstate",sync);return()=>{invalidate();window.removeEventListener("popstate",sync);};
   },[load]);
-  const navigate:StudentNavigate=(next,key)=>{setView(next);setEntryKey(key);window.history.pushState(null,"",studentUrl(next,requested.current,key));window.scrollTo({top:0});};
-  const navigateRef=React.useRef(navigate);navigateRef.current=navigate;
+  const navigate:StudentNavigate=React.useCallback((next,key)=>{setView(next);setEntryKey(key);window.history.pushState(null,"",basePath+studentUrl(next,requested.current,key).slice(1));window.scrollTo({top:0});},[basePath]);
+  const navigateRef=React.useRef(navigate);
+  React.useEffect(()=>{navigateRef.current=navigate;},[navigate]);
   React.useEffect(()=>{
     const context=(document as Document&{modelContext?:{registerTool:(tool:Record<string,unknown>,options?:{signal:AbortSignal})=>void|Promise<void>}}).modelContext;
     if(!context?.registerTool)return;
@@ -56,7 +59,7 @@ export function StudentPortal({adminUrl}:{adminUrl:string|null}) {
     catch(e){toast.error(e instanceof Error?e.message:"저장하지 못했습니다.");throw e;}
     finally{lock.current=false;setBusy(false);}
   };
-  const choose=(id:number)=>{requested.current=id;setReport(null);setAccess("loading");setView("home");setEntryKey(undefined);window.history.pushState(null,"",studentUrl("home",id));void load(id);};
+  const choose=(id:number)=>{requested.current=id;setReport(null);setAccess("loading");setView("home");setEntryKey(undefined);window.history.pushState(null,"",basePath+studentUrl("home",id).slice(1));void load(id);};
   if(report?.state==="choose")return <main className="min-h-screen bg-[#f5f7fb] p-5 sm:p-10"><div className="mx-auto max-w-3xl space-y-6"><StudentHeading eyebrow="TRACE · 관리자 학생 화면 확인" title="열람할 학생을 선택하세요">학생에게 공유되는 자료만 확인합니다. 기록 작성과 교사 피드백은 해당 관리 화면을 이용하세요.</StudentHeading><div className={studentCard}>{report.choices.length?<ul className="divide-y">{report.choices.map(s=><li key={s.id}><button className="flex w-full flex-wrap justify-between gap-2 py-4 text-left hover:text-[#5466a8]" onClick={()=>choose(s.id)}><span className="font-medium">{s.name} · {s.studentNumber}</span><span className="text-sm text-[#627086]">{s.className}</span></button></li>)}</ul>:<p>등록된 학생이 없습니다. 관리자 사이트에서 명단을 먼저 등록하세요.</p>}</div>{adminUrl&&<a className="inline-block text-sm underline" href={adminUrl}>관리자 사이트</a>}</div></main>;
   if(report?.state!=="ready")return <StudentAccess state={access} error={error} retry={()=>void load()} busy={refreshing}/>;
   const {data,readOnly}=report,student=data.students[0],research=researchTabs.some(([id])=>id===view),disabled=busy||refreshing||!!error||readOnly||report.storage==="migrating";
@@ -65,10 +68,10 @@ export function StudentPortal({adminUrl}:{adminUrl:string|null}) {
   const panels:Record<StudentView,React.ReactNode>={
     home:<StudentHome data={data} navigate={navigate} readOnly={readOnly}/>,journal:<StudentJournal key={student.id} data={data} entryKey={entryKey} navigate={navigate} onSave={save} busy={disabled} readOnly={readOnly} onHistory={history}/>,feedback:<StudentFeedback data={data} navigate={navigate}/>,guide:<StudentGuide navigate={navigate}/>,
     fingerprint:<FingerprintView {...selection} staff={false} busy onActivate={async()=>undefined}/>,academics:<AcademicsView {...selection}/>,activityReview:<ActivityReviewView {...selection} onNavigate={v=>{if(isStudentView(v))navigate(v);}}/>,evaluation:<EvaluationView {...selection}/>,wiki:<WikiView {...selection}/>,
-    planning:<fieldset disabled={readOnly} className="min-w-0"><PlanningView {...selection} allowAdministration={false} studentMode busy={disabled} onSave={save}/></fieldset>,records:<RecordsView {...selection} staff={false} onUploaded={async()=>{await load();}}/>,
+    planning:<PlanningView {...selection} allowAdministration={false} studentMode readOnly={readOnly} busy={busy||refreshing||!!error||report.storage==="migrating"} onSave={save}/>,records:<RecordsView {...selection} staff={false} onUploaded={async()=>{await load();}}/>,
   };
   const buttons=nav.map(n=>{const active=view===n.id||(research&&n.id==="fingerprint");return <button type="button" key={n.id} aria-current={active?"page":undefined} onClick={()=>navigate(n.id)} className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-3 text-left text-sm transition lg:w-full ${active?"bg-[#e2e8fb] font-semibold text-[#253766]":"text-[#bdc7e0] hover:bg-white/10 hover:text-white"}`}><n.icon className="size-[18px]"/>{n.label}</button>;});
-  return <div className="min-h-screen bg-[#f5f7fb] text-[#253149]"><Toaster position="top-right" richColors/><aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] flex-col bg-[#25314d] p-4 text-white lg:flex"><a href="/" className="flex items-center gap-3 px-3 py-4"><BookOpenText className="size-7 text-[#b6c5ef]"/><div><p className="text-xl font-semibold tracking-tight">TRACE</p><p className="mt-1 text-xs text-[#bdc7e0]">나의 탐구 기록</p></div></a><nav aria-label="학생 주요 메뉴" className="mt-7 flex-1 space-y-1">{buttons}</nav><div className="border-t border-white/15 px-3 pt-4 text-xs leading-6 text-[#bdc7e0]"><p>{readOnly?"관리자 · 학생 화면 확인":`${student.name} · ${student.studentNumber}`}</p><p>나의 질문에서 시작되는 탐구</p><a href="/signout-with-chatgpt?return_to=%2F" target="_top" className="mt-2 inline-block underline">로그아웃</a></div></aside>
+  return <div className="min-h-screen bg-[#f5f7fb] text-[#253149]"><Toaster position="top-right" richColors/><aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] flex-col bg-[#25314d] p-4 text-white lg:flex"><Link href={readOnly?basePath+studentUrl("home",student.id).slice(1):basePath} onNavigate={()=>{setView("home");setEntryKey(undefined);requested.current=readOnly?student.id:undefined;void load();}} className="flex items-center gap-3 px-3 py-4"><BookOpenText className="size-7 text-[#b6c5ef]"/><div><p className="text-xl font-semibold tracking-tight">TRACE</p><p className="mt-1 text-xs text-[#bdc7e0]">나의 탐구 기록</p></div></Link><nav aria-label="학생 주요 메뉴" className="mt-7 flex-1 space-y-1">{buttons}</nav><div className="border-t border-white/15 px-3 pt-4 text-xs leading-6 text-[#bdc7e0]"><p>{readOnly?"관리자 · 학생 화면 확인":`${student.name} · ${student.studentNumber}`}</p><p>나의 질문에서 시작되는 탐구</p><a href="/signout-with-chatgpt?return_to=%2F" target="_top" className="mt-2 inline-block underline">로그아웃</a></div></aside>
     <div className="lg:pl-[236px]"><header className="sticky top-0 z-20 border-b border-[#e0e5ed] bg-white/95 backdrop-blur"><div className="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-7"><span className="mr-auto font-semibold">TRACE <span className="ml-2 text-sm font-normal text-[#627086]">나의 탐구 기록</span></span><span className="text-sm text-[#627086]">{student.name} · {data.classes[0]?.name}</span><Button variant="outline" size="sm" disabled={refreshing||busy} onClick={()=>void load()}><RefreshCw className={refreshing?"animate-spin":""}/>{refreshing?"확인 중":"새로고침"}</Button><a href="/signout-with-chatgpt?return_to=%2F" target="_top" className="text-xs underline lg:hidden">로그아웃</a></div><nav aria-label="학생 모바일 메뉴" className="flex gap-1 overflow-x-auto bg-[#25314d] px-3 py-2 lg:hidden">{buttons}</nav></header>
       <main className="mx-auto max-w-[1360px] space-y-6 px-4 py-6 sm:px-7 lg:py-8">
         {readOnly&&<div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#d5def1] bg-[#edf1fc] p-4 text-sm"><span>관리자 열람 화면 · 학생에게 공유되는 자료만 표시합니다.</span><select aria-label="열람할 학생" className="ml-auto min-h-9 max-w-full rounded-lg border bg-white px-2" value={student.id} onChange={e=>choose(Number(e.target.value))}>{report.choices.map(s=><option key={s.id} value={s.id}>{s.className} · {s.studentNumber} · {s.name}</option>)}</select>{adminUrl&&<a className="underline" href={adminUrl}>관리자 사이트</a>}</div>}

@@ -1,3 +1,4 @@
+import { JSON_BODY_LIMITS, readLimitedJson, requestBodyFailure, publicRequestError } from "@/lib/request-body";
 import { ensureViewer } from "@/lib/data";
 import { isSchoolAdmin } from "@/lib/school-permissions";
 import { schoolSite } from "@/lib/site-runtime";
@@ -8,9 +9,9 @@ import { rejectCrossSiteWrite } from "@/lib/request-guard";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 function failure(error: unknown) {
-  const message = error instanceof Error ? error.message : "";
+  const bodyError = requestBodyFailure(error); if (bodyError) return bodyError;
   console.error("school access",error instanceof Error?error.name:"UnknownError");
-  return Response.json({error: message && !/Failed query|D1_ERROR|SQLITE_|constraint|SELECT|INSERT|UPDATE/i.test(message) ? message : "계정 연결을 처리하지 못했습니다. 목록을 다시 불러온 뒤 확인하세요."},{status:400,headers});
+  return Response.json({error: publicRequestError(error, "계정 연결을 처리하지 못했습니다. 목록을 다시 불러온 뒤 확인하세요.")},{status:400,headers});
 }
 export async function GET() {
   try {
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     if(!viewer)return Response.json({error:"로그인이 필요합니다."},{status:401,headers});
     if(!isSchoolAdmin(viewer))return Response.json({error:"학교 관리자만 계정을 연결할 수 있습니다."},{status:403,headers});
     await assertStorageWritable();
-    const body=await request.json() as Record<string,unknown>;
+    const body=await readLimitedJson(request, JSON_BODY_LIMITS.settings);
     if((await getStorageConnection())?.state==="google") {
       const state=await readGoogleState();
       if(body.action==="registerTeacher")registerTeacherIdentity(state,viewer,body);else if(body.action==="registerStudent")registerStudentIdentity(state,viewer,body);else applyIdentityReview(state,viewer,body);

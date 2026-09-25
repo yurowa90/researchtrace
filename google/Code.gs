@@ -12,13 +12,11 @@ function setupTrace() {
   if (typeof Sheets === 'undefined') throw new Error('왼쪽 서비스 +에서 Google Sheets API를 추가한 뒤 다시 실행하세요.');
   Sheets.Spreadsheets.get(TRACE_CONFIG.spreadsheetId, { fields: 'spreadsheetId' });
   SpreadsheetApp.openById(TRACE_CONFIG.spreadsheetId);
-  ['folderId', 'recordsFolderId', 'referencesFolderId', 'resultsFolderId', 'backupsFolderId'].forEach(k => {
-    const folder = DriveApp.getFolderById(TRACE_CONFIG[k]);
-    if (folder.getOwner().getEmail().toLowerCase() !== owner) throw new Error('폴더 소유자를 확인하세요.');
-    if (folder.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('폴더 공유를 제한됨으로 설정하세요.');
-  });
-  const file = DriveApp.getFileById(TRACE_CONFIG.spreadsheetId);
-  if (file.getOwner().getEmail().toLowerCase() !== owner || file.getSharingAccess() !== DriveApp.Access.PRIVATE) throw new Error('데이터 시트의 소유자·공유를 확인하세요.');
+  try { assertPrivateStorage(TRACE_CONFIG); } catch (error) {
+    if (error.message === 'PRIVATE_STORAGE_REQUIRED') throw new Error('지정한 모든 폴더와 데이터 시트는 소유자만 접근할 수 있어야 합니다. 사용자·그룹·상속 공유와 웹 게시를 확인하세요.');
+    if (error.message === 'DRIVE_ACCESS_CHECK_FAILED') throw new Error('Google Drive API를 활성화하고 지정한 저장소의 접근 권한을 확인하세요.');
+    throw error;
+  }
   const lock=LockService.getScriptLock();lock.waitLock(20000);
   try {
     const previous=JSON.parse(p.getProperty('TRACE_CONFIG')||'null');
@@ -53,6 +51,7 @@ function doPost(event) {
     const signature = Utilities.base64Encode(Utilities.computeHmacSha256Signature(envelope.payload, config.secret, Utilities.Charset.UTF_8));
     if (!constantEqual(signature, envelope.signature)) fail('INVALID_SIGNATURE');
     const request = JSON.parse(envelope.payload);
+    if (request.version === 2 && typeof tracePost === 'function') return jsonResponse({ ok: true, data: tracePost(config, request) });
     if (config.homeSiteId && request.homeSiteId !== config.homeSiteId) fail('WRONG_SCHOOL');
     if (request.version !== 1 || !Number.isFinite(request.timestamp) || Math.abs(Date.now() - request.timestamp) > 180000 || !/^[a-f0-9-]{36}$/.test(request.nonce)) fail('EXPIRED_REQUEST');
     lock.waitLock(20000);
@@ -61,7 +60,7 @@ function doPost(event) {
     cache.put(request.nonce, 'used', 600);
     return jsonResponse({ ok: true, data: dispatch(config, request.operation, request.data || {}) });
   } catch (error) {
-    const allowed = ['NOT_CONFIGURED', 'INVALID_REQUEST', 'INVALID_SIGNATURE', 'EXPIRED_REQUEST', 'REPLAY', 'CONFLICT', 'INVALID_STATE', 'MISSING_FILE', 'HASH_MISMATCH', 'UNKNOWN_OPERATION', 'SHEET_EDITED', 'STORAGE_LIMIT', 'WRONG_SCHOOL'];
+    const allowed = ['NOT_CONFIGURED', 'INVALID_REQUEST', 'INVALID_SIGNATURE', 'EXPIRED_REQUEST', 'REPLAY', 'CONFLICT', 'INVALID_STATE', 'MISSING_FILE', 'HASH_MISMATCH', 'UNKNOWN_OPERATION', 'SHEET_EDITED', 'STORAGE_LIMIT', 'WRONG_SCHOOL', 'PRIVATE_STORAGE_REQUIRED', 'DRIVE_ACCESS_CHECK_FAILED', 'FORBIDDEN'];
     return jsonResponse({ ok: false, code: allowed.indexOf(error.message) >= 0 ? error.message : 'GOOGLE_ERROR' });
   } finally { if (lock.hasLock()) lock.releaseLock(); }
 }
@@ -72,6 +71,35 @@ function sheetsApi(config, path, method, body) {
   });
   if (response.getResponseCode() !== 200) fail('GOOGLE_ERROR');
   return JSON.parse(response.getContentText());
+}
+// DriveApp.PRIVATE still allows explicit users and groups. Read the complete ACL,
+// including inherited and published permissions, without changing sharing.
+function assertOwnerOnly(fileId, owner) {
+  let pageToken = '', ownerCount = 0;
+  const seenTokens = [];
+  do {
+    const query = '?pageSize=100&supportsAllDrives=true&includePermissionsForView=published&fields=' + encodeURIComponent('nextPageToken,permissions(type,role,emailAddress,deleted,pendingOwner,view)') + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+    const response = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '/permissions' + query, {
+      method: 'get', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
+    });
+    if (response.getResponseCode() !== 200) fail('DRIVE_ACCESS_CHECK_FAILED');
+    const result = JSON.parse(response.getContentText());
+    if (!Array.isArray(result.permissions)) fail('DRIVE_ACCESS_CHECK_FAILED');
+    result.permissions.forEach(permission => {
+      if (permission.type !== 'user' || permission.role !== 'owner' || typeof permission.emailAddress !== 'string' || permission.emailAddress.toLowerCase() !== owner || permission.deleted || permission.pendingOwner || permission.view) fail('PRIVATE_STORAGE_REQUIRED');
+      ownerCount += 1;
+      if (ownerCount > 1) fail('PRIVATE_STORAGE_REQUIRED');
+    });
+    pageToken = result.nextPageToken || '';
+    if (typeof pageToken !== 'string' || (pageToken && (seenTokens.indexOf(pageToken) >= 0 || seenTokens.length >= 20))) fail('DRIVE_ACCESS_CHECK_FAILED');
+    if (pageToken) seenTokens.push(pageToken);
+  } while (pageToken);
+  if (ownerCount !== 1) fail('PRIVATE_STORAGE_REQUIRED');
+}
+function assertPrivateStorage(config) {
+  const owner = Session.getEffectiveUser().getEmail().toLowerCase();
+  if (owner !== config.ownerEmail.toLowerCase()) fail('PRIVATE_STORAGE_REQUIRED');
+  ['folderId', 'recordsFolderId', 'referencesFolderId', 'resultsFolderId', 'backupsFolderId', 'spreadsheetId'].forEach(key => assertOwnerOnly(config[key], owner));
 }
 function digest(text) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8).map(x => ('0' + (x & 255).toString(16)).slice(-2)).join(''); }
 function tableDigest(tables, columns) {
@@ -178,7 +206,7 @@ function putFile(config, data) {
   return { sizeBytes: bytes.length, sha256: hash };
 }
 function dispatch(config, operation, data) {
-  if (operation === 'health') { readState(config); return { version: 1, spreadsheetId: config.spreadsheetId, folderId: config.folderId, ownerEmail: Session.getEffectiveUser().getEmail(), schemaTables:Object.keys(config.columns), schemaColumns:config.columns, homeSiteId:config.homeSiteId||null, fileVerificationVersion:1 }; }
+  if (operation === 'health') { assertPrivateStorage(config); readState(config); return { version: 1, spreadsheetId: config.spreadsheetId, folderId: config.folderId, recordsFolderId:config.recordsFolderId, referencesFolderId:config.referencesFolderId, resultsFolderId:config.resultsFolderId, backupsFolderId:config.backupsFolderId, ownerEmail: Session.getEffectiveUser().getEmail(), schemaTables:Object.keys(config.columns), schemaColumns:config.columns, homeSiteId:config.homeSiteId||null, fileVerificationVersion:1, accessVerificationVersion:1 }; }
   if (operation === 'backup') return backupState(config);
   if (operation === 'read') return readState(config);
   if (operation === 'commit') return writeState(config, data);
@@ -222,7 +250,7 @@ function backupState(config){
   const state=readState(config),files=fileIndex(config).rows;
   const body=JSON.stringify({format:'trace-private-backup-v1',createdAt:new Date().toISOString(),revision:state.revision,columns:config.columns,tables:state.tables,fileIndex:files,contentDigest:tableDigest(state.tables,config.columns)});
   const folder=DriveApp.getFolderById(config.backupsFolderId);
-  if(folder.getSharingAccess()!==DriveApp.Access.PRIVATE)fail('INVALID_STATE');
+  assertOwnerOnly(config.backupsFolderId,config.ownerEmail.toLowerCase());
   const file=folder.createFile(Utilities.newBlob(body,'application/json','TRACE-data-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'));
   return {url:file.getUrl(),revision:state.revision};
 }

@@ -9,10 +9,13 @@ export function scriptHarness() {
   cells._meta=[["key","value"],["revision",0],["digest",""]];cells._files=[["objectKey","driveId","sha256","sizeBytes","originalName","contentType"]];
   const properties=Object.keys(cells).map((title,sheetId)=>({title,sheetId,gridProperties:{rowCount:1000,columnCount:26}}));
   const cache=new Map(),files=new Map();let locked=false,failBatch=false;
+  const permissionPages=new Map(['folderId','recordsFolderId','referencesFolderId','resultsFolderId','backupsFolderId','spreadsheetId'].map(key=>[config[key],[{permissions:[{type:'user',role:'owner',emailAddress:config.ownerEmail}]}]]));
+  const driveRequests=[];
   const cellValue=c=>c?.userEnteredValue?.stringValue??c?.userEnteredValue?.numberValue??c?.userEnteredValue?.boolValue??"";
   const resultObject=value=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(value)});
   const context=vm.createContext({console,Date,JSON,Math,Number,Object,Array,String,Error,
-    PropertiesService:{getScriptProperties:()=>({getProperty:()=>JSON.stringify(config)})},
+    PropertiesService:{getScriptProperties:()=>({getProperty:()=>JSON.stringify(config),setProperty:(_key,value)=>Object.assign(config,JSON.parse(value))})},
+    Sheets:{Spreadsheets:{get:()=>({spreadsheetId:config.spreadsheetId})}},
     LockService:{getScriptLock:()=>({waitLock:()=>{locked=true;},hasLock:()=>locked,releaseLock:()=>{locked=false;}})},
     CacheService:{getScriptCache:()=>({get:key=>cache.get(key),put:(key,value)=>cache.set(key,value)})},
     Session:{getEffectiveUser:()=>({getEmail:()=>config.ownerEmail})},ScriptApp:{getOAuthToken:()=>"fixture-token"},
@@ -22,6 +25,13 @@ export function scriptHarness() {
     SpreadsheetApp:{openById:()=>({getSheetByName:name=>({getDataRange:()=>({getValues:()=>structuredClone(cells[name])}),getSheetId:()=>properties.find(p=>p.title===name).sheetId})})},
     UrlFetchApp:{fetch:(url,options)=>{
       const u=new URL(url);
+      if(u.hostname==='www.googleapis.com'&&u.pathname.startsWith('/drive/v3/files/')){
+        driveRequests.push({url,options});
+        const id=decodeURIComponent(u.pathname.split('/')[4]),pages=permissionPages.get(id),page=pages?.[Number(u.searchParams.get('pageToken')||0)];
+        if(!page)return{getResponseCode:()=>404};
+        if(page.status)return{getResponseCode:()=>page.status};
+        return resultObject(page);
+      }
       if(u.pathname.endsWith("values:batchGet"))return resultObject({valueRanges:u.searchParams.getAll("ranges").map(range=>({values:structuredClone(cells[range.match(/^'([^']+)'/)[1]])}))});
       if(u.pathname.includes("/values/")){const range=decodeURIComponent(u.pathname.split("/values/")[1]);const name=range.match(/^'([^']+)'/)[1];return resultObject({values:[structuredClone(cells[name][0])]});}
       if(u.pathname.endsWith(":batchUpdate")){
@@ -47,5 +57,5 @@ export function scriptHarness() {
     return{postData:{contents:JSON.stringify({payload,signature:createHmac("sha256",config.secret).update(payload).digest("base64")})}};
   }
   const send=event=>JSON.parse(context.doPost(event).text);
-  return{context,config,cells,files,properties,request,send,failNextBatch:()=>{failBatch=true;}};
+  return{context,config,cells,files,properties,permissionPages,driveRequests,request,send,failNextBatch:()=>{failBatch=true;}};
 }

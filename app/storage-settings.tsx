@@ -13,12 +13,24 @@ async function settingsAction(action: string, extra: Record<string,unknown>={}) 
   const response=await fetch("/api/storage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
   const value=await response.json() as {error?:string;code?:string;total?:number;url?:string;updated?:boolean;sharedConfig?:string;migrationId?:string;migrationPhase?:MigrationPhase};if(!response.ok)throw new Error(value.error||"연결 설정을 완료하지 못했습니다.");return value;
 }
+async function readStorageSettings(signal?:AbortSignal) {
+  const response=await fetch("/api/storage",{cache:"no-store",signal});
+  const value=await response.json() as Status & {error?:string};
+  if(!response.ok)throw new Error(value.error||"연결 설정을 읽지 못했습니다.");
+  return value;
+}
 export function StorageSettings({onChanged}:{onChanged:()=>Promise<void>}) {
   const [status,setStatus]=React.useState<Status|null>(null),[error,setError]=React.useState(""),[endpoint,setEndpoint]=React.useState(""),[code,setCode]=React.useState(""),[busy,setBusy]=React.useState(false),[progress,setProgress]=React.useState("");
   const [backupReceipt,setBackupReceipt]=React.useState("");
   const lock=React.useRef(false);
-  const refresh=React.useCallback(async()=>{const response=await fetch("/api/storage",{cache:"no-store"});const value=await response.json() as Status & {error?:string};if(!response.ok)throw new Error(value.error);setStatus(value);setEndpoint(value.endpoint);},[]);
-  React.useEffect(()=>{void refresh().catch(e=>setError(e.message));},[refresh]);
+  const refresh=React.useCallback(async()=>{const value=await readStorageSettings();setStatus(value);setEndpoint(value.endpoint);},[]);
+  React.useEffect(()=>{
+    const abort=new AbortController();
+    readStorageSettings(abort.signal).then(value=>{
+      if(!abort.signal.aborted){setStatus(value);setEndpoint(value.endpoint);}
+    }).catch(e=>{if(!abort.signal.aborted)setError(e instanceof Error?e.message:"연결 설정을 읽지 못했습니다.");});
+    return()=>abort.abort();
+  },[]);
   const run=async(task:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError("");try{await task();await refresh();}catch(e){setError(e instanceof Error?e.message:"연결 설정을 완료하지 못했습니다.");await refresh().catch(()=>undefined);}finally{lock.current=false;setBusy(false);}};
   const migrate=async()=>{
     const result=await settingsAction("start",{backupReceipt,migrationId:status?.migrationId});

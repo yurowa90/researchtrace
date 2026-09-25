@@ -1,7 +1,7 @@
 import { and, eq, lte } from "drizzle-orm";
 import { getDb } from "@/db";
 import { storageConnection } from "@/db/schema";
-import { bridgeCall, GoogleConflictError, type StorageConnection } from "@/lib/google-bridge";
+import { assertGoogleRequestSize, bridgeCall, GoogleConflictError, type StorageConnection } from "@/lib/google-bridge";
 import { assertGoogleHealth, type GoogleHealth } from "@/lib/google-health";
 import type { GoogleLocations } from "@/lib/google-locations";
 import { legacyFiles, legacySchoolRows, schoolDigestInput } from "@/lib/storage-migration";
@@ -46,6 +46,10 @@ export async function finishStorageTransition(config: StorageConnection, locatio
     const current = await bridgeCall<SchoolState>("read", {}, config);
     if (current.revision === 0 && tableNames.some(name => current.tables[name]?.length !== 0)) throw new Error("대상 시트에 다른 자료가 있어 덮어쓰기를 중단했습니다.");
     if (current.revision !== 0 && schoolDigestInput(current.tables) !== schoolDigestInput(tables)) throw new Error("대상 자료가 기존 기록과 다릅니다. 저장소를 전환하지 않았습니다.");
+    // Reject a known oversized request before entering the point of no return.
+    // An already uncertain commit remains frozen; a verified remote copy needs
+    // no new commit and must still be recoverable even if it exceeds this limit.
+    if (current.revision === 0) assertGoogleRequestSize("commit", { expectedRevision: 0, tables });
     // Persist the point of no return BEFORE calling the remote commit. A lost
     // response may already have committed; cancellation must never unfreeze D1.
     await renew("committing");

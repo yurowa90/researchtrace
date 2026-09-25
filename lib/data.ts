@@ -1,6 +1,8 @@
+import { defaultClassSubjects, studentRegistrationValues, assertStudentRegistrationAvailable, activityValues, threadValues, fingerprintEditValues, fingerprintReviewValues } from "@/lib/portal-action-values";
 import { hydrateProfileDetails, profileEvidenceIssues } from "@/lib/profile-evidence";
 import { ensureLegacyIdentity, ensureSharedIdentity, type SchoolViewer } from "@/lib/school-identities";
 import { schoolSite } from "@/lib/site-runtime";
+import { localDemoEnabled } from "@/lib/local-demo";
 import { approvedSchoolRole, assertSingleStudentLink, canAccessSchoolStudent, canManageSchoolClass, isSchoolStaff } from "@/lib/school-permissions";
 import { guidanceForPortal } from "@/lib/guidance-store";
 import type { PortalData } from "@/lib/portal-types";
@@ -90,7 +92,7 @@ export async function ensureViewer(): Promise<Viewer | null> {
   const site = schoolSite(), connection = await getStorageConnection();
   if (connection?.state === "google") return ensureSharedIdentity(auth, site);
   const viewer = await ensureLegacyIdentity(auth, site, connection?.state !== "migrating");
-  if (process.env.NODE_ENV !== "production" && auth.userId === "local-demo-teacher" && viewer.role === "admin" && connection?.state !== "migrating") {
+  if (localDemoEnabled() && auth.userId === "local-demo-teacher" && viewer.role === "admin" && connection?.state !== "migrating") {
     const [workspace] = await getDb().select({ id: classes.id }).from(classes).where(eq(classes.teacherId, viewer.id)).limit(1);
     if (!workspace) await seedTeacherWorkspace(viewer.id);
   }
@@ -485,33 +487,19 @@ export async function performPortalAction(viewer: Viewer, body: Record<string, u
         inviteCode: `TRACE-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
       })
       .returning();
-    await db.insert(subjects).values([
-      {
-        classId: classroom.id,
-        name: "통합과학",
-        color: "#2457d6",
-        sortOrder: 1,
-      },
-      {
-        classId: classroom.id,
-        name: "과학탐구실험",
-        color: "#0d8b72",
-        sortOrder: 2,
-      },
-      {
-        classId: classroom.id,
-        name: "생명과학",
-        color: "#8a4fd3",
-        sortOrder: 3,
-      },
-    ]);
+    await db.insert(subjects).values(defaultClassSubjects.map(subject => ({ ...subject, classId: classroom.id })));
     return { ok: true, classroom };
   }
 
   if (action === "addStudent") {
     const classId = numericId(body.classId, "학급");
     await teacherClass(viewer, classId);
-    const email = optionalText(body.email, 320).toLowerCase() || null;
+    const values = studentRegistrationValues(body), email = values.email;
+    const existing = await db.select({ classId: students.classId, studentNumber: students.studentNumber, email: students.email }).from(students).where(or(
+      and(eq(students.classId, classId), eq(students.studentNumber, values.studentNumber)),
+      email ? sql`lower(${students.email}) = ${email}` : undefined,
+    ));
+    assertStudentRegistrationAvailable(values, existing, classId);
     let account: (typeof users.$inferSelect) | undefined;
     if (email) {
       [account] = await db.select().from(users).where(eq(users.email, email)).limit(1);
@@ -527,9 +515,7 @@ export async function performPortalAction(viewer: Viewer, body: Record<string, u
     const insert = db.insert(students).values({
       classId,
       userId: account?.id ?? null,
-      studentNumber: requiredText(body.studentNumber, "학번", 30),
-      name: requiredText(body.name, "이름", 80),
-      email,
+      ...values,
     }).returning();
     const [student] = account
       ? (await db.batch([
@@ -685,12 +671,7 @@ export async function performPortalAction(viewer: Viewer, body: Record<string, u
       studentId,
       subjectId,
       createdBy: viewer.id,
-      title: requiredText(body.title, "활동 제목", 180),
-      activityType: requiredText(body.activityType, "활동 유형", 60),
-      activityDate: requiredText(body.activityDate, "활동 날짜", 10),
-      rawText: requiredText(body.rawText, "활동 원문", 20_000),
-      sourceNote: optionalText(body.sourceNote, 600),
-      status: "submitted",
+      ...activityValues(body),
     }).returning();
     return { ok: true, activity };
   }
@@ -738,27 +719,15 @@ export async function performPortalAction(viewer: Viewer, body: Record<string, u
     if (!row || (viewer.role !== "admin" && row.classroom.teacherId !== viewer.id)) throw new Error("이 분석 지문을 검토할 수 없습니다.");
 
     if (action === "updateFingerprint") {
-      const asArray = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim()).slice(0, 20) : [];
       await db.update(fingerprints).set({
-        summary: requiredText(body.summary, "요약", 1_000),
-        keywordsJson: JSON.stringify(asArray(body.keywords)),
-        methodsJson: JSON.stringify(asArray(body.methods)),
-        evidenceJson: JSON.stringify(asArray(body.evidence)),
-        competenciesJson: JSON.stringify(asArray(body.competencies)),
-        questionsJson: JSON.stringify(asArray(body.questions)),
-        subjectLinksJson: JSON.stringify(asArray(body.subjectLinks)),
+        ...fingerprintEditValues(body),
         updatedAt: new Date().toISOString(),
       }).where(eq(fingerprints.id, fingerprintId));
       return { ok: true };
     }
 
     const approved = action === "approveFingerprint";
-    await db.update(fingerprints).set({
-      status: approved ? "approved" : "returned",
-      approvedBy: approved ? viewer.id : null,
-      approvedAt: approved ? new Date().toISOString() : null,
-      updatedAt: new Date().toISOString(),
-    }).where(eq(fingerprints.id, fingerprintId));
+    await db.update(fingerprints).set(fingerprintReviewValues(approved, viewer.id, new Date().toISOString())).where(eq(fingerprints.id, fingerprintId));
     await db.update(activities).set({ status: approved ? "approved" : "returned", updatedAt: new Date().toISOString() }).where(eq(activities.id, row.activity.id));
     return { ok: true };
   }
@@ -769,9 +738,7 @@ export async function performPortalAction(viewer: Viewer, body: Record<string, u
     await accessibleStudent(viewer, studentId);
     const [thread] = await db.insert(inquiryThreads).values({
       studentId,
-      title: requiredText(body.title, "탐구 흐름 제목", 160),
-      focusQuestion: requiredText(body.focusQuestion, "중심 질문", 500),
-      status: "developing",
+      ...threadValues(body),
     }).returning();
     return { ok: true, thread };
   }

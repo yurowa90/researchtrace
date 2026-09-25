@@ -20,7 +20,7 @@ import {guidancePayloadSchema} from '../lib/guidance.ts';
 class MemoryD1 {
  sql=new DatabaseSync(':memory:');
  constructor(beforeSafetyMigration=false){this.sql.exec('PRAGMA foreign_keys=ON');for(const n of readdirSync(new URL('../drizzle/',import.meta.url)).filter(n=>n.endsWith('.sql')&&(!beforeSafetyMigration||!n.startsWith('0008_'))).sort())this.sql.exec(readFileSync(new URL('../drizzle/'+n,import.meta.url),'utf8'));}
- prepare(query){const db=this;const make=params=>({bind(...args){return make(args);},async raw(){const s=db.sql.prepare(query);s.setReturnArrays(true);return s.all(...params);},async all(){return{success:true,results:db.sql.prepare(query).all(...params),meta:{}};},async run(){db.sql.prepare(query).run(...params);return{success:true,results:[],meta:{}};}});return make([]);}
+ prepare(query){const {sql}=this;const make=params=>({bind(...args){return make(args);},async raw(){const s=sql.prepare(query);s.setReturnArrays(true);return s.all(...params);},async all(){return{success:true,results:sql.prepare(query).all(...params),meta:{}};},async run(){sql.prepare(query).run(...params);return{success:true,results:[],meta:{}};}});return make([]);}
  batchQueue=Promise.resolve();
  batch(queries){const run=async()=>{this.sql.exec('BEGIN');try{const results=[];for(const q of queries)results.push(await q.all());this.sql.exec('COMMIT');return results;}catch(e){this.sql.exec('ROLLBACK');throw e;}};const result=this.batchQueue.then(run);this.batchQueue=result.catch(()=>{});return result;}
 }
@@ -154,7 +154,7 @@ test('student onboarding can approve an existing pending student account without
  assert.equal(state.tables.users.length,2);assert.equal(student.userId,pupil.id);assert.equal(identity.userId,pupil.id);assert.equal(pupil.status,'approved');assert.equal(pupil.authUserId,'pupil');
 });
 test('secondary student onboarding and API writes persist through the shared Google revision boundary',async()=>{
- const env=globalThis.__portalTestEnv,originalFetch=globalThis.fetch;const {state,admin,other}=googleFixture();state.homeSiteId='home';
+ const env=globalThis.__portalTestEnv,originalFetch=globalThis.fetch;const {state,other}=googleFixture();state.homeSiteId='home';
  env.TRACE_PORTAL_MODE='student';env.TRACE_HOME_SITE_ID='home';env.TRACE_SHARED_GOOGLE_CONNECTION=JSON.stringify({homeSiteId:'home',secret:'a'.repeat(64),endpoint:'https://script.google.com/macros/s/'+'a'.repeat(24)+'/exec'});
  const site=schoolSite();resolveGoogleIdentity(state,login('owner'),{...site,isHome:true});let commits=0;
  try{

@@ -11,6 +11,30 @@ export class SharedStorageSetupError extends Error {
 export class GoogleConflictError extends Error {
   constructor() { super("다른 변경이 먼저 저장되었습니다. 최신 자료를 불러온 뒤 다시 시도하세요."); this.name = "GoogleConflictError"; }
 }
+// Code.gs limits event.postData.contents.length, which counts UTF-16 code units,
+// including the second JSON encoding around the payload, rather than UTF-8 bytes.
+export const MAX_GOOGLE_REQUEST_CHARACTERS = 32 * 1024 * 1024;
+export class GoogleRequestSizeError extends Error {
+  readonly characters: number;
+  constructor(characters: number) {
+    super("구글 저장소에 한 번에 보낼 수 있는 자료 크기를 초과했습니다. 관리자에게 분할 저장 준비를 요청하세요.");
+    this.name = "GoogleRequestSizeError";
+    this.characters = characters;
+  }
+}
+function googlePayload(operation: string, data: unknown) {
+  const site = schoolSite();
+  return JSON.stringify({ version: 1, operation, timestamp: Date.now(), nonce: crypto.randomUUID(), siteId: site.siteId, homeSiteId: site.homeSiteId, data });
+}
+function assertGooglePayloadSize(payload: string) {
+  // A base64 HMAC-SHA256 signature always has 44 JSON-safe characters.
+  const characters = JSON.stringify({ payload, signature: "A".repeat(43) + "=" }).length;
+  if (characters > MAX_GOOGLE_REQUEST_CHARACTERS) throw new GoogleRequestSizeError(characters);
+  return characters;
+}
+export function assertGoogleRequestSize(operation: string, data: unknown) {
+  return assertGooglePayloadSize(googlePayload(operation, data));
+}
 export async function getStorageConnection() {
   const site = schoolSite();
   if (!site.isHome) {
@@ -45,8 +69,8 @@ export async function bridgeCall<T>(operation: string, data: unknown, connection
   const config = connection ?? await getStorageConnection();
   if (!config?.endpoint || !config.secret) throw new Error("구글 저장소 연결을 먼저 완료하세요.");
   const endpoint = validateGoogleEndpoint(config.endpoint);
-  const site = schoolSite();
-  const payload = JSON.stringify({ version: 1, operation, timestamp: Date.now(), nonce: crypto.randomUUID(), siteId: site.siteId, homeSiteId: site.homeSiteId, data });
+  const payload = googlePayload(operation, data);
+  assertGooglePayloadSize(payload);
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(config.secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = toBase64(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload))));
   const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ payload, signature }), redirect: "follow", signal: AbortSignal.timeout(55_000) });

@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { History,Printer,Search,ArrowRight } from "lucide-react";
+import { History,Printer,ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

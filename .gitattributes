@@ -1,0 +1,2 @@
+# Spreadsheet templates keep CRLF when checked out; Git stores normalized text.
+public/templates/*.csv text eol=crlf

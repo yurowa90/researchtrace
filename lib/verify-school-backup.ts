@@ -1,7 +1,10 @@
+import type { BackupManifest } from "./school-backup";
+import type { SchoolRows } from "./school-tables";
+
 const decoder = new TextDecoder();
 const format = "trace-school-backup-v1";
 async function hash(bytes: Uint8Array) { return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)), b => b.toString(16).padStart(2, "0")).join(""); }
-export async function verifySchoolBackup(bytes: Uint8Array) {
+export async function readVerifiedSchoolBackup(bytes: Uint8Array) {
   if (!globalThis.crypto?.subtle) throw new Error("백업 검증에는 보안 연결이 필요합니다. HTTPS 주소로 사이트를 열고 다시 시도하세요.");
   if (bytes.length < 22 || bytes.length > 251 * 1024 * 1024) throw new Error("TRACE 백업 ZIP 파일의 크기를 확인하세요.");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), end = bytes.length - 22;
@@ -48,5 +51,15 @@ export async function verifySchoolBackup(bytes: Uint8Array) {
     seen.add(file.objectKey); names.add(file.name);
   }
   need(seen.size === expectedFiles.size, "백업에서 빠진 원본 파일이 있습니다.");
-  return { capturedAt: String(manifest.capturedAt), storage: String(manifest.storage), tableCount: counts.length, rowCount: counts.reduce((n, [, count]) => n + count, 0), fileCount: seen.size, dataSha256: String(manifest.dataFile.sha256) };
+  const summary = { capturedAt: String(manifest.capturedAt), storage: String(manifest.storage), tableCount: counts.length, rowCount: counts.reduce((n, [, count]) => n + count, 0), fileCount: seen.size, dataSha256: String(manifest.dataFile.sha256) };
+  return {
+    summary,
+    manifest: manifest as BackupManifest,
+    data: parsed as { format: string; capturedAt: string; storage: "legacy" | "google"; revision: number | null; columns: Record<string, string[]>; tables: SchoolRows },
+    entries,
+  };
+}
+
+export async function verifySchoolBackup(bytes: Uint8Array) {
+  return (await readVerifiedSchoolBackup(bytes)).summary;
 }
