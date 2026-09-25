@@ -7,6 +7,7 @@ Claude Code와 Codex가 같은 제품 요구사항을 유지하기 위한 규칙
 1. `README.md`: 현재 학교 모드와 레거시 구분, 코드 지도, 실행 명령.
 2. `docs/PRODUCT_REQUIREMENTS.md`: 확정한 제품·권한·사용 흐름.
 3. `docs/DEVELOPMENT_HANDOFF.md`: 최신 로컬/배포 상태, 미완료 작업, 협업 인계.
+4. `docs/ROADMAP.md`: 작업 순서, Codex·Claude 역할 분담, 사용자 승인 지점. 다음 항목을 여기서 확인한다.
 
 날짜별 운영 문서는 당시의 기록이다. 오래된 학교 비밀번호·Sites 분리 배포 정책을 복원하지 않는다. 요구사항과 실제 코드가 다르면 차이를 보고하고 요청 범위에서 해결한다.
 
