@@ -9,6 +9,10 @@ export function isFeedbackOpen() {
   return isTeacherPilot() || runtimeValue("TRACE_FEEDBACK_MODE") === "open";
 }
 
+export function schoolPortalFlags() {
+  return { pilot: isTeacherPilot(), feedback: isFeedbackOpen() };
+}
+
 export const pilotFilesUnavailable =
   "교사 프로토타입에서는 학생부 PDF 업로드·다운로드를 제공하지 않습니다. 시트 양식과 모의 서류평가를 이용해 주세요.";
 export const pilotLibraryUnavailable =

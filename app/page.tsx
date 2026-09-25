@@ -7,6 +7,7 @@ import { localDemoEnabled } from "@/lib/local-demo";
 import { Button } from "@/components/ui/button";
 import { BookOpenText, LockKeyhole } from "lucide-react";
 import { traceEnabled } from "@/lib/trace/config";
+import { schoolPortalFlags } from "@/lib/trace/pilot";
 import { SchoolPortal } from "@/app/school/portal";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export async function generateMetadata() {
 }
 
 export default async function Home() {
-  if (traceEnabled()) return <SchoolPortal enabled />;
+  if (traceEnabled()) return <SchoolPortal enabled {...schoolPortalFlags()} />;
   const user = await getChatGPTUser();
   const allowLocalPreview = localDemoEnabled();
   const teacher = schoolSite().mode === "teacher",
