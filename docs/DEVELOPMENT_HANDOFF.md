@@ -52,7 +52,7 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 | 새 그룹 버튼 | 작성란 열기·초점 이동·초기화·실패 입력 유지 개선. 9월 21일 Google 학교 배포 기록 | 실제 운영 배정의 정확성은 별도 확인 |
 | 서류평가·기록 지도 | `review-*`, `record-map-*` 코드와 교사 시험판·검증 문서 존재 | 외부 교사 체험, 실제 구조화 자료 확인·사용성 개선 |
 | 학생부 PDF 탭 | 로컬 `portal.tsx`에 독립 탭·관리자 등록·성공 안내·교사 읽기 전용 구현. 9월 21일 PDF 3개+그룹 2개 브라우저 검사 통과 로그 있음 | 새 탭의 학교 빌드·배포·원격 확인은 완료 근거 없음. 대용량 파일 안정성은 따로 검증 |
-| Drive 학생부 가져오기 | 폴더 구조·파일명 규칙을 메타데이터로 확인했고 사용자가 2026학년도 현재 학번 기준이라고 확인. API 초안 존재 | 화면·Apps Script RPC·통합 검사·설치/배포 미완성. 실제 학생부 복사·등록은 하지 않음 |
+| Drive 학생부 가져오기 | 폴더 구조·파일명 규칙을 메타데이터로 확인했고 사용자가 2026학년도 현재 학번 기준이라고 확인. API 초안은 배포본에서 제거(아래 §4.2 복원 위치 참조) | 화면·Apps Script RPC·통합 검사·설치/배포 미완성. 실제 학생부 복사·등록은 하지 않음 |
 | 실제 자료 D1 이전 | 무료 범위 후보 개발·가상 검증만 승인됨 | 운영 이전 보류, 별도 승인과 백업·복구 필요 |
 
 학생부 PDF 보관은 자동 내용 분석을 뜻하지 않는다. 성적·출결·창체·세특 표와 그래프는 [구조화 시트 등록](REVIEW_SHEETS.md)을 사용한다. 대입 자료실의 파일 가져오기와 개인 학생부 연결 기능도 서로 다르다.
@@ -74,6 +74,18 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 - 공개할 소스·문서의 실제 운영 이메일·Google 연결 식별자를 비공개 설정 참조나 가상 값으로 바꿨다. 스테이징 대상의 자격증명 형식·알려진 운영 식별자 패턴 검사와 `git diff --cached --check`를 통과했다. 이 검사는 전체 이력의 비밀 부재나 운영 보안 인증을 뜻하지 않는다.
 - 소유자 연결 CLI는 `TRACE_DRIVE_OWNER_EMAIL`을 비공개 환경에서 지정해야 한다. 기존 운영 계정·자격증명·학생 자료는 변경하지 않았다.
 - 검사 로그는 Git 제외 `work/github-publish-*`에 있으며 GitHub CI 결과는 PR에서 별도로 확인한다. CI 실패 시 로컬 성공만으로 병합하지 않는다.
+
+### 1차 테스터 배포 전 정리 (2026-09-25, 로컬)
+
+- 공개 문서 6개에서 실제 학교명과 운영 Workers 주소를 비공개 설정 참조로 바꿨다. 해당 학교명·운영 도메인 검색은 0건이다. 소유자 문자열의 전체 검색에는 공개 GitHub 링크 4줄이 남는다. 수정 금지된 로드맵의 링크도 포함되므로 전체 문자열 0건 조건은 충족하지 못했다.
+- Drive 학생부 가져오기 API 초안을 삭제하고 README·학생부 문서·아래 §4.2의 상태를 맞췄다. 삭제에 따른 코드 import·테스트 참조 정리는 필요하지 않았다. 복원 대상 커밋의 파일 존재도 확인했다.
+- 의견 수집 조사만 수행했다. 기본 Google 학교 모드에서는 `page.tsx`가 `pilot=false`를 전달하므로 의견 UI가 숨겨지고, `PilotFeedbackService.scope()`는 404로 거부한다. `teacher-review`는 저장소 종류와 무관하게 의견 UI를 열지만 PDF API GET/POST와 자료실 파일·탐색 시작/진행·게시 API를 503으로 막고, 전체 자료실 UI를 숨긴다. 학생 로그인·연구 기록 권한 자체를 바꾸거나 저장소를 D1으로 전환하지는 않는다.
+- 실사용 학교에는 의견 수집 전용 플래그를 따로 두고 페이지/포털의 표시 조건과 서비스의 허용 조건만 연결하는 방식을 권장한다. 교사·관리자 제출, 관리자 목록, 학생 거부, origin·세션·명부 검사는 유지한다. 현재 총 100건 한도와 교사 시험판 전용 버전·문구도 후속 검토 대상이다. 이 기능 코드는 수정하지 않았고 Google 실서비스 저장은 검증하지 않았다.
+- Node 24.19.0 / pnpm 11.25.0. `pnpm lint`, `pnpm typecheck`, `pnpm build:school`, `pnpm check:school-artifact`는 통과했다. 생성된 서버 JS의 삭제 API 경로 참조는 0건이었다.
+- `pnpm test`는 런타임 테스트 대기로 종료되지 않아 중단했다. 뒤에 제한시간 인수를 붙인 시도도 종료되지 않아 중단하고, Node 옵션 위치를 앞에 둔 `pnpm exec node --test-timeout=30000 --import ./tests/register.mjs --test tests/*.test.mjs`로 전체 집계를 얻었다: **852 통과 / 41 실패 / 893개**. D1 런타임 1개·Drive workerd 12개·OAuth workerd 4개는 제한시간 초과와 `listen EPERM 127.0.0.1`, 소유자 연결 24개는 로컬 서버 오류가 감싸진 `CONNECTION_FAILED`였다. 실제 계정 연결을 시도한 결과가 아니다.
+- 전체 `pnpm test:e2e`는 레거시 테스트가 내부에서 금지된 Wrangler CLI를 실행하므로 실행하지 않았다. `pnpm exec node --test --test-concurrency=1 tests/browser/school.test.mjs tests/browser/trace-auth-cookies.test.mjs`로 허용되는 부분을 시도했으며 **0 통과 / 44 실패**였다. 모두 로컬 서버 시작의 `listen EPERM 127.0.0.1`로 막혔다. 레거시 7개는 미실행이다. 샌드박스 우회는 하지 않았다.
+- 이번 로그는 `/tmp/trace-pretester-{lint,typecheck,build,test,test-bounded,test-timeout,e2e}.log`에 있다. 위 실패는 전체 검사 통과나 배포 승인의 근거로 바꾸지 않는다.
+- 네트워크·push·배포·Wrangler CLI·실제 계정/학생 자료·비공개 설정을 사용하지 않았다. 로드맵은 수정하지 않았다.
 
 ## 4. 다음 작업 순서와 완료 기준
 
@@ -99,7 +111,7 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 
 ### 2. 기존 Drive 학생부 가져오기 연결
 
-현재 중단 지점은 `app/api/trace/student-files/route.ts`와 `lib/trace/store.ts`의 RPC 진단명 추가다. route는 관리자 인증·origin 검사 후 `trace.studentFiles`에 `capabilities/start/step/status/cancel/import`를 전달한다. **이 RPC의 Apps Script 처리와 호출 화면은 아직 없다.** 현재 capabilities 오류는 준비 중으로 표시되며 D1·교사 시험판은 지원하지 않는다.
+API 초안은 배포본에서 제거했으며 커밋 `c8b8585`의 `app/api/trace/student-files/route.ts`에서 복원한다. `lib/trace/store.ts`의 RPC 진단명 추가는 유지한다. 제거한 초안은 관리자 인증·origin 검사 후 `trace.studentFiles`에 `capabilities/start/step/status/cancel/import`를 전달하고 capabilities 오류는 준비 중으로 표시하며 D1·교사 시험판은 지원하지 않는 구조였다. **이 RPC의 Apps Script 처리와 호출 화면은 아직 없다.**
 
 예정 구현 위치는 `app/school/student-drive-import.tsx`와 `google/SchoolStudentFiles.gs`이며 아직 생성되지 않았다. Google dispatch·writer lock, 패키지 생성 스크립트와 테스트 harness도 함께 연결해야 한다. API 초안을 배포된 완성 기능으로 취급하지 않는다.
 

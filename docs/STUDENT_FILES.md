@@ -37,7 +37,7 @@ PDF 보관과 성적·출결·창체·세특 구조화 자료는 별개다. PDF 
 
 ## 구현 경계와 완료 기준
 
-구현 중단점은 `app/api/trace/student-files/route.ts`다. 관리자 인증, Google 저장소 여부, 기능 지원 조회, `start/step/status/cancel/import` 요청 검증과 `trace.studentFiles` 호출 틀만 있다. `app/school/student-drive-import.tsx`와 `google/SchoolStudentFiles.gs`는 아직 없으며 RPC가 지원되지 않으면 준비 중 상태를 반환한다. 이 route의 존재는 파일 탐색·매칭·복사 구현 완료를 의미하지 않는다.
+API 초안은 배포본에서 제거했으며, 복원 위치는 개발 인계 §4.2를 따른다. 제거한 `app/api/trace/student-files/route.ts`에는 관리자 인증, Google 저장소 여부, 기능 지원 조회, `start/step/status/cancel/import` 요청 검증과 `trace.studentFiles` 호출 틀만 있었다. `app/school/student-drive-import.tsx`와 `google/SchoolStudentFiles.gs`는 아직 없으며 초안은 RPC가 지원되지 않으면 준비 중 상태를 반환했다. 이 초안은 파일 탐색·매칭·복사 구현 완료를 의미하지 않는다.
 
 현재 Google 학교 저장소에는 학생부 전용 Apps Script RPC가 필요하다. 기존 `SchoolLibrary.gs`의 분할 탐색·버전 확인 방식을 참고하되 공개 자료실의 게시·공개 범위 기능과 분리한다. 큰 PDF를 Google에서 Worker로 내려받아 다시 Google에 올리는 대신 Google 안에서 복사하고 검증된 작은 결과만 전달하는 설계다. Worker와 Apps Script 설치본을 모두 갱신·검증해야 한다.
 
