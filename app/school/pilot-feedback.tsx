@@ -19,7 +19,7 @@ const initial: PilotFeedbackInput = {
   usefulness: null,
 };
 
-export function PilotFeedback({ admin }: { admin: boolean }) {
+export function PilotFeedback({ admin, pilot }: { admin: boolean; pilot: boolean }) {
   const [input, setInput] = useState(initial),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
@@ -90,7 +90,7 @@ export function PilotFeedback({ admin }: { admin: boolean }) {
   }
   return (
     <details className="trace-card">
-      <summary>시험판 사용 의견 보내기</summary>
+      <summary>{pilot ? "시험판 사용 의견 보내기" : "테스터 의견 보내기"}</summary>
       <p>
         어디서 막혔고 어떤 화면을 기대했는지 알려주세요. 학생 이름·학번·학생부 내용·비밀번호 등
         개인정보는 쓰지 마세요. 의견은 관리자만 확인합니다.
@@ -188,7 +188,7 @@ export function PilotFeedback({ admin }: { admin: boolean }) {
             관리자: 수집한 의견 보기
           </button>
           {items && (
-            <section aria-label="수집한 시험판 의견">
+            <section aria-label={pilot ? "수집한 시험판 의견" : "수집한 테스터 의견"}>
               <h3>수집한 의견 {items.length}건</h3>
               {items.length === 0 && <p>아직 제출된 의견이 없습니다.</p>}
               {items.map((item) => (

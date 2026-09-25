@@ -136,7 +136,15 @@ function Issued({ value, onClose }: { value: Result; onClose: () => void }) {
   );
 }
 
-export function SchoolPortal({ enabled, pilot = false }: { enabled: boolean; pilot?: boolean }) {
+export function SchoolPortal({
+  enabled,
+  pilot = false,
+  feedback = false,
+}: {
+  enabled: boolean;
+  pilot?: boolean;
+  feedback?: boolean;
+}) {
   const [view, setView] = useState<View | null>(null),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
@@ -852,7 +860,9 @@ export function SchoolPortal({ enabled, pilot = false }: { enabled: boolean; pil
               }
             />
           )}
-          {pilot && !student && !preview && <PilotFeedback key={view.viewer.id} admin={!!admin} />}
+          {feedback && !student && !preview && (
+            <PilotFeedback key={view.viewer.id} admin={!!admin} pilot={pilot} />
+          )}
           {view.references.length > 0 && (
             <section className="trace-card">
               <h2>기존에 등록한 입학 자료 링크</h2>
