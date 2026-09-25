@@ -4,33 +4,53 @@ import { profileImportSchema, type ProfileImport } from "@/lib/profile-import";
 export function hydrateProfileDetails<T extends { profileSnapshots: PortalData["profileSnapshots"]; profileSections: PortalData["profileSections"]; ontologyEdges: PortalData["ontologyEdges"]; academicCourses: PortalData["academicCourses"]; creditSummaries: PortalData["creditSummaries"]; competencyEvaluations: PortalData["competencyEvaluations"]; evaluationReferences: PortalData["evaluationReferences"]; records: PortalData["records"] }>(data: T, raws: Array<{ id: number; rawJson: string }>): T {
   const profiles = new Map<number, ProfileImport>();
   for (const row of raws) { try { const parsed = profileImportSchema.safeParse(JSON.parse(row.rawJson)); if (parsed.success) profiles.set(row.id, parsed.data); } catch { /* Older results stay visible with unknown provenance. */ } }
+  // Index within each snapshot; never reuse provenance across students/versions.
+  const records = new Map(data.records.map(row => [`${row.studentId}:${row.id}`, row]));
+  const coursePositions = new Map<number, number>();
+  const edgeSources = new Map<number, Map<string, ProfileImport["ontology"]["edges"][number]>>();
+  const creditSources = new Map<number, Map<string, ProfileImport["academicAnalysis"]["creditSummary"][number]>>();
+  const competencySources = new Map<number, Map<string, ProfileImport["evaluationAnalysis"]["competencies"][number]>>();
+  const referenceSources = new Map<number, Map<string, ProfileImport["evaluationAnalysis"]["references"][number]>>();
+  const firstBy = <T,>(rows: T[], key: (row: T) => string) => {
+    const result = new Map<string, T>();
+    for (const row of rows) { const id = key(row); if (!result.has(id)) result.set(id, row); }
+    return result;
+  };
+  for (const [id, profile] of profiles) {
+    edgeSources.set(id, firstBy(profile.ontology.edges, row => JSON.stringify([row.source, row.target, row.relation])));
+    creditSources.set(id, firstBy(profile.academicAnalysis.creditSummary, row => row.subjectGroup));
+    competencySources.set(id, firstBy(profile.evaluationAnalysis.competencies, row => JSON.stringify([row.sourceId, row.competency])));
+    referenceSources.set(id, firstBy(profile.evaluationAnalysis.references, row => row.id));
+  }
   return { ...data,
     profileSnapshots: data.profileSnapshots.map(row => ({ ...row, analysisContext: profiles.get(row.id)?.analysisContext })),
     profileSections: data.profileSections.map(row => {
       const source = profiles.get(row.snapshotId)?.sections[row.sortOrder];
-      const ownRecord = data.records.find(r => r.id === source?.recordId && r.studentId === row.studentId);
+      const ownRecord = records.get(`${row.studentId}:${source?.recordId}`);
       return { ...row, sectionKey: source?.id ?? `legacy-${row.id}`, sourceState: source?.sourceState ?? "unknown", recordId: ownRecord?.id ?? null, page: ownRecord ? source?.page : null, sourceLocation: source?.sourceLocation ?? "" };
     }),
     ontologyEdges: data.ontologyEdges.map(row => {
-      const source = profiles.get(row.snapshotId)?.ontology.edges.find(e => e.source === row.sourceKey && e.target === row.targetKey && e.relation === row.relation);
+      const source = edgeSources.get(row.snapshotId)?.get(JSON.stringify([row.sourceKey, row.targetKey, row.relation]));
       return { ...row, evidenceRefs: source?.evidenceRefs ?? [], sourceState: source?.sourceState ?? "unknown" };
     }),
-    academicCourses: data.academicCourses.map((row, index, all) => {
+    academicCourses: data.academicCourses.map(row => {
       const profile = profiles.get(row.snapshotId);
-      const source = profile?.academicAnalysis.courses[all.slice(0, index).filter(c => c.snapshotId === row.snapshotId).length];
+      const position = coursePositions.get(row.snapshotId) ?? 0;
+      coursePositions.set(row.snapshotId, position + 1);
+      const source = profile?.academicAnalysis.courses[position];
       return { ...row, credits: source ? (profile?.schemaVersion !== "1.2" && source.credits === 0 ? null : source.credits) : (row.credits || null), gradingSystem: source?.gradingSystem ?? "unknown", evidenceRefs: source?.evidenceRefs ?? [] };
     }),
     creditSummaries: data.creditSummaries.map(row => {
-      const p = profiles.get(row.snapshotId), source = p?.academicAnalysis.creditSummary.find(c => c.subjectGroup === row.subjectGroup);
+      const p = profiles.get(row.snapshotId), source = creditSources.get(row.snapshotId)?.get(row.subjectGroup);
       const known = (n: number | null | undefined) => n == null || (p?.schemaVersion !== "1.2" && n === 0) ? null : n;
       return { ...row, completedCredits: known(source ? source.completedCredits : row.completedCredits), selectedCredits: known(source ? source.selectedCredits : row.selectedCredits), plannedCredits: known(source ? source.plannedCredits : row.plannedCredits) };
     }),
     competencyEvaluations: data.competencyEvaluations.map(row => {
-      const source = profiles.get(row.snapshotId)?.evaluationAnalysis.competencies.find(c => c.sourceId === row.sourceKey && c.competency === row.competency);
+      const source = competencySources.get(row.snapshotId)?.get(JSON.stringify([row.sourceKey, row.competency]));
       return { ...row, score: source?.score ?? null, scoreMethod: source?.scoreMethod, evidenceState: source?.evidenceState ?? "partial" };
     }),
     evaluationReferences: data.evaluationReferences.map(row => {
-      const source = profiles.get(row.snapshotId)?.evaluationAnalysis.references.find(r => r.id === row.sourceKey);
+      const source = referenceSources.get(row.snapshotId)?.get(row.sourceKey);
       return { ...row, sha256: source?.sha256, materialRevision: source?.materialRevision, department: source?.department ?? "" };
     }),
   };

@@ -1,0 +1,1103 @@
+import assert from 'node:assert/strict';
+import { before,after,test } from 'node:test';
+import { mkdir,mkdtemp,readdir,cp,symlink,writeFile,rm } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import '../register.mjs';
+const { fixture } = await import('../trace-fixture.mjs');
+
+// Real Vinext browser UI + actual SchoolService with a synthetic Store.
+// OAuth/Drive HTTP boundaries are intercepted; this is not live Google E2E.
+const root=fileURLToPath(new URL('../../',import.meta.url));
+let directory,server,browser,baseURL,log='';
+before(async()=>{
+  await mkdir(resolve(root,'work'),{recursive:true});directory=await mkdtemp(resolve(root,'work/school-browser-'));
+  const excluded=new Set(['node_modules','work','outputs','dist','.git','.next','.vinext','.wrangler','.sites-runtime']);
+  for(const name of await readdir(root)){if(excluded.has(name)||name.startsWith('.env')||name.startsWith('.dev.vars'))continue;await cp(resolve(root,name),resolve(directory,name),{recursive:true});}
+  await symlink(resolve(root,'node_modules'),resolve(directory,'node_modules'),'dir');
+  await mkdir(resolve(directory,'app/pilot-check'),{recursive:true});
+  await writeFile(resolve(directory,'app/pilot-check/page.tsx'),`import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled pilot/>;}`);
+  await writeFile(resolve(directory,'.dev.vars'),'TRACE_AUTH_MODE=google\n',{mode:0o600});
+  const listener=createServer();listener.listen(0,'127.0.0.1');await once(listener,'listening');const port=listener.address().port;await new Promise(r=>listener.close(r));
+  const env={...process.env,NODE_ENV:'development',CHOKIDAR_USEPOLLING:'true',CODEX_SANDBOX:'seatbelt',CLOUDFLARE_CF_FETCH_ENABLED:'false',WRANGLER_SEND_METRICS:'false',WRANGLER_WRITE_LOGS:'false'};
+  for(const key of Object.keys(env))if(key.startsWith('TRACE_'))delete env[key];env.TRACE_BUILD_TARGET='school';
+  server=spawn(process.execPath,[resolve(root,'node_modules/vinext/dist/cli.js'),'dev','--port',String(port)],{cwd:directory,env,stdio:['ignore','pipe','pipe']});
+  server.stdout.on('data',c=>{log=(log+c).slice(-10000);});server.stderr.on('data',c=>{log=(log+c).slice(-10000);});baseURL='http://localhost:'+port;
+  const deadline=Date.now()+60000;while(true){if(server.exitCode!==null)throw new Error(log);try{if((await fetch(baseURL,{signal:AbortSignal.timeout(2000)})).ok)break;}catch{}if(Date.now()>deadline)throw new Error(log);await new Promise(r=>setTimeout(r,250));}
+  browser=await chromium.launch({headless:true});
+},{timeout:90000});
+after(async()=>{await browser?.close();if(server&&server.exitCode===null){server.kill('SIGTERM');await Promise.race([once(server,'exit'),new Promise(r=>setTimeout(r,3000))]);if(server.exitCode===null)server.kill('SIGKILL');}if(directory)await rm(directory,{recursive:true,force:true});});
+async function ui(f,actor,path=''){const page=await browser.newPage({viewport:{width:1360,height:1100}}),errors=[],requests=[];let failSave=false;
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/trace/**',async route=>{const request=route.request(),u=new URL(request.url());requests.push({path:u.pathname,method:request.method()});try{let data;
+    if(u.pathname==='/api/trace/school'){if(request.method()==='GET')data=await f.service.view(actor,u.searchParams.get('student')||undefined,u.searchParams.get('perspective')||undefined,Number(u.searchParams.get('page')||0),u.searchParams.get('archive')==='true');else{if(failSave){failSave=false;return route.fulfill({status:409,json:{error:'동시 저장 충돌'}});}const v=request.postDataJSON();data=await f.service.write(actor.id,v.requestId,v.action,v.input);}}
+    else if(u.pathname==='/api/trace/files'){
+      if(request.method()==='POST')data=await f.service.attach(actor.id,u.searchParams.get('requestId'),u.searchParams.get('student'),Number(u.searchParams.get('year')),u.searchParams.get('name'),new Uint8Array(request.postDataBuffer()),'application/pdf');
+      else{const {bytes}=await f.service.file(actor,u.searchParams.get('student'),u.searchParams.get('id'));return route.fulfill({status:200,contentType:'application/pdf',body:Buffer.from(bytes)});}
+    }
+    else if(u.pathname==='/api/trace/library'){const cursor=u.searchParams.get('cursor')||'2';const body=request.method()==='POST'?request.postDataJSON():{action:u.searchParams.get('action')||'list',cursor:/^\d+$/.test(cursor)?Number(cursor):cursor,query:u.searchParams.get('q')||'',year:Number(u.searchParams.get('year')||0),id:u.searchParams.get('id'),number:Number(u.searchParams.get('number')||0),perspective:u.searchParams.get('perspective')||'',state:u.searchParams.get('state')||''};data=f.libraryRpc?await f.libraryRpc(actor,body):{items:[],nextCursor:null,scan:null};}
+    else if(u.pathname==='/api/trace/review'){const {ReviewService}=await import('../../lib/trace/review-service.ts');const reviews=new ReviewService(f.store,f.secret);if(request.method()==='GET')data=await reviews.view(actor,u.searchParams.get('student'),u.searchParams.get('archive')==='true');else{const v=request.postDataJSON();data=await reviews.write(actor.id,v.requestId,v.studentId,v.action,v.input);}}
+    else if(u.pathname==='/api/trace/record-map'){const {RecordMapService}=await import('../../lib/trace/record-map-service.ts');const maps=new RecordMapService(f.store,f.secret);if(request.method()==='GET')data=await maps.view(actor,u.searchParams.get('student'),u.searchParams.get('archive')==='true');else{const v=request.postDataJSON();data=await maps.write(actor.id,v.requestId,v.studentId,v.action,v.input,actor);}}
+    else if(u.pathname==='/api/trace/review/evidence'){const {EvidenceService}=await import('../../lib/trace/review-evidence.ts');data=await new EvidenceService(f.store).view(actor,u.searchParams.get('student'),Number(u.searchParams.get('revision')),u.searchParams.get('id'),u.searchParams.get('archive')==='true');}
+    else if(u.pathname==='/api/trace/pilot-feedback'){const {PilotFeedbackService}=await import('../../lib/trace/pilot-feedback.ts');const feedback=new PilotFeedbackService(f.store,f.secret);if(request.method()==='GET')data=await feedback.list(actor);else{const v=request.postDataJSON();data=await feedback.submit(actor,v.requestId,v.input);}}
+    else if(u.pathname==='/api/trace/prompt'){const v=request.postDataJSON();data={prompt:await f.service.prompt(actor,v.studentId,v.entryIds)};}
+    else if(u.pathname==='/api/trace/history')data=await f.service.history(actor,u.searchParams.get('student'),u.searchParams.get('entry'),Number(u.searchParams.get('revision')));
+    else return route.fulfill({status:401,json:{error:'로그인이 필요합니다.'}});
+    await route.fulfill({status:200,json:data});
+  }catch(e){await route.fulfill({status:e.status||500,json:{error:e.message}});}});
+  await page.goto(baseURL+path);return{page,errors,requests,failNextSave:()=>{failSave=true;}};
+}
+
+test('D1 library keyset pagination and search work in the school browser UI',{timeout:60000},async t=>{
+  const {d1Fixture}=await import('../trace-d1-fixture.mjs'),{D1Library}=await import('../../lib/trace/d1-library.ts');
+  const {store}=d1Fixture(t),f=await fixture(store),library=new D1Library(store,{});
+  const changes=[];for(let i=0;i<26;i++){
+    const id='synthetic-material-'+String(i).padStart(3,'0');
+    changes.push({key:'library/'+id,revision:0,value:{id,latest:1,published:true,audience:'school'}},{key:'library-version/'+id+'/1',revision:0,value:{id,number:1,title:'가상 대입자료 '+String(i).padStart(3,'0'),university:'가상 대학',category:'모집요강',admissionYear:2027,sourceUrl:'https://university.example.test',checkedAt:'2026-09-20',notes:'합성 검증 문서',audience:'school',publishedAt:'2026-09-20T00:00:00.000Z'}});
+  }
+  await store.commit({id:crypto.randomUUID(),changes});
+  f.libraryRpc=(actor,{id,number,...body})=>{assert.equal(body.action,'list');void id;void number;return library.rpc({...body,actorId:actor.id,version:actor.credentialVersion});};
+  const u=await ui(f,f.admin),page=u.page;
+  await page.getByRole('heading',{name:'가상 대입자료 024',exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'가상 대입자료 025',exact:true}).count(),0);
+  await page.getByRole('button',{name:'다음 자료',exact:true}).click();
+  await page.getByRole('heading',{name:'가상 대입자료 025',exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'가상 대입자료 000',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'다음 자료',exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'처음으로',exact:true}).click();
+  await page.getByRole('heading',{name:'가상 대입자료 000',exact:true}).waitFor();
+  await page.getByLabel('자료·대학 검색',{exact:true}).fill('025');await page.getByRole('button',{name:'자료 검색',exact:true}).click();
+  await page.getByRole('heading',{name:'가상 대입자료 025',exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'가상 대입자료 000',exact:true}).count(),0);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('logout immediately hides private records, blocks new OAuth and ignores stale reads while revocation is pending',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('로그아웃검토학생'),t=await f.register('로그아웃검토교사','teacher');
+  await f.group([t],[s]);await f.write(t,s,'counseling',{body:'로그아웃 직후 사라져야 하는 비공개 상담'});
+  const u=await ui(f,t.account),page=u.page;
+  await page.getByRole('button',{name:/로그아웃검토학생/}).click();
+  await page.getByText('로그아웃 직후 사라져야 하는 비공개 상담',{exact:true}).waitFor();
+  const lateView=await f.service.view(t.account,s.student.id);
+  let releaseRead,releaseLogout,startedRead,startedLogout;
+  const readStarted=new Promise(r=>{startedRead=r;}),logoutStarted=new Promise(r=>{startedLogout=r;});
+  const readGate=new Promise(r=>{releaseRead=r;}),logoutGate=new Promise(r=>{releaseLogout=r;});
+  await page.route('**/api/trace/school?*',async route=>{startedRead();await readGate;await route.fulfill({status:200,json:lateView});});
+  await page.route('**/api/trace/auth/logout',async route=>{startedLogout();await logoutGate;await route.fulfill({status:200,json:{ok:true,cookiesCleared:true,revocationConfirmed:false}});});
+  await page.getByRole('button',{name:'새로 불러오기',exact:true}).click();await readStarted;
+  await page.getByRole('button',{name:'로그아웃',exact:true}).click();await logoutStarted;
+  await page.getByRole('status').filter({hasText:'화면의 개인정보를 지웠습니다. 로그아웃을 처리하고 있습니다.'}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'1. Google 계정 확인',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'로그인',exact:true}).count(),0);
+  assert.equal((await page.locator('body').innerText()).includes('비공개 상담'),false);
+  assert.equal((await page.locator('body').innerText()).includes('로그아웃검토학생'),false);
+  const readDone=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/trace/school');
+  releaseRead();await readDone;
+  assert.equal(await page.getByRole('button',{name:'로그아웃',exact:true}).count(),0);
+  assert.equal(await page.getByRole('link',{name:'1. Google 계정 확인',exact:true}).count(),0);
+  assert.equal(u.requests.some(request=>request.path==='/api/trace/auth/start'),false);
+  releaseLogout();
+  await page.getByRole('status').filter({hasText:'이 브라우저에서 로그아웃했습니다. 서버의 세션 종료는 확인하지 못했습니다.'}).waitFor();
+  await page.getByRole('link',{name:'1. Google 계정 확인',exact:true}).waitFor();
+  assert.equal((await page.locator('body').innerText()).includes('비공개 상담'),false);
+  assert.equal(await page.getByRole('button',{name:'로그아웃 다시 확인',exact:true}).count(),0);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('logout response loss clears issued credentials from the UI and offers an explicit retry without false cookie confirmation',{timeout:60000},async()=>{
+  const f=await fixture(),t=await f.register('발급정보삭제교사','teacher'),u=await ui(f,f.admin),page=u.page;
+  await page.getByText('등록 계정 관리 (2)',{exact:true}).click();
+  await page.locator('.trace-account').filter({hasText:t.account.email}).getByRole('button',{name:'키 재발급',exact:true}).click();
+  await page.getByRole('heading',{name:'발급정보를 안전하게 전달하세요',exact:true}).waitFor();
+  let attempts=0;
+  await page.route('**/api/trace/auth/logout',async route=>{
+    if(++attempts===1)return route.abort('failed');
+    return route.fulfill({status:200,json:{ok:true,cookiesCleared:true,revocationConfirmed:false}});
+  });
+  await page.getByRole('button',{name:'로그아웃',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'화면의 개인정보는 지웠지만 로그아웃 완료를 확인하지 못했습니다.'}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'발급정보를 안전하게 전달하세요',exact:true}).count(),0);
+  assert.equal(await page.locator('code').count(),0);
+  assert.equal(await page.getByRole('heading',{name:'계정 등록과 발급',exact:true}).count(),0);
+  assert.equal(attempts,1);
+  await page.getByRole('button',{name:'로그아웃 다시 확인',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'이 브라우저에서 로그아웃했습니다. 서버의 세션 종료는 확인하지 못했습니다.'}).waitFor();
+  assert.equal(attempts,2);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('failed Google login shows a recovery step and does not render arbitrary query details',{timeout:60000},async()=>{
+  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/trace/**',route=>route.fulfill({status:401,json:{error:'로그인이 필요합니다.'}}));
+  await page.goto(baseURL+'/school?login=failed&reason=storage');
+  await page.getByRole('alert').filter({hasText:'학교 저장소에 연결하지 못했습니다.'}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'1. Google 계정 확인'}).getAttribute('href'),'/api/trace/auth/start?role=auto');
+  await page.getByText('관리자 설정 · 계정 인계',{exact:true}).click();
+  await page.getByRole('button',{name:'관리자 최초 설정',exact:true}).click();
+  assert.ok((await page.locator('body').innerText()).includes('해당 관리자 Google 계정을 먼저 확인'));
+  assert.equal((await page.locator('body').innerText()).includes('교육청 관리자 계정'),false);
+  for(const reason of ['private-google-error-token','__proto__']){
+    await page.goto(baseURL+'/school?login=failed&reason='+reason);
+    await page.getByRole('alert').filter({hasText:'Google 계정 확인을 완료하지 못했습니다.'}).waitFor();
+    assert.equal((await page.locator('body').innerText()).includes(reason),false);
+  }
+  assert.deepEqual(errors,[]);await page.close();
+});
+test('student can write without a school record, retains failed draft, retries and reads saved history',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('브라우저학생'),u=await ui(f,s.account),page=u.page;
+  await page.getByRole('button',{name:/브라우저학생/}).click();await page.getByRole('heading',{name:'새 기록 작성',exact:true}).waitFor();
+  assert.match(await page.locator('body').innerText(),/학생부 없이 시작/);
+  await page.getByLabel('제목',{exact:true}).fill('온도와 발아의 관계');const body=page.locator('textarea[name=body]');await body.fill('온도를 달리해 발아율을 비교한다.');
+  u.failNextSave();await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await body.inputValue(),'온도를 달리해 발아율을 비교한다.');
+  await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByRole('heading',{name:'온도와 발아의 관계',exact:true}).waitFor();assert.equal(await body.inputValue(),'');
+  await page.getByRole('button',{name:'수정',exact:true}).click();await body.fill('대조군을 추가한다.');await page.getByRole('button',{name:'저장',exact:true}).click();
+  await page.getByRole('button',{name:'직전 버전 확인'}).click();await page.getByRole('status').filter({hasText:'온도를 달리해'}).waitFor();
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+test('teacher private counseling is absent from student view and switching students cannot mix drafts',{timeout:60000},async()=>{
+  const f=await fixture(),a=await f.register('학생가'),b=await f.register('학생나'),t=await f.register('교사','teacher');await f.group([t],[a,b]);await f.write(t,a,'counseling',{body:'비공개 상담 원문'});
+  const student=await ui(f,a.account);await student.page.getByRole('button',{name:/학생가/}).click();await student.page.getByRole('heading',{name:'새 기록 작성'}).waitFor();assert.equal((await student.page.locator('body').innerText()).includes('비공개 상담 원문'),false);await student.page.close();
+  const u=await ui(f,t.account),page=u.page;await page.getByRole('button',{name:/학생가/}).click();await page.locator('textarea[name=body]').fill('학생가 상담 초안');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'전체 목록',exact:true}).click();await page.getByRole('button',{name:/학생나/}).click();await page.getByRole('heading',{name:'학생나의 연구 공간'}).waitFor();assert.equal(await page.locator('textarea[name=body]').inputValue(),'');assert.deepEqual(u.errors,[]);await page.close();
+});
+test('administrator student preview is read-only and masks counseling, files controls and AI actions',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('검토학생');await f.write(f.admin,s,'counseling',{body:'관리자 상담 비공개'});const u=await ui(f,f.admin),page=u.page;await page.getByRole('button',{name:/검토학생/}).click();await page.getByRole('heading',{name:'검토학생의 연구 공간'}).waitFor();await page.getByRole('combobox',{name:'화면 검토'}).selectOption('student');await page.getByText('선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.').waitFor();assert.equal(await page.getByRole('button',{name:'저장',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'파일 보관',exact:true}).count(),0);assert.equal((await page.locator('body').innerText()).includes('관리자 상담 비공개'),false);assert.deepEqual(u.requests.filter(r=>r.method==='POST'),[]);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('administrator teacher password form validates, retains failed input and clears a successful change',{timeout:60000},async()=>{
+  const f=await fixture(),t=await f.register('비밀번호검토교사','teacher'),u=await ui(f,f.admin),page=u.page,posts=[];
+  page.on('request',request=>{if(new URL(request.url()).pathname==='/api/trace/school'&&request.method()==='POST')posts.push(request.postDataJSON());});
+  await page.getByText('등록 계정 관리 (2)',{exact:true}).click();
+  const row=page.locator('.trace-account').filter({hasText:t.account.email});
+  await row.getByText('개인 비밀번호 지정',{exact:true}).click();
+  const password=row.getByLabel('새 개인 비밀번호',{exact:true}),confirmation=row.getByLabel('새 개인 비밀번호 확인',{exact:true}),submit=row.getByRole('button',{name:'교사 비밀번호 변경',exact:true});
+  for(const input of [password,confirmation]){assert.equal(await input.getAttribute('type'),'password');assert.equal(await input.getAttribute('minlength'),'6');assert.equal(await input.getAttribute('maxlength'),'128');}
+  const next='fixture-teacher-next-42';
+  await password.fill(next);await confirmation.fill('fixture-teacher-different');await submit.click();
+  await row.getByRole('alert').filter({hasText:'두 비밀번호가 일치하지 않습니다.'}).waitFor();assert.equal(posts.length,0);
+  await password.fill('');await password.pressSequentially('x!2');await confirmation.fill('');await confirmation.pressSequentially('x!2');await submit.click();
+  assert.equal(posts.length,0);assert.equal(await password.evaluate(input=>input.checkValidity()),false);
+  await password.fill(next);await confirmation.fill(next);u.failNextSave();await submit.click();
+  await page.getByRole('alert').filter({hasText:'동시 저장 충돌'}).waitFor();
+  assert.equal(await password.inputValue(),next);assert.equal(await confirmation.inputValue(),next);assert.equal(posts.length,1);
+  await submit.click();
+  await page.getByRole('status').filter({hasText:'교사 개인 비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인하세요.'}).waitFor();
+  assert.equal(posts.length,2);assert.deepEqual(posts[1],posts[0]);
+  assert.equal(posts[0].action,'account');assert.deepEqual(posts[0].input,{id:t.account.id,reissue:true,personalPassword:next});
+  assert.equal(await password.inputValue(),'');assert.equal(await confirmation.inputValue(),'');
+  assert.equal((await page.locator('body').innerText()).includes(next),false);
+  assert.equal(await page.getByRole('heading',{name:'발급정보를 안전하게 전달하세요',exact:true}).count(),0);
+  const changed=(await f.service.actor(t.account.id)).value;
+  assert.equal(changed.credentialVersion,t.account.credentialVersion+1);assert.equal(changed.role,'teacher');
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('administrator group editor opens visibly, resets new drafts and preserves assignments after a failed save',{timeout:60000},async()=>{
+  const f=await fixture(),a=await f.register('그룹학생가','student',{number:'10101'}),b=await f.register('그룹학생나','student',{number:'11030'}),t=await f.register('그룹담당교사','teacher');
+  const originalId=await f.group([t],[a]),u=await ui(f,f.admin),page=u.page,posts=[];
+  page.on('request',request=>{if(new URL(request.url()).pathname==='/api/trace/school'&&request.method()==='POST')posts.push(request.postDataJSON());});
+  const section=page.locator('section.trace-card').filter({has:page.getByRole('heading',{name:'그룹과 담당 교사 배정',exact:true})});
+  const start=section.getByRole('button',{name:'새 그룹',exact:true}),form=section.getByRole('form',{name:'그룹 작성',exact:true});
+  const name=form.getByLabel('그룹 이름',{exact:true}),kind=form.locator('select[name="kind"]');
+  await start.waitFor();assert.equal(await form.count(),0);
+  await start.click();await form.getByRole('heading',{name:'새 그룹 만들기',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.activeElement?.matches('form[aria-label="그룹 작성"] input[name="name"]'));
+  assert.equal(await name.inputValue(),'');assert.equal(await kind.inputValue(),'class');assert.equal(await form.locator('input[type="checkbox"]:checked').count(),0);
+  const box=await name.boundingBox();assert.ok(box&&box.y>=0&&box.y+box.height<=page.viewportSize().height,'group name is visible in the viewport after opening');
+  await name.fill('초기화할 그룹 초안');await kind.selectOption('club');
+  await form.getByRole('checkbox',{name:t.account.name,exact:true}).check();await form.getByRole('checkbox',{name:/10101 그룹학생가/}).check();
+  await start.click();
+  await page.waitForFunction(()=>document.activeElement?.matches('form[aria-label="그룹 작성"] input[name="name"]'));
+  assert.equal(await name.inputValue(),'');assert.equal(await kind.inputValue(),'class');assert.equal(await form.locator('input[type="checkbox"]:checked').count(),0);
+  await section.getByRole('button',{name:'1학사 · 검증 그룹',exact:true}).click();await form.getByRole('heading',{name:'그룹 수정',exact:true}).waitFor();
+  assert.equal(await name.inputValue(),'검증 그룹');assert.equal(await kind.inputValue(),'first_academy');
+  assert.equal(await form.getByRole('checkbox',{name:t.account.name,exact:true}).isChecked(),true);assert.equal(await form.getByRole('checkbox',{name:/10101 그룹학생가/}).isChecked(),true);assert.equal(await form.getByRole('checkbox',{name:/11030 그룹학생나/}).isChecked(),false);
+  await name.fill('저장하지 않을 수정');await form.getByRole('button',{name:'취소',exact:true}).click();assert.equal(await form.count(),0);assert.equal(posts.length,0);
+  await section.getByRole('button',{name:'1학사 · 검증 그룹',exact:true}).click();assert.equal(await name.inputValue(),'검증 그룹');
+  await start.click();await form.getByRole('heading',{name:'새 그룹 만들기',exact:true}).waitFor();
+  assert.equal(await name.inputValue(),'');assert.equal(await kind.inputValue(),'class');assert.equal(await form.locator('input[type="checkbox"]:checked').count(),0);
+  await name.fill('가상 진로 그룹');await kind.selectOption('career');
+  await form.getByRole('checkbox',{name:t.account.name,exact:true}).check();await form.getByRole('checkbox',{name:/11030 그룹학생나/}).check();
+  await page.screenshot({path:resolve(root,'work/group-editor-draft.png')});
+  u.failNextSave();await form.getByRole('button',{name:'그룹 저장',exact:true}).click();await page.getByRole('alert').filter({hasText:'동시 저장 충돌'}).waitFor();
+  assert.equal(await name.inputValue(),'가상 진로 그룹');assert.equal(await kind.inputValue(),'career');
+  assert.equal(await form.getByRole('checkbox',{name:t.account.name,exact:true}).isChecked(),true);assert.equal(await form.getByRole('checkbox',{name:/11030 그룹학생나/}).isChecked(),true);
+  assert.equal((await f.service.directory()).value.groups.length,1);assert.equal(posts.length,1);
+  await form.getByRole('button',{name:'그룹 저장',exact:true}).click();await section.getByRole('status').filter({hasText:'그룹을 저장했습니다.'}).waitFor();
+  assert.equal(await form.count(),0);await section.getByRole('button',{name:'희망 진로 · 가상 진로 그룹',exact:true}).waitFor();
+  assert.equal(posts.length,2);assert.equal(posts[0].requestId,posts[1].requestId);assert.deepEqual(posts[0].input,posts[1].input);assert.equal(posts[1].input.id,undefined);
+  const saved=(await f.service.directory()).value.groups;
+  assert.equal(saved.length,2);assert.equal(saved.find(g=>g.id===originalId).name,'검증 그룹');
+  const created=saved.find(g=>g.name==='가상 진로 그룹');assert.equal(created.kind,'career');assert.deepEqual(created.teachers,[t.account.id]);assert.deepEqual(created.students,[b.student.id]);
+  await section.getByRole('button',{name:'1학사 · 검증 그룹',exact:true}).click();await name.fill('수정한 검증 그룹');
+  await form.getByRole('checkbox',{name:/11030 그룹학생나/}).check();await form.getByRole('button',{name:'그룹 저장',exact:true}).click();
+  await section.getByRole('button',{name:'1학사 · 수정한 검증 그룹',exact:true}).waitFor();assert.equal(await form.count(),0);
+  const edited=(await f.service.directory()).value.groups;assert.equal(edited.length,2);assert.deepEqual(edited.find(g=>g.id===originalId).students,[a.student.id,b.student.id]);
+  assert.equal(posts[2].input.id,originalId);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('administrator group editor prevents changes during save and maintenance',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('배정잠금학생','student',{number:'10102'}),t=await f.register('배정잠금교사','teacher');await f.group([t],[s]);
+  const u=await ui(f,f.admin),page=u.page;
+  const section=page.locator('section.trace-card').filter({has:page.getByRole('heading',{name:'그룹과 담당 교사 배정',exact:true})}),start=section.getByRole('button',{name:'새 그룹',exact:true});
+  await start.click();const form=section.getByRole('form',{name:'그룹 작성',exact:true});await form.getByLabel('그룹 이름',{exact:true}).fill('저장 중 가상 그룹');
+  let releaseSave,startedSave;const saveGate=new Promise(resolve=>{releaseSave=resolve;}),saveStarted=new Promise(resolve=>{startedSave=resolve;});
+  await page.route('**/api/trace/school',async route=>{startedSave();await saveGate;return route.fallback();});
+  try{
+    await form.getByRole('button',{name:'그룹 저장',exact:true}).click();await saveStarted;
+    assert.equal(await start.isDisabled(),true);assert.equal(await section.getByRole('button',{name:'1학사 · 검증 그룹',exact:true}).isDisabled(),true);
+    assert.equal(await form.getByLabel('그룹 이름',{exact:true}).isDisabled(),true);assert.equal(await form.locator('select[name="kind"]').isDisabled(),true);
+    assert.equal(await form.getByRole('checkbox',{name:t.account.name,exact:true}).isDisabled(),true);assert.equal(await form.getByRole('checkbox',{name:/10102 배정잠금학생/}).isDisabled(),true);assert.equal(await form.getByRole('button',{name:'취소',exact:true}).isDisabled(),true);
+  }finally{releaseSave();}
+  await section.getByRole('button',{name:'학급 · 저장 중 가상 그룹',exact:true}).waitFor();await page.unroute('**/api/trace/school');
+  await start.click();await form.getByLabel('그룹 이름',{exact:true}).fill('점검 중 보존할 초안');
+  await page.getByRole('button',{name:'점검 시작 · 저장 일시 중지',exact:true}).click();await page.getByRole('button',{name:'점검 종료 · 저장 재개',exact:true}).waitFor();
+  assert.equal(await start.isDisabled(),true);assert.equal(await section.getByRole('button',{name:'1학사 · 검증 그룹',exact:true}).isDisabled(),true);
+  assert.equal(await form.getByLabel('그룹 이름',{exact:true}).inputValue(),'점검 중 보존할 초안');assert.equal(await form.getByLabel('그룹 이름',{exact:true}).isDisabled(),true);assert.equal(await form.getByRole('button',{name:'그룹 저장',exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'점검 종료 · 저장 재개',exact:true}).click();await page.getByRole('button',{name:'점검 시작 · 저장 일시 중지',exact:true}).waitFor();
+  assert.equal(await start.isDisabled(),false);assert.equal(await form.getByLabel('그룹 이름',{exact:true}).inputValue(),'점검 중 보존할 초안');assert.equal(await form.getByLabel('그룹 이름',{exact:true}).isDisabled(),false);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('student PDF tab lets administrators find upload, reject oversized files and retry retained drafts for the selected student',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('PDF등록학생','student',{number:'10101'}),other=await f.register('PDF별도학생','student',{number:'10102'}),u=await ui(f,f.admin),page=u.page,posts=[];
+  let failUpload=true;
+  await page.route('**/api/trace/files?**',async route=>{
+    const request=route.request();if(request.method()!=='POST')return route.fallback();
+    posts.push({query:new URL(request.url()).searchParams,contentType:request.headers()['content-type'],bytes:request.postDataBuffer()});
+    if(failUpload){failUpload=false;return route.fulfill({status:503,json:{error:'가상 PDF 저장 연결 오류'}});}return route.fallback();
+  });
+  await page.getByRole('button',{name:/PDF등록학생/}).click();
+  const nav=page.getByRole('navigation',{name:'학생 작업 공간',exact:true});
+  await nav.getByRole('button',{name:'학생부 PDF',exact:true}).waitFor();
+  await nav.getByRole('button',{name:'모의 서류평가',exact:true}).click();
+  await page.getByText('학생부 원문 파일',{exact:true}).click();await page.getByRole('button',{name:'학생부 PDF 등록·확인',exact:true}).click();
+  await page.getByRole('heading',{name:'학생부 PDF',exact:true}).waitFor();assert.equal(await nav.getByRole('button',{name:'학생부 PDF',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByText('아직 등록된 학생부 PDF가 없습니다.',{exact:true}).waitFor();
+  const form=page.getByRole('form',{name:'학생부 PDF 등록',exact:true}),file=form.getByLabel('학생부 PDF',{exact:true}),year=form.getByLabel('학년도',{exact:true});
+  await year.fill('2025');await file.setInputFiles({name:'가상-용량초과.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(20*1024*1024+1)});
+  await form.getByRole('button',{name:'파일 보관',exact:true}).click();await page.getByRole('alert').filter({hasText:'20MB 이하'}).waitFor();assert.equal(posts.length,0);
+  const bytes=Buffer.from('%PDF-1.7\nsynthetic-school-record-only\n%%EOF'),filename='가상 학생부.pdf';
+  await file.setInputFiles({name:filename,mimeType:'application/pdf',buffer:bytes});await form.getByRole('button',{name:'파일 보관',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'가상 PDF 저장 연결 오류'}).waitFor();
+  assert.equal(await year.inputValue(),'2025');assert.equal(await file.evaluate(input=>input.files[0]?.name),filename);assert.equal(posts.length,1);
+  assert.equal((await f.service.view(f.admin,s.student.id)).document.files.length,0);
+  const reads=u.requests.filter(r=>r.path==='/api/trace/school'&&r.method==='GET').length;
+  await form.getByRole('button',{name:'파일 보관',exact:true}).click();await page.getByRole('status').filter({hasText:'학생부 PDF를 보관했습니다.'}).waitFor();
+  await page.getByRole('heading',{name:'등록된 PDF (1)',exact:true}).waitFor();
+  assert.equal(posts.length,2);assert.equal(posts[0].query.get('requestId'),posts[1].query.get('requestId'));
+  for(const post of posts){assert.equal(post.query.get('student'),s.student.id);assert.equal(post.query.get('year'),'2025');assert.equal(post.query.get('name'),filename);assert.equal(post.contentType,'application/pdf');assert.deepEqual(post.bytes,bytes);}
+  assert.ok(u.requests.filter(r=>r.path==='/api/trace/school'&&r.method==='GET').length>reads);
+  assert.equal(await file.evaluate(input=>input.files.length),0);
+  const stored=(await f.service.view(f.admin,s.student.id)).document.files;assert.equal(stored.length,1);assert.equal(stored[0].name,filename);assert.equal(stored[0].year,2025);
+  assert.deepEqual(Buffer.from((await f.service.file(f.admin,s.student.id,stored[0].id)).bytes),bytes);assert.equal((await f.service.view(f.admin,other.student.id)).document.files.length,0);
+  const link=page.getByRole('link',{name:new RegExp(filename.replace('.','\\.'))}),href=await link.getAttribute('href');assert.equal(new URL(href,baseURL).searchParams.get('student'),s.student.id);assert.equal(new URL(href,baseURL).searchParams.get('id'),stored[0].id);
+  await page.getByRole('heading',{name:'학생부 PDF',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:resolve(root,'work/student-pdf-tab.png')});
+  await page.getByRole('button',{name:'전체 목록',exact:true}).click();await page.getByRole('button',{name:/PDF별도학생/}).click();await nav.getByRole('button',{name:'학생부 PDF',exact:true}).click();
+  await page.getByText('아직 등록된 학생부 PDF가 없습니다.',{exact:true}).waitFor();assert.equal(await page.getByRole('link',{name:new RegExp(filename.replace('.','\\.'))}).count(),0);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('student PDF tab permits assigned teachers and teacher preview to read files without upload controls',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('PDF열람학생','student',{number:'10201'}),t=await f.register('PDF담당교사','teacher');await f.group([t],[s]);
+  const filename='가상-열람용.pdf',id=crypto.randomUUID();await f.service.attach(f.admin.id,id,s.student.id,2026,filename,new TextEncoder().encode('%PDF-1.7\nsynthetic-teacher-file\n%%EOF'),'application/pdf');
+  for(const preview of [false,true]){
+    const u=await ui(f,preview?f.admin:t.account),page=u.page;await page.getByRole('button',{name:/PDF열람학생/}).click();
+    if(preview){await page.getByRole('combobox',{name:'화면 검토'}).selectOption('teacher:'+t.account.id);await page.getByText('선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.',{exact:true}).waitFor();}
+    const nav=page.getByRole('navigation',{name:'학생 작업 공간',exact:true});
+    if(!preview){await nav.getByRole('button',{name:'모의 서류평가',exact:true}).click();await page.getByText('학생부 원문 파일',{exact:true}).click();await page.getByRole('button',{name:'학생부 PDF 확인',exact:true}).click();}
+    else await nav.getByRole('button',{name:'학생부 PDF',exact:true}).click();
+    await page.getByRole('heading',{name:'학생부 PDF',exact:true}).waitFor();await page.getByRole('link',{name:new RegExp(filename.replace('.','\\.'))}).waitFor();
+    await page.getByText(preview?'현재는 읽기 전용입니다. 등록된 PDF를 확인할 수 있습니다.':'PDF 등록은 관리자에게 요청하세요.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('form',{name:'학생부 PDF 등록',exact:true}).count(),0);assert.equal(await page.locator('input[type="file"]').count(),0);assert.equal(await page.getByRole('button',{name:'파일 보관',exact:true}).count(),0);
+    assert.equal(u.requests.some(r=>r.path==='/api/trace/files'&&r.method==='POST'),false);assert.deepEqual(u.errors,[]);await page.close();
+  }
+});
+
+test('student PDF tab and source file names stay hidden from students, student preview and pilot screens',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('PDF보호학생','student',{number:'10301'}),t=await f.register('PDF보호교사','teacher');await f.group([t],[s]);
+  const filename='가상-교사전용원문.pdf';await f.service.attach(f.admin.id,crypto.randomUUID(),s.student.id,2026,filename,new TextEncoder().encode('%PDF-1.7\nsynthetic-private-source\n%%EOF'),'application/pdf');
+  for(const scenario of [{actor:s.account},{actor:f.admin,preview:true},{actor:t.account,pilot:true},{actor:f.admin,pilot:true}]){
+    const u=await ui(f,scenario.actor,scenario.pilot?'/pilot-check':''),page=u.page;await page.getByRole('button',{name:/PDF보호학생/}).click();
+    if(scenario.preview){await page.getByRole('combobox',{name:'화면 검토'}).selectOption('student');await page.getByText('선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.',{exact:true}).waitFor();}
+    else await page.getByRole('heading',{name:'PDF보호학생의 연구 공간',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'학생부 PDF',exact:true}).count(),0);assert.equal(await page.getByRole('heading',{name:'학생부 PDF',exact:true}).count(),0);assert.equal(await page.getByRole('form',{name:'학생부 PDF 등록',exact:true}).count(),0);assert.equal((await page.locator('body').innerText()).includes(filename),false);
+    if(scenario.pilot){await page.getByRole('button',{name:'모의 서류평가',exact:true}).click();await page.getByRole('tab',{name:'종합현황',exact:true}).waitFor();assert.equal(await page.getByText('학생부 원문 파일',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:/학생부 PDF (등록·확인|확인)/}).count(),0);assert.equal((await page.locator('body').innerText()).includes(filename),false);}
+    assert.equal(u.requests.some(r=>r.path==='/api/trace/files'),false);assert.deepEqual(u.errors,[]);await page.close();
+  }
+});
+
+test('teacher password form is absent for student accounts, non-administrators and role previews',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('암호범위학생'),t=await f.register('암호범위교사','teacher');await f.group([t],[s]);
+  for(const actor of [s.account,t.account]){
+    const u=await ui(f,actor);await u.page.getByRole('button',{name:'로그아웃',exact:true}).waitFor();
+    assert.equal(await u.page.getByText('개인 비밀번호 지정',{exact:true}).count(),0);
+    assert.equal(await u.page.getByLabel('새 개인 비밀번호',{exact:true}).count(),0);
+    assert.equal(await u.page.getByRole('button',{name:'교사 비밀번호 변경',exact:true}).count(),0);
+    assert.deepEqual(u.errors,[]);await u.page.close();
+  }
+  const u=await ui(f,f.admin),page=u.page;
+  await page.getByText('등록 계정 관리 (3)',{exact:true}).click();
+  assert.equal(await page.locator('.trace-account').filter({hasText:s.account.email}).getByText('개인 비밀번호 지정',{exact:true}).count(),0);
+  assert.equal(await page.locator('.trace-account').filter({hasText:t.account.email}).getByText('개인 비밀번호 지정',{exact:true}).count(),1);
+  await page.getByRole('combobox',{name:'화면 검토',exact:true}).selectOption('teacher:'+t.account.id);
+  await page.getByText('등록 계정 관리 (3)',{exact:true}).waitFor({state:'hidden'});
+  assert.equal(await page.getByText('개인 비밀번호 지정',{exact:true}).count(),0);
+  assert.equal(await page.getByLabel('새 개인 비밀번호',{exact:true}).count(),0);
+  assert.deepEqual(u.requests.filter(request=>request.method==='POST'),[]);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('teacher preview cannot open private history or retain previously displayed administrator history',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('이력검토학생'),t=await f.register('열람교사','teacher');await f.group([t],[s]);
+  await f.write(f.admin,s,'counseling',{body:'이전 비공개 상담'});
+  const e=(await f.service.view(f.admin,s.student.id)).document.entries[0];
+  await f.write(f.admin,s,'counseling',{id:e.id,revision:1,body:'공유 가능한 현재 상담',sharedWith:[t.account.id]});
+  const u=await ui(f,f.admin),page=u.page;await page.getByRole('button',{name:/이력검토학생/}).click();
+  await page.getByRole('button',{name:'직전 버전 확인'}).click();await page.getByRole('status').filter({hasText:'이전 비공개 상담'}).waitFor();
+  await page.getByRole('combobox',{name:'화면 검토'}).selectOption('teacher:'+t.account.id);await page.getByText('선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.').waitFor();
+  assert.equal((await page.locator('body').innerText()).includes('이전 비공개 상담'),false);
+  assert.equal(await page.getByRole('button',{name:'직전 버전 확인'}).count(),0);
+  if(process.env.TRACE_BROWSER_ARTIFACTS){await mkdir(process.env.TRACE_BROWSER_ARTIFACTS,{recursive:true});await page.screenshot({path:resolve(process.env.TRACE_BROWSER_ARTIFACTS,'teacher-preview.png'),fullPage:true});}
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+test('starting a new backup after completion creates a distinct snapshot id',{timeout:60000},async()=>{
+  const f=await fixture();await f.service.write(f.admin.id,crypto.randomUUID(),'maintenance',{enabled:true});const u=await ui(f,f.admin),page=u.page,ids=[];
+  await page.route('**/api/trace/backup',async route=>{const v=route.request().postDataJSON();if(v.action==='start')ids.push(v.id);await route.fulfill({status:200,json:{id:v.id,status:v.action==='start'?'metadata':'complete',done:1,total:1}});});
+  await page.getByRole('button',{name:'새 백업 시작',exact:true}).click();await page.getByRole('button',{name:'다음 묶음 백업 · 중단 지점부터 재개'}).click();await page.getByRole('button',{name:'암호화 로컬 백업 연결키 발급'}).waitFor();
+  await page.getByRole('button',{name:'새 백업 시작',exact:true}).click();await page.getByRole('button',{name:'다음 묶음 백업 · 중단 지점부터 재개'}).waitFor();assert.equal(ids.length,2);assert.notEqual(ids[0],ids[1]);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('initial session check waits for the server and retries temporary errors without requesting login',{timeout:60000},async()=>{
+  const page=await browser.newPage(),f=await fixture();let calls=0,release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/trace/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/trace/library')return route.fulfill({status:200,json:{items:[],nextCursor:null,scan:null}});
+    assert.equal(path,'/api/trace/school');
+    if(++calls===1){await pending;return route.fulfill({status:503,json:{error:'일시적인 저장소 오류'}});}
+    return route.fulfill({status:200,json:await f.service.view(f.admin)});
+  });
+  await page.goto(baseURL);
+  await page.getByText('접속 상태를 확인하고 있습니다.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'1. Google 계정 확인',exact:true}).count(),0);
+  release();await page.getByRole('button',{name:'접속 상태 다시 확인',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'로그인',exact:true}).count(),0);
+  await page.getByRole('button',{name:'접속 상태 다시 확인',exact:true}).click();
+  await page.getByRole('button',{name:'로그아웃',exact:true}).waitFor();
+  assert.equal(await page.getByRole('alert').count(),0);assert.equal(calls,2);await page.close();
+});
+
+test('administrator transfer loads on demand, retries issuance with the same request id and hides issued keys',{timeout:60000},async()=>{
+  const f=await fixture(),u=await ui(f,f.admin),page=u.page;
+  await page.getByText('이 페이지에 표시할 자료가 없습니다.',{exact:true}).waitFor();
+  const summary=page.getByText('관리자 계정 변경',{exact:true});await summary.waitFor();
+  assert.deepEqual(u.requests.filter(r=>r.path==='/api/trace/admin-transfer'),[]);
+  let invitation=null,reads=0,loseResponse=true;const posts=[],issued=new Map();
+  await page.route('**/api/trace/admin-transfer',async route=>{
+    if(route.request().method()==='GET'){reads++;return route.fulfill({status:200,json:{pending:invitation}});}
+    const body=route.request().postDataJSON();posts.push(body);
+    if(body.action==='cancel'){invitation=null;return route.fulfill({status:200,json:{cancelled:true}});}
+    assert.equal(body.action,'create');
+    if(!issued.has(body.requestId))issued.set(body.requestId,{email:body.email,name:body.name,expiresAt:Date.now()+3600000,issuedKey:'fixture-transfer-key-'+issued.size});
+    const result=issued.get(body.requestId);invitation={email:result.email,name:result.name,expiresAt:result.expiresAt};
+    if(loseResponse){loseResponse=false;return route.abort('failed');}
+    return route.fulfill({status:200,json:result});
+  });
+  await summary.click();const form=page.getByRole('form',{name:'새 관리자 초대',exact:true});await form.waitFor();assert.equal(reads,1);
+  async function fill(){await form.getByLabel('새 관리자 Google 이메일',{exact:true}).fill(' NEXT-ADMIN@example.test ');await form.getByLabel('새 관리자 이름',{exact:true}).fill(' 새 관리자 ');}
+  const submit=page.getByRole('button',{name:'새 관리자 초대 발급',exact:true});await fill();
+  page.once('dialog',dialog=>dialog.dismiss());await submit.click();assert.equal(posts.length,0);
+  page.once('dialog',dialog=>dialog.accept());await submit.click();await page.getByRole('alert').waitFor();
+  assert.equal(await form.getByLabel('새 관리자 이름',{exact:true}).inputValue(),' 새 관리자 ');
+  page.once('dialog',dialog=>dialog.accept());await submit.click();await page.getByRole('heading',{name:'새 관리자 발급정보',exact:true}).waitFor();
+  assert.equal(posts.length,2);assert.deepEqual(posts[1],posts[0]);
+  assert.deepEqual(Object.keys(posts[0]).sort(),['action','email','name','requestId']);
+  assert.match(posts[0].requestId,/^[a-f0-9-]{36}$/);assert.equal(posts[0].email,'next-admin@example.test');assert.equal(posts[0].name,'새 관리자');
+  assert.equal(await page.locator('code').filter({hasText:'fixture-transfer-key-0'}).count(),1);
+  await page.getByRole('button',{name:'보관 완료 · 발급정보 숨기기',exact:true}).click();
+  assert.equal(await page.getByRole('heading',{name:'새 관리자 발급정보',exact:true}).count(),0);
+  await page.getByRole('button',{name:'인계 상태 다시 확인',exact:true}).click();
+  await page.getByRole('button',{name:'관리자 초대 취소',exact:true}).waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.querySelector('details.trace-card[open] button:disabled'));
+  assert.equal(reads,2);assert.equal((await page.locator('body').innerText()).includes('fixture-transfer-key-0'),false);
+  await page.getByRole('button',{name:'관리자 초대 취소',exact:true}).click();await form.waitFor();
+  assert.equal(posts[2].action,'cancel');assert.notEqual(posts[2].requestId,posts[1].requestId);
+  await fill();page.once('dialog',dialog=>dialog.accept());await submit.click();
+  await page.getByRole('heading',{name:'새 관리자 발급정보',exact:true}).waitFor();
+  assert.equal(await page.locator('code').filter({hasText:'fixture-transfer-key-1'}).count(),1);
+  assert.notEqual(posts[3].requestId,posts[1].requestId);
+  await page.getByRole('button',{name:'관리자 초대 취소',exact:true}).click();await form.waitFor();
+  assert.equal(posts[4].action,'cancel');assert.equal(invitation,null);
+  assert.equal(reads,4,'Each completed cancellation reloads the server invitation status');
+  assert.equal(await page.getByRole('heading',{name:'새 관리자 발급정보',exact:true}).count(),0);
+  assert.equal((await page.locator('body').innerText()).includes('fixture-transfer-key-1'),false);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('retrying a lost cancellation response reloads and retains a newer administrator invitation',{timeout:60000},async()=>{
+  const f=await fixture(),u=await ui(f,f.admin),page=u.page;
+  await page.getByText('이 페이지에 표시할 자료가 없습니다.',{exact:true}).waitFor();
+  const original={email:'original-admin@example.test',name:'이전 초대',expiresAt:Date.now()+3600000};
+  const newer={email:'newer-admin@example.test',name:'새로 발급한 초대',expiresAt:Date.now()+3600000};
+  let invitation=original,reads=0;const cancellations=[];
+  await page.route('**/api/trace/admin-transfer',async route=>{
+    if(route.request().method()==='GET'){reads++;return route.fulfill({status:200,json:{pending:invitation}});}
+    const body=route.request().postDataJSON();assert.equal(body.action,'cancel');cancellations.push(body);
+    if(cancellations.length===1){invitation=null;return route.abort('failed');}
+    // This request already cancelled the old invitation; its receipt is a no-op.
+    assert.deepEqual(body,cancellations[0]);return route.fulfill({status:200,json:{cancelled:true}});
+  });
+  await page.getByText('관리자 계정 변경',{exact:true}).click();
+  await page.getByText('수락 대기: 이전 초대 · original-admin@example.test',{exact:true}).waitFor();
+  const cancel=page.getByRole('button',{name:'관리자 초대 취소',exact:true});
+  await cancel.click();await page.getByRole('alert').waitFor();assert.equal(invitation,null);
+  // Another completed issuance becomes the current server state before retry.
+  invitation=newer;await cancel.click();
+  await page.getByText('수락 대기: 새로 발급한 초대 · newer-admin@example.test',{exact:true}).waitFor();
+  assert.equal(reads,2);assert.equal(cancellations.length,2);assert.deepEqual(cancellations[1],cancellations[0]);
+  assert.equal(invitation,newer);assert.equal(await cancel.isVisible(),true);
+  assert.equal(await page.getByRole('form',{name:'새 관리자 초대',exact:true}).count(),0);
+  assert.equal(await page.getByRole('heading',{name:'새 관리자 발급정보',exact:true}).count(),0);
+  assert.equal(await page.getByRole('alert').count(),0);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('teacher, student and administrator student preview do not expose administrator transfer controls',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('인계검토학생'),t=await f.register('인계검토교사','teacher');await f.group([t],[s]);
+  for(const actor of [s.account,t.account]){
+    const u=await ui(f,actor);await u.page.getByRole('button',{name:'로그아웃',exact:true}).waitFor();
+    assert.equal(await u.page.getByText('관리자 계정 변경',{exact:true}).count(),0);
+    assert.equal(await u.page.getByText('새 관리자 초대 수락',{exact:true}).count(),0);
+    assert.deepEqual(u.requests.filter(r=>r.path==='/api/trace/admin-transfer'),[]);
+    assert.deepEqual(u.errors,[]);await u.page.close();
+  }
+  const u=await ui(f,f.admin),page=u.page;
+  await page.getByRole('button',{name:/인계검토학생/}).click();await page.getByRole('heading',{name:'인계검토학생의 연구 공간',exact:true}).waitFor();
+  await page.getByRole('combobox',{name:'화면 검토'}).selectOption('student');
+  await page.getByText('선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.',{exact:true}).waitFor();
+  assert.equal(await page.getByText('관리자 계정 변경',{exact:true}).count(),0);
+  assert.deepEqual(u.requests.filter(r=>r.path==='/api/trace/admin-transfer'),[]);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('invited administrator uses inline confirmation without browser dialogs and prevents duplicate acceptance',{timeout:60000},async()=>{
+  const f=await fixture(),page=await browser.newPage(),errors=[],requests=[],bodies=[];let signedIn=false,release,started;
+  const pending=new Promise(resolve=>{release=resolve;}),requested=new Promise(resolve=>{started=resolve;});
+  await page.addInitScript(()=>{window.confirm=()=>false;});
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/trace/**',async route=>{
+    const request=route.request(),path=new URL(request.url()).pathname;requests.push({path,method:request.method()});
+    if(path==='/api/trace/school')return route.fulfill(signedIn?{status:200,json:await f.service.view(f.admin)}:{status:401,json:{error:'로그인이 필요합니다.'}});
+    if(path==='/api/trace/library')return route.fulfill({status:200,json:{items:[],nextCursor:null,scan:null}});
+    assert.equal(path,'/api/trace/auth/transfer');assert.equal(request.method(),'POST');bodies.push(request.postDataJSON());
+    if(bodies.length===1)return route.fulfill({status:403,json:{error:'초대 계정과 발급키를 다시 확인하세요.'}});
+    started();await pending;
+    signedIn=true;return route.fulfill({status:200,json:{signedIn:true}});
+  });
+  await page.goto(baseURL+'/school?verify=teacher');
+  await page.getByText('관리자 설정 · 계정 인계',{exact:true}).click();
+  const summary=page.getByText('새 관리자 초대 수락',{exact:true});await summary.click();
+  const form=page.getByRole('form',{name:'관리자 초대 수락',exact:true}),key=form.getByLabel('관리자 인계 발급키',{exact:true}),submit=form.getByRole('button',{name:'확인하고 관리자 인계 수락',exact:true});
+  const confirmation=form.getByRole('group',{name:'관리자 인계 최종 확인',exact:true}),confirm=confirmation.getByRole('button',{name:'관리자 인계 확정',exact:true}),back=confirmation.getByRole('button',{name:'입력으로 돌아가기',exact:true});
+  await key.fill('fixture-accept-transfer-key');await submit.click();await confirmation.waitFor();assert.equal(bodies.length,0);
+  await back.click();await confirmation.waitFor({state:'hidden'});assert.equal(bodies.length,0);
+  assert.equal(await key.inputValue(),'fixture-accept-transfer-key');
+  await submit.click();await confirm.click();await form.getByRole('alert').filter({hasText:'초대 계정과 발급키를 다시 확인하세요.'}).waitFor();
+  assert.equal(bodies.length,1);
+  assert.equal(await key.inputValue(),'fixture-accept-transfer-key');
+  if(!await confirmation.isVisible())await submit.click();
+  await confirm.evaluate(button=>{button.click();button.click();});await requested;
+  await form.getByRole('status').filter({hasText:'관리자 권한을 인계하고 있습니다. 잠시 기다려 주세요.'}).waitFor();
+  assert.equal(await key.isDisabled(),true);assert.equal(await confirm.isDisabled(),true);assert.equal(await back.isDisabled(),true);
+  assert.equal(bodies.length,2,'Two clicks during an in-flight acceptance must send one request');
+  release();await page.getByRole('button',{name:'로그아웃',exact:true}).waitFor();
+  assert.deepEqual(bodies,[{key:'fixture-accept-transfer-key'},{key:'fixture-accept-transfer-key'}]);
+  assert.equal(requests.filter(r=>r.path==='/api/trace/school').length,2);
+  assert.equal(await summary.count(),0);assert.equal(await page.getByRole('alert').count(),0);
+  assert.equal(new URL(page.url()).search,'');assert.deepEqual(errors,[]);await page.close();
+});
+
+test('accepted administrator can retry a failed school view without submitting the invitation again',{timeout:60000},async()=>{
+  const f=await fixture(),page=await browser.newPage(),errors=[];let schoolReads=0,acceptances=0;
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/trace/**',async route=>{
+    const request=route.request(),path=new URL(request.url()).pathname;
+    if(path==='/api/trace/school'){
+      assert.equal(request.method(),'GET');schoolReads++;
+      if(schoolReads===1)return route.fulfill({status:401,json:{error:'로그인이 필요합니다.'}});
+      if(schoolReads===2)return route.fulfill({status:503,json:{error:'관리자 화면을 일시적으로 불러오지 못했습니다.'}});
+      return route.fulfill({status:200,json:await f.service.view(f.admin)});
+    }
+    if(path==='/api/trace/library')return route.fulfill({status:200,json:{items:[],nextCursor:null,scan:null}});
+    assert.equal(path,'/api/trace/auth/transfer');assert.equal(request.method(),'POST');
+    assert.deepEqual(request.postDataJSON(),{key:'fixture-accepted-transfer-key'});acceptances++;
+    return route.fulfill({status:200,json:{signedIn:true}});
+  });
+  await page.goto(baseURL+'/school?verify=teacher');await page.getByText('관리자 설정 · 계정 인계',{exact:true}).click();await page.getByText('새 관리자 초대 수락',{exact:true}).click();
+  const form=page.getByRole('form',{name:'관리자 초대 수락',exact:true});
+  await form.getByLabel('관리자 인계 발급키',{exact:true}).fill('fixture-accepted-transfer-key');
+  await form.getByRole('button',{name:'확인하고 관리자 인계 수락',exact:true}).click();
+  await form.getByRole('button',{name:'관리자 인계 확정',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'관리자 화면을 일시적으로 불러오지 못했습니다.'}).waitFor();
+  await form.getByRole('status').filter({hasText:'관리자 인계가 완료되었습니다.'}).waitFor();
+  assert.equal(acceptances,1);assert.equal(schoolReads,2);
+  assert.equal(await form.getByRole('alert').count(),0);
+  assert.equal(await form.getByLabel('관리자 인계 발급키',{exact:true}).count(),0);
+  assert.equal(await form.getByRole('button',{name:'관리자 인계 확정',exact:true}).count(),0);
+  await form.getByRole('button',{name:'관리자 화면 다시 불러오기',exact:true}).click();
+  await page.getByText('관리자 계정 변경',{exact:true}).waitFor();
+  assert.equal(acceptances,1);assert.equal(schoolReads,3);
+  assert.equal(await page.getByRole('form',{name:'관리자 초대 수락',exact:true}).count(),0);
+  assert.equal(await page.getByRole('alert').count(),0);assert.deepEqual(errors,[]);await page.close();
+});
+
+test('library read retry shows loading and clears the previous failure after success',{timeout:60000},async()=>{
+  const f=await fixture(),u=await ui(f,f.admin),page=u.page;
+  await page.getByText('이 페이지에 표시할 자료가 없습니다.',{exact:true}).waitFor();
+  let calls=0,release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/trace/library?**',async route=>{
+    if(++calls===1)return route.fulfill({status:503,json:{error:'Google 저장소 요청을 완료하지 못했습니다.'}});
+    await pending;return route.fulfill({status:200,json:{items:[],nextCursor:null,scan:null}});
+  });
+  const refresh=page.getByRole('button',{name:'자료 새로 불러오기',exact:true});
+  await refresh.click();
+  await page.getByRole('alert').filter({hasText:'Google 저장소 요청을 완료하지 못했습니다.'}).waitFor();
+  await refresh.click();
+  await page.getByRole('status').filter({hasText:'자료를 불러오는 중입니다.'}).waitFor();
+  assert.equal(await refresh.isDisabled(),true);
+  release();
+  await page.getByText('이 페이지에 표시할 자료가 없습니다.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('alert').count(),0);
+  assert.equal(await page.getByRole('status').filter({hasText:'자료를 불러오는 중입니다.'}).count(),0);
+  assert.equal(await refresh.isEnabled(),true);
+  assert.equal(calls,2);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('library search submits drafts once and keeps applied filters across pagination',{timeout:60000},async()=>{
+  const f=await fixture(),calls=[];
+  f.libraryRpc=(_actor,input)=>{
+    calls.push(structuredClone(input));
+    return{items:input.query?[{id:'search-fixture',revision:1,number:0,title:`조회 ${input.query} ${input.year} ${input.cursor} ${input.state}`,university:'가상대',category:'모집요강',admissionYear:input.year,audience:'school',published:false}]:[],nextCursor:input.query&&input.cursor===2?27:null,scan:null};
+  };
+  const u=await ui(f,f.admin),page=u.page;
+  await page.getByText('이 페이지에 표시할 자료가 없습니다.',{exact:true}).waitFor();
+  calls.length=0;
+  const query=page.getByLabel('자료·대학 검색',{exact:true}),year=page.getByLabel('적용 입학연도',{exact:true}),submit=page.getByRole('button',{name:'자료 검색',exact:true});
+  await query.pressSequentially('university');await year.fill('2027');
+  await page.waitForTimeout(200);
+  assert.equal(calls.length,0,'Draft typing must not send library reads');
+  await submit.click();
+  await page.getByRole('heading',{name:'조회 university 2027 2',exact:true}).waitFor();
+  assert.equal(calls.length,1);assert.equal(calls[0].query,'university');assert.equal(calls[0].year,2027);assert.equal(calls[0].cursor,2);
+
+  await query.fill('  next university  ');await year.fill('2028');
+  await page.waitForTimeout(200);assert.equal(calls.length,1);
+  await page.getByRole('button',{name:'다음 자료',exact:true}).click();
+  await page.getByRole('heading',{name:'조회 university 2027 27',exact:true}).waitFor();
+  assert.equal(calls.length,2);assert.equal(calls[1].query,'university');assert.equal(calls[1].year,2027);assert.equal(calls[1].cursor,27);
+  await query.press('Enter');
+  await page.getByRole('heading',{name:'조회 next university 2028 2',exact:true}).waitFor();
+  assert.equal(calls.length,3);assert.equal(calls[2].query,'next university');assert.equal(calls[2].year,2028);assert.equal(calls[2].cursor,2);
+
+  for(const invalid of ['1999','2101','2028.5']){
+    await year.fill(invalid);await submit.click();
+    assert.equal(await year.evaluate(input=>input.validity.valid),false);
+    await page.waitForTimeout(100);assert.equal(calls.length,3,'Invalid years must be blocked before a request');
+  }
+  await page.getByText('관리자 · Drive 자료 가져오기와 게시',{exact:true}).click();
+  await page.getByRole('checkbox',{name:'확인이 필요한 자료만',exact:true}).check();
+  await page.getByRole('heading',{name:'조회 next university 2028 2 pending',exact:true}).waitFor();
+  assert.equal(calls.length,4);assert.equal(calls[3].query,'next university');assert.equal(calls[3].year,2028);assert.equal(calls[3].state,'pending');
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('an old library response cannot restore administrator materials after a perspective switch',{timeout:60000},async()=>{
+  const f=await fixture(),teacher=await f.register('자료실검토교사','teacher'),u=await ui(f,f.admin),page=u.page;
+  await page.getByText('이 페이지에 표시할 자료가 없습니다.',{exact:true}).waitFor();
+  let release,started,finished;
+  const delayed=new Promise(resolve=>{release=resolve;}),requested=new Promise(resolve=>{started=resolve;}),fulfilled=new Promise(resolve=>{finished=resolve;}),perspectives=[];
+  await page.route('**/api/trace/library?**',async route=>{
+    const perspective=new URL(route.request().url()).searchParams.get('perspective');perspectives.push(perspective);
+    if(!perspective){started();await delayed;}
+    await route.fulfill({status:200,json:{items:[{id:'perspective-fixture',revision:1,number:0,title:perspective?'교사에게 공개된 자료':'관리자에게만 보이는 대기 자료',university:'가상대',category:'모집요강',admissionYear:2027,audience:'teachers',published:!!perspective}],nextCursor:null,scan:null}});
+    if(!perspective)finished();
+  });
+  await page.getByRole('button',{name:'자료 새로 불러오기',exact:true}).click();await requested;
+  await page.getByRole('combobox',{name:'화면 검토'}).selectOption('teacher:'+teacher.account.id);
+  await page.getByRole('heading',{name:'교사에게 공개된 자료',exact:true}).waitFor();
+  assert.equal(await page.getByText('관리자 · Drive 자료 가져오기와 게시',{exact:true}).count(),0);
+  release();await fulfilled;
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await page.getByRole('heading',{name:'관리자에게만 보이는 대기 자료',exact:true}).count(),0);
+  assert.equal(await page.getByRole('heading',{name:'교사에게 공개된 자료',exact:true}).count(),1);
+  assert.deepEqual(perspectives,['','teacher:'+teacher.account.id]);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('administrator imports Drive material, reviews and publishes it; student saves a versioned reference',{timeout:60000},async()=>{
+  const {libraryFixture}=await import('../trace-library-fixture.mjs');
+  const {f,s,rpc,upload}=await libraryFixture();f.libraryRpc=rpc;upload();
+  const admin=await ui(f,f.admin),page=admin.page;
+  await page.getByText('관리자 · Drive 자료 가져오기와 게시',{exact:true}).click();
+  await page.getByRole('button',{name:'Drive에서 새 자료 확인',exact:true}).click();
+  await page.getByRole('button',{name:'남은 자료 계속 가져오기',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'가져오기: complete'}).waitFor();
+  await page.getByRole('button',{name:'검토하고 게시',exact:true}).click();
+  await page.getByLabel('자료 제목',{exact:true}).fill('2027 가상대 모집요강');
+  await page.getByLabel('대학·발행기관',{exact:true}).fill('가상대');
+  await page.getByLabel('원본의 공식 출처 URL',{exact:true}).fill('https://university.example.test/2027');
+  await page.getByRole('button',{name:'확인한 자료 게시',exact:true}).click();
+  await page.getByRole('link',{name:'보관된 1판 받기',exact:true}).waitFor();
+  const student=await ui(f,s.account);await student.page.getByRole('button',{name:/library-student/}).click();
+  await student.page.getByRole('button',{name:'작성 중인 기록의 참고자료로 선택'}).click();
+  await student.page.getByLabel('제목',{exact:true}).fill('학과별 평가 기준 비교');
+  await student.page.locator('textarea[name=body]').fill('모집요강을 읽고 관련 탐구 질문을 정한다.');
+  await student.page.getByRole('button',{name:'저장',exact:true}).click();
+  await student.page.getByRole('heading',{name:'학과별 평가 기준 비교',exact:true}).waitFor();
+  const entries=(await f.service.view(s.account,s.student.id)).document.entries;assert.equal(entries[0].references[0].number,1);
+  assert.equal(await student.page.getByRole('button',{name:'검토하고 게시',exact:true}).count(),0);
+  assert.deepEqual(admin.errors,[]);assert.deepEqual(student.errors,[]);await page.close();await student.page.close();
+});
+
+test('preview selection immediately hides administrator library actions while the scoped view is pending',{timeout:60000},async()=>{
+  const f=await fixture(),t=await f.register('미리보기교사','teacher'),u=await ui(f,f.admin),page=u.page;
+  await page.getByText('관리자 · Drive 자료 가져오기와 게시',{exact:true}).waitFor();
+  assert.equal(await page.getByText('관리자 계정 변경',{exact:true}).count(),1);
+  let release;const pending=new Promise(r=>{release=r;});
+  await page.route('**/api/trace/school?**',async route=>{
+    if(new URL(route.request().url()).searchParams.get('perspective')){await pending;return route.fulfill({status:503,json:{error:'검토 화면 연결 지연'}});}
+    return route.fallback();
+  });
+  await page.getByRole('combobox',{name:'화면 검토'}).selectOption('teacher:'+t.account.id);
+  assert.equal(await page.getByText('관리자 · Drive 자료 가져오기와 게시',{exact:true}).count(),0);
+  assert.equal(await page.getByText('관리자 계정 변경',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Drive에서 새 자료 확인',exact:true}).count(),0);
+  release();await page.getByRole('alert').waitFor();
+  assert.equal(await page.getByRole('button',{name:'검토하고 게시',exact:true}).count(),0);
+  assert.equal(await page.getByText('관리자 계정 변경',{exact:true}).count(),0);
+  assert.deepEqual(u.requests.filter(r=>r.method==='POST'),[]);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+async function openReview(u,name){await u.page.getByRole('button',{name:new RegExp(name)}).click();await u.page.getByRole('button',{name:'모의 서류평가',exact:true}).click();}
+test('mock review starts empty, offers sheet formats and imports only reviewed administrator data',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('서류양식학생'),u=await ui(f,f.admin),page=u.page;
+  const {reviewSheetTemplate}=await import('../../lib/trace/review-sheets.ts');
+  await openReview(u,'서류양식학생');await page.getByText('관리자 · 시트 양식과 자료 가져오기',{exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:/양식 받기$/}).count(),4);
+  assert.equal((await f.store.get('review-data/'+s.student.id)).value,null);
+  const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'교과 성적 양식 받기',exact:true}).click();const download=await downloadPromise;
+  const chunks=[];for await(const chunk of await download.createReadStream())chunks.push(chunk);
+  assert.equal(Buffer.concat(chunks).toString('utf8'),reviewSheetTemplate('grades'));
+  await page.getByLabel('CSV 내용',{exact:true}).fill(reviewSheetTemplate('grades'));
+  await page.getByRole('button',{name:'형식 검사와 미리보기',exact:true}).click();
+  await page.getByText('형식 검사 완료: 0행.',{exact:false}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'검토한 시트 반영',exact:true}).isDisabled(),true);
+  const csv=reviewSheetTemplate('grades')+'1,1,가상 수학,수학,4,5등급제,2,A,90,예,예,예,2\r\n';
+  await page.getByLabel('자료 출처',{exact:true}).fill('브라우저 합성 검증');await page.getByLabel('자료 버전',{exact:true}).fill('v1');
+  await page.getByLabel('CSV 내용',{exact:true}).fill(csv);await page.getByRole('button',{name:'형식 검사와 미리보기',exact:true}).click();
+  await page.getByText('형식 검사 완료: 1행.',{exact:false}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'검토한 시트 반영',exact:true}).isDisabled(),true);
+  await page.getByLabel('자료·대상 학생·교체 범위와 교사 전용 공개 범위를 확인했습니다.').check();await page.getByRole('button',{name:'검토한 시트 반영',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'자료를 반영했습니다.'}).waitFor();
+  assert.equal((await f.store.get('review-data/'+s.student.id)).value.grades[0].core,true);
+  await page.reload();await openReview(u,'서류양식학생');await page.getByText('가상 수학',{exact:true}).first().waitFor();
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('students never see mock review or original records and trigger no review requests',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('서류비공개학생');
+  await f.write(f.admin,s,'analysis',{body:'교사 전용 모의 분석 원문'});
+  const u=await ui(f,s.account),page=u.page;await page.getByRole('button',{name:/서류비공개학생/}).click();await page.getByRole('heading',{name:'새 기록 작성',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'모의 서류평가',exact:true}).count(),0);
+  assert.equal(await page.getByRole('heading',{name:'학생부 자료',exact:true}).count(),0);
+  assert.equal((await page.locator('body').innerText()).includes('교사 전용 모의 분석 원문'),false);
+  assert.equal(u.requests.some(r=>r.path==='/api/trace/review'),false);assert.deepEqual(u.errors,[]);await page.close();
+});
+
+async function syntheticReview(f,s){
+  const {ReviewService}=await import('../../lib/trace/review-service.ts'),{emptyReviewData}=await import('../../lib/trace/review-model.ts'),service=new ReviewService(f.store,f.secret);
+  const data={...emptyReviewData(),sourceLabel:'합성 학생부',sourceVersion:'v1',courseBasis:'가상 대학 수학과 기준',
+    grades:[{id:'math1',grade:1,semester:1,subject:'수학',subjectGroup:'수학',credits:4,scale:'rank5',rank:2,achievement:'A',rawScore:90,major:true,recommended:true,core:true,sourcePage:'2'},
+    {id:'lang1',grade:1,semester:1,subject:'국어',subjectGroup:'국어',credits:2,scale:'rank5',rank:4,achievement:'B',rawScore:75,major:true,recommended:false,core:false,sourcePage:'3'},
+    {id:'math2',grade:1,semester:2,subject:'수학',subjectGroup:'수학',credits:4,scale:'rank5',rank:1,achievement:'A',rawScore:95,major:true,recommended:true,core:true,sourcePage:'4'}],
+    attendance:[{grade:1,schoolDays:190,illness:1,unexcused:0,other:0,late:0,early:0,missed:0,note:'합성 출결'}],
+    activities:[{id:'creative1',kind:'creative',grade:1,semester:null,area:'자율활동',subject:'',subjectGroup:'',credits:null,text:'합성 자율활동 관찰 기록',sourcePage:'5'},
+    {id:'creative2',kind:'creative',grade:2,semester:null,area:'자율활동',subject:'',subjectGroup:'',credits:null,text:'합성 2학년 자율활동 기록',sourcePage:'6'},
+    {id:'subject1',kind:'subject',grade:1,semester:1,area:'',subject:'수학',subjectGroup:'수학',credits:4,text:'조건을 바꾼 실험의 결과를 비교했다.',sourcePage:'7'}]};
+  await service.write(f.admin.id,crypto.randomUUID(),s.student.id,'saveData',{revision:0,data});
+  const rows=[2023,2024,2025].map((year,i)=>({id:'bench'+year,population:'applicants',year,university:'가상 대학',department:'수학과',admission:'가상 전형',grade:1,semester:1,scope:'all',scale:'rank5',mean:3-i/5,sampleSize:30+i,source:'합성 집계표',definition:'합성 지원자 학점가중 평균',courseBasis:'가상 대학 수학과 기준'}));
+  await service.write(f.admin.id,crypto.randomUUID(),s.student.id,'saveBenchmarks',{revision:0,rows});return {service,data,rows};
+}
+
+test('mock review drafts stay private, shared evaluations and discussion persist for assigned colleagues',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('공동평가학생'),a=await f.register('평가교사갑','teacher'),b=await f.register('평가교사을','teacher');await f.group([a,b],[s]);
+  const {service}=await syntheticReview(f,s),u=await ui(f,a.account),page=u.page;await openReview(u,'공동평가학생');await page.getByText('평가·토론',{exact:true}).click();
+  await page.getByLabel('종합 의견',{exact:true}).fill('갑 교사의 독립 관점');await page.getByLabel('확인할 질문',{exact:true}).fill('실험 조건 선정 이유');
+  await page.getByRole('button',{name:'초안 저장',exact:true}).click();
+  await page.getByRole('button',{name:'초안 저장',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('status').filter({hasText:'평가가 저장되었습니다.'}).waitFor();
+  assert.equal((await service.view(b.account,s.student.id)).evaluations.length,0);
+  assert.equal((await service.view(a.account,s.student.id)).evaluations[0].summary,'갑 교사의 독립 관점');
+  await page.getByRole('button',{name:'평가 공유',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'평가가 저장되었습니다.'}).waitFor();
+  assert.equal((await service.view(b.account,s.student.id)).evaluations[0].status,'shared');
+  const colleague=await ui(f,b.account);await openReview(colleague,'공동평가학생');await colleague.page.getByText('평가·토론',{exact:true}).click();
+  await colleague.page.locator('.review-shared-list summary').first().click();await colleague.page.getByText('갑 교사의 독립 관점',{exact:true}).waitFor();
+  await colleague.page.getByLabel('댓글 대상 평가',{exact:true}).selectOption({index:1});
+  await colleague.page.getByLabel('토론 의견',{exact:true}).fill('을 교사 관점: 조건 통제 근거를 함께 확인하겠습니다.');
+  await colleague.page.getByRole('button',{name:'댓글 등록',exact:true}).click();
+  await colleague.page.getByText('을 교사 관점: 조건 통제 근거를 함께 확인하겠습니다.',{exact:true}).waitFor();
+  await colleague.page.reload();await openReview(colleague,'공동평가학생');await colleague.page.getByText('평가·토론',{exact:true}).click();
+  await colleague.page.getByText('을 교사 관점: 조건 통제 근거를 함께 확인하겠습니다.',{exact:true}).waitFor();
+  assert.deepEqual(u.errors,[]);assert.deepEqual(colleague.errors,[]);await page.close();await colleague.page.close();
+});
+
+test('mock review shows sourced semester charts and keeps activity evidence while regrouping',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('시각화학생'),t=await f.register('시각화교사','teacher');await f.group([t],[s]);await syntheticReview(f,s);
+  const u=await ui(f,t.account),page=u.page;await openReview(u,'시각화학생');
+  await page.getByText('가상 대학 수학과 기준',{exact:false}).first().waitFor();
+  await page.getByLabel('성적 체계',{exact:true}).selectOption('rank5');
+  await page.locator('svg[role="img"]').first().waitFor();
+  assert.equal(await page.locator('svg[role="img"]').count(),1);
+  assert.equal(await page.getByRole('cell',{name:'2.67',exact:true}).count(),1);
+  await page.getByLabel('비교 대학',{exact:true}).selectOption('가상 대학');await page.getByLabel('비교 학과',{exact:true}).selectOption('수학과');await page.getByLabel('비교 전형',{exact:true}).selectOption('가상 전형');
+  assert.equal(await page.locator('.review-dataset-list article').count(),3);
+  for(const checkbox of await page.locator('.review-dataset-list input[type=checkbox]').all())await checkbox.check();
+  assert.equal(await page.locator('svg[role="img"]').count(),2);assert.equal(await page.locator('svg[role="img"]').nth(1).locator('circle').count(),5);
+  await page.getByLabel('교과 범위',{exact:true}).selectOption('core');assert.equal(await page.getByRole('cell',{name:'2.67',exact:true}).count(),0);
+  await page.getByLabel('교과 범위',{exact:true}).selectOption('all');
+  assert.equal(await page.getByText('관리자 · 시트 양식과 자료 가져오기',{exact:true}).count(),0);
+  await page.screenshot({path:resolve(root,'work/review-overview-desktop.png'),fullPage:true});
+  await page.getByText('창체',{exact:true}).click();await page.getByText('합성 자율활동 관찰 기록',{exact:true}).waitFor();await page.getByText('합성 2학년 자율활동 기록',{exact:true}).waitFor();
+  await page.getByLabel('창체 묶음 기준',{exact:true}).selectOption('area');assert.equal(await page.locator('.review-activity-group:visible').count(),1);
+  await page.getByText('세특',{exact:true}).click();await page.getByText('조건을 바꾼 실험의 결과를 비교했다.',{exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:844});await page.getByText('종합현황',{exact:true}).click();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.screenshot({path:resolve(root,'work/review-overview-mobile.png'),fullPage:true});
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('mock review sheet recheck is required when the underlying data changes',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('시트충돌학생'),{service,data}=await syntheticReview(f,s),u=await ui(f,f.admin),page=u.page;
+  const {reviewSheetTemplate}=await import('../../lib/trace/review-sheets.ts');await openReview(u,'시트충돌학생');await page.getByText('관리자 · 시트 양식과 자료 가져오기',{exact:true}).click();
+  const csv=reviewSheetTemplate('grades')+'1,1,가상 수학,수학,4,5등급제,2,A,90,예,예,예,2\r\n';
+  await page.getByLabel('CSV 내용',{exact:true}).fill(csv);await page.getByRole('button',{name:'형식 검사와 미리보기',exact:true}).click();await page.getByLabel('자료·대상 학생·교체 범위와 교사 전용 공개 범위를 확인했습니다.').check();
+  await service.write(f.admin.id,crypto.randomUUID(),s.student.id,'saveData',{revision:1,data:{...data,sourceVersion:'v2'}});
+  await page.getByRole('button',{name:'평가 자료 새로 불러오기',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'검사 이후 저장된 자료가 변경되었습니다.'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'검토한 시트 반영',exact:true}).isDisabled(),true);assert.equal(await page.getByLabel('CSV 내용',{exact:true}).inputValue(),csv.replace(/\r\n/g,'\n'));
+  assert.equal(await page.getByLabel('자료 버전',{exact:true}).inputValue(),'v2');
+  await page.getByRole('button',{name:'형식 검사와 미리보기',exact:true}).click();assert.equal(await page.getByLabel('자료·대상 학생·교체 범위와 교사 전용 공개 범위를 확인했습니다.').isChecked(),false);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('mock review clears private unsaved input when another Google session replaces the viewer',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('세션교체학생'),a=await f.register('이전교사','teacher'),b=await f.register('새교사','teacher');await f.group([a,b],[s]);
+  const {service}=await syntheticReview(f,s),u=await ui(f,a.account),page=u.page;await openReview(u,'세션교체학생');await page.getByRole('tab',{name:'평가·토론',exact:true}).click();
+  await page.getByLabel('종합 의견',{exact:true}).fill('이전 교사의 미저장 비공개 의견');
+  await page.route('**/api/trace/review?*',async route=>route.fulfill({status:200,json:await service.view(b.account,s.student.id)}));
+  await page.getByRole('button',{name:'평가 자료 새로 불러오기',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'자료 접근 권한을 확인하지 못했습니다.'}).waitFor();
+  assert.equal(await page.getByLabel('종합 의견',{exact:true}).count(),0);assert.equal((await page.locator('body').innerText()).includes('이전 교사의 미저장 비공개 의견'),false);
+  await page.unroute('**/api/trace/review?*');await page.getByRole('button',{name:'평가 자료 새로 불러오기',exact:true}).click();await page.getByLabel('종합 의견',{exact:true}).waitFor();assert.equal(await page.getByLabel('종합 의견',{exact:true}).inputValue(),'');
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('mock review keeps draft content on a concurrent save and requires an explicit refresh',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('평가충돌학생'),t=await f.register('평가충돌교사','teacher');await f.group([t],[s]);await syntheticReview(f,s);
+  const u=await ui(f,t.account),page=u.page;await openReview(u,'평가충돌학생');await page.getByRole('tab',{name:'평가·토론',exact:true}).click();await page.getByLabel('종합 의견',{exact:true}).fill('보존할 평가 초안');
+  await page.route('**/api/trace/review',route=>route.fulfill({status:409,json:{error:'동시 저장 충돌'}}));
+  await page.getByRole('button',{name:'초안 저장',exact:true}).click();await page.getByRole('alert').filter({hasText:'동시 저장 충돌'}).waitFor();
+  assert.equal(await page.getByLabel('종합 의견',{exact:true}).inputValue(),'보존할 평가 초안');assert.equal(await page.getByRole('button',{name:'초안 저장',exact:true}).isDisabled(),true);
+  await page.unroute('**/api/trace/review');await page.getByRole('button',{name:'평가 자료 새로 불러오기',exact:true}).click();await page.getByRole('status').filter({hasText:'최신 자료를 불러왔습니다.'}).waitFor();
+  assert.equal(await page.getByLabel('종합 의견',{exact:true}).inputValue(),'보존할 평가 초안');await page.getByRole('button',{name:'초안 저장',exact:true}).click();await page.getByRole('status').filter({hasText:'평가가 저장되었습니다.'}).waitFor();
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+
+test('teacher pilot shows its scope, hides PDF actions and persists private tester feedback',{timeout:60000},async()=>{
+  const prior=globalThis.__portalTestEnv.TRACE_PILOT_MODE;globalThis.__portalTestEnv.TRACE_PILOT_MODE='teacher-review';
+  try{
+    const f=await fixture(),s=await f.register('가상체험학생'),t=await f.register('가상체험교사','teacher');await f.group([t],[s]);
+    const u=await ui(f,t.account,'/pilot-check'),p=u.page;
+    await p.getByRole('heading',{name:'교사 시험판 · 0.1',exact:true}).waitFor();
+    await p.getByRole('button',{name:/가상체험학생/}).click();
+    await p.getByRole('button',{name:'모의 서류평가',exact:true}).click();
+    await p.getByRole('tab',{name:'종합현황',exact:true}).waitFor();
+    assert.equal(await p.getByText('학생부 원문 파일',{exact:true}).count(),0);
+    assert.equal(await p.locator('input[type=file]').count(),0);
+    await p.getByText('시험판 사용 의견 보내기',{exact:true}).click();
+    await p.getByLabel('어려웠거나 도움이 된 부분',{exact:true}).fill('가상 체험: 교과군 필터가 도움이 되었습니다.');
+    await p.getByRole('button',{name:'사용 의견 저장',exact:true}).click();
+    await p.getByText('의견을 저장했습니다. 관리자만 확인할 수 있습니다.',{exact:true}).waitFor();
+    assert.equal(await p.getByRole('button',{name:'관리자: 수집한 의견 보기',exact:true}).count(),0);
+    assert.deepEqual(u.errors,[]);await p.close();
+    const a=await ui(f,f.admin,'/pilot-check');
+    await a.page.getByText('시험판 사용 의견 보내기',{exact:true}).click();
+    await a.page.getByRole('button',{name:'관리자: 수집한 의견 보기',exact:true}).click();
+    await a.page.getByText('가상 체험: 교과군 필터가 도움이 되었습니다.',{exact:true}).waitFor();
+    assert.deepEqual(a.errors,[]);await a.page.close();
+    const student=await ui(f,s.account,'/pilot-check');
+    await student.page.getByRole('button',{name:/가상체험학생/}).click();
+    assert.equal(await student.page.getByText('시험판 사용 의견 보내기',{exact:true}).count(),0);
+    assert.equal(await student.page.getByRole('button',{name:'모의 서류평가',exact:true}).count(),0);
+    await student.page.close();
+  }finally{if(prior===undefined)delete globalThis.__portalTestEnv.TRACE_PILOT_MODE;else globalThis.__portalTestEnv.TRACE_PILOT_MODE=prior;}
+});
+
+
+test('evidence drawer opens the exact historical source, supports Escape and rejects mismatched identities',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('過去근거학생'),t=await f.register('근거교사','teacher');await f.group([t],[s]);
+  const {service,data}=await syntheticReview(f,s),id=crypto.randomUUID();
+  await service.write(t.account.id,id,s.student.id,'saveEvaluation',{revision:0,evaluation:{status:'shared',dataRevision:1,ratings:[{criterionId:'inquiry',score:4,reason:'이전 실험 방법 비교',evidenceIds:['subject1']}],summary:'이전 판본 평가',questions:'',nextSteps:''}});
+  const next=structuredClone(data);next.sourceVersion='v2';next.activities.find(r=>r.id==='subject1').text='새 판본에서는 결과 대신 실험 한계를 기록했다.';
+  await service.write(f.admin.id,crypto.randomUUID(),s.student.id,'saveData',{revision:1,data:next});
+  const u=await ui(f,t.account),page=u.page;await openReview(u,'過去근거학생');await page.getByRole('tab',{name:'평가·토론',exact:true}).click();
+  await page.locator('.review-shared-list summary').click();const source=page.locator('.review-shared-list').getByRole('button',{name:/이전 자료 v1.*근거 열기/});await source.click();
+  const dialog=page.getByRole('dialog');await dialog.getByText(data.activities.find(r=>r.id==='subject1').text,{exact:true}).waitFor();
+  assert.equal((await dialog.innerText()).includes(next.activities.find(r=>r.id==='subject1').text),false);
+  await page.keyboard.press('Escape');assert.equal(await dialog.count(),0);assert.equal(await source.evaluate(e=>document.activeElement===e),true);
+  await page.getByRole('tab',{name:'세특',exact:true}).click();await page.locator('.review-activity:visible').getByRole('button',{name:/근거 열기/}).click();
+  await page.getByRole('dialog').getByText(next.activities.find(r=>r.id==='subject1').text,{exact:true}).waitFor();await page.keyboard.press('Escape');
+  await page.route('**/api/trace/review/evidence?**',route=>route.fulfill({status:200,json:{studentId:'other-student',viewerId:t.account.id,evidenceId:'subject1',dataRevision:2,currentRevision:2,kind:'activity',row:{text:'다른 학생 본문'}}}));
+  await page.locator('.review-activity:visible').getByRole('button',{name:/근거 열기/}).click();
+  await page.getByRole('dialog').getByRole('alert').waitFor();assert.equal((await page.getByRole('dialog').innerText()).includes('다른 학생 본문'),false);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('record map authors link evidence, share perspectives, discuss and reuse one source across visual views',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('지도검토학생'),a=await f.register('지도교사갑','teacher'),b=await f.register('지도교사을','teacher');await f.group([a,b],[s]);await syntheticReview(f,s);
+  const {RecordMapService}=await import('../../lib/trace/record-map-service.ts'),maps=new RecordMapService(f.store,f.secret);
+  const u=await ui(f,a.account),page=u.page;await openReview(u,'지도검토학생');await page.getByRole('tab',{name:'기록 지도',exact:true}).click();
+  await page.getByLabel('지도 제목',{exact:true}).fill('실험 방법의 변화');
+  async function addNode(label,reason,type,grade,semester,stage,evidence){
+    await page.getByRole('button',{name:'항목 추가',exact:true}).click();await page.getByLabel('항목 이름',{exact:true}).fill(label);await page.getByLabel('종류',{exact:true}).selectOption(type);
+    await page.getByLabel('해석 · 관찰 이유',{exact:true}).fill(reason);await page.getByLabel('학년',{exact:true}).selectOption(grade);if(semester)await page.getByLabel('학기',{exact:true}).selectOption(semester);
+    await page.getByLabel('탐구 장면 단계',{exact:true}).selectOption(stage);await page.getByLabel('교사 검토 상태',{exact:true}).selectOption('confirmed');
+    const picker=page.locator('.map-evidence-picker');if((await picker.getAttribute('open'))===null)await picker.locator('summary').click();await picker.getByRole('checkbox',{name:new RegExp('^'+evidence+' ')}).check();
+  }
+  await addNode('조건 비교 실험','기록에 실험 조건 비교가 나타남','activity','1','1','explore','subject1');
+  await addNode('후속 질문 검토','다른 활동에서 질문을 구체화한 것으로 해석함','question','2','','next','creative2');
+  await page.locator('.map-graph-node').first().click();await page.getByRole('button',{name:'연결 추가',exact:true}).click();
+  await page.getByLabel('연결 관계',{exact:true}).selectOption('follows');await page.getByLabel('연결 이유',{exact:true}).fill('두 활동의 방법을 비교해 상담할 질문으로 연결');
+  await page.getByRole('button',{name:'비공개 초안 저장',exact:true}).click();await page.getByRole('status').filter({hasText:'기록 지도를 저장했습니다.'}).waitFor();
+  assert.equal((await maps.view(b.account,s.student.id)).layers.length,0);
+  await page.getByRole('button',{name:'담당 교사와 지도 공유',exact:true}).click();await page.getByRole('status').filter({hasText:'기록 지도를 저장했습니다.'}).waitFor();
+  const saved=(await maps.view(a.account,s.student.id)).layers[0];assert.equal(saved.nodes.length,2);assert.equal(saved.edges.length,1);assert.equal(saved.status,'shared');
+  await page.getByLabel('지도 학년 필터',{exact:true}).selectOption('1');assert.equal(await page.locator('.map-graph-node').count(),1);await page.getByLabel('지도 학년 필터',{exact:true}).selectOption('');
+  await page.locator('.map-detail').getByRole('button',{name:/근거 subject1 /}).click();await page.getByRole('dialog').getByText('조건을 바꾼 실험의 결과를 비교했다.',{exact:true}).waitFor();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'성장 흐름',exact:true}).click();assert.equal(await page.locator('.map-timeline-year').count(),4);await page.getByRole('button',{name:'탐구 장면',exact:true}).click();assert.equal(await page.locator('.map-stage').count(),7);assert.ok(await page.getByText('기록 없음',{exact:true}).count()>0);
+  await page.getByRole('button',{name:'연결 지도',exact:true}).click();await page.getByRole('button',{name:'목록으로 보기',exact:true}).click();assert.equal(await page.locator('.map-node-card').count(),2);
+  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:resolve(root,'work/record-map-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1360,height:1100});await page.getByRole('button',{name:'그림으로 보기',exact:true}).click();await page.locator('.record-map').screenshot({path:resolve(root,'work/record-map-desktop.png')});
+  const colleague=await ui(f,b.account),other=colleague.page;await openReview(colleague,'지도검토학생');await other.getByRole('tab',{name:'기록 지도',exact:true}).click();await other.getByLabel('교사별 기록 지도',{exact:true}).selectOption(saved.id);
+  assert.equal(await other.getByRole('button',{name:'항목 추가',exact:true}).isDisabled(),true);await other.getByLabel('기록 지도 토론 의견',{exact:true}).fill('질문을 심화한 근거는 더 확인해 보겠습니다.');await other.getByRole('button',{name:'지도 의견 등록',exact:true}).click();await other.getByText('질문을 심화한 근거는 더 확인해 보겠습니다.',{exact:true}).waitFor();
+  const board=await maps.view(b.account,s.student.id);await maps.write(b.account.id,crypto.randomUUID(),s.student.id,'saveLayer',{revision:board.revision,layer:{title:'과정 점검 관점',dataRevision:1,status:'shared',nodes:[{...saved.nodes[0],note:'과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음'}],edges:[]}});
+  await other.getByRole('button',{name:'지도 새로 불러오기',exact:true}).click();await other.getByRole('status').filter({hasText:'최신 저장본을 확인했습니다.'}).waitFor();
+  const views=(await maps.view(b.account,s.student.id)).layers;await other.getByLabel('비교할 지도 1',{exact:true}).selectOption(views[0].id);await other.getByLabel('비교할 지도 2',{exact:true}).selectOption(views[1].id);assert.equal(await other.locator('.map-compare-column').count(),2);await other.locator('.map-compare-grid').getByText('과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음',{exact:true}).waitFor();
+  await page.reload();await openReview(u,'지도검토학생');await page.getByRole('tab',{name:'기록 지도',exact:true}).click();await page.getByLabel('지도 제목',{exact:true}).waitFor();assert.equal(await page.getByLabel('지도 제목',{exact:true}).inputValue(),'실험 방법의 변화');
+  assert.deepEqual(u.errors,[]);assert.deepEqual(colleague.errors,[]);await page.close();await other.close();
+});
+
+test('record map conflict retains draft and late account mismatch removes private interpretations',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('지도충돌학생'),t=await f.register('지도충돌교사','teacher');await f.group([t],[s]);await syntheticReview(f,s);
+  const u=await ui(f,t.account),page=u.page;await openReview(u,'지도충돌학생');await page.getByRole('tab',{name:'기록 지도',exact:true}).click();await page.getByLabel('지도 제목',{exact:true}).fill('보존할 비공개 지도');
+  let failed=true;await page.route('**/api/trace/record-map',async route=>{if(route.request().method()==='POST'&&failed){failed=false;return route.fulfill({status:409,json:{error:'다른 교사 저장과 충돌'}});}return route.fallback();});
+  await page.getByRole('button',{name:'비공개 초안 저장',exact:true}).click();await page.locator('.record-map').getByRole('alert').waitFor();assert.equal(await page.getByLabel('지도 제목',{exact:true}).inputValue(),'보존할 비공개 지도');
+  await page.getByRole('tab',{name:'세특',exact:true}).click();await page.getByRole('tab',{name:'기록 지도',exact:true}).click();assert.equal(await page.getByLabel('지도 제목',{exact:true}).inputValue(),'보존할 비공개 지도');
+  await page.getByRole('button',{name:'지도 새로 불러오기',exact:true}).click();await page.getByRole('status').filter({hasText:'최신 저장본을 확인했습니다.'}).waitFor();await page.getByRole('button',{name:'비공개 초안 저장',exact:true}).click();await page.getByRole('status').filter({hasText:'기록 지도를 저장했습니다.'}).waitFor();
+  await page.route('**/api/trace/record-map?**',route=>route.fulfill({status:200,json:{student:{id:s.student.id},viewer:{id:'other-account',role:'teacher'},layers:[]}}));await page.getByRole('button',{name:'지도 새로 불러오기',exact:true}).click();await page.locator('.record-map').getByRole('alert').waitFor();assert.equal(await page.getByLabel('지도 제목',{exact:true}).count(),0);assert.equal((await page.locator('.record-map').innerText()).includes('보존할 비공개 지도'),false);
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('unified entry removes school credentials and role choice while keeping issued passwords and student checks',{timeout:60000},async()=>{
+  const page=await browser.newPage({viewport:{width:1360,height:1000}}),errors=[],posts=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/trace/**',async route=>{if(route.request().method()==='POST'){posts.push(route.request().postDataJSON());return route.fulfill({status:403,json:{error:'합성 시험의 잘못된 발급정보'}});}return route.fulfill({status:401,json:{error:'로그인이 필요합니다.'}});});
+  await page.goto(baseURL+'/school');await page.getByRole('heading',{name:'등록된 계정으로 접속',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'교사',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'학생',exact:true}).count(),0);
+  assert.equal(await page.locator('input[name=schoolId],input[name=schoolKey]').count(),0);assert.equal(await page.getByRole('button',{name:'로그인',exact:true}).isDisabled(),true);
+  assert.equal(await page.getByRole('link',{name:'1. Google 계정 확인',exact:true}).getAttribute('href'),'/api/trace/auth/start?role=auto');
+  await page.screenshot({path:resolve(root,'work/unified-login-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:resolve(root,'work/unified-login-mobile.png'),fullPage:true});
+  await page.goto(baseURL+'/school?verify=teacher');const key=page.getByLabel('인증키',{exact:true});await key.fill('synthetic-password-only');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByRole('alert').filter({hasText:'잘못된 발급정보'}).waitFor();assert.equal(await key.inputValue(),'synthetic-password-only');assert.deepEqual(posts[0],{key:'synthetic-password-only'});
+  await page.goto(baseURL+'/school?verify=student');await page.getByLabel('이름',{exact:true}).fill('가상 학생');await page.getByLabel('학번',{exact:true}).fill('10101');await page.getByLabel('생년월일',{exact:true}).fill('2010-01-02');await page.getByLabel('인증키',{exact:true}).fill('synthetic-student-key');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByRole('alert').filter({hasText:'잘못된 발급정보'}).waitFor();assert.deepEqual(posts[1],{name:'가상 학생',number:'10101',birthDate:'2010-01-02',key:'synthetic-student-key'});
+  assert.equal(await page.getByText('관리자 설정 · 계정 인계',{exact:true}).count(),0);
+  await page.goto(baseURL+'/school?verify=teacher');await page.getByText('관리자 설정 · 계정 인계',{exact:true}).click();await page.getByRole('button',{name:'관리자 최초 설정',exact:true}).click();assert.equal(await page.locator('input[name=schoolId],input[name=schoolKey]').count(),0);
+  assert.deepEqual(errors,[]);await page.close();
+});
+
+
+test('five-digit student registration derives placement, clears stale fields and resets after saving',{timeout:60000},async()=>{
+  const f=await fixture(),u=await ui(f,f.admin),page=u.page,posts=[];
+  page.on('request',request=>{if(new URL(request.url()).pathname==='/api/trace/school'&&request.method()==='POST')posts.push(request.postDataJSON());});
+  const section=page.locator('section.trace-card').filter({has:page.getByRole('heading',{name:'계정 등록과 발급',exact:true})}),form=section.locator('form').first();
+  await form.getByLabel('학번',{exact:true}).fill('10101');
+  assert.equal(await form.getByLabel('학년',{exact:true}).inputValue(),'1');
+  assert.equal(await form.getByLabel('학급',{exact:true}).inputValue(),'1반');
+  assert.equal(await form.getByLabel('번호',{exact:true}).inputValue(),'1번');
+  assert.equal(await form.getByLabel('학년',{exact:true}).getAttribute('readonly'),'');
+  assert.equal(await form.getByLabel('학급',{exact:true}).getAttribute('readonly'),'');
+  await form.getByLabel('학번',{exact:true}).fill('11030');
+  assert.equal(await form.getByLabel('학급',{exact:true}).inputValue(),'10반');
+  assert.equal(await form.getByLabel('번호',{exact:true}).inputValue(),'30번');
+  await form.getByLabel('학번',{exact:true}).fill('1103');
+  for(const label of ['학년','학급','번호'])assert.equal(await form.getByLabel(label,{exact:true}).inputValue(),'');
+  assert.equal(await form.getByRole('button',{name:'등록하고 개인 키 발급',exact:true}).isDisabled(),true);
+  await form.getByLabel('학번',{exact:true}).fill('10000');
+  await form.getByRole('alert').filter({hasText:'학급과 번호는 각각 01~99'}).waitFor();
+  assert.equal(await form.getByRole('button',{name:'등록하고 개인 키 발급',exact:true}).isDisabled(),true);
+  assert.equal(posts.length,0);
+  await form.getByLabel('학번',{exact:true}).fill('11030');
+  await form.getByLabel('사전 등록할 Google 이메일',{exact:true}).fill('placement-browser@example.test');
+  await form.getByLabel('이름',{exact:true}).fill('학번자동학생');
+  await form.getByLabel('생년월일',{exact:true}).fill('2010-01-02');
+  u.failNextSave();await form.getByRole('button',{name:'등록하고 개인 키 발급',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'동시 저장 충돌'}).waitFor();
+  assert.equal(await form.getByLabel('학번',{exact:true}).inputValue(),'11030');
+  assert.equal(await form.getByLabel('학급',{exact:true}).inputValue(),'10반');
+  await form.getByRole('button',{name:'등록하고 개인 키 발급',exact:true}).click();
+  await page.getByRole('heading',{name:'발급정보를 안전하게 전달하세요',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('form input[name="number"]')?.value==='');
+  for(const label of ['학번','학년','학급','번호'])assert.equal(await form.getByLabel(label,{exact:true}).inputValue(),'');
+  const student=(await f.service.directory()).value.students.find(student=>student.number==='11030');
+  assert.equal(student.grade,1);assert.equal(student.className,'10반');
+  assert.equal((await f.service.directory()).value.groups.length,0);
+  assert.deepEqual(posts.at(-1).input,{email:'placement-browser@example.test',name:'학번자동학생',role:'student',allStudents:false,year:new Date().getFullYear(),number:'11030',birthDate:'2010-01-02',grade:1,className:'10반'});
+  await form.getByLabel('학번',{exact:true}).fill('20101');
+  await form.getByLabel('구분').selectOption('teacher');
+  assert.equal(await form.getByLabel('학번',{exact:true}).count(),0);
+  await form.getByLabel('사전 등록할 Google 이메일',{exact:true}).fill('placement-teacher@goedu.kr');
+  await form.getByLabel('이름',{exact:true}).fill('학번자동교사');
+  await form.getByLabel('모든 재학생 조회 허용').check();
+  const teacherSaved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/trace/school'&&r.request().method()==='POST');
+  await form.getByRole('button',{name:'등록하고 개인 키 발급',exact:true}).click();assert.equal((await teacherSaved).status(),200);
+  assert.equal(posts.at(-1).input.role,'teacher');assert.equal(posts.at(-1).input.allStudents,true);
+  for(const field of ['number','grade','className','birthDate'])assert.equal(Object.hasOwn(posts.at(-1).input,field),false);
+  await form.getByLabel('구분').selectOption('student');
+  assert.equal(await form.getByLabel('학번',{exact:true}).inputValue(),'');
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+test('legacy student placement remains editable until converted to a valid five-digit number',{timeout:60000},async()=>{
+  const f=await fixture(),s=await f.register('기존학번학생','student',{number:'legacy-number',grade:2,className:'기존반'}),u=await ui(f,f.admin),page=u.page;
+  await page.getByRole('button',{name:/기존학번학생/}).click();
+  const panel=page.locator('details.trace-card').filter({has:page.getByText('관리자 · 학적 관리',{exact:true})});
+  await panel.locator('summary').click();
+  assert.equal(await panel.getByLabel('학년',{exact:true}).getAttribute('readonly'),null);
+  assert.equal(await panel.getByLabel('학급',{exact:true}).getAttribute('readonly'),null);
+  await panel.getByLabel('학년',{exact:true}).fill('3');await panel.getByLabel('학급',{exact:true}).fill('새반');
+  const legacySaved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/trace/school'&&r.request().method()==='POST');
+  const legacyReload=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/trace/school'&&r.request().method()==='GET');
+  await panel.getByRole('button',{name:'학적 저장',exact:true}).click();assert.equal((await legacySaved).status(),200);await legacyReload;
+  await page.getByText('3학년 · legacy-number · 새반',{exact:true}).waitFor();
+  await panel.locator('summary').click();
+  assert.equal(await panel.getByLabel('학년',{exact:true}).inputValue(),'3');
+  await panel.getByLabel('학번',{exact:true}).fill('11030');
+  assert.equal(await panel.getByLabel('학년',{exact:true}).inputValue(),'1');assert.equal(await panel.getByLabel('학급',{exact:true}).inputValue(),'10반');
+  assert.equal(await panel.getByLabel('번호',{exact:true}).inputValue(),'30번');
+  assert.equal(await panel.getByLabel('학년',{exact:true}).getAttribute('readonly'),'');
+  await panel.getByLabel('학번',{exact:true}).fill('1103');
+  assert.equal(await panel.getByRole('button',{name:'학적 저장',exact:true}).isDisabled(),true);
+  assert.equal(await panel.getByLabel('학년',{exact:true}).inputValue(),'');assert.equal(await panel.getByLabel('학급',{exact:true}).inputValue(),'');
+  await panel.getByLabel('학번',{exact:true}).fill('11030');
+  await panel.getByLabel('변경 시 생년월일 재확인',{exact:true}).fill('2010-01-02');
+  const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/trace/school'&&r.request().method()==='POST');
+  await panel.getByRole('button',{name:'학적 저장',exact:true}).click();assert.equal((await saved).status(),200);
+  const student=(await f.service.directory()).value.students.find(student=>student.id===s.student.id);
+  assert.equal(student.number,'11030');assert.equal(student.grade,1);assert.equal(student.className,'10반');
+  assert.deepEqual(u.errors,[]);await page.close();
+});
+
+
+test('each browser must complete Google verification and only a missing pending login resets the login step',{timeout:60000},async()=>{
+  const f=await fixture(),contexts=[],errors=[];
+  async function isolatedBrowser(){
+    const context=await browser.newContext(),page=await context.newPage();contexts.push(context);
+    let pending='',session='',googleChecks=0;const finishes=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    // Synthetic Google completion is scoped to this isolated browser. SchoolAuth
+    // still validates real pending tokens, credentials and sessions from MemoryStore.
+    await page.route('**/api/trace/**',async route=>{
+      const request=route.request(),path=new URL(request.url()).pathname;
+      try{
+        if(path==='/api/trace/auth/start'){
+          const result=await f.auth.createPendingForLogin(f.adminIdentity);pending=result.token;googleChecks++;
+          return route.fulfill({status:302,headers:{location:'/school?verify='+result.role},body:''});
+        }
+        if(path==='/api/trace/auth/finish'){
+          try{session=await f.auth.finish(pending,request.postDataJSON());pending='';finishes.push({status:200});return route.fulfill({status:200,json:{ok:true}});}
+          catch(error){finishes.push({status:error.status,code:error.code});return route.fulfill({status:error.status||500,json:{error:error.message,...(error.code?{code:error.code}:{})}});}
+        }
+        if(path==='/api/trace/school'){const actor=await f.auth.session(session);return route.fulfill({status:200,json:await f.service.view(actor)});}
+        if(path==='/api/trace/library')return route.fulfill({status:200,json:{items:[],nextCursor:null,scan:null}});
+        return route.fulfill({status:401,json:{error:'로그인이 필요합니다.'}});
+      }catch(error){return route.fulfill({status:error.status||500,json:{error:error.message}});}
+    });
+    return {page,finishes,checks:()=>googleChecks};
+  }
+  try{
+    const first=await isolatedBrowser(),second=await isolatedBrowser();
+    await first.page.goto(baseURL+'/school');
+    await first.page.getByRole('link',{name:'1. Google 계정 확인',exact:true}).click();
+    await first.page.waitForURL('**/school?verify=teacher');
+    await first.page.getByLabel('인증키',{exact:true}).fill(f.issued.issuedKey);
+    await first.page.getByRole('button',{name:'로그인',exact:true}).click();
+    await first.page.getByRole('heading',{name:'계정 등록과 발급',exact:true}).waitFor();
+    assert.equal(first.checks(),1);
+    // Opening the copied callback URL on a different computer carries no Google proof.
+    await second.page.goto(baseURL+'/school?verify=teacher');
+    await second.page.getByLabel('인증키',{exact:true}).fill(f.issued.issuedKey);
+    await second.page.getByRole('button',{name:'로그인',exact:true}).click();
+    await second.page.getByRole('alert').filter({hasText:'이 브라우저에서 확인되지 않았습니다'}).waitFor();
+    assert.deepEqual(second.finishes,[{status:401,code:'LOGIN_GOOGLE_REQUIRED'}]);
+    assert.equal(new URL(second.page.url()).search,'');
+    assert.equal(await second.page.getByRole('button',{name:'로그인',exact:true}).isDisabled(),true);
+    await second.page.getByRole('status').filter({hasText:'먼저 Google 계정을 확인해 주세요'}).waitFor();
+    assert.equal(second.checks(),0);
+    await first.page.reload();await first.page.getByRole('heading',{name:'계정 등록과 발급',exact:true}).waitFor();
+    await second.page.getByRole('link',{name:'1. Google 계정 확인',exact:true}).click();
+    await second.page.waitForURL('**/school?verify=teacher');
+    const key=second.page.getByLabel('인증키',{exact:true});await key.fill('synthetic-incorrect-key');
+    await second.page.getByRole('button',{name:'로그인',exact:true}).click();
+    await second.page.getByRole('alert').filter({hasText:'로그인 정보를 확인하거나 관리자에게 발급정보를 문의하세요.'}).waitFor();
+    assert.equal(second.finishes.at(-1).status,403);assert.equal(second.checks(),1);
+    assert.equal(new URL(second.page.url()).search,'?verify=teacher');
+    assert.equal(await key.inputValue(),'synthetic-incorrect-key');
+    assert.equal(await second.page.getByRole('button',{name:'로그인',exact:true}).isDisabled(),false);
+    await key.fill(f.issued.issuedKey);await second.page.getByRole('button',{name:'로그인',exact:true}).click();
+    await second.page.getByRole('heading',{name:'계정 등록과 발급',exact:true}).waitFor();
+    assert.equal(second.finishes.at(-1).status,200);assert.equal(second.checks(),1);assert.deepEqual(errors,[]);
+  }finally{await Promise.all(contexts.map(context=>context.close()));}
+});
+
+test('roster accepts CSV, TSV and pasted table previews before explicitly registering synthetic students',{timeout:60000},async()=>{
+  const f=await fixture(),u=await ui(f,f.admin),page=u.page;
+  const panel=page.locator('details.trace-card').filter({has:page.getByText('명부 파일·붙여넣기로 여러 명 등록',{exact:true})});
+  await panel.locator('summary').click();
+  const header=['구분','이메일','이름','학번','생년월일','학년도','전교조회'];
+  const csv=[header.join(','),['학생','csv-ui@example.test','CSV가상학생','10101','2010-01-02','2026','아니오'].join(',')].join('\n');
+  const file=panel.getByLabel('명부 파일 · CSV 또는 TSV',{exact:true});
+  await file.setInputFiles({name:'synthetic-roster.csv',mimeType:'text/csv',buffer:Buffer.from('\uFEFF'+csv)});
+  await panel.getByRole('status').filter({hasText:'검사 완료: 1명 · 등록 완료 0명'}).waitFor();
+  await panel.getByText('CSV가상학생 · 10101 · 1학년 1반',{exact:false}).waitFor();
+  const tsv=[header.join('\t'),['학생','tsv-ui@example.test','TSV가상학생','20102','2010-01-02','2026','아니오'].join('\t')].join('\n');
+  await file.setInputFiles({name:'synthetic-roster.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from(tsv)});
+  await panel.getByText('TSV가상학생 · 20102 · 2학년 1반',{exact:false}).waitFor();
+  assert.equal((await panel.innerText()).includes('CSV가상학생'),false);
+  const paste=panel.getByRole('textbox',{name:'명부 표 붙여넣기',exact:true});
+  const pasted=[header.join('\t'),['학생','pasted-ui@example.test','붙여넣기가상학생','11030','2010-01-02','2026','아니오'].join('\t')].join('\n');
+  await paste.fill(pasted);await panel.getByRole('button',{name:'붙여넣은 명부 검사',exact:true}).click();
+  await panel.getByText('붙여넣기가상학생 · 11030 · 1학년 10반',{exact:false}).waitFor();
+  assert.equal((await panel.innerText()).includes('TSV가상학생'),false);
+  assert.equal(u.requests.filter(request=>request.method==='POST').length,0);
+  await panel.getByRole('button',{name:'등록 시작 · 중단 지점부터 재개',exact:true}).click();
+  await panel.getByRole('status').filter({hasText:'검사 완료: 1명 · 등록 완료 1명'}).waitFor();
+  const students=(await f.service.directory()).value.students;
+  assert.equal(students.length,1);assert.equal(students[0].name,'붙여넣기가상학생');assert.equal(students[0].grade,1);assert.equal(students[0].className,'10반');
+  assert.equal(await file.isDisabled(),true);assert.equal(await paste.isDisabled(),true);
+  assert.equal(u.requests.filter(request=>request.method==='POST').length,1);
+  assert.deepEqual(u.errors,[]);await page.close();
+});

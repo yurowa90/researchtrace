@@ -1,3 +1,4 @@
+import { publicRequestError } from "@/lib/request-body";
 import { getStoredFile } from "@/lib/file-storage";
 import { assertStudentRecordAccess, ensureViewer } from "@/lib/data";
 
@@ -25,6 +26,6 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     });
   } catch (error) {
     console.error("student-records GET", error instanceof Error ? error.name : "UnknownError");
-    return Response.json({ error: error instanceof Error ? error.message : "파일을 열 수 없습니다." }, { status: 400 });
+    return Response.json({ error: publicRequestError(error, "파일을 열 수 없습니다.") }, { status: 400 });
   }
 }

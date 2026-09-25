@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useResettableState } from "@/hooks/use-resettable-state";
 import { clientId } from "@/lib/client-id";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,9 +14,16 @@ const select="h-11 w-full rounded-lg border border-[#d8e1ec] bg-white px-3 text-
 const card="rounded-2xl border border-[#dfe6ef] bg-white p-5";
 async function operationRequest<T>(body:unknown,signal?:AbortSignal):Promise<T>{const r=await fetch("/api/admin/operations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});const data=await r.json() as T & {error?:string};if(!r.ok)throw new Error(data.error||"작업을 처리하지 못했습니다.");return data;}
 export function OperationReview({input,onClose,onSaved,disabled=false}:{input:Record<string,unknown>;onClose:()=>void;onSaved:()=>Promise<void>;disabled?:boolean}){
-  const [preview,setPreview]=React.useState<OperationPreview|null>(null),[error,setError]=React.useState(""),[busy,setBusy]=React.useState(false),[confirmed,setConfirmed]=React.useState(false),[retry,setRetry]=React.useState(0);
-  const lock=React.useRef(false),serialized=JSON.stringify(input);
-  React.useEffect(()=>{const abort=new AbortController();setPreview(null);setError("");setConfirmed(false);operationRequest<OperationPreview>({intent:"preview",input:JSON.parse(serialized)},abort.signal).then(setPreview).catch(e=>{if(!abort.signal.aborted)setError(e.message);});return()=>abort.abort();},[serialized,retry]);
+  const [busy,setBusy]=React.useState(false),[retry,setRetry]=React.useState(0);
+  const lock=React.useRef(false),serialized=JSON.stringify(input),requestKey=JSON.stringify([serialized,retry]);
+  const [preview,setPreview]=useResettableState<OperationPreview|null>(requestKey,null),[error,setError]=useResettableState(requestKey,""),[confirmed,setConfirmed]=useResettableState(requestKey,false);
+  React.useEffect(()=>{
+    const abort=new AbortController();
+    operationRequest<OperationPreview>({intent:"preview",input:JSON.parse(serialized)},abort.signal).then(value=>{
+      if(!abort.signal.aborted)setPreview(value);
+    }).catch(e=>{if(!abort.signal.aborted)setError(e instanceof Error?e.message:"변경 내용을 확인하지 못했습니다.");});
+    return()=>abort.abort();
+  },[serialized,retry,setPreview,setError]);
   const commit=async()=>{
     if(!preview||!confirmed||lock.current||disabled)return;lock.current=true;setBusy(true);setError("");
     try{const result=await operationRequest<{count:number}>({intent:"commit",input:preview.input,token:preview.token});toast.success(`${result.count}건의 변경과 이력을 저장했습니다.`);await onSaved();onClose();}
@@ -54,11 +62,42 @@ export function AdminOperations({data,disabled,onSaved}:{data:PortalData;disable
     <div className="mt-4 flex justify-end"><Button disabled={disabled||!selectedRows.length||reason.trim().length<2||(moving&&!target)} onClick={()=>setInput({batchId:clientId(),kind,reason,targets:selectedRows.map(s=>({studentId:s.id,...(moving?{studentNumber:numbers[s.id]??s.studentNumber}:{})})),...(moving?{classId:Number(target)}:{}),...(kind==="graduate"?{graduatedYear:Number(year)}:{})})}>변경 내용 미리보기</Button></div>
   </section>{input&&<OperationReview input={input} disabled={disabled} onClose={()=>setInput(null)} onSaved={async()=>{await onSaved();setSelected([]);setNumbers({});setReason("");}}/>}</div>;
 }
+type HistoryPage={events:OperationEvent[];nextCursor:number|null};
+async function readOperationHistory(kind:string,search:string,studentId:number|undefined,cursor:number,signal:AbortSignal):Promise<HistoryPage> {
+  const params=new URLSearchParams({kind,q:search});
+  if(studentId)params.set("studentId",String(studentId));
+  if(cursor)params.set("cursor",String(cursor));
+  const response=await fetch(`/api/admin/operations?${params}`,{cache:"no-store",signal});
+  const result=await response.json() as HistoryPage&{error?:string};
+  if(!response.ok)throw new Error(result.error||"이력을 읽지 못했습니다.");
+  return result;
+}
 export function OperationHistory({studentId,refreshKey=0}:{studentId?:number;refreshKey?:number}){
-  const [events,setEvents]=React.useState<OperationEvent[]>([]),[next,setNext]=React.useState<number|null>(null),[kind,setKind]=React.useState(""),[query,setQuery]=React.useState(""),[search,setSearch]=React.useState(""),[error,setError]=React.useState(""),[busy,setBusy]=React.useState(false),[retry,setRetry]=React.useState(0);
-  const generation=React.useRef(0),lock=React.useRef(false);
-  const load=React.useCallback(async(cursor=0)=>{if(cursor&&lock.current)return;const gen=++generation.current;lock.current=true;setBusy(true);setError("");try{const params=new URLSearchParams({kind,q:search});if(studentId)params.set("studentId",String(studentId));if(cursor)params.set("cursor",String(cursor));const r=await fetch(`/api/admin/operations?${params}`,{cache:"no-store"});const result=await r.json() as {events:OperationEvent[];nextCursor:number|null;error?:string};if(!r.ok)throw new Error(result.error||"이력을 읽지 못했습니다.");if(gen===generation.current){setEvents(prev=>cursor?[...prev,...result.events]:result.events);setNext(result.nextCursor);}}catch(e){if(gen===generation.current)setError(e instanceof Error?e.message:"이력을 읽지 못했습니다.");}finally{if(gen===generation.current){setBusy(false);lock.current=false;}}},[kind,search,studentId]);
-  React.useEffect(()=>{setEvents([]);setNext(null);void load();return()=>{generation.current++;};},[load,refreshKey,retry]);
+  const [kind,setKind]=React.useState(""),[query,setQuery]=React.useState(""),[search,setSearch]=React.useState(""),[retry,setRetry]=React.useState(0);
+  const requestKey=JSON.stringify([kind,search,studentId,refreshKey,retry]);
+  const [{events,next,error,busy},setHistory]=useResettableState<{events:OperationEvent[];next:number|null;error:string;busy:boolean}>(requestKey,{events:[],next:null,error:"",busy:true});
+  const request=React.useRef<AbortController|null>(null),lock=React.useRef(false);
+  React.useEffect(()=>{
+    const abort=new AbortController();
+    request.current=abort;lock.current=true;
+    readOperationHistory(kind,search,studentId,0,abort.signal).then(result=>{
+      if(!abort.signal.aborted)setHistory({events:result.events,next:result.nextCursor,error:"",busy:false});
+    }).catch(e=>{
+      if(!abort.signal.aborted)setHistory({events:[],next:null,error:e instanceof Error?e.message:"이력을 읽지 못했습니다.",busy:false});
+    }).finally(()=>{if(!abort.signal.aborted)lock.current=false;});
+    return()=>{abort.abort();lock.current=false;};
+  },[kind,search,studentId,refreshKey,retry,setHistory]);
+  const load=async(cursor:number)=>{
+    const abort=request.current;
+    if(lock.current||!abort||abort.signal.aborted)return;
+    lock.current=true;setHistory(previous=>({...previous,busy:true,error:""}));
+    try {
+      const result=await readOperationHistory(kind,search,studentId,cursor,abort.signal);
+      if(!abort.signal.aborted)setHistory(previous=>({events:[...previous.events,...result.events],next:result.nextCursor,error:"",busy:false}));
+    } catch(e) {
+      if(!abort.signal.aborted)setHistory(previous=>({...previous,error:e instanceof Error?e.message:"이력을 읽지 못했습니다.",busy:false}));
+    } finally {if(!abort.signal.aborted)lock.current=false;}
+  };
   function label(json:string){try{const row=JSON.parse(json);return {name:row.name??"",label:row.label??""};}catch{return {name:"",label:"이전 형식"};}}
   return <section className={card}><h2 className="text-lg font-bold">학적·담임 변경 이력</h2><p className="mt-2 text-sm leading-6 text-[#596d85]">6단계 관리자 변경 기능에서 저장한 이력입니다. 처리자·사유·변경 전후를 보존합니다. 이전의 개별 변경은 누적 자료에 별도로 남아 있을 수 있습니다.</p>
     <form className="mt-4 flex flex-wrap gap-3" onSubmit={e=>{e.preventDefault();setSearch(query.trim());}}><select aria-label="변경 종류" className={`${select} max-w-48`} value={kind} onChange={e=>setKind(e.target.value)}><option value="">전체 변경</option>{Object.entries(operationLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><Input aria-label="이름·처리자·사유 검색" className="h-11 max-w-xs" value={query} onChange={e=>setQuery(e.target.value)} placeholder="이름·처리자·사유 검색"/><Button type="submit" variant="outline">검색</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>setRetry(x=>x+1)}>새로고침</Button></form>

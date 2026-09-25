@@ -1,5 +1,5 @@
 import type { PortalData } from "@/lib/portal-types";
-import { studentReadiness } from "@/lib/portal-workflow";
+import { studentReadinessLookup } from "@/lib/portal-workflow";
 
 export type AdminSection = "research" | "archive" | "operations" | "history" | "overview" | "students" | "classes" | "accounts" | "references" | "storage" | "guide";
 export const adminSections: { id: AdminSection; label: string }[] = [
@@ -10,10 +10,10 @@ export const adminSections: { id: AdminSection; label: string }[] = [
   { id: "references", label: "공용 평가 자료" }, { id: "storage", label: "저장소·백업" },
   { id: "guide", label: "관리자 사용 안내" },
 ];
-export function adminOverview(data: PortalData) {
+export function adminOverview(data: PortalData, readinessFor = studentReadinessLookup(data)) {
   const real = data.students.filter(s => !s.isExample);
   const active = real.filter(s => s.status === "active");
-  const readiness = active.map(student => ({ student, ...studentReadiness(data, student) }));
+  const readiness = active.map(student => ({ student, ...readinessFor(student) }));
   return {
     active: active.length, graduated: real.filter(s => s.status === "graduated").length,
     archived: real.filter(s => s.status === "archived").length,

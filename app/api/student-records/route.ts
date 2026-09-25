@@ -1,3 +1,4 @@
+import { publicRequestError } from "@/lib/request-body";
 import { rejectCrossSiteWrite } from "@/lib/request-guard";
 import { putStoredFile, saveRecord } from "@/lib/file-storage";
 import { assertStorageWritable, sha256 } from "@/lib/google-bridge";
@@ -61,6 +62,6 @@ export async function POST(request: Request) {
     return Response.json({ record: stored }, { status: 201 });
   } catch (error) {
     console.error("student-records POST", error instanceof Error ? error.name : "UnknownError");
-    return Response.json({ error: error instanceof Error ? error.message : "업로드하지 못했습니다." }, { status: 400 });
+    return Response.json({ error: publicRequestError(error, "업로드하지 못했습니다.") }, { status: 400 });
   }
 }

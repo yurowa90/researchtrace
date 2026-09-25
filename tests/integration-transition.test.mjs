@@ -17,14 +17,22 @@ import {resolveGoogleIdentity,applyIdentityReview,currentIdentityActor} from '..
 import {googlePortalData} from '../lib/google-school.ts';
 import {applyGuidanceAction} from '../lib/guidance-store.ts';
 import {prepareOperation,applyPreparedOperation} from '../lib/admin-operations.ts';
+import {getStorageConnection} from '../lib/google-bridge.ts';
+import {legacySchoolRows} from '../lib/storage-migration.ts';
 
 const endpoint='https://script.google.com/macros/s/'+'t'.repeat(32)+'/exec';
 const config={id:1,state:'legacy',secret:'test-only-key-'.repeat(5),endpoint,ownerAuthUserId:'owner',updatedAt:''};
 test('health checks all tables and ordered columns, school scope and storage owner',()=>{
- const health={version:1,fileVerificationVersion:1,homeSiteId:'home',schemaTables:tableNames,schemaColumns:tableColumns,ownerEmail:'OWNER@example.test',spreadsheetId:'sheet',folderId:'folder'};
- const locations={ownerEmail:'owner@example.test',spreadsheetId:'sheet',folderId:'folder'};
+ const locations={ownerEmail:'owner@example.test',spreadsheetId:'sheet',folderId:'folder',recordsFolderId:'records',referencesFolderId:'references',resultsFolderId:'results',backupsFolderId:'backups'};
+ const health={...locations,version:1,fileVerificationVersion:1,accessVerificationVersion:1,homeSiteId:'home',schemaTables:tableNames,schemaColumns:tableColumns,ownerEmail:'OWNER@example.test'};
  assert.equal(inspectGoogleHealth(health,'home',locations).updated,true);
  for(const value of [{...health,fileVerificationVersion:undefined},{...health,schemaTables:tableNames.filter(n=>n!=='schoolOperations')},{...health,schemaColumns:undefined},{...health,schemaColumns:{...tableColumns,students:[...tableColumns.students].reverse()}},{...health,version:2},{...health,homeSiteId:'other'},{...health,ownerEmail:undefined},{...health,spreadsheetId:'other'}])assert.equal(inspectGoogleHealth(value,'home',locations).updated,false);
+ for(const key of ['recordsFolderId','referencesFolderId','resultsFolderId','backupsFolderId']){
+  assert.equal(inspectGoogleHealth({...health,[key]:'other'},'home',locations).updated,false);
+  assert.equal(inspectGoogleHealth({...health,[key]:undefined},'home',locations).updated,false);
+ }
+ assert.equal(inspectGoogleHealth({...health,accessVerificationVersion:undefined},'home',locations).updated,false);
+ assert.equal(inspectGoogleHealth({...health,accessVerificationVersion:undefined},'home').updated,false);
 });
 test('migration backup receipt rejects changed data, expiry, tampering and another owner, endpoint or school',async()=>{
  const {tables}=emptySchoolState();tables.users=[{id:1,authUserId:'owner'},{id:2,authUserId:'pupil'}];
@@ -37,7 +45,7 @@ test('migration backup receipt rejects changed data, expiry, tampering and anoth
 class MemoryD1 {
  sql=new DatabaseSync(':memory:');
  constructor(){this.sql.exec('PRAGMA foreign_keys=ON');for(const n of readdirSync(new URL('../drizzle/',import.meta.url)).filter(n=>n.endsWith('.sql')).sort())this.sql.exec(readFileSync(new URL('../drizzle/'+n,import.meta.url),'utf8'));}
- prepare(query){const db=this;const make=params=>({bind(...args){return make(args);},async raw(){const stmt=db.sql.prepare(query);stmt.setReturnArrays(true);return stmt.all(...params);},async all(){return {success:true,results:db.sql.prepare(query).all(...params),meta:{}};},async run(){db.sql.prepare(query).run(...params);return {success:true,results:[],meta:{}};}});return make([]);}
+ prepare(query){const {sql}=this;const make=params=>({bind(...args){return make(args);},async raw(){const stmt=sql.prepare(query);stmt.setReturnArrays(true);return stmt.all(...params);},async all(){return {success:true,results:sql.prepare(query).all(...params),meta:{}};},async run(){sql.prepare(query).run(...params);return {success:true,results:[],meta:{}};}});return make([]);}
  async batch(queries){this.sql.exec('BEGIN');try{const results=[];for(const q of queries)results.push(await q.all());this.sql.exec('COMMIT');return results;}catch(e){this.sql.exec('ROLLBACK');throw e;}}
 }
 function integrationFixture(){
@@ -209,4 +217,56 @@ test('three portal identities share stable school records while respecting class
  assert.deepEqual(accountReadiness(state.tables).roleLinks,{student:1,teacher:1});
  applyIdentityReview(state,adminViewer,{action:'revoke',identityId:studentViewer.loginIdentityId,expectedRevision:2,note:'계정 변경으로 연결 해제'});
  assert.throws(()=>currentIdentityActor(state.tables,studentViewer),/해제/);assert.throws(()=>googlePortalData(state,studentViewer),/해제/);assert.equal(accountReadiness(state.tables).roleLinks.student,0);
+});
+
+function addOversizedSchoolData(f) {
+ f.db.sql.exec("INSERT INTO subjects(class_id,name) VALUES(1,'가상 과목')");
+ const insert=f.db.sql.prepare("INSERT INTO activities(student_id,subject_id,created_by,title,activity_type,activity_date,raw_text) VALUES(1,1,1,'가상 활동','교과','2026-09-19',?)");
+ const text='x'.repeat(100000);
+ for(let index=0;index<350;index++)insert.run(text);
+}
+function resumeOldMigration(f,phase) {
+ f.db.sql.prepare("UPDATE storage_connection SET state='migrating',migration_id='oversized-fixture',migration_phase=?").run(phase);
+}
+test('oversized Google commit is rejected before legacy data is frozen even with a valid backup receipt',async()=>{
+ const f=integrationFixture();try{
+  await ok(await post({action:'connect',endpoint}));addOversizedSchoolData(f);
+  const receipt=await createMigrationBackupReceipt(await legacySchoolRows(),await getStorageConnection(),schoolSite().homeSiteId);
+  const response=await post({action:'start',backupReceipt:receipt});
+  assert.equal(response.status,400);assert.match((await response.json()).error,/자료 크기를 초과/);
+  assert.equal(f.state(),'legacy');assert.equal(f.db.sql.prepare('SELECT migration_phase FROM storage_connection').get().migration_phase,'idle');
+  f.db.sql.exec("UPDATE students SET student_number='still-writable'");
+  assert.equal(f.script.cells._meta[1][1],0);assert.equal(f.script.files.size,0);
+ }finally{f.cleanup();}
+});
+test('oversized in-progress copy fails before committing and remains safely cancellable',async()=>{
+ const f=integrationFixture();try{
+  await ok(await post({action:'connect',endpoint}));addOversizedSchoolData(f);resumeOldMigration(f,'copying');
+  await ok(await post({action:'copyFile',index:0}));
+  const response=await post({action:'finish'});
+  assert.equal(response.status,400);assert.match((await response.json()).error,/자료 크기를 초과/);
+  assert.equal(f.db.sql.prepare('SELECT migration_phase FROM storage_connection').get().migration_phase,'copying');
+  assert.equal(f.script.cells._meta[1][1],0);
+  await ok(await post({action:'cancel'}));assert.equal(f.state(),'legacy');
+  f.db.sql.exec("UPDATE students SET student_number='still-writable'");
+ }finally{f.cleanup();}
+});
+test('size failure never unfreezes an uncertain commit and a matching committed remote copy can still recover',async()=>{
+ const f=integrationFixture();try{
+  await ok(await post({action:'connect',endpoint}));addOversizedSchoolData(f);resumeOldMigration(f,'copying');
+  await ok(await post({action:'copyFile',index:0}));resumeOldMigration(f,'committing');
+  const response=await post({action:'finish'});
+  assert.equal(response.status,400);assert.match((await response.json()).error,/자료 크기를 초과/);
+  assert.equal(f.db.sql.prepare('SELECT migration_phase FROM storage_connection').get().migration_phase,'committing');
+  assert.equal((await post({action:'cancel'})).status,400);
+  assert.throws(()=>f.db.sql.exec("UPDATE students SET student_number='unsafe'"),/frozen/);
+  const tables=await legacySchoolRows(),send=globalThis.fetch;let commits=0;
+  globalThis.fetch=async(url,options)=>{
+   const request=JSON.parse(JSON.parse(options.body).payload);
+   if(request.operation==='read')return Response.json({ok:true,data:{revision:1,tables}});
+   if(request.operation==='commit')commits++;
+   return send(url,options);
+  };
+  await ok(await post({action:'finish'}));assert.equal(f.state(),'google');assert.equal(commits,0);
+ }finally{f.cleanup();}
 });

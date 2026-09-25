@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {emptySchoolState,insertRow} from '../lib/school-tables.ts';
 import {applyGuidanceAction} from '../lib/guidance-store.ts';
-import {googlePortalData,applyGoogleAction} from '../lib/google-school.ts';
+import {googlePortalData} from '../lib/google-school.ts';
 import {profileImportExample,profileImportSchema} from '../lib/profile-import.ts';
 import {calculateCredits,profileDifference,profileEvidenceIssues,hydrateProfileDetails} from '../lib/profile-evidence.ts';
 import {libraryReferenceIssues,referenceManifest} from '../lib/reference-materials.ts';
-import {latestGuidance,decodeGuidance,guidancePayloadSchema} from '../lib/guidance.ts';
+import {guidancePayloadSchema} from '../lib/guidance.ts';
 import {courseRuleCheck,criterionApplicability} from '../lib/course-planning.ts';
 import {matchRecordStudent} from '../lib/record-upload.ts';
 import {normalizeGoogleState,commitGoogleState} from '../lib/google-bridge.ts';
@@ -31,14 +31,14 @@ test('difference separates added evidence from edited narrative',()=>{
  const before=structuredClone(profileImportExample),after=structuredClone(before);after.sections[0].summary='표현만 수정';after.sections.push({...after.sections[0],id:'NEW'});const diff=profileDifference(before,after);assert.equal(diff.added.length,1);assert.equal(diff.wordingChanged.length,1);assert.equal(diff.evidenceChanged.length,0);
 });
 test('reference versions bind current file, approval and admission year',()=>{
- const {state,admin,student}=fixture();const material=insertRow(state,'referenceMaterials',{uploadedBy:admin.id,title:'공식 자료',institution:'가상대',admissionsYear:2028,admissionTrack:'종합',category:'admission_guide',objectKey:'ref',originalName:'r.pdf',sizeBytes:1,contentType:'application/pdf',sha256:'a'.repeat(64)});
+ const {state,admin}=fixture();const material=insertRow(state,'referenceMaterials',{uploadedBy:admin.id,title:'공식 자료',institution:'가상대',admissionsYear:2028,admissionTrack:'종합',category:'admission_guide',objectKey:'ref',originalName:'r.pdf',sizeBytes:1,contentType:'application/pdf',sha256:'a'.repeat(64)});
  const metadata=applyGuidanceAction(state,admin,{kind:'reference',payload:{title:'공식 자료',reference:{materialId:material.id,stage:'final',approval:'approved',versionLabel:'최종',checkedOn:'2026-09-17',rules:[]}}}).entry;
  const p=structuredClone(profileImportExample);p.analysisContext.admissionsYear=2028;p.evaluationAnalysis.references=[{id:`LIB-${material.id}`,title:material.title,institution:material.institution,admissionsYear:2028,admissionTrack:material.admissionTrack,category:material.category,sha256:material.sha256,materialRevision:metadata.revision}];
  assert.deepEqual(libraryReferenceIssues(p,[material],[metadata]),[]);p.evaluationAnalysis.references[0].materialRevision=99;assert.match(libraryReferenceIssues(p,[material],[metadata]).join(' '),/판본/);p.evaluationAnalysis.references[0].materialRevision=1;p.evaluationAnalysis.references[0].sha256='b'.repeat(64);assert.match(libraryReferenceIssues(p,[material],[metadata]).join(' '),/해시/);
  assert.equal(referenceManifest([material],[metadata])[0].materialRevision,1);
 });
 test('student cannot assign criteria or forge observations; version history is append-only',()=>{
- const {state,admin,pupil,student}=fixture();const entry=applyGuidanceAction(state,pupil,{kind:'question',studentId:student.id,payload:{title:'왜 조건에 따라 달라질까?',observationInterpretation:'교사인 척'}}).entry;
+ const {state,pupil,student}=fixture();const entry=applyGuidanceAction(state,pupil,{kind:'question',studentId:student.id,payload:{title:'왜 조건에 따라 달라질까?',observationInterpretation:'교사인 척'}}).entry;
  assert.equal(entry.payload.observationInterpretation,'');
  assert.throws(()=>applyGuidanceAction(state,pupil,{kind:'observation',studentId:student.id,payload:{title:'위조'}}),/교사/);
  const second=applyGuidanceAction(state,pupil,{kind:'question',studentId:student.id,entityKey:entry.entityKey,expectedRevision:1,payload:{title:'비교 대상을 좁힌 질문'}}).entry;

@@ -37,7 +37,7 @@ export function StudentJournal({data,entryKey,navigate,onSave,busy,readOnly,onHi
   const [query,setQuery]=React.useState(""),[filter,setFilter]=React.useState("all");
   const [editor,setEditor]=React.useState<{entry?:GuidanceEntry;kind:StudentKind;parent?:GuidanceEntry}|null>(null),[reply,setReply]=React.useState<GuidanceEntry|null>(null),[history,setHistory]=React.useState<GuidanceEntry[]|null>(null),[historyError,setHistoryError]=React.useState(""),[historyBusy,setHistoryBusy]=React.useState(false);
   const entries=studentOverview(data).entries;
-  React.useEffect(()=>{if(entryKey==="new"&&!readOnly)setEditor({kind:"question"});},[entryKey,readOnly]);
+  const activeEditor=editor??(entryKey==="new"&&!readOnly?{kind:"question" as const}:null);
   const focused=entryKey&&entryKey!=="new"?entries.find(e=>e.entityKey===entryKey):null;
   const visible=focused?[focused]:entries.filter(e=>(filter==="all"||e.payload.status===filter)&&`${e.payload.title} ${e.payload.text} ${e.payload.subject}`.toLowerCase().includes(query.trim().toLowerCase()));
   const closeEditor=()=>{setEditor(null);if(entryKey==="new")navigate("journal");};
@@ -52,7 +52,7 @@ export function StudentJournal({data,entryKey,navigate,onSave,busy,readOnly,onHi
       <div className="mt-5 flex flex-wrap gap-2">{canReply&&<Button size="sm" disabled={busy} onClick={()=>setReply(e)}>{p.status==="revision_requested"?"보완 결과 제출":p.status==="submitted"?"제출 결과 보완":"실행 결과 제출"}</Button>}{canEdit&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>setEditor({entry:e,kind:e.kind as StudentKind})}>기록 수정</Button>}{!readOnly&&<Button size="sm" variant="outline" disabled={busy} onClick={()=>setEditor({kind:"question",parent:e})}>다음 질문 연결</Button>}<Button size="sm" variant="ghost" disabled={historyBusy} onClick={()=>{setHistoryError("");setHistoryBusy(true);void onHistory(e.entityKey).then(setHistory).catch(err=>setHistoryError(err.message)).finally(()=>setHistoryBusy(false));}}>변경 이력</Button></div>
     </article>;})}
     {historyError&&<p role="alert" className="text-sm text-rose-800">{historyError}</p>}
-    {editor&&<StudentEditor key={editor.entry?.entityKey??editor.parent?.entityKey??"new"} {...editor} onSave={onSave} busy={busy} onClose={closeEditor}/>}
+    {activeEditor&&<StudentEditor key={activeEditor.entry?.entityKey??activeEditor.parent?.entityKey??"new"} {...activeEditor} onSave={onSave} busy={busy} onClose={closeEditor}/>}
     {reply&&<StudentReply key={reply.entityKey} entry={reply} onSave={onSave} busy={busy} onClose={()=>setReply(null)}/>}
     <Dialog open={history!==null} onOpenChange={open=>{if(!open)setHistory(null);}}><DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>공유된 변경 이력</DialogTitle><DialogDescription>학생에게 공유된 버전의 작성·제출·피드백을 확인합니다.</DialogDescription></DialogHeader>{history?.map(e=><article key={e.id} className="space-y-2 border-t py-3 text-sm leading-6"><p className="font-medium">{e.revision}번째 저장 · {guidanceStatuses[e.payload.status]} · {e.actorName}</p><p className="text-xs text-[#627086]">{e.createdAt}</p><p className="font-medium">{e.payload.title}</p>{[["내용",e.payload.text],["실행 결과",e.payload.response],["피드백",e.payload.feedback]].filter(([,v])=>v).map(([label,value])=><p key={label} className="whitespace-pre-wrap break-words"><span className="text-[#627086]">{label}: </span>{value}</p>)}</article>)}</DialogContent></Dialog>
   </>;

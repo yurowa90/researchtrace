@@ -8,7 +8,7 @@ import { assertStudentAccess } from "@/lib/data";
 import { assertStorageWritable, commitGoogleState, googleEnabled, readGoogleState } from "@/lib/google-bridge";
 import { currentGoogleViewer, googleStudentAccess } from "@/lib/google-school";
 import { insertRow, type SchoolState } from "@/lib/school-tables";
-import { appliedCriteria, decodeGuidance, guidanceKinds, guidancePayloadSchema, guidanceVisible, isStaff, latestGuidance, referenceChecks, workKinds, type GuidanceEntry, type GuidanceKind, type StoredGuidance } from "@/lib/guidance";
+import { appliedCriteria, decodeGuidance, guidanceKinds, guidancePayloadSchema, guidanceVisible, isStaff, latestGuidance, referenceChecks,  type GuidanceEntry, type GuidanceKind, type StoredGuidance } from "@/lib/guidance";
 
 const newest = sql`${guidanceEntries.revision} = (SELECT max(g.revision) FROM guidance_entries g WHERE g.entity_key = ${guidanceEntries.entityKey})`;
 type Context = {

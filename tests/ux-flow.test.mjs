@@ -19,20 +19,19 @@ class MemoryD1 {
     for (const migration of readdirSync(new URL("../drizzle/", import.meta.url)).filter(n=>n.endsWith(".sql")).sort()) this.sql.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
   }
   prepare(query) {
-    const database = this;
     const make = (params) => ({
-      bind(...values) {
+      bind: (...values) => {
         assert.ok(values.length <= 100, `D1 parameter limit: ${values.length}`);
-        database.maxParameters = Math.max(database.maxParameters, values.length);
+        this.maxParameters = Math.max(this.maxParameters, values.length);
         return make(values);
       },
-      async raw() {
-        const statement = database.sql.prepare(query);
+      raw: async () => {
+        const statement = this.sql.prepare(query);
         statement.setReturnArrays(true);
         return statement.all(...params);
       },
-      async all() { return { success: true, results: database.sql.prepare(query).all(...params), meta: {} }; },
-      async run() { database.sql.prepare(query).run(...params); return { success: true, results: [], meta: {} }; },
+      all: async () => { return { success: true, results: this.sql.prepare(query).all(...params), meta: {} }; },
+      run: async () => { this.sql.prepare(query).run(...params); return { success: true, results: [], meta: {} }; },
     });
     return make([]);
   }

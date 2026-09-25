@@ -4,6 +4,7 @@ import { users, schoolIdentities, identityEvents } from "@/db/schema";
 import { commitGoogleState, readGoogleState, GoogleConflictError } from "@/lib/google-bridge";
 import { insertRow, type SchoolState } from "@/lib/school-tables";
 import { isSchoolAdmin } from "@/lib/school-permissions";
+import { localDemoEnabled } from "@/lib/local-demo";
 import { roleAllowedOnSite, portalModeLabels, SiteAccessError, type SchoolSite } from "@/lib/site-runtime";
 
 type User = typeof users.$inferSelect;
@@ -53,7 +54,7 @@ export async function ensureLegacyIdentity(auth: PlatformLogin, site: SchoolSite
     const email = auth.email.trim().toLowerCase();
     const all = await db.select().from(users);
     if (!all.some(u => u.email.toLowerCase() === email)) {
-      const localBootstrap = process.env.NODE_ENV !== "production" && auth.userId === "local-demo-teacher" && all.length === 0;
+      const localBootstrap = localDemoEnabled() && auth.userId === "local-demo-teacher" && all.length === 0;
       await db.insert(users).values({ authUserId: auth.userId, email, displayName: auth.displayName, role: localBootstrap ? "admin" : "student", status: localBootstrap ? "approved" : "pending" }).onConflictDoNothing();
       [user] = await db.select().from(users).where(eq(users.authUserId, auth.userId)).limit(1);
     }

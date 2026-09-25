@@ -7,27 +7,18 @@ import {
   BookOpenText,
   FileJson,
   FileText,
-  GraduationCap,
-  Network,
   Plus,
-  School,
   ShieldCheck,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
   Upload,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { CompetencyEvaluation, OntologyEdge, OntologyNode, PortalData, Student } from "@/lib/portal-types";
+import type { PortalData, Student } from "@/lib/portal-types";
 
 function Heading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: React.ReactNode }) {
   return <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-[.14em] text-[#2457d6]">{eyebrow}</p><h1 className="mt-1.5 text-[clamp(1.65rem,3vw,2.35rem)] font-bold tracking-[-.045em] text-[#102342]">{title}</h1><p className="mt-2 max-w-3xl text-[15px] leading-6 text-[#68788d]">{description}</p></div>{action}</div>;
@@ -37,11 +28,7 @@ function Empty({ title, description, icon: Icon = FileText }: { title: string; d
   return <div className="grid min-h-64 place-items-center rounded-2xl border border-dashed border-[#cfd9e6] bg-white p-8 text-center"><div><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#eaf0fb] text-[#2457d6]"><Icon className="size-6" /></span><h2 className="mt-4 font-bold text-[#17345e]">{title}</h2><p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#718095]">{description}</p></div></div>;
 }
 
-function StudentPicker({ students, value, onChange }: { students: Student[]; value: number | null; onChange: (value: number) => void }) {
-  if (!students.length) return null;
-  const current = value && students.some((student) => student.id === value) ? value : students[0].id;
-  return <Select value={String(current)} onValueChange={(next) => onChange(Number(next))}><SelectTrigger className="h-11 min-w-[210px] bg-white"><SelectValue /></SelectTrigger><SelectContent>{students.map((student) => <SelectItem key={student.id} value={String(student.id)}>{student.name} · {student.studentNumber}{student.status === "graduated" ? " · 졸업" : ""}</SelectItem>)}</SelectContent></Select>;
-}
+
 
 function activeProfile(data: PortalData, studentId: number) {
   return data.profileSnapshots.find((item) => item.studentId === studentId && item.isActive) ?? null;

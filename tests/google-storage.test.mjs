@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { scriptHarness } from "./google-script-harness.mjs";
-import { readFileSync } from "node:fs";
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { emptySchoolState, insertRow, tableColumns, tableNames } from "../lib/school-tables.ts";
 import { applyGoogleAction, currentGoogleViewer, googlePortalData } from "../lib/google-school.ts";
 import { validateRecordCoverage, profileCoverageIssues } from "../lib/record-coverage.ts";
