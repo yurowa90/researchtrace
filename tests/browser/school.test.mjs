@@ -48,6 +48,11 @@ before(
       resolve(directory, "app/feedback-check/page.tsx"),
       `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled feedback/>;}`,
     );
+    await mkdir(resolve(directory, "app/student-feedback-check"), { recursive: true });
+    await writeFile(
+      resolve(directory, "app/student-feedback-check/page.tsx"),
+      `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled feedback studentFeedback/>;}`,
+    );
     await writeFile(resolve(directory, ".dev.vars"), "TRACE_AUTH_MODE=google\n", { mode: 0o600 });
     const listener = createServer();
     listener.listen(0, "127.0.0.1");
@@ -2453,6 +2458,84 @@ test(
       } finally {
         await p.close();
       }
+    }
+  },
+);
+
+test(
+  "student feedback saves privately, remains visible to teachers and is hidden in admin student preview",
+  { timeout: 60000 },
+  async () => {
+    const previous = { ...globalThis.__portalTestEnv };
+    const saved = process.env.TRACE_PILOT_MODE;
+    delete process.env.TRACE_PILOT_MODE;
+    globalThis.__portalTestEnv.TRACE_PILOT_MODE = "";
+    globalThis.__portalTestEnv.TRACE_FEEDBACK_MODE = "open";
+    try {
+      const f = await fixture(),
+        s = await f.register("가상학생의견"),
+        t = await f.register("가상교사의견", "teacher");
+      await f.group([t], [s]);
+      for (const actor of [s.account, t.account, f.admin]) {
+        const u = await ui(f, actor, "/student-feedback-check"),
+          p = u.page;
+        try {
+          await p.getByText("테스터 의견 보내기", { exact: true }).click();
+          await p.getByRole("button", { name: "사용 의견 저장", exact: true }).waitFor();
+          if (actor.role === "student") {
+            await p.getByText("이 의견은 관리자만 봅니다.", { exact: false }).waitFor();
+            assert.deepEqual(
+              await p
+                .getByLabel("해본 작업", { exact: true })
+                .locator("option")
+                .evaluateAll((options) => options.map((option) => option.value)),
+              ["overview", "activity"],
+            );
+            await p.getByLabel("해본 작업", { exact: true }).selectOption("activity");
+            await p
+              .getByLabel("어려웠거나 도움이 된 부분", { exact: true })
+              .fill("가상 학생 의견: 활동 기록이 편리했습니다.");
+            await p.getByRole("button", { name: "사용 의견 저장", exact: true }).click();
+            await p
+              .getByText("의견을 저장했습니다. 관리자만 확인할 수 있습니다.", { exact: true })
+              .waitFor();
+            const row = await f.store.get("pilot-feedback");
+            assert.equal(row.value.length, 1);
+            assert.equal(row.value[0].authorId, s.account.id);
+            assert.equal(row.value[0].task, "activity");
+          }
+          if (actor.role !== "admin") {
+            assert.equal(
+              await p
+                .getByRole("button", { name: "관리자: 수집한 의견 보기", exact: true })
+                .count(),
+              0,
+            );
+          } else {
+            await p.getByRole("button", { name: "관리자: 수집한 의견 보기", exact: true }).click();
+            await p
+              .getByText("가상 학생 의견: 활동 기록이 편리했습니다.", { exact: true })
+              .waitFor();
+            await p.getByRole("button", { name: /가상학생의견/ }).click();
+            await p.getByRole("combobox", { name: "화면 검토" }).selectOption("student");
+            await p
+              .getByText("선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.", {
+                exact: true,
+              })
+              .waitFor();
+            assert.equal(await p.getByText("테스터 의견 보내기", { exact: true }).count(), 0);
+          }
+          assert.deepEqual(u.errors, []);
+        } finally {
+          await p.close();
+        }
+      }
+    } finally {
+      for (const key of Object.keys(globalThis.__portalTestEnv))
+        delete globalThis.__portalTestEnv[key];
+      Object.assign(globalThis.__portalTestEnv, previous);
+      if (saved === undefined) delete process.env.TRACE_PILOT_MODE;
+      else process.env.TRACE_PILOT_MODE = saved;
     }
   },
 );
