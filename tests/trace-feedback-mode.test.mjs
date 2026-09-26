@@ -73,15 +73,16 @@ test("feedback stays closed unless the mode is exactly open", async (t) => {
   });
 });
 
-test("in feedback mode teachers submit, only administrators list and students are refused", async (t) => {
+// T-7b에서 학생 제출을 허용했다(2026-09-26 사용자 결정). 목록은 여전히 관리자만 본다.
+test("in feedback mode teachers and students submit and only administrators list", async (t) => {
   const f = await setup(t, { TRACE_FEEDBACK_MODE: "open" });
   await f.feedback.submit(f.teacher.account, randomUUID(), input());
+  await f.feedback.submit(f.student.account, randomUUID(), input());
   const result = await f.feedback.list(f.admin);
-  assert.equal(result.items.length, 1);
-  assert.equal(result.items[0].authorId, f.teacher.account.id);
-  await assert.rejects(
-    () => f.feedback.submit(f.student.account, randomUUID(), input()),
-    status(403),
+  assert.equal(result.items.length, 2);
+  assert.deepEqual(
+    result.items.map((item) => item.authorId),
+    [f.teacher.account.id, f.student.account.id],
   );
   await assert.rejects(() => f.feedback.list(f.teacher.account), status(403));
   await assert.rejects(() => f.feedback.list(f.student.account), status(403));

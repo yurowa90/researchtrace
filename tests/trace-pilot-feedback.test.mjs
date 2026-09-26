@@ -132,7 +132,8 @@ test("pilot feedback validates bounds and accepts retries at its 100 entry limit
   );
 });
 
-test("pilot feedback append CAS guards concurrent appends and account revocation", async (t) => {
+// T-7b: 저장 충돌은 서버가 권한을 다시 확인하고 재시도한다. 동시 추가는 모두 저장되고, 도중에 정지된 계정은 403으로 거부된다.
+test("pilot feedback retries concurrent appends and refuses an account revoked mid-commit", async (t) => {
   const f = await setup(t),
     get = f.store.get.bind(f.store);
   let waiting = 0,
@@ -154,8 +155,7 @@ test("pilot feedback append CAS guards concurrent appends and account revocation
     f.feedback.submit(f.admin, randomUUID(), input()),
   ]);
   f.store.get = get;
-  assert.equal(results.filter((v) => v.status === "fulfilled").length, 1);
-  assert.equal(results.find((v) => v.status === "rejected").reason.status, 409);
+  assert.equal(results.filter((v) => v.status === "fulfilled").length, 2);
   const commit = f.store.commit.bind(f.store);
   f.store.commit = async (request) => {
     f.store.commit = commit;
@@ -166,9 +166,9 @@ test("pilot feedback append CAS guards concurrent appends and account revocation
   };
   await assert.rejects(
     () => f.feedback.submit(f.teacher.account, randomUUID(), input()),
-    status(409),
+    status(403),
   );
-  assert.equal((await f.feedback.list(f.admin)).items.length, 1);
+  assert.equal((await f.feedback.list(f.admin)).items.length, 2);
 });
 
 test("pilot feedback rechecks admin permission after fetching the list", async (t) => {

@@ -9,6 +9,9 @@ const tasks = {
   evaluation: "평가 작성·공유",
   discussion: "교사 관점 비교·토론",
 };
+// Stored task codes are shared by students and teachers; list labels cover both.
+const listTasks = { ...tasks, overview: "화면·자료 확인", activity: "활동·기록" };
+const studentTasks = { overview: "연구 공간·공개 피드백 확인", activity: "계획·활동·성찰 기록" };
 const outcomes = { done: "혼자 완료", help: "도움을 받아 완료", blocked: "막혀서 완료 못함" };
 const initial: PilotFeedbackInput = {
   task: "overview",
@@ -19,7 +22,15 @@ const initial: PilotFeedbackInput = {
   usefulness: null,
 };
 
-export function PilotFeedback({ admin, pilot }: { admin: boolean; pilot: boolean }) {
+export function PilotFeedback({
+  admin,
+  pilot,
+  student = false,
+}: {
+  admin: boolean;
+  pilot: boolean;
+  student?: boolean;
+}) {
   const [input, setInput] = useState(initial),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
@@ -92,8 +103,9 @@ export function PilotFeedback({ admin, pilot }: { admin: boolean; pilot: boolean
     <details className="trace-card">
       <summary>{pilot ? "시험판 사용 의견 보내기" : "테스터 의견 보내기"}</summary>
       <p>
-        어디서 막혔고 어떤 화면을 기대했는지 알려주세요. 학생 이름·학번·학생부 내용·비밀번호 등
-        개인정보는 쓰지 마세요. 의견은 관리자만 확인합니다.
+        {student
+          ? "이 의견은 관리자만 봅니다. 이름·학번·다른 학생 정보는 쓰지 마세요. 비밀번호나 인증키도 쓰지 마세요."
+          : "어디서 막혔고 어떤 화면을 기대했는지 알려주세요. 학생 이름·학번·학생부 내용·비밀번호 등 개인정보는 쓰지 마세요. 의견은 관리자만 확인합니다."}
       </p>
       <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
         <fieldset disabled={busy} style={{ border: 0, padding: 0 }}>
@@ -103,7 +115,7 @@ export function PilotFeedback({ admin, pilot }: { admin: boolean; pilot: boolean
               value={input.task}
               onChange={(e) => change({ task: e.target.value as PilotFeedbackInput["task"] })}
             >
-              {Object.entries(tasks).map(([key, label]) => (
+              {Object.entries(student ? studentTasks : tasks).map(([key, label]) => (
                 <option key={key} value={key}>
                   {label}
                 </option>
@@ -151,7 +163,7 @@ export function PilotFeedback({ admin, pilot }: { admin: boolean; pilot: boolean
             />
           </label>
           <label className="trace-field">
-            <span>업무에 도움이 된 정도</span>
+            <span>{student ? "앱 사용에 도움이 된 정도" : "업무에 도움이 된 정도"}</span>
             <select
               value={input.usefulness ?? ""}
               onChange={(e) =>
@@ -194,7 +206,7 @@ export function PilotFeedback({ admin, pilot }: { admin: boolean; pilot: boolean
               {items.map((item) => (
                 <article key={item.authorId + item.id} className="trace-card">
                   <h4>
-                    {tasks[item.task]} · {outcomes[item.outcome]}
+                    {listTasks[item.task]} · {outcomes[item.outcome]}
                   </h4>
                   <p>
                     {item.authorName} · {new Date(item.createdAt).toLocaleString("ko-KR")} ·{" "}

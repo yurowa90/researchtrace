@@ -140,10 +140,12 @@ export function SchoolPortal({
   enabled,
   pilot = false,
   feedback = false,
+  studentFeedback = false,
 }: {
   enabled: boolean;
   pilot?: boolean;
   feedback?: boolean;
+  studentFeedback?: boolean;
 }) {
   const [view, setView] = useState<View | null>(null),
     [error, setError] = useState(""),
@@ -860,8 +862,8 @@ export function SchoolPortal({
               }
             />
           )}
-          {feedback && !student && !preview && (
-            <PilotFeedback key={view.viewer.id} admin={!!admin} pilot={pilot} />
+          {feedback && (!student || studentFeedback) && !preview && (
+            <PilotFeedback key={view.viewer.id} admin={!!admin} pilot={pilot} student={!!student} />
           )}
           {view.references.length > 0 && (
             <section className="trace-card">

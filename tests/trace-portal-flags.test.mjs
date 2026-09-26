@@ -25,20 +25,20 @@ function environment(t, values = {}) {
 
 test("portal flags disable pilot and feedback when neither mode is set", (t) => {
   environment(t);
-  assert.deepEqual(schoolPortalFlags(), { pilot: false, feedback: false });
+  assert.deepEqual(schoolPortalFlags(), { pilot: false, feedback: false, studentFeedback: false });
 });
 
 test("portal flags enable only feedback in feedback mode", (t) => {
   environment(t, { TRACE_FEEDBACK_MODE: "open" });
-  assert.deepEqual(schoolPortalFlags(), { pilot: false, feedback: true });
+  assert.deepEqual(schoolPortalFlags(), { pilot: false, feedback: true, studentFeedback: true });
 });
 
 test("portal flags enable pilot and feedback in teacher pilot mode", (t) => {
   environment(t, { TRACE_PILOT_MODE: "teacher-review" });
-  assert.deepEqual(schoolPortalFlags(), { pilot: true, feedback: true });
+  assert.deepEqual(schoolPortalFlags(), { pilot: true, feedback: true, studentFeedback: false });
 });
 
 test("portal flags keep pilot and feedback enabled when both modes are set", (t) => {
   environment(t, { TRACE_PILOT_MODE: "teacher-review", TRACE_FEEDBACK_MODE: "open" });
-  assert.deepEqual(schoolPortalFlags(), { pilot: true, feedback: true });
+  assert.deepEqual(schoolPortalFlags(), { pilot: true, feedback: true, studentFeedback: false });
 });
