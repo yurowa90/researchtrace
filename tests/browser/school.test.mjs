@@ -41,7 +41,12 @@ before(
     await mkdir(resolve(directory, "app/pilot-check"), { recursive: true });
     await writeFile(
       resolve(directory, "app/pilot-check/page.tsx"),
-      `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled pilot/>;}`,
+      `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled pilot feedback/>;}`,
+    );
+    await mkdir(resolve(directory, "app/feedback-check"), { recursive: true });
+    await writeFile(
+      resolve(directory, "app/feedback-check/page.tsx"),
+      `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled feedback/>;}`,
     );
     await writeFile(resolve(directory, ".dev.vars"), "TRACE_AUTH_MODE=google\n", { mode: 0o600 });
     const listener = createServer();
@@ -2406,6 +2411,49 @@ test(
     await page.getByRole("status").filter({ hasText: "평가가 저장되었습니다." }).waitFor();
     assert.deepEqual(u.errors, []);
     await page.close();
+  },
+);
+
+test(
+  "feedback mode shows teacher feedback and file features without a pilot banner and hides feedback from students",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상의견학생"),
+      t = await f.register("가상의견교사", "teacher");
+    await f.group([t], [s]);
+    for (const actor of [t.account, f.admin, s.account]) {
+      const u = await ui(f, actor, "/feedback-check"),
+        p = u.page;
+      try {
+        await p.getByRole("button", { name: /가상의견학생/ }).click();
+        await p.getByRole("heading", { name: "가상의견학생의 연구 공간", exact: true }).waitFor();
+        await p.getByRole("heading", { name: "대입 자료실", exact: true }).waitFor();
+        assert.equal(await p.getByRole("region", { name: "교사 시험판 안내" }).count(), 0);
+        assert.equal(await p.getByText("시험판 사용 의견 보내기", { exact: true }).count(), 0);
+        if (actor.role === "student") {
+          assert.equal(await p.getByText("테스터 의견 보내기", { exact: true }).count(), 0);
+        } else {
+          await p.getByText("테스터 의견 보내기", { exact: true }).click();
+          await p.getByRole("button", { name: "사용 의견 저장", exact: true }).waitFor();
+          await p.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+          await p.getByRole("heading", { name: "학생부 PDF", exact: true }).waitFor();
+          if (actor.role === "admin") {
+            await p.getByRole("form", { name: "학생부 PDF 등록", exact: true }).waitFor();
+            await p.getByRole("combobox", { name: "화면 검토" }).selectOption("student");
+            await p
+              .getByText("선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.", {
+                exact: true,
+              })
+              .waitFor();
+            assert.equal(await p.getByText("테스터 의견 보내기", { exact: true }).count(), 0);
+          }
+        }
+        assert.deepEqual(u.errors, []);
+      } finally {
+        await p.close();
+      }
+    }
   },
 );
 

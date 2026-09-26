@@ -2,7 +2,7 @@
 
 기준일: 2026-09-25. 이 문서는 **작업 순서, 담당, 사용자 승인 지점**만 정한다. 기능별 세부 요구와 현재 상태는 [제품 요구사항](PRODUCT_REQUIREMENTS.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md) §4를 따르며 여기서 반복하지 않는다. 항목을 마치면 아래 표의 상태 칸과 인계 문서의 해당 상태를 함께 갱신한다.
 
-**다음 항목: T-4·T-5 (사용자)** — D1 교사 시험판 배포 완료(2026-09-25). 교사 로그인 준비와 테스터 등록이 끝나면 T-6 의견 수집을 시작한다. 0-5(포매터)는 의존성 추가 승인 대기.
+**다음 항목: T-4·T-5 (사용자), T-7a (에이전트)** — 교사 시험판 배포는 끝났다. 사용자가 교사 로그인 준비와 테스터 등록을 하는 동안 학생 단계 준비의 첫 항목 T-7a(의견 수집 설정 분리)를 진행한다.
 
 ## 1. 두 에이전트의 작업 방식
 
@@ -56,9 +56,9 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 | T-4 | 교사 로그인 준비: Google OAuth 동의 화면의 게시 상태 확인(테스트 모드면 교사 이메일을 테스트 사용자로 등록), 교사 1명이 먼저 실로그인해 교육청 계정의 앱 허용 확인 | 사용자 | — | |
 | T-5 | 테스터 교사 등록, 인증키 개별 전달, 가상 학생 A 담당 배정 | 사용자(관리자 화면) | — | |
 | T-6 | 교사 체험과 의견 수집 → 수정 순환 | Codex 구현·Claude 검토 | 배포마다 | |
-| T-7 | 학생 단계 준비: 의견 수집 전용 설정 분리, Google 학교 사이트 배포, Apps Script 갱신, 학생 등록 | Codex·Claude·사용자 | 배포·실자료 | |
+| T-7 | 학생 단계 준비: 의견 수집 전용 설정 분리, Google 학교 사이트 배포, Apps Script 갱신, 학생 등록 | Codex·Claude·사용자 | 배포·실자료 | 진행 — T-7a 의견 수집 설정 분리(선 테스트 `tests/trace-feedback-mode.test.mjs`) |
 
-T-3의 시험판 배포 설정(`work/private-d1-preview/`)은 이 worktree의 `dist/` 절대 경로를 가리킨다. 그래서 0-3(worktree 이동)은 T-3 뒤에 설정을 다시 만들 때 함께 한다. 0-5(포매터)는 T-3 배포 직후, T-6 수정 순환 전에 한다.
+시험판 배포 설정(`work/private-d1-preview/pilot-release-20260925/`)은 Codex worktree의 `dist/` 절대 경로를 가리킨다. worktree를 옮기면 D1을 다시 빌드한 뒤 설정을 새로 만든다.
 
 Google 학교 사이트의 Apps Script는 2026-09-20 설치본이다. 현재 소스와 함수·RPC 목록이 같고 백업·복구 관련 12줄만 다르므로 T-7 전까지 갱신하지 않아도 Worker 배포는 가능하다. 갱신에는 계정 소유자의 수동 설치가 필요하다.
 
@@ -68,9 +68,9 @@ Google 학교 사이트의 Apps Script는 2026-09-20 설치본이다. 현재 소
 |---|---|---|---|---|---|---|
 | 0-1 | 현재 작업본 커밋 | Codex | Claude | 디렉터리 단위로 명시해 스테이징, `work/`·`.env*`·`.dev.vars*` 제외 확인, 커밋 직전 민감정보 스캔 | — | 커밋 완료: `c8b8585`, 263개 파일. 비공개 경로 제외·공개 전 패턴 검사 확인. Claude 검토 대기 |
 | 0-2 | 원격 공유 | Codex | Claude | 브랜치 push, draft PR, CI 전체 통과 | push | 기존 승인으로 push·[draft PR #1](https://github.com/yurowa90/researchtrace/pull/1) 생성 완료. `c8b8585` [CI 성공](https://github.com/yurowa90/researchtrace/actions/runs/36099412607), Claude 검토 대기 |
-| 0-3 | worktree를 iCloud 밖으로 이동 | 사용자·Codex | — | `git worktree move`로 `~/Projects/` 아래로 이동, Codex를 새 경로에서 재개 | — | T-3 뒤로 연기 |
+| 0-3 | worktree를 iCloud 밖으로 이동 | 사용자·Codex | — | `git worktree move`로 `~/Projects/` 아래로 이동, Codex를 새 경로에서 재개 | — | 완료 — `~/Projects/researchtrace-codex`로 이동(2026-09-25), 시험판 배포 설정 재생성 |
 | 0-4 | `main` worktree 미커밋 파일 6개 정리 | 사용자 결정 | Claude | 폐기 또는 반영 결정 후 0-2 PR 병합 | 병합 | 완료 — 로컬 `backup/main-local-20260925`에 보존 후 main 동기화 |
-| 0-5 | 포매터 도입 | Codex | Claude | Prettier 추가(TS·TSX·MJS 대상, `.md`·`.gs` 제외), 포맷만 바꾼 단독 커밋, `.git-blame-ignore-revs` 등록, 검사 전체 통과 | 의존성 추가 | T-3 직후 |
+| 0-5 | 포매터 도입 | Codex | Claude | Prettier 추가(TS·TSX·MJS 대상, `.md`·`.gs` 제외), 포맷만 바꾼 단독 커밋, `.git-blame-ignore-revs` 등록, 검사 전체 통과 | 의존성 추가 | 완료 — PR #3 일반 병합 `93b2b54`, 동작 동일성 검증 |
 | 0-6 | 검토 결함 보완 | Codex | Claude | 아래 세 가지 | — | 완료(T-1). Node 버전 항목은 `.node-version`이 24.19.0으로 고정돼 있어 수정 불필요 |
 
 0-6의 세 가지:

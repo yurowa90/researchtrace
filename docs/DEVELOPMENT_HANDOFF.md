@@ -4,6 +4,8 @@
 
 제품의 기준은 [확정 요구사항](PRODUCT_REQUIREMENTS.md), 작업 규칙은 [AGENTS.md](../AGENTS.md), 실행 명령과 코드 지도는 [README](../README.md)다. 아래 날짜별 증거를 요구사항의 대체물로 사용하지 않는다.
 
+- **T-7a (2026-09-25, `codex/t7a-feedback-mode`)**: 의견 전용 `TRACE_FEEDBACK_MODE=open`과 중립 문구·별도 버전 `tester-feedback-0.1`을 로컬 구현했으며 배포 전이다. 파일·자료실 제한과 기존 버전은 교사 시험판에만 유지하고 학생 제출은 거부한다. Node 24.19.0 / pnpm 11.25.0에서 선 테스트·기존 의견 테스트 직접 실행 20/20, lint·format:check·typecheck·Google 학교 빌드·산출물 검사 통과, 두 모드의 저장 버전과 병용 우선순위도 가상 자료로 확인했다. 의견 모드 브라우저 검사 1건을 추가했으나 전체 test·test:e2e·브라우저 검사는 로컬 포트 제한에 따라 미실행이며 Claude의 샌드박스 밖 검토가 남아 있다.
+
 ## 1. 먼저 같은 코드에서 시작하기
 
 | 항목 | 2026-09-25에 확인한 상태 |

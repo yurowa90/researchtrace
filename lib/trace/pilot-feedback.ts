@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { mac } from "./crypto";
 import { Conflict, TraceError, type Account, type Directory, type Store } from "./model";
-import { isTeacherPilot } from "./pilot";
+import { isFeedbackOpen, isTeacherPilot } from "./pilot";
 
 export const pilotVersion = "teacher-review-0.1";
 export const pilotFeedbackSchema = z
@@ -34,7 +34,7 @@ export class PilotFeedbackService {
   }
 
   private async scope(expected: Account, admin = false) {
-    if (!isTeacherPilot()) throw new TraceError("시험판 의견 수집이 열려 있지 않습니다.", 404);
+    if (!isFeedbackOpen()) throw new TraceError("의견 수집이 열려 있지 않습니다.", 404);
     const [account, directory] = await this.store.getMany([
       "account/" + id.parse(expected.id),
       "directory",
@@ -95,7 +95,9 @@ export class PilotFeedbackService {
     }
     if (items.length >= 100)
       throw new TraceError(
-        "이번 시험판의 의견 수집 한도에 도달했습니다. 관리자에게 알려주세요.",
+        isTeacherPilot()
+          ? "이번 시험판의 의견 수집 한도에 도달했습니다. 관리자에게 알려주세요."
+          : "의견 수집 한도에 도달했습니다. 관리자에게 알려주세요.",
         413,
       );
     const item: StoredFeedback = {
@@ -103,7 +105,7 @@ export class PilotFeedbackService {
       id: requestId,
       authorId: scope.actor.id,
       authorName: scope.actor.name,
-      version: pilotVersion,
+      version: isTeacherPilot() ? pilotVersion : "tester-feedback-0.1",
       createdAt: new Date().toISOString(),
       digest,
     };
