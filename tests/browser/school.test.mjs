@@ -2486,12 +2486,12 @@ test(
             await p.getByText("이 의견은 관리자만 봅니다.", { exact: false }).waitFor();
             assert.deepEqual(
               await p
-                .getByLabel("해본 작업", { exact: true })
+                .getByRole("combobox", { name: /^해본 작업/ })
                 .locator("option")
                 .evaluateAll((options) => options.map((option) => option.value)),
               ["overview", "activity"],
             );
-            await p.getByLabel("해본 작업", { exact: true }).selectOption("activity");
+            await p.getByRole("combobox", { name: /^해본 작업/ }).selectOption("activity");
             await p
               .getByLabel("어려웠거나 도움이 된 부분", { exact: true })
               .fill("가상 학생 의견: 활동 기록이 편리했습니다.");
