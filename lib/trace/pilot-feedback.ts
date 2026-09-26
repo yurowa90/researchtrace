@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { mac } from "./crypto";
 import { Conflict, TraceError, type Account, type Directory, type Store } from "./model";
-import { isFeedbackOpen, isTeacherPilot } from "./pilot";
+import { isFeedbackOpen, isTeacherPilot, studentFeedbackOpen } from "./pilot";
 
 export const pilotVersion = "teacher-review-0.1";
 export const pilotFeedbackSchema = z
@@ -43,12 +43,12 @@ export class PilotFeedbackService {
       school = directory.value as Directory | null;
     if (
       !actor?.active ||
-      actor.role === "student" ||
+      (actor.role === "student" && !studentFeedbackOpen()) ||
       actor.role !== expected.role ||
       actor.credentialVersion !== expected.credentialVersion ||
       !school?.members.some((m) => m.id === actor.id && m.active && m.role === actor.role)
     ) {
-      throw new TraceError("현재 교사 계정으로 다시 로그인하세요.", 403);
+      throw new TraceError("현재 사용 가능한 계정으로 다시 로그인하세요.", 403);
     }
     if (admin && actor.role !== "admin")
       throw new TraceError("의견 목록은 관리자만 확인할 수 있습니다.", 403);
@@ -74,6 +74,18 @@ export class PilotFeedbackService {
 
   async submit(expected: Account, requestId: string, value: unknown) {
     id.parse(requestId);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        return await this.submitAttempt(expected, requestId, value);
+      } catch (error) {
+        if (!(error instanceof Conflict) || attempt === 4) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 20 + Math.floor(Math.random() * 131)));
+      }
+    }
+    throw new Conflict();
+  }
+
+  private async submitAttempt(expected: Account, requestId: string, value: unknown) {
     const scope = await this.scope(expected);
     if (scope.school.maintenance)
       throw new TraceError("점검 중입니다. 의견을 보존하고 잠시 후 다시 제출하세요.", 409);
@@ -93,7 +105,12 @@ export class PilotFeedbackService {
         throw new Conflict();
       return { saved: true as const };
     }
-    if (items.length >= 100)
+    if (
+      scope.actor.role === "student" &&
+      items.filter((item) => item.authorId === scope.actor.id).length >= 5
+    )
+      throw new TraceError("학생 1인당 의견은 5건까지 보낼 수 있습니다.", 413);
+    if (items.length >= (isTeacherPilot() ? 100 : 300))
       throw new TraceError(
         isTeacherPilot()
           ? "이번 시험판의 의견 수집 한도에 도달했습니다. 관리자에게 알려주세요."
@@ -109,12 +126,21 @@ export class PilotFeedbackService {
       createdAt: new Date().toISOString(),
       digest,
     };
+    const nextItems = [...items, item];
+    if (
+      !isTeacherPilot() &&
+      new TextEncoder().encode(JSON.stringify(nextItems)).byteLength > 512 * 1024
+    )
+      throw new TraceError("의견 저장 용량 한도에 도달했습니다. 관리자에게 알려주세요.", 413);
+    // Each CAS attempt has an immutable payload and a fresh commit ID. Google
+    // and D1 receipts bind IDs to exact changes; failed CAS leaves no receipt.
+    // Lost-response retries deduplicate by author/request ID + digest above.
     await this.store.commit({
-      id: "pilot-feedback_" + scope.actor.id + "_" + requestId,
+      id: "pilot-feedback_" + crypto.randomUUID(),
       changes: [
         { key: scope.account.key, revision: scope.account.revision },
         { key: scope.directory.key, revision: scope.directory.revision },
-        { key: row.key, revision: row.revision, value: [...items, item] },
+        { key: row.key, revision: row.revision, value: nextItems },
       ],
     });
     return { saved: true as const };

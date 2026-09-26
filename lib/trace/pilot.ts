@@ -9,8 +9,16 @@ export function isFeedbackOpen() {
   return isTeacherPilot() || runtimeValue("TRACE_FEEDBACK_MODE") === "open";
 }
 
+export function studentFeedbackOpen() {
+  return !isTeacherPilot() && runtimeValue("TRACE_FEEDBACK_MODE") === "open";
+}
+
 export function schoolPortalFlags() {
-  return { pilot: isTeacherPilot(), feedback: isFeedbackOpen() };
+  return {
+    pilot: isTeacherPilot(),
+    feedback: isFeedbackOpen(),
+    studentFeedback: studentFeedbackOpen(),
+  };
 }
 
 export const pilotFilesUnavailable =
