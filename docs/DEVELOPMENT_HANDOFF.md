@@ -65,6 +65,9 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 
 ### 배포·검사 증거의 시점
 
+- **2026-09-26 학생 단계 배포 준비 (배포 전)**: `main` `23f504b`로 Google 학교 모드 빌드·산출물 검사·dry-run(업로드 없음)과 로컬 비공개 설정 형식 검사(`check-school-settings --phase after-bootstrap`)를 통과했다. 대상 Worker `researchtrace-school`, 바인딩 없음, 변수는 `TRACE_AUTH_MODE`뿐이다. 운영 중인 버전은 여전히 `d2ca54bb`이며 되돌릴 기준도 이것이다.
+- **Apps Script 설치 파일**: Git 제외 `work/google-school-package-20260926/`(0700/0600)에 만들었다. 2026-09-20 설치본과 비교해 `Code.gs`(연결 설정·키 포함)와 `appsscript.json`(권한 범위)은 같고, `SchoolStore.gs`·`SchoolBackup.gs`·`SchoolLibrary.gs` 12줄만 다르다. 이 차이 가운데 **백업·복구가 모의 서류평가(`review-*`)와 기록 지도(`review-map*`) 자료를 포함하도록 한 변경**이 있다. 설치 전까지 Google 학교 사이트의 백업에는 이 자료가 빠지므로 교사가 이 사이트에서 평가·기록 지도를 쓰기 전에 설치한다. 나머지는 복구 시 판본 번호 보존·저장 요청 검증 강화와, 자료실에서 허용되지 않은 항목을 판본을 읽기 전에 거르는 변경이다(옛 판도 결과에서는 제외하고 있었다).
+- **Apps Script 갱신 절차(계정 소유자)**: 데이터 시트의 Apps Script에서 위 세 파일 내용을 교체·저장 → `setupTrace` 실행(연결키·시트·열 구조가 바뀌면 중단하는 점검이며 없는 시트만 추가) → 배포 관리에서 **기존 웹 앱 배포를 새 버전으로** 갱신(새 배포를 만들면 주소가 바뀐다) → 사이트에서 연결 확인.
 - **2026-09-25 D1 교사 시험판 배포**: `main` `ef689a6`을 `researchtrace-school-d1-preview`에 배포했다(코드 버전 `ac95d188`, 초기 설정키 삭제 뒤 활성 버전 `b4a3e403`, 되돌릴 버전 `6f861c62`). 미적용 D1 마이그레이션은 없었고 `TRACE_PILOT_MODE`는 유지된다. 배포 전 대상 계정·DB·저장소 ID·주소를 설정 파일과 별개의 출처에서 확인해 대조했고, 산출물 검사와 dry-run을 통과했다. 비로그인 원격 점검: `/school` 200, 화면 자산이 새 빌드와 일치, 보호 API 10개 거부(백업은 POST만 받아 GET 405, 미인증 POST 403/401), 제거한 `student-files` 404, 로그인 시작 302 → accounts.google.com, 새 인증키 안내 문구 있음·옛 학교 아이디 문구 없음. 실제 교사 계정 로그인은 아직 확인하지 않았다. Google 학교 사이트는 `d2ca54bb` 그대로다.
 - 마지막으로 기록된 Google 학교 배포는 **2026-09-21 `d2ca54bb-32d2-4e70-842f-62a971697b62`**, 새 그룹 화면 수정이다. 직전은 `ab74fea4-ffb3-4dfb-b9b1-05d8da065b7a`다. 이번에 Cloudflare 배포 목록을 새로 조회한 것은 아니다.
 - [배포 기록](CLOUDFLARE_START.md)은 당시 그룹 회귀 2/2, lint·타입·빌드·산출물·dry-run, 원격 기본 응답·UI 자산 검사 8/8을 기록한다. 실제 학생 그룹을 시험 삼아 만들지 않았다.
