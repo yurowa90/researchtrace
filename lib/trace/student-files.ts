@@ -179,7 +179,7 @@ export function classifyStudentSources({
       else status = "exact";
     }
     counts[status] += 1;
-    if (folder === "unknown") counts.folderUnknown += 1;
+    if (status === "exact" && folder === "unknown") counts.folderUnknown += 1;
     return {
       sourceId: source.id,
       ...(parsed ?? {}),

@@ -281,3 +281,22 @@ test("preregistration candidates carry the job year, not a fixed year", () => {
     [2027],
   );
 });
+
+test("folder-unknown counts only exact matches that lack folder corroboration", () => {
+  const s = student("s1", "20305", "가상학생");
+  const result = classify(
+    [
+      source("20305 가상학생.pdf", { path: ["학생부 원본"] }),
+      source("2학년 3반 전체.pdf", { path: ["학생부 원본"] }),
+      source("20306 가상학생.hwp", { mimeType: "application/x-hwp", path: ["학생부 원본"] }),
+      source("20307 없는학생.pdf", { path: ["학생부 원본"] }),
+      source("20308 사라진학생.pdf", { present: false, path: ["학생부 원본"] }),
+    ],
+    [s],
+  );
+  assert.deepEqual(
+    result.items.map((i) => i.status),
+    ["exact", "excluded", "unsupported", "no_student", "missing"],
+  );
+  assert.equal(result.counts.folderUnknown, 1);
+});
