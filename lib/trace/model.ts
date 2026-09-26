@@ -77,6 +77,13 @@ export type Entry = {
   updatedAt: string;
 };
 export type Attachment = {
+  source?: {
+    kind: "drive";
+    fileId: string;
+    fingerprint: string;
+    version?: string;
+    scanId?: string;
+  };
   id: string;
   year: number;
   name: string;
