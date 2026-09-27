@@ -10,6 +10,10 @@ export function openKeySlips(studentId?: string) {
   window.dispatchEvent(new CustomEvent("trace-open-key-slips", { detail: studentId }));
 }
 const classId = (s: Student) => `${s.year}/${s.grade}/${s.className}`;
+const classLabel = (value: string) => {
+  const [year, grade, className] = value.split("/");
+  return `${year}학년도 ${grade}학년 ${className}`;
+};
 const symbols: Record<string, string> = {
   "!": "느낌표",
   "?": "물음표",
@@ -183,7 +187,7 @@ export function KeySlips({
                 <option value="">학급 선택</option>
                 {classes.map((value) => (
                   <option key={value} value={value}>
-                    {value.replaceAll("/", " · ")}
+                    {classLabel(value)}
                   </option>
                 ))}
               </select>
@@ -284,11 +288,12 @@ export function KeySlips({
         createPortal(
           <div className="trace-key-slips-print">
             <style>{`
-        .trace-key-slips-print { background: white; color: black; padding: 20px; }
-        .trace-key-slip { border: 1px dashed #555; margin: 12px 0; padding: 16px; break-inside: avoid; }
+        .trace-key-slips-print { background: white; color: black; padding: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+        .trace-key-slips-print > h2 { grid-column: 1 / -1; }
+        .trace-key-slip { border: 1px dashed #555; padding: 16px; break-inside: avoid; }
         @media print {
           body > :not(.trace-key-slips-print) { display: none !important; }
-          .trace-key-slips-print { display: block !important; padding: 0; }
+          .trace-key-slips-print { display: grid !important; grid-template-columns: repeat(2, 1fr); padding: 0; }
           .trace-key-slips-print, .trace-key-slips-print * { visibility: visible !important; }
           .trace-key-slips-print > h2 { display: none; }
         }
