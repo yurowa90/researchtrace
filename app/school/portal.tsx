@@ -1209,17 +1209,35 @@ function LoginPanel({
             <h3 id="trace-entry-guide-title">접속 전 확인하세요</h3>
           </div>
           <ol>
-            <li>
-              <strong>등록된 Google 계정으로 확인</strong>
-              <p>
-                관리자에게 미리 알려 준 계정을 사용해 주세요. 가입 신청 없이 등록된 계정만 접속할 수
-                있습니다.
-              </p>
-            </li>
-            <li>
-              <strong>인증키로 로그인</strong>
-              <p>발급받은 인증키를 입력합니다.</p>
-            </li>
+            {studentLogin ? (
+              <>
+                <li>
+                  <strong>학생은 아이디와 인증키로</strong>
+                  <p>
+                    학년도와 학번을 붙인 아이디(예: 2026-10101)와 담임 선생님께 받은 인증키를
+                    입력합니다.
+                  </p>
+                </li>
+                <li>
+                  <strong>교직원은 Google 계정 확인 뒤 인증키로</strong>
+                  <p>관리자에게 미리 알려 준 Google 계정으로 확인한 뒤 인증키를 입력합니다.</p>
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  <strong>등록된 Google 계정으로 확인</strong>
+                  <p>
+                    관리자에게 미리 알려 준 계정을 사용해 주세요. 가입 신청 없이 등록된 계정만
+                    접속할 수 있습니다.
+                  </p>
+                </li>
+                <li>
+                  <strong>인증키로 로그인</strong>
+                  <p>발급받은 인증키를 입력합니다.</p>
+                </li>
+              </>
+            )}
             <li>
               <strong>나에게 맞는 공간으로 이동</strong>
               <p>로그인이 끝나면 등록된 권한에 따라 관리자·교사·학생 화면이 자동으로 열립니다.</p>
@@ -1281,7 +1299,9 @@ function LoginPanel({
             1. Google 계정 확인
           </a>
           <p className="trace-login-account-note">
-            교사·학생 구분을 선택할 필요 없이 등록된 계정으로 확인합니다.
+            {studentLogin
+              ? "교사·관리자는 등록된 Google 계정으로 확인합니다."
+              : "교사·학생 구분을 선택할 필요 없이 등록된 계정으로 확인합니다."}
           </p>
           <form
             aria-label="인증키 로그인"
