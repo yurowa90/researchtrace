@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { KeySlips, openKeySlips } from "./key-slips";
 import { StudentRegisterPanel } from "./student-register-panel";
 import { PilotFeedback } from "./pilot-feedback";
 import { DocumentReview } from "./document-review";
@@ -509,6 +510,13 @@ export function SchoolPortal({
               새로 불러오기
             </Button>
           </nav>
+          {admin && !preview && (
+            <KeySlips
+              students={view.students}
+              members={view.members}
+              disabled={busy || view.maintenance}
+            />
+          )}
           {!selection ? (
             <>
               <section className="trace-card">
@@ -551,6 +559,14 @@ export function SchoolPortal({
               <>
                 <section className="trace-card">
                   <h2>{view.student.name}의 연구 공간</h2>
+                  {admin && !preview && view.student.status === "active" && (
+                    <Button
+                      disabled={busy || view.maintenance}
+                      onClick={() => openKeySlips(view.student!.id)}
+                    >
+                      인증키 발급·재발급
+                    </Button>
+                  )}
                   {!isKeyIssued(view.student) && <p>인증키 미발급 · 로그인 불가</p>}
                   <p>
                     {view.student.grade}학년 · {view.student.number} · {view.student.className}
@@ -1546,16 +1562,25 @@ function AdminPanel({ view, busy, save, run }: AdminProps) {
                 <span>
                   {accountLabel(m, view.students)} · {m.active ? "사용 중" : "정지"}
                 </span>
-                <Button
-                  disabled={busy || view.maintenance}
-                  onClick={() =>
-                    void run(async () => {
-                      await save("account", { id: m.id, reissue: true });
-                    })
-                  }
-                >
-                  키 재발급
-                </Button>
+                {m.role === "student" && m.email === null ? (
+                  <Button
+                    disabled={busy || view.maintenance}
+                    onClick={() => openKeySlips(m.studentId ?? undefined)}
+                  >
+                    학급 발급 화면으로 이동
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={busy || view.maintenance}
+                    onClick={() =>
+                      void run(async () => {
+                        await save("account", { id: m.id, reissue: true });
+                      })
+                    }
+                  >
+                    키 재발급
+                  </Button>
+                )}
                 {m.role === "teacher" && (
                   <TeacherPasswordPanel
                     disabled={busy || view.maintenance}
@@ -1569,22 +1594,24 @@ function AdminPanel({ view, busy, save, run }: AdminProps) {
                     }}
                   />
                 )}
-                <Button
-                  disabled={busy || view.maintenance}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        m.name +
-                          " 계정의 Google 연결을 해제하고 키를 재발급할까요? 기존 로그인은 회수됩니다.",
+                {!(m.role === "student" && m.email === null) && (
+                  <Button
+                    disabled={busy || view.maintenance}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          m.name +
+                            " 계정의 Google 연결을 해제하고 키를 재발급할까요? 기존 로그인은 회수됩니다.",
+                        )
                       )
-                    )
-                      void run(async () => {
-                        await save("account", { id: m.id, unlink: true, reissue: true });
-                      });
-                  }}
-                >
-                  Google 연결 해제
-                </Button>
+                        void run(async () => {
+                          await save("account", { id: m.id, unlink: true, reissue: true });
+                        });
+                    }}
+                  >
+                    Google 연결 해제
+                  </Button>
+                )}
                 <Button
                   disabled={busy || view.maintenance}
                   onClick={() =>
