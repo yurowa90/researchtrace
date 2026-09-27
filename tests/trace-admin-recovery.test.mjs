@@ -169,3 +169,107 @@ test("Gmail administrator recovery rejects encrypted pages from different direct
   const envelopes = await Promise.all([first, second].map((part) => encrypt(f.key, part)));
   await assert.rejects(() => validateRecovery(envelopes, f.key), /같은 시점의 모든 복구 조각/);
 });
+
+// 3-A2: 학생 계정은 두 형태만 복구한다. 옛 이메일 학생(id = MAC(email), identityHash 필수)과
+// 이메일 없는 학생(id = MAC(내부 학생 번호), identityHash 빈 값). 교사·관리자는 이메일이 필수다.
+test("recovery accepts legacy email students and email-less students only in their exact forms", async (t) => {
+  const authSecret = randomKey(),
+    key = randomKey(),
+    studentId = "synthetic-student-0001",
+    legacyStudentId = "synthetic-student-0002";
+  const base = {
+    active: true,
+    allStudents: false,
+    subject: null,
+    credentialVersion: 3,
+    credentialHash: randomKey(),
+  };
+  const admin = {
+    ...base,
+    id: await mac(authSecret, "account-id", "recovery-admin@goedu.kr"),
+    email: "recovery-admin@goedu.kr",
+    name: "복구 관리자",
+    role: "admin",
+    studentId: null,
+    subject: "verified-google-subject-admin",
+    identityHash: "",
+  };
+  const legacy = {
+    ...base,
+    id: await mac(authSecret, "account-id", "legacy-student@example.test"),
+    email: "legacy-student@example.test",
+    name: "가상 옛 학생",
+    role: "student",
+    studentId: legacyStudentId,
+    identityHash: randomKey(),
+  };
+  const idStudent = {
+    ...base,
+    id: await mac(authSecret, "student-account-id", studentId),
+    email: null,
+    name: "가상 아이디 학생",
+    role: "student",
+    studentId,
+    identityHash: "",
+  };
+  const recover = async (accounts) =>
+    validateRecovery(
+      [
+        await encrypt(key, {
+          format: "TRACE-auth-part-v1",
+          storageId: "recovery-school-fixture-0001",
+          authSecret,
+          directoryRevision: 4,
+          directoryDigest: randomKey(),
+          cursor: 2,
+          nextCursor: null,
+          rows: [
+            { key: "security", revision: 1, value: { schoolKeyHash: randomKey() } },
+            ...accounts.map((a) => ({ key: "account/" + a.id, revision: 2, value: a })),
+          ],
+        }),
+      ],
+      key,
+    );
+
+  const result = await recover([admin, legacy, idStudent]);
+  const restored = result.rows.find((r) => r.key === "account/" + idStudent.id).value;
+  assert.equal(restored.email, null);
+  assert.equal(restored.credentialVersion, idStudent.credentialVersion + 1);
+  assert.equal(result.rows.find((r) => r.key === "account/" + legacy.id).value.email, legacy.email);
+
+  const variants = [
+    [
+      "email-less student whose id is not derived from its student id",
+      { ...idStudent, id: await mac(authSecret, "student-account-id", "synthetic-student-9999") },
+    ],
+    [
+      "email-less student whose id is derived like an email account",
+      { ...idStudent, id: await mac(authSecret, "account-id", studentId) },
+    ],
+    ["email-less student with an identity hash", { ...idStudent, identityHash: randomKey() }],
+    ["email-less student without a student id", { ...idStudent, studentId: null }],
+    ["email student without an identity hash", { ...legacy, identityHash: "" }],
+    [
+      "email-less teacher",
+      {
+        ...base,
+        id: await mac(authSecret, "student-account-id", "synthetic-teacher-0001"),
+        email: null,
+        name: "가상 교사",
+        role: "teacher",
+        studentId: null,
+        identityHash: "",
+      },
+    ],
+    ["unknown field on an email-less student", { ...idStudent, loginId: "2026-10101" }],
+  ];
+  for (const [label, account] of variants)
+    await t.test(label, async () => {
+      await assert.rejects(() => recover([admin, legacy, account]));
+    });
+  await t.test("email-less administrator", async () => {
+    const id = await mac(authSecret, "student-account-id", "synthetic-admin-0001");
+    await assert.rejects(() => recover([{ ...admin, email: null, id }]));
+  });
+});

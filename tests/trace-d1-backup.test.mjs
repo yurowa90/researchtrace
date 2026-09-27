@@ -9,6 +9,14 @@ import { validateRecovery } from "../lib/trace/recovery.ts";
 import { TraceError } from "../lib/trace/model.ts";
 import { d1Fixture } from "./trace-d1-fixture.mjs";
 import { fixture } from "./trace-fixture.mjs";
+import { readFileSync } from "node:fs";
+import {
+  ALIAS_REUSE_CASE,
+  LINK_VIOLATION_CASES,
+  enrollment,
+  injectDirectoryCase,
+  seedIdStudent,
+} from "./trace-id-student-fixture.mjs";
 
 class SyntheticDrive {
   objects = new Map();
@@ -875,4 +883,66 @@ test("restored review source versions and map board revisions retain exact evide
     () => restoreFromManifest(target, f.drive, f.options, done.manifest),
     (error) => error.status === 409,
   );
+});
+
+// 3-A2: 키 미발급 학생과 이메일 없는 학생 계정이 섞여도 D1 백업·복구 연습·인증 복원·manifest 복원이 끝나고,
+// 복원된 명부에서 accountId null과 재적 이력이 그대로 남는다.
+test("D1 backup, rehearsal and restores keep unissued students null and accept email-less student accounts", async (t) => {
+  const f = await setup(t);
+  const history = [enrollment(2025, "10109", "retained")];
+  const unissued = await seedIdStudent(f, {
+    number: "10105",
+    name: "가상 미발급",
+    enrollments: history,
+  });
+  const issued = await seedIdStudent(f, { number: "10106", name: "가상 발급", key: "k7m?4tx@" });
+  const original = (await f.store.get("directory")).value;
+  const auth = await f.authParts();
+  const done = await f.complete();
+  const candidate = await f.rehearse();
+  assert.deepEqual((await candidate.get("directory")).value, original);
+  const result = await f.backup.rpc("trace.restoreAuth", {
+    ...f.actor,
+    id: f.jobId,
+    digest: await hash(JSON.stringify(auth.parts)),
+    directoryDigest: auth.recovery.directoryDigest,
+    page: 0,
+    rows: auth.recovery.rows,
+    final: true,
+  });
+  assert.deepEqual(result, { restored: true, complete: true, productionChanged: false });
+  assert.equal((await candidate.get("account/" + issued.account.id)).value.email, null);
+
+  const { store: target } = d1Fixture(t);
+  const restored = await restoreFromManifest(target, f.drive, f.options, done.manifest);
+  assert.deepEqual(restored.warnings, []);
+  const student = (await restored.store.get("directory")).value.students.find(
+    (s) => s.id === unissued.student.id,
+  );
+  assert.equal(student.accountId, null);
+  assert.deepEqual(student.enrollments, history);
+});
+
+// 3-A2: D1 복구 연습은 명부 연결·이력 위반이 있으면 실패하고(새 동작),
+// 재해 복구용 manifest 복원은 막지 않고 같은 위반 코드를 warnings로 돌려준다.
+test("D1 rehearsal refuses link and enrollment violations while manifest restore only warns", async (t) => {
+  const { cases } = JSON.parse(
+    readFileSync(new URL("./directory-invariant-cases.json", import.meta.url), "utf8"),
+  );
+  for (const name of [...LINK_VIOLATION_CASES, ALIAS_REUSE_CASE])
+    await t.test(name, async (t2) => {
+      const c = cases.find((x) => x.name === name);
+      const f = await setup(t2);
+      await injectDirectoryCase(f, c);
+      const done = await f.complete();
+      if (c.expected.length)
+        await assert.rejects(
+          () => f.rehearse(),
+          (e) => e.status === 503,
+        );
+      else await f.rehearse();
+      const { store: target } = d1Fixture(t2);
+      const restored = await restoreFromManifest(target, f.drive, f.options, done.manifest);
+      assert.deepEqual(restored.warnings, c.expected);
+    });
 });
