@@ -1,3 +1,12 @@
+export type EnrollmentStatus = "promoted" | "retained" | "corrected" | "graduated" | "left";
+export type Enrollment = {
+  year: number;
+  number: string;
+  grade: number;
+  className: string;
+  status: EnrollmentStatus;
+  at: string;
+};
 export type Role = "admin" | "teacher" | "student";
 export type GroupKind = "class" | "club" | "career" | "first_academy";
 export type EntryKind =
@@ -11,7 +20,7 @@ export type EntryKind =
   | "analysis";
 export type Account = {
   id: string;
-  email: string;
+  email: string | null;
   name: string;
   role: Role;
   active: boolean;
@@ -33,7 +42,8 @@ export type Student = {
   grade: number;
   year: number;
   className: string;
-  accountId: string;
+  accountId: string | null;
+  enrollments?: Enrollment[];
   status: "active" | "graduated";
   graduatedAt?: string;
 };
@@ -131,3 +141,8 @@ export const memberOf = (a: Account): Member => ({
 });
 export const studentKey = (s: Student) =>
   `${s.status === "graduated" ? "archive" : "student"}/${s.id}`;
+
+export function isKeyIssued(student: Student): student is Student & { accountId: string } {
+  // 형식 검사는 명부 불변식(checkDirectory)이 맡고, 여기서는 계정 연결 여부만 본다.
+  return typeof student.accountId === "string" && student.accountId.length > 0;
+}

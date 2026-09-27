@@ -1,5 +1,6 @@
 import {
   TraceError,
+  isKeyIssued,
   type Account,
   type Directory,
   type Entry,
@@ -11,7 +12,13 @@ export function canReadStudent(actor: Account, student: Student, directory: Dire
   if (actor.role === "admin") return true;
   if (student.status !== "active") return false;
   if (actor.role === "student")
-    return actor.studentId === student.id && student.accountId === actor.id;
+    return (
+      isKeyIssued(student) &&
+      typeof actor.id === "string" &&
+      actor.id.length > 0 &&
+      actor.studentId === student.id &&
+      student.accountId === actor.id
+    );
   return (
     actor.allStudents ||
     directory.groups.some((g) => g.teachers.includes(actor.id) && g.students.includes(student.id))
@@ -52,6 +59,12 @@ export function canWriteKind(actor: Account, kind: Entry["kind"]) {
     return actor.role === "teacher" || actor.role === "admin";
   return actor.role === "student";
 }
+export function publicStudent(actor: Account, student: Student): Student {
+  if (actor.role === "admin") return student;
+  const copy = { ...student };
+  delete copy.enrollments;
+  return copy;
+}
 export function publicDirectory(actor: Account, d: Directory) {
   const students = d.students.filter((s) => canReadStudent(actor, s, d));
   const ids = new Set(students.map((s) => s.id));
@@ -60,7 +73,7 @@ export function publicDirectory(actor: Account, d: Directory) {
     schoolId: actor.role === "admin" ? d.schoolId : undefined,
     maintenance: d.maintenance,
     backupId: actor.role === "admin" ? d.backupId : undefined,
-    students,
+    students: students.map((student) => publicStudent(actor, student)),
     members:
       actor.role === "admin"
         ? d.members

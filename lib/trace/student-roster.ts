@@ -1,15 +1,7 @@
 // 학생 명부의 입력을 정리하고 등록 충돌·과거 학번 재사용을 판정한다.
 import { parseStudentNumber } from "./student-number";
 
-export type EnrollmentStatus = "promoted" | "retained" | "corrected" | "graduated" | "left";
-export type Enrollment = {
-  year: number;
-  number: string;
-  grade: number;
-  className: string;
-  status: EnrollmentStatus;
-  at: string;
-};
+export type { Enrollment, EnrollmentStatus } from "./model";
 type AliasStudent = {
   id: string;
   year: number;

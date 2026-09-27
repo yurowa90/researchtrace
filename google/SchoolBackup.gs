@@ -178,7 +178,7 @@ function traceRestoreAuth(config,input){
   const ledger='auth-restored-'+input.digest+'-'+input.page,old=traceRead(candidate,ledger,traceLedger(ledger));
   if(!old.value)traceCommit(candidate,{id:ledger,changes:changes});
   job.recoveryDigest=input.digest;job.recoveryPages=job.recoveryPages||{};job.recoveryPages[input.page]=true;
-  if(input.final){for(let i=0;i<=input.page;i++)if(!job.recoveryPages[i])fail('INVALID_STATE');directory.value.members.forEach(m=>{const a=traceRead(candidate,'account/'+m.id).value;if(!a||a.id!==m.id||a.role!==m.role||a.studentId!==m.studentId||a.active!==m.active||a.allStudents!==m.allStudents||a.email!==m.email||a.name!==m.name)fail('INVALID_STATE');});job.authRehearsed=true;}
+  if(input.final){for(let i=0;i<=input.page;i++)if(!job.recoveryPages[i])fail('INVALID_STATE');directory.value.members.forEach(m=>{const a=traceRead(candidate,'account/'+m.id).value;if(!a||a.id!==m.id||a.role!==m.role||a.studentId!==m.studentId||a.active!==m.active||a.allStudents!==m.allStudents||a.email!==m.email||a.name!==m.name)fail('INVALID_STATE');});if(traceCheckDirectoryLinks(directory.value,traceRead(candidate,'archive-index').value||[]).length)fail('INVALID_STATE');job.authRehearsed=true;}
   traceCommit(config,{id:'auth-recovery-'+job.id+'-'+row.revision,changes:[{key:row.key,revision:row.revision,value:job}]});return{restored:true,complete:!!job.authRehearsed,productionChanged:false};
 }
 function traceRehearsalRead(book,drill,key,table,optional){
@@ -194,9 +194,9 @@ function traceRehearsalVerify(book,drill,key){
   students.forEach(s=>{if(ids.has(s.id))fail('INVALID_STATE');ids.add(s.id);});
   if(key==='directory'){
     if(directory.members.filter(m=>m.role==='admin'&&m.active).length!==1)fail('INVALID_STATE');
-    directory.students.forEach(s=>{if(s.status!=='active'||!directory.members.some(m=>m.id===s.accountId&&m.studentId===s.id&&m.role==='student')||!get('student/'+s.id))fail('INVALID_STATE');});
+    if(traceCheckDirectoryLinks(directory,archive).length||directory.students.some(s=>s.status!=='active'))fail('INVALID_STATE');
     directory.groups.forEach(g=>{if(g.students.some(id=>!directory.students.some(s=>s.id===id))||g.teachers.some(id=>!directory.members.some(m=>m.id===id&&(m.role==='teacher'||m.role==='admin'))))fail('INVALID_STATE');});
-  }else if(key==='archive-index')archive.forEach(s=>{if(s.status!=='graduated'||directory.students.some(a=>a.id===s.id)||!get('archive/'+s.id))fail('INVALID_STATE');});
+  }else if(key==='archive-index'){if(traceCheckDirectoryLinks(directory,archive).length)fail('INVALID_STATE');archive.forEach(s=>{if(s.status!=='graduated'||directory.students.some(a=>a.id===s.id)||!get('archive/'+s.id))fail('INVALID_STATE');});}
   else if(/^(student|archive)\//.test(key)){
     const id=key.split('/')[1],student=students.find(s=>s.id===id);if(!student||key!==(student.status==='active'?'student/':'archive/')+id)fail('INVALID_STATE');
     const entryIds=new Set(),fileIds=new Set();
@@ -217,4 +217,16 @@ function traceRehearsalVerify(book,drill,key){
     if(value.revision>1){const previous=get('history/'+student.id+'/'+value.id+'/'+(value.revision-1));if(!previous||previous.revision!==value.revision-1||previous.id!==value.id||previous.kind!==value.kind||previous.authorId!==value.authorId)fail('HASH_MISMATCH');}
     if(fields[0]==='entry'&&summary.revision!==value.revision)fail('HASH_MISMATCH');if(fields[0]==='history'&&(Number(fields[3])!==value.revision||value.revision>=summary.revision))fail('HASH_MISMATCH');
   }
+}
+
+// directory-check.ts와 같은 연결·학적 규칙. 결과에는 위반 코드만 담는다.
+function traceCheckDirectoryLinks(directory,archive){
+  const codes=new Set(),ids=new Set(),accounts=new Set(),members=directory.members.filter(m=>m.role==='student'),valid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{43}$/.test(id);
+  [[directory.students,false],[archive,true]].forEach(pair=>{const archived=pair[1];pair[0].forEach(s=>{
+    if(ids.has(s.id))codes.add('student_id_duplicate');ids.add(s.id);
+    if(s.accountId!==null&&!valid(s.accountId))codes.add('account_id_invalid');
+    if(!archived&&valid(s.accountId)){if(accounts.has(s.accountId))codes.add('account_shared');accounts.add(s.accountId);const linked=members.filter(m=>m.id===s.accountId);if(linked.length!==1)codes.add('student_member_missing');else if(linked[0].studentId!==s.id)codes.add('member_student_mismatch');}
+    const history=s.enrollments||[],aliases=new Set();history.forEach((e,i)=>{if(i>0&&e.year<history[i-1].year)codes.add('enrollment_order');const alias=e.year+'/'+e.number;if(aliases.has(alias))codes.add('enrollment_duplicate');aliases.add(alias);const same=e.year===s.year&&e.number===s.number;if(archived&&i===history.length-1){if(!same||!['graduated','left'].includes(e.status))codes.add('archive_enrollment_mismatch');}else if(!['promoted','retained','corrected'].includes(e.status)||e.year>s.year||same)codes.add('enrollment_invalid');});
+  });});
+  members.forEach(m=>{const students=directory.students.filter(s=>s.id===m.studentId);if(!students.length)codes.add('member_orphan');else if(students.some(s=>s.accountId!==m.id))codes.add('member_link_mismatch');});return Array.from(codes).sort();
 }

@@ -1,4 +1,5 @@
-import { decrypt, mac } from "./crypto";
+import { recoveryAccountId, validRecoveryIdentity } from "./account-id";
+import { decrypt } from "./crypto";
 import { TraceError, type Account, type Versioned } from "./model";
 import { z } from "zod";
 
@@ -7,7 +8,7 @@ const id = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/);
 const accountSchema = z
   .object({
     id,
-    email: z.string().email(),
+    email: z.string().email().nullable(),
     name: z.string().min(1).max(80),
     role: z.enum(["admin", "teacher", "student"]),
     active: z.boolean(),
@@ -24,13 +25,7 @@ const accountSchema = z
   })
   .strict()
   .superRefine((a, ctx) => {
-    if (
-      a.email !== a.email.toLowerCase() ||
-      (a.role === "student"
-        ? !a.studentId || !a.identityHash || a.allStudents
-        : a.studentId !== null || (a.role === "teacher" && !a.email.endsWith("@goedu.kr"))) ||
-      (a.role === "admin" && a.allStudents)
-    ) {
+    if (!validRecoveryIdentity(a)) {
       ctx.addIssue({ code: "custom", message: "계정 유형에 맞는 인증 정보가 필요합니다." });
     }
   });
@@ -87,7 +82,7 @@ export async function validateRecovery(parts: Parameters<typeof decrypt>[1][], k
         const account = accountSchema.parse(row.value);
         if (
           row.key !== "account/" + account.id ||
-          account.id !== (await mac(first.authSecret, "account-id", account.email))
+          account.id !== (await recoveryAccountId(first.authSecret, account))
         )
           throw new TraceError("계정 복구 자료가 올바르지 않습니다.");
         if (account.subject) {

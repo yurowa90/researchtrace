@@ -12,6 +12,14 @@ import { SchoolAuth } from "../lib/trace/auth.ts";
 import { SchoolService } from "../lib/trace/service.ts";
 import { validateRecovery } from "../lib/trace/recovery.ts";
 import { encrypt, hash, randomKey } from "../lib/trace/crypto.ts";
+import { readFileSync } from "node:fs";
+import {
+  ALIAS_REUSE_CASE,
+  LINK_VIOLATION_CASES,
+  enrollment,
+  injectDirectoryCase,
+  seedIdStudent,
+} from "./trace-id-student-fixture.mjs";
 
 test("signed v2 binds the school and atomic revisions survive a lost response", async () => {
   const h = traceHarness(),
@@ -670,4 +678,121 @@ test("Google recovery retains original review/map revisions for exact historical
     (await evidence.view(teacher, sid, 2, "evidence-a")).row.text,
     "Synthetic source version two",
   );
+});
+
+// 3-A2: 키 미발급 학생(accountId null, 학생 문서 없음)과 이메일 없는 학생 계정이 섞여도
+// Google 백업·복구 연습·인증 복원이 끝까지 진행되고, 후보 명부에서 null이 그대로 남는다.
+test("Google backup, rehearsal and auth restore accept unissued students and email-less student accounts", async () => {
+  const h = traceHarness(),
+    f = await fixture(h.store),
+    legacy = await f.register("legacy-student"),
+    teacher = await f.register("legacy-teacher", "teacher");
+  const history = [enrollment(2025, "10109", "retained")];
+  const unissued = await seedIdStudent(f, {
+    number: "10105",
+    name: "가상 미발급",
+    enrollments: history,
+  });
+  const issued = await seedIdStudent(f, { number: "10106", name: "가상 발급", key: "k7m?4tx@" });
+  await f.group([teacher], [legacy, unissued, issued]);
+  await f.write(legacy, legacy);
+  await f.service.write(f.admin.id, randomUUID(), "maintenance", { enabled: true });
+  const id = randomUUID(),
+    call = (action) =>
+      h.rpc("trace.backup", {
+        id,
+        action,
+        actorId: f.admin.id,
+        version: f.admin.credentialVersion,
+      });
+  call("start");
+  let state;
+  for (let i = 0; i < 100; i++) {
+    state = call("step");
+    if (state.status === "complete") break;
+  }
+  assert.equal(state.status, "complete");
+  for (let i = 0; i < 250; i++) {
+    state = call("rehearse");
+    if (state.rehearsalStatus === "complete") break;
+  }
+  assert.equal(state.rehearsalStatus, "complete");
+  const recoveryKey = randomKey(),
+    part = h.rpc("trace.recovery", {
+      actorId: f.admin.id,
+      version: f.admin.credentialVersion,
+      cursor: 2,
+    }),
+    envelope = await encrypt(recoveryKey, {
+      format: "TRACE-auth-part-v1",
+      storageId: h.config.spreadsheetId,
+      authSecret: f.secret,
+      cursor: 2,
+      ...part,
+    }),
+    recovery = await validateRecovery([envelope], recoveryKey);
+  assert.equal(
+    h.rpc("trace.restoreAuth", {
+      id,
+      actorId: f.admin.id,
+      version: f.admin.credentialVersion,
+      rows: recovery.rows,
+      page: 0,
+      directoryDigest: recovery.directoryDigest,
+      digest: await hash(JSON.stringify([envelope])),
+      final: true,
+    }).complete,
+    true,
+  );
+  const job = h.context.traceRead(h.config, "backup/" + id).value,
+    candidate = h.context.traceCandidate(h.config, job),
+    restored = h.context.traceRead(candidate, "directory").value,
+    student = restored.students.find((s) => s.id === unissued.student.id);
+  assert.equal(student.accountId, null);
+  assert.deepEqual(student.enrollments, history);
+  assert.equal(h.context.traceRead(candidate, "account/" + issued.account.id).value.email, null);
+});
+
+// 3-A2: Apps Script 복구 연습도 checkDirectory와 같은 연결·이력 규칙을 쓴다.
+// 학번 재사용은 서비스 쓰기 점검 전용이라 복구 연습에서는 통과한다.
+test("Google rehearsal refuses link and enrollment violations but accepts a retired alias reuse", async (t) => {
+  const { cases } = JSON.parse(
+    readFileSync(new URL("./directory-invariant-cases.json", import.meta.url), "utf8"),
+  );
+  const rehearse = async (name) => {
+    const h = traceHarness(),
+      f = await fixture(h.store);
+    await injectDirectoryCase(
+      f,
+      cases.find((c) => c.name === name),
+    );
+    await f.service.write(f.admin.id, randomUUID(), "maintenance", { enabled: true });
+    const id = randomUUID(),
+      call = (action) =>
+        h.rpc("trace.backup", {
+          id,
+          action,
+          actorId: f.admin.id,
+          version: f.admin.credentialVersion,
+        });
+    call("start");
+    let state;
+    for (let i = 0; i < 100; i++) {
+      state = call("step");
+      if (state.status === "complete") break;
+    }
+    assert.equal(state.status, "complete");
+    for (let i = 0; i < 250; i++) {
+      state = call("rehearse");
+      if (state.rehearsalStatus === "complete") break;
+    }
+    return state;
+  };
+  for (const name of LINK_VIOLATION_CASES)
+    await t.test(name, async () => {
+      await assert.rejects(() => rehearse(name), /INVALID_STATE/);
+    });
+  await t.test(ALIAS_REUSE_CASE, async () => {
+    assert.equal((await rehearse(ALIAS_REUSE_CASE)).rehearsalStatus, "complete");
+  });
 });
