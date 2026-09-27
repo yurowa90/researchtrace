@@ -1,3 +1,5 @@
+import { checkDirectory } from "./directory-check";
+import { recoveryAccountId, validRecoveryIdentity } from "./account-id";
 import { Buffer } from "node:buffer";
 import { z } from "zod";
 import { base64url, equal, hash, mac, unbase64url } from "./crypto";
@@ -11,6 +13,7 @@ import {
   type Change,
   type Commit,
   type Directory,
+  type Student,
   type Versioned,
 } from "./model";
 
@@ -22,7 +25,7 @@ const identity = z.object({ actorId: id, version: z.number().int().positive() })
 const recoveryAccount = z
   .object({
     id,
-    email: z.string().email().max(200),
+    email: z.string().email().max(200).nullable(),
     name: z.string().min(1).max(80),
     role: z.enum(["admin", "teacher", "student"]),
     active: z.boolean(),
@@ -35,13 +38,7 @@ const recoveryAccount = z
   })
   .strict()
   .superRefine((a, context) => {
-    if (
-      a.email !== a.email.toLowerCase() ||
-      (a.role === "teacher" && !a.email.endsWith("@goedu.kr")) ||
-      (a.role === "student" && (!a.studentId || !a.identityHash || a.allStudents)) ||
-      (a.role !== "student" && a.studentId !== null) ||
-      (a.role === "admin" && a.allStudents)
-    )
+    if (!validRecoveryIdentity(a))
       context.addIssue({ code: "custom", message: "복구 계정 구성이 올바르지 않습니다." });
   });
 const partSchema = z
@@ -657,6 +654,10 @@ export async function restoreFromManifest(
   )
     throw failed();
   return {
+    warnings: checkDirectory(
+      directory.value,
+      (await target.get<Student[]>("archive-index")).value ?? [],
+    ),
     store: new CandidateStore(target, "", () => drive, options),
     parts,
     rows,
@@ -1130,6 +1131,11 @@ export class D1Backup {
         drill.files !== job.files
       )
         throw failed();
+      const stagedArchive = changes.find((c) => c.key === "restore/" + job.id + "/archive-index");
+      const archive = stagedArchive
+        ? (stagedArchive.value as Student[] | null)
+        : (await candidate.get<Student[]>("archive-index")).value;
+      if (checkDirectory(d, archive ?? []).length) throw failed();
       drill.status = "complete";
     }
     await this.commit(auth, "rehearse-step_" + job.id + "_" + row.revision, [
@@ -1222,13 +1228,13 @@ export class D1Backup {
         if (
           !a ||
           entry.key !== "account/" + a.id ||
-          a.id !== (await mac(this.options.authSecret, "account-id", a.email)) ||
+          a.id !== (await recoveryAccountId(this.options.authSecret, a)) ||
           !member ||
           JSON.stringify(memberOf(a)) !== JSON.stringify(member) ||
           !Number.isSafeInteger(a.credentialVersion) ||
           a.credentialVersion < 2 ||
           !digest.safeParse(a.credentialHash).success ||
-          (a.role === "teacher" && !a.email.endsWith("@goedu.kr"))
+          (a.role === "teacher" && !a.email?.endsWith("@goedu.kr"))
         )
           throw failed();
         if (a.subject) {
@@ -1271,6 +1277,11 @@ export class D1Backup {
         (await candidate.get("security")).value;
       if (!security || d.value.members.filter((m) => m.active && m.role === "admin").length !== 1)
         throw failed();
+      const stagedArchive = changes.find((c) => c.key === prefix + "archive-index");
+      const archive = stagedArchive
+        ? (stagedArchive.value as Student[] | null)
+        : (await candidate.get<Student[]>("archive-index")).value;
+      if (checkDirectory(d.value, archive ?? []).length) throw failed();
       job.authRehearsed = true;
     }
     await this.commit(
