@@ -16,7 +16,7 @@ import { parseStudentNumber } from "@/lib/trace/student-number";
 import "./school-login.css";
 import type { Citation } from "@/lib/trace/library";
 import { isKeyIssued } from "@/lib/trace/model";
-import { formatLoginId } from "@/lib/trace/login-id";
+import { formatLoginId, normalizeLoginId } from "@/lib/trace/login-id";
 import type {
   Member,
   Student,
@@ -162,11 +162,13 @@ export function SchoolPortal({
   pilot = false,
   feedback = false,
   studentFeedback = false,
+  studentLogin = false,
 }: {
   enabled: boolean;
   pilot?: boolean;
   feedback?: boolean;
   studentFeedback?: boolean;
+  studentLogin?: boolean;
 }) {
   const [view, setView] = useState<View | null>(null),
     [error, setError] = useState(""),
@@ -440,6 +442,7 @@ export function SchoolPortal({
           </section>
         ) : (
           <LoginPanel
+            studentLogin={studentLogin}
             busy={busy}
             run={run}
             onIssued={setIssued}
@@ -943,12 +946,119 @@ export function SchoolPortal({
   );
 }
 
+function StudentLoginCard({
+  busy,
+  run,
+  onLogin,
+}: {
+  busy: boolean;
+  run: (f: () => Promise<unknown>) => Promise<void>;
+  onLogin: () => Promise<void>;
+}) {
+  const [loginId, setLoginId] = useState("");
+  const [key, setKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [error, setError] = useState("");
+  const normalized = normalizeLoginId(loginId);
+  const placement = normalized ? parseStudentNumber(normalized.number) : null;
+  return (
+    <section className="trace-card trace-login" aria-labelledby="trace-student-login-title">
+      <div className="trace-login-heading">
+        <h2 id="trace-student-login-title">학생 아이디 로그인</h2>
+      </div>
+      <form
+        aria-label="학생 아이디 로그인"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy) return;
+          setError("");
+          void run(async () => {
+            try {
+              await post("/api/trace/auth/student-login", { loginId, key });
+            } catch (failure) {
+              setError(failure instanceof Error ? failure.message : "처리하지 못했습니다.");
+              setKey("");
+              setShowKey(false);
+              return;
+            }
+            setKey("");
+            setShowKey(false);
+            await onLogin();
+          });
+        }}
+      >
+        <Field label="학생 아이디">
+          <input
+            name="loginId"
+            inputMode="numeric"
+            autoComplete="username"
+            placeholder="2026-10101"
+            required
+            maxLength={40}
+            disabled={busy}
+            value={loginId}
+            aria-describedby="trace-student-id-help trace-student-id-preview"
+            onChange={(event) => setLoginId(event.target.value)}
+          />
+        </Field>
+        <p className="trace-student-login-help" id="trace-student-id-help">
+          숫자만 입력해도 됩니다
+        </p>
+        <p className="trace-login-preview" id="trace-student-id-preview" aria-live="polite">
+          {normalized &&
+            placement &&
+            `${normalized.year}학년도 ${placement.grade}학년 ${placement.classNumber}반 ${placement.numberInClass}번`}
+        </p>
+        <div className="trace-login-key-row">
+          <Field label="인증키">
+            <input
+              name="key"
+              type={showKey ? "text" : "password"}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              maxLength={256}
+              disabled={busy}
+              value={key}
+              aria-describedby="trace-student-key-help"
+              onChange={(event) => setKey(event.target.value)}
+            />
+          </Field>
+          <Button
+            type="button"
+            disabled={busy}
+            aria-pressed={showKey}
+            onClick={() => setShowKey(!showKey)}
+          >
+            {showKey ? "키 숨기기" : "키 보기"}
+          </Button>
+        </div>
+        <p className="trace-student-login-help" id="trace-student-key-help">
+          영문 대소문자는 구분하지 않습니다. 인증키는 담임 선생님께 받은 쪽지를 확인하세요.
+        </p>
+        {error && (
+          <p className="trace-error" role="alert">
+            {error}
+          </p>
+        )}
+        <Button className="trace-login-submit" type="submit" disabled={busy}>
+          {busy ? "확인 중…" : "학생 로그인"}
+        </Button>
+      </form>
+    </section>
+  );
+}
+
 function LoginPanel({
+  studentLogin,
   busy,
   run,
   onLogin,
   onIssued,
 }: {
+  studentLogin: boolean;
   busy: boolean;
   run: (f: () => Promise<unknown>) => Promise<void>;
   onLogin: () => Promise<void>;
@@ -957,6 +1067,8 @@ function LoginPanel({
   const [verifiedRole, setVerifiedRole] = useState<"teacher" | "student" | null>(null),
     [setup, setSetup] = useState(false),
     [loginError, setLoginError] = useState("");
+  const staffCard = useRef<HTMLElement>(null);
+  const EntryLayout = studentLogin ? "div" : "section";
   useEffect(() => {
     const query = new URLSearchParams(window.location.search),
       v = query.get("verify");
@@ -985,15 +1097,89 @@ function LoginPanel({
       if (query.get("login") === "failed")
         setLoginError(
           Object.hasOwn(messages, displayReason)
-            ? messages[displayReason]
+            ? messages[displayReason] +
+                (studentLogin && displayReason === "access"
+                  ? " 학생은 학생 아이디 로그인을 이용하세요."
+                  : "")
             : "Google 계정 확인을 완료하지 못했습니다. ‘1. Google 계정 확인’부터 다시 시작하세요.",
         );
       else if (v === "student" || v === "teacher") setVerifiedRole(v);
     });
-  }, []);
+    if (studentLogin && (query.has("verify") || query.get("login") === "failed")) {
+      staffCard.current?.scrollIntoView({ block: "start" });
+      staffCard.current?.focus({ preventScroll: true });
+    }
+  }, [studentLogin]);
   const studentVerification = verifiedRole === "student";
+  const adminTools = !studentVerification && (
+    <details className="trace-entry-admin-tools">
+      <summary>관리자 설정 · 계정 인계</summary>
+      <p>
+        최초 개설 또는 관리자 인계를 진행할 때만 이용합니다. 해당 관리자 Google 계정을 먼저 확인해
+        주세요.
+      </p>
+      <AdminTransferAccept busy={busy} run={run} onLogin={onLogin} />
+      <Button type="button" disabled={busy} aria-expanded={setup} onClick={() => setSetup(!setup)}>
+        관리자 최초 설정
+      </Button>
+      {setup && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            void run(async () => {
+              onIssued(
+                await post<Result>(
+                  "/api/trace/auth/bootstrap",
+                  Object.fromEntries(new FormData(form)),
+                ),
+              );
+              form.reset();
+              setSetup(false);
+            });
+          }}
+        >
+          <p>서버 설정 시 보관한 초기 설정키를 입력하세요.</p>
+          <Field label="초기 설정키">
+            <input disabled={busy} type="password" name="setupKey" required autoComplete="off" />
+          </Field>
+          <Field label="학교 이름">
+            <input disabled={busy} name="schoolName" required maxLength={100} />
+          </Field>
+          <Field label="관리자 이름">
+            <input disabled={busy} name="name" required maxLength={80} />
+          </Field>
+          <Button disabled={busy}>학교 초기 설정</Button>
+        </form>
+      )}
+      <details>
+        <summary>관리자 개인 비밀번호 분실 복구</summary>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = e.currentTarget;
+            void run(async () => {
+              onIssued(
+                await post<Result>("/api/trace/auth/recover", Object.fromEntries(new FormData(f))),
+              );
+              f.reset();
+            });
+          }}
+        >
+          <p>
+            현재 관리자 Google 계정을 먼저 확인한 뒤, 서버 설정 시 별도 보관한 관리자 복구키를
+            입력하세요.
+          </p>
+          <Field label="관리자 복구키">
+            <input disabled={busy} type="password" name="recoveryKey" required autoComplete="off" />
+          </Field>
+          <Button disabled={busy}>개인 비밀번호 복구 · 기존 세션 회수</Button>
+        </form>
+      </details>
+    </details>
+  );
   return (
-    <section className="trace-entry-layout" aria-label="TRACE 공통 접속">
+    <EntryLayout className="trace-entry-layout" aria-label="TRACE 공통 접속">
       <div className="trace-entry-intro">
         <p className="trace-entry-kicker">배움을 잇는 기록, TRACE</p>
         <h2>
@@ -1046,8 +1232,14 @@ function LoginPanel({
           학생부 원문과 모의 서류평가는 권한이 있는 교사에게만 제공됩니다.
         </p>
       </div>
-      <div className="trace-entry-account">
-        <section className="trace-card trace-login" aria-labelledby="trace-login-title">
+      <div className={"trace-entry-account" + (studentLogin ? " trace-login-cards" : "")}>
+        {studentLogin && <StudentLoginCard busy={busy} run={run} onLogin={onLogin} />}
+        <section
+          className="trace-card trace-login"
+          aria-labelledby="trace-login-title"
+          ref={staffCard}
+          tabIndex={studentLogin ? -1 : undefined}
+        >
           <div className="trace-login-heading">
             <span className="trace-login-symbol" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -1061,7 +1253,9 @@ function LoginPanel({
               </svg>
             </span>
             <p className="trace-entry-kicker">WELCOME TO TRACE</p>
-            <h2 id="trace-login-title">등록된 계정으로 접속</h2>
+            <h2 id="trace-login-title">
+              {studentLogin ? "교직원 로그인(Google)" : "등록된 계정으로 접속"}
+            </h2>
             <p>등록된 계정을 확인하고 인증키를 입력하세요.</p>
           </div>
           {loginError && (
@@ -1169,96 +1363,11 @@ function LoginPanel({
             <br />
             공용 기기에서는 이용을 마친 뒤 로그아웃해 주세요.
           </p>
+          {studentLogin && adminTools}
         </section>
-        {!studentVerification && (
-          <details className="trace-entry-admin-tools">
-            <summary>관리자 설정 · 계정 인계</summary>
-            <p>
-              최초 개설 또는 관리자 인계를 진행할 때만 이용합니다. 해당 관리자 Google 계정을 먼저
-              확인해 주세요.
-            </p>
-            <AdminTransferAccept busy={busy} run={run} onLogin={onLogin} />
-            <Button
-              type="button"
-              disabled={busy}
-              aria-expanded={setup}
-              onClick={() => setSetup(!setup)}
-            >
-              관리자 최초 설정
-            </Button>
-            {setup && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  void run(async () => {
-                    onIssued(
-                      await post<Result>(
-                        "/api/trace/auth/bootstrap",
-                        Object.fromEntries(new FormData(form)),
-                      ),
-                    );
-                    form.reset();
-                    setSetup(false);
-                  });
-                }}
-              >
-                <p>서버 설정 시 보관한 초기 설정키를 입력하세요.</p>
-                <Field label="초기 설정키">
-                  <input
-                    disabled={busy}
-                    type="password"
-                    name="setupKey"
-                    required
-                    autoComplete="off"
-                  />
-                </Field>
-                <Field label="학교 이름">
-                  <input disabled={busy} name="schoolName" required maxLength={100} />
-                </Field>
-                <Field label="관리자 이름">
-                  <input disabled={busy} name="name" required maxLength={80} />
-                </Field>
-                <Button disabled={busy}>학교 초기 설정</Button>
-              </form>
-            )}
-            <details>
-              <summary>관리자 개인 비밀번호 분실 복구</summary>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = e.currentTarget;
-                  void run(async () => {
-                    onIssued(
-                      await post<Result>(
-                        "/api/trace/auth/recover",
-                        Object.fromEntries(new FormData(f)),
-                      ),
-                    );
-                    f.reset();
-                  });
-                }}
-              >
-                <p>
-                  현재 관리자 Google 계정을 먼저 확인한 뒤, 서버 설정 시 별도 보관한 관리자 복구키를
-                  입력하세요.
-                </p>
-                <Field label="관리자 복구키">
-                  <input
-                    disabled={busy}
-                    type="password"
-                    name="recoveryKey"
-                    required
-                    autoComplete="off"
-                  />
-                </Field>
-                <Button disabled={busy}>개인 비밀번호 복구 · 기존 세션 회수</Button>
-              </form>
-            </details>
-          </details>
-        )}
+        {!studentLogin && adminTools}
       </div>
-    </section>
+    </EntryLayout>
   );
 }
 function EntryForm({

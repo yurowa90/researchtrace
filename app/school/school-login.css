@@ -567,3 +567,39 @@
     margin: 0 !important;
   }
 }
+
+.trace-login-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.trace-login-cards .trace-login {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 20px;
+}
+.trace-login-key-row {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.trace-login-key-row .trace-field {
+  flex: 1;
+  min-width: 0;
+}
+.trace-login-key-row > .trace-button {
+  flex: none;
+  margin-bottom: 12px;
+  min-height: 45px;
+}
+.trace-login .trace-student-login-help,
+.trace-login .trace-login-preview {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #506b5e;
+  margin: 6px 0;
+}
+.trace-login .trace-login-preview {
+  min-height: 1.7em;
+  font-weight: 650;
+}
