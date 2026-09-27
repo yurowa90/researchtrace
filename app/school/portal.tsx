@@ -13,6 +13,8 @@ import { requestSchoolLogout, logoutMessage, type LogoutResult } from "./logout"
 import { parseStudentNumber } from "@/lib/trace/student-number";
 import "./school-login.css";
 import type { Citation } from "@/lib/trace/library";
+import { isKeyIssued } from "@/lib/trace/model";
+import { formatLoginId } from "@/lib/trace/login-id";
 import type {
   Member,
   Student,
@@ -57,7 +59,8 @@ type Result = {
   schoolKey?: string;
   schoolId?: string;
   name?: string;
-  email?: string;
+  email?: string | null;
+  studentId?: string | null;
   saved?: boolean;
 };
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -120,12 +123,28 @@ function Choices({
     </div>
   );
 }
-function Issued({ value, onClose }: { value: Result; onClose: () => void }) {
+function accountLabel(
+  value: { email?: string | null; studentId?: string | null },
+  students: Student[],
+) {
+  if (value.email != null) return value.email;
+  const student = students.find((s) => s.id === value.studentId);
+  return student ? formatLoginId(student.year, student.number) : "";
+}
+function Issued({
+  value,
+  students,
+  onClose,
+}: {
+  value: Result;
+  students: Student[];
+  onClose: () => void;
+}) {
   return (
     <section className="trace-issued" role="status">
       <h3>발급정보를 안전하게 전달하세요</h3>
       <p>
-        {value.name} {value.email}
+        {value.name} {accountLabel(value, students)}
       </p>
       <p>
         개인 발급키: <code>{value.issuedKey}</code>
@@ -249,8 +268,15 @@ export function SchoolPortal({
       input,
     });
     pending.current = null;
-    if (r.issuedKey) setIssued(r);
-    else if (action === "account") setIssued(null);
+    if (r.issuedKey) {
+      const member =
+        action === "account" && input && typeof input === "object" && "id" in input
+          ? view?.members.find((m) => m.id === input.id)
+          : undefined;
+      setIssued(
+        member ? { ...r, name: member.name, email: member.email, studentId: member.studentId } : r,
+      );
+    } else if (action === "account") setIssued(null);
     setMessage("저장했습니다.");
     await load();
     return r;
@@ -377,7 +403,9 @@ export function SchoolPortal({
           {message}
         </p>
       )}
-      {issued && <Issued value={issued} onClose={() => setIssued(null)} />}
+      {issued && (
+        <Issued value={issued} students={view?.students ?? []} onClose={() => setIssued(null)} />
+      )}
       {logoutResult && (
         <section className="trace-card">
           <p role="status">{logoutMessage(logoutResult)}</p>
@@ -461,7 +489,9 @@ export function SchoolPortal({
                       }}
                     >
                       <option value="">관리자</option>
-                      {selection && <option value="student">학생 화면 · 읽기 전용</option>}
+                      {view.students.some((s) => s.id === selection && isKeyIssued(s)) && (
+                        <option value="student">학생 화면 · 읽기 전용</option>
+                      )}
                       {view.members
                         .filter((m) => m.role === "teacher")
                         .map((m) => (
@@ -1505,7 +1535,7 @@ function AdminPanel({ view, busy, save, run }: AdminProps) {
               <div className="trace-account" key={m.id}>
                 <strong>{m.name}</strong>
                 <span>
-                  {m.email} · {m.active ? "사용 중" : "정지"}
+                  {accountLabel(m, view.students)} · {m.active ? "사용 중" : "정지"}
                 </span>
                 <Button
                   disabled={busy || view.maintenance}
