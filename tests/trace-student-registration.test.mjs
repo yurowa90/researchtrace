@@ -16,15 +16,24 @@ const rows = (...pairs) => pairs.map(([number, name]) => ({ number, name }));
 const rejected = (status, code) => (e) => e.status === status && (!code || e.code === code);
 const byNumber = async (f, number, year = 2026) =>
   (await f.service.directory()).value.students.find((s) => s.number === number && s.year === year);
+// 가상 학생 count명. 이름에는 숫자를 쓸 수 없으므로 음절을 조합하고, 30개 학급(3개 학년 × 10반)에 고르게 나눈다.
+const syllables = "가나다라마바사아자차카타파하";
 const many = (count) => {
-  const list = [];
+  const perClass = Math.ceil(count / 30),
+    list = [];
   for (let g = 1; g <= 3; g++)
     for (let c = 1; c <= 10; c++)
-      for (let n = 1; n <= 10 && list.length < count; n++)
+      for (let n = 1; n <= perClass && list.length < count; n++) {
+        const i = list.length;
         list.push({
           number: `${g}${String(c).padStart(2, "0")}${String(n).padStart(2, "0")}`,
-          name: "가상학생" + String(list.length).padStart(3, "0"),
+          name:
+            "가상" +
+            syllables[i % 14] +
+            syllables[Math.floor(i / 14) % 14] +
+            syllables[Math.floor(i / 196) % 14],
         });
+      }
   return list;
 };
 
