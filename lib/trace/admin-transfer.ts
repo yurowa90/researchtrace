@@ -286,7 +286,7 @@ export class AdminTransferService {
       allStudents: false,
       credentialVersion: a.value.credentialVersion + 1,
     };
-    if (oldAccount.email.endsWith("@goedu.kr")) oldAccount.role = "teacher";
+    if (oldAccount.email?.endsWith("@goedu.kr")) oldAccount.role = "teacher";
     else oldAccount.active = false;
     const account: Account = {
       id: targetId,

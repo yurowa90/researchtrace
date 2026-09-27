@@ -7,12 +7,14 @@ import {
   requireAdmin,
   requireStudent,
   publicDirectory,
+  publicStudent,
   assignedTeachers,
 } from "./access";
 import { parseStudentNumber } from "./student-number";
 import {
   Conflict,
   TraceError,
+  isKeyIssued,
   emptyStudent,
   memberOf,
   studentKey,
@@ -132,15 +134,13 @@ export class SchoolService {
   ) {
     const d = await this.scopedDirectory(actor, archive, directory);
     // An administrator reviewing a student sees only that student's projection.
-    let viewer =
-      actor.role === "admin" && perspective === "student" && studentId
-        ? {
-            ...actor,
-            role: "student" as const,
-            studentId,
-            id: d.value.students.find((s) => s.id === studentId)?.accountId || "",
-          }
-        : actor;
+    let viewer = actor;
+    if (actor.role === "admin" && perspective === "student" && studentId) {
+      const student = requireStudent(actor, studentId, d.value);
+      if (!isKeyIssued(student))
+        throw new TraceError("인증키 발급 전 학생은 학생 화면을 미리 볼 수 없습니다.", 409);
+      viewer = { ...actor, role: "student", studentId, id: student.accountId };
+    }
     if (actor.role === "admin" && perspective?.startsWith("teacher:")) {
       const teacher = await this.actor(perspective.slice(8));
       if (teacher.value.role !== "teacher") throw new TraceError("교사를 선택하세요.");
@@ -180,7 +180,7 @@ export class SchoolService {
       viewer: memberOf(actor),
       ...publicDirectory(viewer, d.value),
       directoryRevision: d.revision,
-      student,
+      student: publicStudent(viewer, student),
       revision: doc.revision,
       document: { entries, files: viewer.role === "student" ? [] : data.files },
       page: Math.floor(offset / 30),
@@ -342,7 +342,7 @@ export class SchoolService {
       target.value.role = "admin";
       target.value.allStudents = false;
       target.value.credentialVersion++;
-      if (actor.email.endsWith("@goedu.kr")) actor.role = "teacher";
+      if (actor.email?.endsWith("@goedu.kr")) actor.role = "teacher";
       else actor.active = false;
       actor.allStudents = false;
       actor.credentialVersion++;
@@ -481,7 +481,9 @@ export class SchoolService {
         );
       if (
         row.value.role === "student" &&
-        !d.value.students.some((s) => s.id === row.value!.studentId)
+        !d.value.students.some(
+          (s) => s.id === row.value!.studentId && s.accountId === row.value!.id,
+        )
       )
         throw new TraceError("졸업생 계정은 다시 활성화할 수 없습니다.");
       if (row.value.role === "admin")
@@ -545,7 +547,8 @@ export class SchoolService {
         .parse(normalizeStudentNumber(input, existingNumber));
       if (v.revision !== d.revision) throw new Conflict();
       const s = requireStudent(actor, v.id, d.value),
-        account = await this.store.get<Account>("account/" + s.accountId);
+        account =
+          s.accountId === null ? null : await this.store.get<Account>("account/" + s.accountId);
       if (s.status !== "active") throw new TraceError("졸업생 학적은 변경할 수 없습니다.");
       const identityChanged = v.name !== s.name || v.number !== s.number || Boolean(v.birthDate);
       if (identityChanged && (!v.birthDate || !validBirthDate(v.birthDate)))
@@ -564,7 +567,7 @@ export class SchoolService {
         { key: d.key, revision: d.revision, value: d.value },
       ];
       let issuedKey: string | undefined;
-      if (identityChanged && account.value) {
+      if (identityChanged && account?.value) {
         issuedKey = randomKey();
         account.value.name = v.name;
         account.value.identityHash = await mac(
@@ -589,7 +592,7 @@ export class SchoolService {
         d.value.groups.forEach((g) => {
           g.students = g.students.filter((id) => id !== s.id);
         });
-        if (account.value) {
+        if (account?.value) {
           account.value.active = false;
           account.value.credentialVersion++;
           d.value.members = d.value.members.filter((m) => m.id !== account.value!.id);
