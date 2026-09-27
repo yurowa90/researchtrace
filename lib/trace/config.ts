@@ -47,3 +47,13 @@ export function traceConfig() {
     callback: origin + "/api/trace/auth/callback",
   };
 }
+
+export function studentLoginEnabled() {
+  return runtimeValue("TRACE_STUDENT_LOGIN") === "id";
+}
+export function studentLoginFloorMs(storage: "google" | "d1") {
+  const value = runtimeValue("TRACE_STUDENT_LOGIN_FLOOR_MS");
+  if (typeof value === "string" && /^\d+$/.test(value) && Number(value) <= 10000)
+    return Number(value);
+  return storage === "google" ? 2500 : 400;
+}

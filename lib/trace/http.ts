@@ -6,10 +6,15 @@ import { SchoolService } from "./service";
 import { TraceError } from "./model";
 import { ZodError } from "zod";
 export const sessionCookie = "__Host-trace-session",
+  deviceCookie = "__Host-trace-device",
   pendingCookie = "__Host-trace-pending",
   oauthCookie = "__Host-trace-oauth";
-export const cookie = (name: string, value: string, seconds: number) =>
-  name + "=" + value + "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=" + seconds;
+export const cookie = (name: string, value: string, seconds?: number) =>
+  name +
+  "=" +
+  value +
+  "; Path=/; Secure; HttpOnly; SameSite=Lax" +
+  (seconds === undefined ? "" : "; Max-Age=" + seconds);
 export function readCookie(request: Request, name: string) {
   return (
     request.headers
