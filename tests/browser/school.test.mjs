@@ -58,7 +58,7 @@ before(
     await mkdir(resolve(directory, "app/student-login-check"), { recursive: true });
     await writeFile(
       resolve(directory, "app/student-login-check/page.tsx"),
-      `import { SchoolPortal } from ../school/portal; export default function Page(){return <SchoolPortal enabled studentLogin/>;}`,
+      `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled studentLogin/>;}`,
     );
     await writeFile(resolve(directory, ".dev.vars"), "TRACE_AUTH_MODE=google\n", { mode: 0o600 });
     const listener = createServer();
