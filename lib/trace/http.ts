@@ -47,6 +47,7 @@ export const json = (data: unknown, status = 200) =>
 export function failure(error: unknown) {
   return json(
     {
+      ...(error instanceof TraceError && error.code ? { code: error.code } : {}),
       error:
         error instanceof ZodError
           ? "입력 내용을 확인하세요."

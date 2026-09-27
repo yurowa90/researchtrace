@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { StudentRegisterPanel } from "./student-register-panel";
 import { PilotFeedback } from "./pilot-feedback";
 import { DocumentReview } from "./document-review";
 import { ReviewSheetImport } from "./review-sheet-import";
@@ -535,6 +536,7 @@ export function SchoolPortal({
                           {s.number} · {s.grade}학년 {s.className}
                         </span>
                         {s.status === "graduated" && <small>졸업 자료</small>}
+                        {!isKeyIssued(s) && <small>인증키 미발급 · 로그인 불가</small>}
                       </button>
                     ))}
                 </div>
@@ -549,6 +551,7 @@ export function SchoolPortal({
               <>
                 <section className="trace-card">
                   <h2>{view.student.name}의 연구 공간</h2>
+                  {!isKeyIssued(view.student) && <p>인증키 미발급 · 로그인 불가</p>}
                   <p>
                     {view.student.grade}학년 · {view.student.number} · {view.student.className}
                   </p>
@@ -1428,6 +1431,12 @@ function AdminPanel({ view, busy, save, run }: AdminProps) {
   }
   return (
     <>
+      <StudentRegisterPanel
+        disabled={busy || view.maintenance}
+        reload={async () => {
+          window.dispatchEvent(new Event("trace-roster-saved"));
+        }}
+      />
       <RosterPanel
         disabled={busy || view.maintenance}
         reload={async () => {
@@ -1764,11 +1773,13 @@ function StudentAdmin({
   onGraduate,
 }: AdminProps & { onGraduate: () => void }) {
   const s = view.student!;
+  const idStudent =
+    !isKeyIssued(s) || view.members.find((m) => m.id === s.accountId)?.email === null;
   const [number, setNumber] = useState(s.number),
     [manualGrade, setManualGrade] = useState(String(s.grade)),
     [manualClass, setManualClass] = useState(s.className);
   const placement = parseStudentNumber(number),
-    legacy = !parseStudentNumber(s.number) && number === s.number;
+    legacy = !idStudent && !parseStudentNumber(s.number) && number === s.number;
   return (
     <details className="trace-card">
       <summary>관리자 · 학적 관리</summary>
@@ -1788,16 +1799,17 @@ function StudentAdmin({
             revision: view.directoryRevision,
             name: field(f, "name"),
             number,
-            birthDate: field(f, "birthDate") || undefined,
+            ...(!idStudent ? { birthDate: field(f, "birthDate") || undefined } : {}),
             grade: derived?.grade ?? Number(manualGrade),
             year: Number(field(f, "year")),
             className: derived?.className ?? manualClass,
             graduate: field(f, "graduate") === "on",
+            reason: field(f, "reason"),
           };
           if (
             v.graduate &&
             !window.confirm(
-              "졸업 처리하면 해당 학생의 접속과 모든 교사의 열람 권한을 회수합니다. 처리할까요?",
+              "졸업·전출 처리하면 해당 학생의 접속과 모든 교사의 열람 권한을 회수합니다. 처리할까요?",
             )
           )
             return;
@@ -1827,9 +1839,11 @@ function StudentAdmin({
               autoComplete="off"
             />
           </Field>
-          <Field label="변경 시 생년월일 재확인">
-            <input disabled={busy} name="birthDate" type="date" />
-          </Field>
+          {!idStudent && (
+            <Field label="변경 시 생년월일 재확인">
+              <input disabled={busy} name="birthDate" type="date" />
+            </Field>
+          )}
           <Field label="학년">
             <input
               disabled={busy}
@@ -1844,7 +1858,14 @@ function StudentAdmin({
             />
           </Field>
           <Field label="학년도">
-            <input disabled={busy} name="year" type="number" defaultValue={s.year} required />
+            <input
+              disabled={busy}
+              name="year"
+              type="number"
+              readOnly={idStudent}
+              defaultValue={s.year}
+              required
+            />
           </Field>
           <Field label="학급">
             <input
@@ -1868,12 +1889,19 @@ function StudentAdmin({
         )}
         {legacy && <p>기존 형식의 학번을 유지하는 동안은 학년과 학급을 직접 수정할 수 있습니다.</p>}
         <p>
-          학번 변경은 그룹 배정을 바꾸지 않습니다. 이름·학번·생년월일을 변경하면 개인 키를
-          재발급하고 기존 로그인을 회수합니다.
+          {idStudent
+            ? "아이디 학생은 이름·학번을 바꿔도 인증키가 유지됩니다. 자동 학급 그룹은 새 반으로 이동합니다. 진급은 일괄 진급 기능으로 처리합니다."
+            : "학번 변경은 그룹 배정을 바꾸지 않습니다. 이름·학번·생년월일을 변경하면 개인 키를 재발급하고 기존 로그인을 회수합니다."}
         </p>
         <label>
-          <input disabled={busy} type="checkbox" name="graduate" /> 졸업 처리
+          <input disabled={busy} type="checkbox" name="graduate" /> 졸업·전출 처리
         </label>
+        <Field label="졸업·전출 사유">
+          <select name="reason" disabled={busy}>
+            <option value="graduated">졸업</option>
+            <option value="left">전출</option>
+          </select>
+        </Field>
         <Button disabled={busy || view.maintenance || (!placement && !legacy)}>학적 저장</Button>
       </form>
     </details>

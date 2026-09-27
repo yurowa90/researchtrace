@@ -10,6 +10,7 @@ import {
   publicStudent,
   assignedTeachers,
 } from "./access";
+import { aliasIndex, planRegistration } from "./student-roster";
 import { parseStudentNumber } from "./student-number";
 import {
   Conflict,
@@ -80,6 +81,25 @@ function normalizeStudentNumber(input: unknown, existingNumber?: string): unknow
     throw new TraceError("학번은 학년 1~3, 학급과 번호는 각각 01~99인 5자리 숫자로 입력하세요.");
   // Existing nonstandard numbers retain their explicitly supplied school fields.
   return parsed ? { ...value, grade: parsed.grade, className: parsed.className } : input;
+}
+function automaticClass(student: Pick<Student, "year" | "number">) {
+  const parsed = parseStudentNumber(student.number)!;
+  return {
+    id: `class-${student.year}-${parsed.grade}-${String(parsed.classNumber).padStart(2, "0")}`,
+    name: `${parsed.grade}학년 ${parsed.classNumber}반 (${student.year})`,
+  };
+}
+function joinAutomaticClass(directory: Directory, student: Student) {
+  const target = automaticClass(student);
+  let group = directory.groups.find((g) => g.id === target.id);
+  if (group && (group.kind !== "class" || group.name !== target.name))
+    throw new TraceError("자동 학급 그룹과 충돌합니다.", 409, "GROUP_CONFLICT");
+  if (!group) {
+    group = { ...target, kind: "class", teachers: [], students: [] };
+    directory.groups.push(group);
+  }
+  if (!group.students.includes(student.id)) group.students.push(student.id);
+  return group.id;
 }
 export function validBirthDate(value: string) {
   return (
@@ -217,9 +237,10 @@ export class SchoolService {
       "personalPassword" in input;
     const requestBody = JSON.stringify({ action, input });
     // A keyed digest prevents short personal passwords from being guessed from stored receipts.
-    const digest = customPassword
-      ? await mac(this.secret, "account-request/" + actorId, requestBody)
-      : await hash(requestBody);
+    const digest =
+      customPassword || action === "registerStudents"
+        ? await mac(this.secret, "account-request/" + actorId, requestBody)
+        : await hash(requestBody);
     const receipt = await this.store.get<{
       digest: string;
       credential?: { id: string; version: number };
@@ -227,7 +248,7 @@ export class SchoolService {
     }>("secure-result/" + actorId + "_" + requestId);
     if (receipt.value) {
       if (receipt.value.digest !== digest)
-        throw new TraceError("요청 번호가 다른 입력에 사용되었습니다.", 409);
+        throw new TraceError("요청 번호가 다른 입력에 사용되었습니다.", 409, "REQUEST_REUSED");
       if (receipt.value.credential) {
         const current = await this.store.get<Account>("account/" + receipt.value.credential.id);
         if (
@@ -526,6 +547,85 @@ export class SchoolService {
       );
       return result;
     }
+    if (action === "registerStudents") {
+      const v = z
+        .object({
+          year: z.number().int().min(2000).max(2100),
+          students: z
+            .array(z.object({ number: z.string().max(10), name: z.string().max(200) }).strict())
+            .min(1)
+            .max(500),
+          classGroups: z.boolean().default(true),
+        })
+        .strict()
+        .parse(input);
+      const archive = await this.store.get<Student[]>("archive-index");
+      const plan = planRegistration(d.value, archive.value || [], v.year, v.students);
+      if (plan.yearOutOfRange)
+        throw new TraceError("등록 학년도 범위를 확인하세요.", 400, "YEAR_OUT_OF_RANGE");
+      if (plan.invalid.length)
+        throw new TraceError(
+          `입력 오류 행: ${plan.invalid.map((i) => i + 1).join(", ")}`,
+          400,
+          "INVALID_ROWS",
+        );
+      if (plan.duplicates.length)
+        throw new TraceError(`중복 학번: ${plan.duplicates.join(", ")}`, 400, "DUPLICATE_NUMBERS");
+      if (plan.nameConflicts.length)
+        throw new TraceError(
+          `이름이 다른 기존 학번: ${plan.nameConflicts.join(", ")}`,
+          409,
+          "NAME_CONFLICT",
+        );
+      if (plan.retired.length)
+        throw new TraceError(`재사용 금지 학번: ${plan.retired.join(", ")}`, 409, "ALIAS_RETIRED");
+      const added: Student[] = plan.add.map((row) => {
+        const parsed = parseStudentNumber(row.number)!;
+        return {
+          id: crypto.randomUUID(),
+          name: row.name,
+          number: row.number,
+          grade: parsed.grade,
+          year: v.year,
+          className: parsed.className,
+          accountId: null,
+          status: "active",
+        };
+      });
+      const skipped = d.value.students.filter(
+        (s) => s.year === v.year && plan.skip.includes(s.number),
+      );
+      d.value.students.push(...added);
+      const groups = new Set<string>();
+      if (v.classGroups)
+        for (const student of [...added, ...skipped])
+          groups.add(joinAutomaticClass(d.value, student));
+      const result = {
+        saved: true,
+        added: added.length,
+        skipped: skipped.length,
+        groups: groups.size,
+      };
+      await commit(
+        [
+          { key: d.key, revision: d.revision, value: d.value },
+          { key: archive.key, revision: archive.revision },
+          {
+            key: "audit/registration/" + requestId,
+            revision: 0,
+            value: {
+              actorId,
+              at: new Date().toISOString(),
+              year: v.year,
+              added: result.added,
+              skipped: result.skipped,
+            },
+          },
+        ],
+        result,
+      );
+      return result;
+    }
     if (action === "student") {
       const existingNumber =
         input !== null && typeof input === "object" && "id" in input
@@ -542,6 +642,7 @@ export class SchoolService {
           year: z.number().int().min(2000).max(2100),
           className: z.string().trim().max(80),
           graduate: z.boolean().default(false),
+          reason: z.enum(["graduated", "left"]).default("graduated"),
         })
         .strict()
         .parse(normalizeStudentNumber(input, existingNumber));
@@ -550,11 +651,67 @@ export class SchoolService {
         account =
           s.accountId === null ? null : await this.store.get<Account>("account/" + s.accountId);
       if (s.status !== "active") throw new TraceError("졸업생 학적은 변경할 수 없습니다.");
+      const idStudent = s.accountId === null || account?.value?.email === null;
+      const before = structuredClone(s);
+      const at = new Date().toISOString();
       const identityChanged = v.name !== s.name || v.number !== s.number || Boolean(v.birthDate);
-      if (identityChanged && (!v.birthDate || !validBirthDate(v.birthDate)))
-        throw new TraceError("이름·학번 변경 시 생년월일을 함께 확인하세요.");
-      if (d.value.students.some((x) => x.id !== s.id && x.number === v.number && x.year === v.year))
-        throw new TraceError("이미 등록된 학번입니다.");
+      const archive = await this.store.get<Student[]>("archive-index");
+      if (idStudent) {
+        if (v.birthDate !== undefined)
+          throw new TraceError("아이디 학생은 생년월일을 입력하지 않습니다.");
+        if (!parseStudentNumber(v.number))
+          throw new TraceError("학번은 올바른 5자리 숫자로 입력하세요.");
+        if (v.year !== s.year) throw new TraceError("학년도 변경은 일괄 진급 기능으로 처리하세요.");
+        if (
+          d.value.students.some(
+            (x) =>
+              x.id !== s.id && x.status === "active" && x.number === v.number && x.year === v.year,
+          )
+        )
+          throw new TraceError("이미 등록된 학번입니다.", 409, "NUMBER_TAKEN");
+        const owner = aliasIndex(
+          { students: d.value.students.filter((x) => x.id !== s.id) },
+          archive.value || [],
+        ).get(`${v.year}/${v.number}`);
+        if (owner && owner !== s.id)
+          throw new TraceError("재사용할 수 없는 학번입니다.", 409, "ALIAS_RETIRED");
+        if (v.number !== s.number) {
+          s.enrollments = (s.enrollments || []).filter(
+            (e) => !(e.status === "corrected" && e.year === v.year && e.number === v.number),
+          );
+          if (account?.value)
+            s.enrollments.push({
+              year: s.year,
+              number: s.number,
+              grade: s.grade,
+              className: s.className,
+              status: "corrected",
+              at,
+            });
+          if (parseStudentNumber(s.number) && !v.graduate) {
+            const oldClass = automaticClass(s);
+            const group = d.value.groups.find(
+              (g) =>
+                g.id === oldClass.id &&
+                g.kind === "class" &&
+                g.name === oldClass.name &&
+                g.students.includes(s.id),
+            );
+            if (group) {
+              joinAutomaticClass(d.value, { ...s, number: v.number });
+              if (oldClass.id !== automaticClass({ ...s, number: v.number }).id)
+                group.students = group.students.filter((id) => id !== s.id);
+            }
+          }
+        }
+      } else {
+        if (identityChanged && (!v.birthDate || !validBirthDate(v.birthDate)))
+          throw new TraceError("이름·학번 변경 시 생년월일을 함께 확인하세요.");
+        if (
+          d.value.students.some((x) => x.id !== s.id && x.number === v.number && x.year === v.year)
+        )
+          throw new TraceError("이미 등록된 학번입니다.");
+      }
       const doc = await this.store.get<StudentDocument>(studentKey(s));
       Object.assign(s, {
         name: v.name,
@@ -567,7 +724,14 @@ export class SchoolService {
         { key: d.key, revision: d.revision, value: d.value },
       ];
       let issuedKey: string | undefined;
-      if (identityChanged && account?.value) {
+      if (idStudent && account?.value && before.name !== v.name) {
+        account.value.name = v.name;
+        d.value.members = d.value.members.map((m) =>
+          m.id === account.value!.id ? { ...m, name: v.name } : m,
+        );
+        changes.push({ key: account.key, revision: account.revision, value: account.value });
+      }
+      if (!idStudent && identityChanged && account?.value) {
         issuedKey = randomKey();
         account.value.name = v.name;
         account.value.identityHash = await mac(
@@ -588,7 +752,18 @@ export class SchoolService {
       }
       if (v.graduate) {
         s.status = "graduated";
-        s.graduatedAt = new Date().toISOString();
+        s.graduatedAt = at;
+        s.enrollments = [
+          ...(s.enrollments || []),
+          {
+            year: s.year,
+            number: s.number,
+            grade: s.grade,
+            className: s.className,
+            status: v.reason,
+            at,
+          },
+        ];
         d.value.groups.forEach((g) => {
           g.students = g.students.filter((id) => id !== s.id);
         });
@@ -599,7 +774,6 @@ export class SchoolService {
           if (!changes.some((c) => c.key === account.key))
             changes.push({ key: account.key, revision: account.revision, value: account.value });
         }
-        const archive = await this.store.get<Student[]>("archive-index");
         changes.push({
           key: archive.key,
           revision: archive.revision,
@@ -607,16 +781,24 @@ export class SchoolService {
         });
         d.value.students = d.value.students.filter((x) => x.id !== s.id);
         changes.push(
-          { key: doc.key, revision: doc.revision, value: null },
+          ...(doc.revision > 0 ? [{ key: doc.key, revision: doc.revision, value: null }] : []),
           { key: "archive/" + s.id, revision: 0, value: doc.value || emptyStudent() },
         );
       }
+      if (!v.graduate && idStudent) changes.push({ key: archive.key, revision: archive.revision });
+      const fields = ["name", "number", "grade", "year", "className", "status"] as const;
+      const changedFields = Object.fromEntries(
+        fields
+          .filter((field) => before[field] !== s[field])
+          .map((field) => [field, { before: before[field], after: s[field] }]),
+      );
       changes.push({
         key: "audit/" + s.id + "/" + requestId,
         revision: 0,
         value: {
           actorId: actor.id,
           action: v.graduate ? "graduate" : "student",
+          changes: changedFields,
           at: new Date().toISOString(),
         },
       });
