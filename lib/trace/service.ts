@@ -12,6 +12,10 @@ import {
 } from "./access";
 import { aliasIndex, planRegistration } from "./student-roster";
 import { parseStudentNumber } from "./student-number";
+import { studentAccountId } from "./account-id";
+import { formatLoginId } from "./login-id";
+import { canonicalStudentKey, randomLoginKey, validateCustomKey } from "./key-policy";
+import { customKeyMessages } from "./key-messages";
 import {
   Conflict,
   TraceError,
@@ -230,6 +234,19 @@ export class SchoolService {
       if (!canWriteKind(actor, v.kind))
         throw new TraceError("이 기록을 작성할 권한이 없습니다.", 403);
     }
+    // Check ID-student credential operations before password schemas or replay handling.
+    if (action === "account" && input && typeof input === "object" && !Array.isArray(input)) {
+      const raw = input as Record<string, unknown>;
+      if (("reissue" in raw || "personalPassword" in raw) && idSchema.safeParse(raw.id).success) {
+        const row = await this.store.get<Account>("account/" + raw.id);
+        if (row.value?.role === "student" && row.value.email === null)
+          throw new TraceError(
+            "학생 인증키는 학급 발급 화면에서 재발급하세요.",
+            400,
+            "USE_CLASS_ISSUE",
+          );
+      }
+    }
     const customPassword =
       action === "account" &&
       input !== null &&
@@ -238,7 +255,7 @@ export class SchoolService {
     const requestBody = JSON.stringify({ action, input });
     // A keyed digest prevents short personal passwords from being guessed from stored receipts.
     const digest =
-      customPassword || action === "registerStudents"
+      customPassword || action === "registerStudents" || action === "issueStudentKeys"
         ? await mac(this.secret, "account-request/" + actorId, requestBody)
         : await hash(requestBody);
     const receipt = await this.store.get<{
@@ -297,6 +314,155 @@ export class SchoolService {
         ],
       });
     };
+    if (action === "issueStudentKeys") {
+      const v = z
+        .object({
+          studentIds: z
+            .array(idSchema)
+            .min(1)
+            .max(40)
+            .refine((ids) => new Set(ids).size === ids.length),
+          reissue: z.boolean().optional(),
+          releaseTrusted: z.boolean().optional(),
+          key: z.string().optional(),
+        })
+        .strict()
+        .refine((v) => v.releaseTrusted === undefined || v.reissue === true)
+        .refine((v) => v.key === undefined || v.studentIds.length === 1)
+        .parse(input);
+      const students = v.studentIds.map((id) => {
+        const student = d.value.students.find((s) => s.id === id && s.status === "active");
+        if (!student) throw new TraceError("재학생을 찾을 수 없습니다.", 404);
+        return student;
+      });
+      const accounts = await Promise.all(
+        students.map(async (student) => {
+          const id = student.accountId ?? (await studentAccountId(this.secret, student.id));
+          return this.store.get<Account>("account/" + id);
+        }),
+      );
+      if (students.some((s, i) => s.accountId !== null && accounts[i].value?.email != null))
+        throw new TraceError("옛 이메일 학생은 계정 재발급을 이용하세요.", 400, "LEGACY_STUDENT");
+      const first = students[0];
+      if (
+        students.some(
+          (s) =>
+            s.year !== first.year || s.grade !== first.grade || s.className !== first.className,
+        )
+      )
+        throw new TraceError("같은 학년도·학년·반의 학생을 선택하세요.", 400, "MIXED_CLASSES");
+      if (!v.reissue && students.some((s) => s.accountId !== null))
+        throw new TraceError(
+          "이미 발급된 학생이 있습니다. 재발급을 선택하세요.",
+          409,
+          "ALREADY_ISSUED",
+        );
+      for (const [i, student] of students.entries()) {
+        const row = accounts[i];
+        if (student.accountId === null) {
+          if (row.value || row.revision)
+            throw new TraceError(
+              "기존 계정 행이 있어 첫 발급할 수 없습니다.",
+              409,
+              "ACCOUNT_EXISTS",
+            );
+        } else if (
+          !row.value ||
+          row.value.email !== null ||
+          row.value.role !== "student" ||
+          row.value.studentId !== student.id ||
+          row.value.id !== student.accountId
+        ) {
+          throw new TraceError("학생 계정 연결을 확인하세요.", 409);
+        }
+      }
+      const changes: Change[] = [];
+      const custom = v.key !== undefined;
+      if (custom) {
+        const validation = validateCustomKey(v.key, first);
+        if (!validation.ok)
+          throw new TraceError(customKeyMessages[validation.reason], 400, "INVALID_KEY");
+        const index = await this.store.get<{ studentId: string }>(
+          "custom-key/" + (await mac(this.secret, "custom-key", canonicalStudentKey(v.key)!)),
+        );
+        if (index.value && index.value.studentId !== first.id)
+          throw new TraceError(
+            "다른 학생에게 지정했던 인증키는 사용할 수 없습니다.",
+            409,
+            "KEY_REUSED",
+          );
+        changes.push({ key: index.key, revision: index.revision, value: { studentId: first.id } });
+      }
+      const keys = [];
+      let directoryChanged = false;
+      for (const [i, student] of students.entries()) {
+        const row = accounts[i];
+        const id = student.accountId ?? (await studentAccountId(this.secret, student.id));
+        const key = custom ? canonicalStudentKey(v.key)! : randomLoginKey();
+        const account: Account = row.value
+          ? { ...row.value, credentialVersion: row.value.credentialVersion + 1 }
+          : {
+              id,
+              email: null,
+              name: student.name,
+              role: "student",
+              active: true,
+              allStudents: false,
+              studentId: student.id,
+              subject: null,
+              credentialVersion: 1,
+              credentialHash: "",
+              identityHash: "",
+            };
+        account.credentialHash = await mac(
+          this.secret,
+          "credential/" + id,
+          canonicalStudentKey(key)!,
+        );
+        changes.push({ key: row.key, revision: row.revision, value: account });
+        if (student.accountId === null) {
+          student.accountId = id;
+          d.value.members.push(memberOf(account));
+          directoryChanged = true;
+        }
+        if (v.releaseTrusted) {
+          const rate = await this.store.get<{
+            failures: number;
+            until: number;
+            devices: Record<string, unknown>;
+            trustEpoch: number;
+          }>("rate/" + id + "/id-login");
+          changes.push({
+            key: rate.key,
+            revision: rate.revision,
+            value: {
+              ...(rate.value ?? { failures: 0, until: 0, devices: {} }),
+              trustEpoch: (rate.value?.trustEpoch ?? 0) + 1,
+            },
+          });
+        }
+        keys.push({
+          studentId: student.id,
+          loginId: formatLoginId(student.year, student.number),
+          key: custom ? null : key,
+          custom,
+        });
+      }
+      if (directoryChanged) changes.push({ key: d.key, revision: d.revision, value: d.value });
+      changes.push({
+        key: "audit/key-issue/" + requestId,
+        revision: 0,
+        value: {
+          actorId: actor.id,
+          at: new Date().toISOString(),
+          studentIds: v.studentIds,
+          reissue: v.reissue ?? false,
+          custom,
+        },
+      });
+      await commit(changes, { saved: true, count: keys.length, withheld: true });
+      return { saved: true, count: keys.length, keys };
+    }
     if (action === "unlockStudentLogin") {
       const v = z
         .object({ studentId: idSchema, releaseTrusted: z.boolean().optional() })
