@@ -1,0 +1,1072 @@
+{
+  "description": "3-A1 명부 연결·재적 이력 불변식 사례(가상 자료). TS 검사와 Apps Script 하네스가 함께 쓴다. expected는 정렬·중복 제거한 위반 코드다.",
+  "cases": [
+    {
+      "name": "valid: legacy email student, unissued student, email-less student account, legacy and closed archive entries",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "legacyStudentAccountxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 student",
+            "email": "legacy-student@example.test",
+            "role": "student",
+            "active": true,
+            "allStudents": false,
+            "studentId": "s-legacy"
+          },
+          {
+            "id": "idStudentAccountxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 student",
+            "email": null,
+            "role": "student",
+            "active": true,
+            "allStudents": false,
+            "studentId": "s-id"
+          }
+        ],
+        "students": [
+          {
+            "id": "s-legacy",
+            "name": "가상 학생 Y",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "legacyStudentAccountxxxxxxxxxxxxxxxxxxxxxxx",
+            "status": "active"
+          },
+          {
+            "id": "s-unissued",
+            "name": "가상 학생 D",
+            "number": "10102",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active"
+          },
+          {
+            "id": "s-id",
+            "name": "가상 학생 D",
+            "number": "10103",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "idStudentAccountxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "status": "active",
+            "enrollments": [
+              {
+                "year": 2025,
+                "number": "10107",
+                "grade": 1,
+                "className": "1반",
+                "status": "retained",
+                "at": "2026-03-02T00:00:00.000Z"
+              },
+              {
+                "year": 2026,
+                "number": "10109",
+                "grade": 1,
+                "className": "1반",
+                "status": "corrected",
+                "at": "2026-03-02T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "archiveIndex": [
+        {
+          "id": "s-old",
+          "name": "가상 학생 D",
+          "number": "30101",
+          "grade": 3,
+          "year": 2026,
+          "className": "1반",
+          "accountId": "graduatedStudentAccountxxxxxxxxxxxxxxxxxxxx",
+          "status": "graduated"
+        },
+        {
+          "id": "s-closed",
+          "name": "가상 학생 D",
+          "number": "30102",
+          "grade": 3,
+          "year": 2026,
+          "className": "1반",
+          "accountId": null,
+          "status": "graduated",
+          "enrollments": [
+            {
+              "year": 2025,
+              "number": "20102",
+              "grade": 2,
+              "className": "1반",
+              "status": "promoted",
+              "at": "2026-03-02T00:00:00.000Z"
+            },
+            {
+              "year": 2026,
+              "number": "30102",
+              "grade": 3,
+              "className": "1반",
+              "status": "graduated",
+              "at": "2026-03-02T00:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "id": "s-left",
+          "name": "가상 학생 T",
+          "number": "10104",
+          "grade": 1,
+          "year": 2026,
+          "className": "1반",
+          "accountId": null,
+          "status": "graduated",
+          "enrollments": []
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "half link on the student side",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxxx",
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["student_member_missing"]
+    },
+    {
+      "name": "half link on the member side (member points to an unissued student)",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 student",
+            "email": null,
+            "role": "student",
+            "active": true,
+            "allStudents": false,
+            "studentId": "s-1"
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["member_link_mismatch"]
+    },
+    {
+      "name": "one account linked to two students",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 student",
+            "email": null,
+            "role": "student",
+            "active": true,
+            "allStudents": false,
+            "studentId": "s-1"
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxxx",
+            "status": "active"
+          },
+          {
+            "id": "s-2",
+            "name": "가상 학생 2",
+            "number": "10102",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxxx",
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["account_shared", "member_student_mismatch"]
+    },
+    {
+      "name": "student linked to a teacher account",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["student_member_missing"]
+    },
+    {
+      "name": "empty-string accountId",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "",
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["account_id_invalid"]
+    },
+    {
+      "name": "missing accountId property",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["account_id_invalid"]
+    },
+    {
+      "name": "malformed accountId",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxx+",
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["account_id_invalid"]
+    },
+    {
+      "name": "student member whose student does not exist",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 student",
+            "email": null,
+            "role": "student",
+            "active": true,
+            "allStudents": false,
+            "studentId": "s-missing"
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["member_orphan"]
+    },
+    {
+      "name": "student member without a student id",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "otherStudentAccountxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 student",
+            "email": null,
+            "role": "student",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["member_orphan"]
+    },
+    {
+      "name": "student id reused between directory and archive",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-dup",
+            "name": "가상 학생 P",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [
+        {
+          "id": "s-dup",
+          "name": "가상 학생 P",
+          "number": "30101",
+          "grade": 3,
+          "year": 2026,
+          "className": "1반",
+          "accountId": null,
+          "status": "graduated"
+        }
+      ],
+      "expected": ["student_id_duplicate"]
+    },
+    {
+      "name": "enrollments out of year order",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active",
+            "enrollments": [
+              {
+                "year": 2025,
+                "number": "10107",
+                "grade": 1,
+                "className": "1반",
+                "status": "retained",
+                "at": "2026-03-02T00:00:00.000Z"
+              },
+              {
+                "year": 2024,
+                "number": "10103",
+                "grade": 1,
+                "className": "1반",
+                "status": "retained",
+                "at": "2026-03-02T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["enrollment_order"]
+    },
+    {
+      "name": "active enrollment later than the current year",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active",
+            "enrollments": [
+              {
+                "year": 2027,
+                "number": "20101",
+                "grade": 2,
+                "className": "1반",
+                "status": "promoted",
+                "at": "2026-03-02T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["enrollment_invalid"]
+    },
+    {
+      "name": "active enrollment equal to the current year and number",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active",
+            "enrollments": [
+              {
+                "year": 2026,
+                "number": "10101",
+                "grade": 1,
+                "className": "1반",
+                "status": "corrected",
+                "at": "2026-03-02T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["enrollment_invalid"]
+    },
+    {
+      "name": "active enrollment closed as left",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active",
+            "enrollments": [
+              {
+                "year": 2025,
+                "number": "10107",
+                "grade": 1,
+                "className": "1반",
+                "status": "left",
+                "at": "2026-03-02T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["enrollment_invalid"]
+    },
+    {
+      "name": "unknown enrollment status",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active",
+            "enrollments": [
+              {
+                "year": 2025,
+                "number": "10107",
+                "grade": 1,
+                "className": "1반",
+                "status": "moved",
+                "at": "2026-03-02T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["enrollment_invalid"]
+    },
+    {
+      "name": "duplicate enrollment",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-1",
+            "name": "가상 학생 1",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active",
+            "enrollments": [
+              {
+                "year": 2025,
+                "number": "10107",
+                "grade": 1,
+                "className": "1반",
+                "status": "retained",
+                "at": "2026-03-02T00:00:00.000Z"
+              },
+              {
+                "year": 2025,
+                "number": "10107",
+                "grade": 1,
+                "className": "1반",
+                "status": "retained",
+                "at": "2026-03-02T00:00:00.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "archiveIndex": [],
+      "expected": ["enrollment_duplicate"]
+    },
+    {
+      "name": "archive last enrollment differs from the final number",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": []
+      },
+      "archiveIndex": [
+        {
+          "id": "s-g",
+          "name": "가상 학생 G",
+          "number": "10105",
+          "grade": 1,
+          "year": 2026,
+          "className": "1반",
+          "accountId": null,
+          "status": "graduated",
+          "enrollments": [
+            {
+              "year": 2025,
+              "number": "10103",
+              "grade": 1,
+              "className": "1반",
+              "status": "retained",
+              "at": "2026-03-02T00:00:00.000Z"
+            },
+            {
+              "year": 2026,
+              "number": "10104",
+              "grade": 1,
+              "className": "1반",
+              "status": "graduated",
+              "at": "2026-03-02T00:00:00.000Z"
+            }
+          ]
+        }
+      ],
+      "expected": ["archive_enrollment_mismatch"]
+    },
+    {
+      "name": "archive last enrollment is not closed",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": []
+      },
+      "archiveIndex": [
+        {
+          "id": "s-g",
+          "name": "가상 학생 G",
+          "number": "10105",
+          "grade": 1,
+          "year": 2026,
+          "className": "1반",
+          "accountId": null,
+          "status": "graduated",
+          "enrollments": [
+            {
+              "year": 2026,
+              "number": "10105",
+              "grade": 1,
+              "className": "1반",
+              "status": "promoted",
+              "at": "2026-03-02T00:00:00.000Z"
+            }
+          ]
+        }
+      ],
+      "expected": ["archive_enrollment_mismatch"]
+    },
+    {
+      "name": "retired year and number reused by a current student (service-only rule)",
+      "directory": {
+        "members": [
+          {
+            "id": "adminAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 admin",
+            "email": "admin@example.test",
+            "role": "admin",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          },
+          {
+            "id": "teacherAccountxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "name": "가상 teacher",
+            "email": "teacher@example.test",
+            "role": "teacher",
+            "active": true,
+            "allStudents": false,
+            "studentId": null
+          }
+        ],
+        "students": [
+          {
+            "id": "s-new",
+            "name": "가상 학생 W",
+            "number": "10101",
+            "grade": 1,
+            "year": 2026,
+            "className": "1반",
+            "accountId": null,
+            "status": "active"
+          }
+        ]
+      },
+      "archiveIndex": [
+        {
+          "id": "s-gone",
+          "name": "가상 학생 E",
+          "number": "10101",
+          "grade": 1,
+          "year": 2026,
+          "className": "1반",
+          "accountId": null,
+          "status": "graduated",
+          "enrollments": [
+            {
+              "year": 2026,
+              "number": "10101",
+              "grade": 1,
+              "className": "1반",
+              "status": "left",
+              "at": "2026-03-02T00:00:00.000Z"
+            }
+          ]
+        }
+      ],
+      "expected": []
+    }
+  ]
+}
