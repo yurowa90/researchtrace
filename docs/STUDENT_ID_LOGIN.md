@@ -113,7 +113,17 @@
 - 졸업: `graduate: true`에 `reason: "graduated" | "left"`(기본 `graduated`)를 받는다. archive-index 항목의 `enrollments` 끝에 `{ year, number, grade, className, status: reason, at }`를 붙인다. 학생 문서가 없으면(revision 0) `student/<id>`에 null을 쓰지 않고 `archive/<id>`는 빈 문서로 만든다. 키 미발급 학생은 `account/null`을 읽지 않는다.
 - 화면: 관리자 패널에 `app/school/student-register-panel.tsx`(학년도 선택, `학번,이름` 붙여넣기, 한 명 입력, 미리보기, `splitRegistration`으로 나눠 전송, 입력이 바뀌면 새 작업 번호). 학생 목록·상세에 "인증키 미발급 · 로그인 불가" 표시, 아이디 학생 학적 수정 화면에서 생년월일 칸을 숨기고 "키 유지"로 안내한다. 파일 이름 선택 입력(3-0의 `parseStudentFileName`)은 3-3 화면에서 연결한다.
 
-**3-A4 키 발급.** 새 작업 `issueStudentKeys {studentIds ≤40, reissue?, key?}`. 대상은 같은 학년도·학년·반의 재학생이고, 키 미발급이거나 이메일 없는 학생 계정만이다(옛 이메일 학생은 400으로 기존 재발급을 안내한다). 첫 발급 자리에 이미 계정 행이 있으면 409다(버전 1로 되돌리면 옛 세션이 살아날 수 있다). 재발급은 `credentialVersion`을 올려 세션을 끝낸다. 직접 지정 키는 `validateCustomKey`를 통과해야 하고, 같은 키를 여러 학생에게 주지 못하도록 `custom-key/<mac(정규형)>` 색인으로 재사용을 409 처리한다. 쪽지는 키를 4+4로 띄어 인쇄하되 구분자는 정규화에서 지워지는 공백만 쓴다. 쪽지 화면에는 내려받기·복사·브라우저 저장 경로를 두지 않는다.
+**3-A4 키 발급.** 선 테스트는 `tests/trace-student-keys.test.mjs`다.
+
+- `write` 작업 `issueStudentKeys`(관리자 전용): 입력 strict `{ studentIds: id[] 1~40(중복 불가), reissue?: boolean, releaseTrusted?: boolean(reissue일 때만), key?: string(학생 1명일 때만) }`. 규칙을 어기면 스키마 오류(400).
+- 대상 검사(하나라도 걸리면 아무것도 쓰지 않는다): 모두 명부의 재학생(아니면 404) → 계정 이메일이 있는 옛 학생이면 400 `LEGACY_STUDENT`("옛 이메일 학생은 계정 재발급을 이용하세요") → 같은 (학년도, 학년, 반)이 아니면 400 `MIXED_CLASSES` → 이미 발급된 학생이 섞였는데 `reissue`가 아니면 409 `ALREADY_ISSUED`.
+- 첫 발급(accountId null): 계정 id는 `studentAccountId(secret, 학생 id)`. 그 자리에 계정 행이 이미 있으면(값 또는 revision이 있으면) 409 `ACCOUNT_EXISTS`(버전 1로 되돌리면 옛 세션이 살아날 수 있으므로). 계정 `{ id, email: null, name, role: "student", active: true, allStudents: false, studentId, subject: null, credentialVersion: 1, credentialHash: mac(secret, "credential/" + id, 정규형 키), identityHash: "" }`와 멤버를 만들고 학생의 `accountId`를 채운다.
+- 재발급: 계정은 이메일 없는 학생 계정이어야 한다. `credentialHash`를 바꾸고 `credentialVersion`을 1 올려 기존 세션을 끝낸다. 실패 집계는 지우지 않는다. `releaseTrusted`면 `rate/<aid>/id-login`의 `trustEpoch`를 1 올린다(다른 필드는 유지, 행이 없으면 `{ failures: 0, until: 0, devices: {}, trustEpoch: 1 }`).
+- 키: `key`가 있으면 `validateCustomKey(key, { year, number, name })`를 통과해야 한다. 실패하면 400 `INVALID_KEY`이고 메시지는 사유별 한국어 안내(예: 학번 포함이면 "인증키에 학번을 넣을 수 없습니다")이며 입력을 되풀이하지 않는다. 같은 키를 여러 학생에게 주지 못하도록 `custom-key/<mac(secret, "custom-key", 정규형)>` = `{ studentId }` 색인을 두고, 다른 학생의 색인이 있으면 409 `KEY_REUSED`. `key`가 없으면 `randomLoginKey()`.
+- 커밋 1회: 계정 N개, 명부(첫 발급이 섞였을 때만 값, 아니면 guard), 필요한 잠금 행·색인, 감사 `audit/key-issue/<requestId>` = { actorId, at, studentIds, reissue, custom }(키·이름 없음), 영수증. 영수증 digest는 `mac(secret, "account-request/" + actorId, 요청 본문)`이고, 영수증에 저장하는 결과는 `{ saved: true, count, withheld: true }`뿐이다.
+- 응답: `{ saved: true, count, keys: [{ studentId, loginId: "2026-10101", key, custom: false }] }`. 직접 지정 키는 `key: null, custom: true`로 되돌려 주지 않는다. 응답이 유실돼 같은 요청 번호로 다시 보내면 영수증의 `{ saved: true, count, withheld: true }`를 돌려주고 키를 다시 만들지 않는다(화면은 재발급을 안내한다).
+- `account` 작업: 이메일 없는 학생 계정에 `reissue`나 `personalPassword`를 보내면 다른 검사보다 먼저 400 `USE_CLASS_ISSUE`("학생 인증키는 학급 발급 화면에서 재발급하세요"). `active` 전환은 허용한다.
+- 화면 `app/school/key-slips.tsx`: 학급 선택 → 학생별 발급 상태 → 미발급 학생을 기본 선택해 발급(재발급은 확인 후) → 인쇄 미리보기 → `window.print()`. 쪽지 항목은 학년도, 아이디(`2026-10101`), 이름, 공백으로 4+4를 띄운 키, 발급일, 키에 든 기호의 읽는 법, "영문 대소문자 구분 없음 · 진급해도 키 유지 · 잃어버리면 담임 선생님을 통해 재발급". JSON·CSV 내려받기, 전체 복사, 브라우저 저장소, URL·콘솔 출력 경로를 두지 않고, "인쇄 완료·화면에서 지우기"로 메모리를 비우며 페이지를 떠날 때 경고한다. 직접 지정 입력칸은 `validateCustomKey`로 먼저 검사한다. 관리자 패널에 학급 발급 진입점, 학생 상세에 "인증키 발급·재발급" 버튼을 둔다.
 
 **3-A5 로그인 서버.** 선 테스트는 `tests/trace-student-login.test.mjs`(서비스)와 `tests/trace-student-login-routes.test.mjs`(라우트)다. 검증에서 받은 수정을 모두 반영한 계약이다.
 
