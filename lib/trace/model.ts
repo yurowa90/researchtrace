@@ -119,13 +119,11 @@ export interface Store {
 }
 export class TraceError extends Error {
   status: number;
-  constructor(
-    message: string,
-    status = 400,
-    public code?: string,
-  ) {
+  code?: string;
+  constructor(message: string, status = 400, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 export class Conflict extends TraceError {
