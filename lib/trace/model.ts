@@ -143,5 +143,6 @@ export const studentKey = (s: Student) =>
   `${s.status === "graduated" ? "archive" : "student"}/${s.id}`;
 
 export function isKeyIssued(student: Student): student is Student & { accountId: string } {
-  return typeof student.accountId === "string" && /^[A-Za-z0-9_-]{43}$/.test(student.accountId);
+  // 형식 검사는 명부 불변식(checkDirectory)이 맡고, 여기서는 계정 연결 여부만 본다.
+  return typeof student.accountId === "string" && student.accountId.length > 0;
 }
