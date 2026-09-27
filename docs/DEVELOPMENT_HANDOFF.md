@@ -125,6 +125,14 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 
 ### 2. 기존 Drive 학생부 가져오기 연결
 
+**3-0 순수 분류 모듈 (2026-09-26, 로컬 구현)**
+
+- 기준 `c4a5de6`, 브랜치 `codex/3-0-source-classifier`, Codex worktree. `lib/trace/student-files.ts`에 NFC 파일명 파싱, 상태 우선순위 분류, 폴더 대조, 상태별 집계, 사전 등록 후보 추출을 구현했다. `lib/trace/model.ts`에는 기존 자료와 호환되는 선택 필드 `Attachment.source`만 추가했다. Apps Script·API·화면 연결은 하지 않았다.
+- 삭제·미지원 원본은 중복 후보 수에서 제외한다. 연결 정보도 작업 학년도 재학생에 한정해 다른 학년도·졸업생의 존재나 ID가 드러나지 않게 한다. 읽힌 폴더 정보 중 하나라도 충돌하면 mismatch이며, 충돌 없이 학년·반 중 일부가 없으면 unknown으로 집계하되 exact를 허용한다. reason은 이름 없는 고정 대문자 코드다.
+- Node 24.19.0 / pnpm 11.25.0. 선 테스트 `tests/trace-student-files.test.mjs`를 수정하지 않고 지정 Node 명령으로 직접 실행해 **17/17 통과**했다. 가상 자료 추가 단언으로 20MB 경계, 입력 불변성·결정성, 삭제/미지원 우선순위와 중복 제외, 과거 학년도·졸업생 연결 ID 비노출, 잘못된 파일명을 확인했다.
+- `pnpm format`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm build:school`, `pnpm check:school-artifact` 통과. 선 테스트와 `docs/ROADMAP.md`가 기준 커밋과 동일함을 확인했다. 전체 `pnpm test`·`pnpm test:e2e`는 지시와 샌드박스 제약에 따라 미실행이다.
+- 네트워크·패키지 설치·push·배포·Wrangler CLI·비공개 설정 열람·실자료 접근은 하지 않았다. Claude의 교차 검토와 샌드박스 밖 전체 검사가 남아 있다. 로드맵 3단계 표에는 아직 3-0 항목이 없으며, 사용자 지시에 따라 수정하지 않았다. 아래 API·Apps Script·화면 작업은 그대로 남아 있다.
+
 API 초안은 배포본에서 제거했으며 커밋 `c8b8585`의 `app/api/trace/student-files/route.ts`에서 복원한다. `lib/trace/store.ts`의 RPC 진단명 추가는 유지한다. 제거한 초안은 관리자 인증·origin 검사 후 `trace.studentFiles`에 `capabilities/start/step/status/cancel/import`를 전달하고 capabilities 오류는 준비 중으로 표시하며 D1·교사 시험판은 지원하지 않는 구조였다. **이 RPC의 Apps Script 처리와 호출 화면은 아직 없다.**
 
 예정 구현 위치는 `app/school/student-drive-import.tsx`와 `google/SchoolStudentFiles.gs`이며 아직 생성되지 않았다. Google dispatch·writer lock, 패키지 생성 스크립트와 테스트 harness도 함께 연결해야 한다. API 초안을 배포된 완성 기능으로 취급하지 않는다.
