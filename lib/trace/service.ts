@@ -227,7 +227,7 @@ export class SchoolService {
     }>("secure-result/" + actorId + "_" + requestId);
     if (receipt.value) {
       if (receipt.value.digest !== digest)
-        throw new TraceError("요청 번호가 다른 입력에 사용되었습니다.", 409);
+        throw new TraceError("요청 번호가 다른 입력에 사용되었습니다.", 409, "REQUEST_REUSED");
       if (receipt.value.credential) {
         const current = await this.store.get<Account>("account/" + receipt.value.credential.id);
         if (
