@@ -1775,6 +1775,7 @@ function StudentAdmin({
   const s = view.student!;
   const idStudent =
     !isKeyIssued(s) || view.members.find((m) => m.id === s.accountId)?.email === null;
+  const [releaseTrusted, setReleaseTrusted] = useState(false);
   const [number, setNumber] = useState(s.number),
     [manualGrade, setManualGrade] = useState(String(s.grade)),
     [manualClass, setManualClass] = useState(s.className);
@@ -1904,6 +1905,36 @@ function StudentAdmin({
         </Field>
         <Button disabled={busy || view.maintenance || (!placement && !legacy)}>학적 저장</Button>
       </form>
+      {isKeyIssued(s) && s.status === "active" && (
+        <div>
+          <label>
+            <input
+              type="checkbox"
+              checked={releaseTrusted}
+              disabled={busy || view.maintenance}
+              onChange={(e) => setReleaseTrusted(e.target.checked)}
+            />{" "}
+            신뢰 기기도 해제
+          </label>
+          <Button
+            type="button"
+            disabled={busy || view.maintenance}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  releaseTrusted
+                    ? "로그인 잠금을 풀고 모든 신뢰 기기도 해제할까요?"
+                    : "로그인 잠금을 해제할까요?",
+                )
+              )
+                return;
+              void run(() => save("unlockStudentLogin", { studentId: s.id, releaseTrusted }));
+            }}
+          >
+            로그인 잠금 해제
+          </Button>
+        </div>
+      )}
     </details>
   );
 }

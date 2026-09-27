@@ -297,6 +297,41 @@ export class SchoolService {
         ],
       });
     };
+    if (action === "unlockStudentLogin") {
+      const v = z
+        .object({ studentId: idSchema, releaseTrusted: z.boolean().optional() })
+        .strict()
+        .parse(input);
+      const student = d.value.students.find((s) => s.id === v.studentId && s.status === "active");
+      if (!student) throw new TraceError("재학생을 찾을 수 없습니다.", 404);
+      if (!student.accountId) throw new TraceError("인증키가 발급되지 않았습니다.", 409);
+      const rate = await this.store.get<{ trustEpoch: number }>(
+        "rate/" + student.accountId + "/id-login",
+      );
+      await commit([
+        {
+          key: rate.key,
+          revision: rate.revision,
+          value: {
+            failures: 0,
+            until: 0,
+            devices: {},
+            trustEpoch: (rate.value?.trustEpoch ?? 0) + (v.releaseTrusted ? 1 : 0),
+          },
+        },
+        {
+          key: "audit/login-unlock/" + requestId,
+          revision: 0,
+          value: {
+            actorId: actor.id,
+            at: new Date().toISOString(),
+            studentId: student.id,
+            releaseTrusted: v.releaseTrusted ?? false,
+          },
+        },
+      ]);
+      return { saved: true };
+    }
     if (action === "saveEntry") {
       const v = recordSchema.parse(input),
         student = requireStudent(actor, v.studentId, d.value);

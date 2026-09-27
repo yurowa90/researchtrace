@@ -32,7 +32,7 @@
 | 3-A7 | 옛 이메일·생년월일 학생 등록 경로 폐쇄, 테스트 픽스처 이전 | 3-A4, 3-A5 | 없음 |
 | 3-A8 | 일괄 진급·졸업 묶음. 마감 2027-01 말 | 3-A3, 3-A4, 3-A5 | 없음 |
 
-학생 테스터(T-7)의 실제 등록은 3-A2 설치, 3-A3~3-A6 배포, 3-P(명단 사본 정리) 배포가 끝난 뒤다. 3-A7과 3-A8은 그 뒤에 해도 된다. 선행 조건이던 결정 문서(#7)와 3-0 분류기(#8)는 2026-09-27 병합했다.
+학생 테스터(T-7)의 실제 등록은 3-A2 설치와 3-A3~3-A6 배포가 끝난 뒤다. 3-P(명단 사본 정리)는 2026-09-27 사용자 결정으로 학생 테스트 뒤로 미뤘다(가상 자료용 별도 Google 계정에서 먼저 검증해야 하므로). 3-A7과 3-A8은 그 뒤에 해도 된다. 선행 조건이던 결정 문서(#7)와 3-0 분류기(#8)는 2026-09-27 병합했다.
 
 ## 3. 3-A1 명세 (공용 순수 모듈)
 
@@ -115,18 +115,23 @@
 
 **3-A4 키 발급.** 새 작업 `issueStudentKeys {studentIds ≤40, reissue?, key?}`. 대상은 같은 학년도·학년·반의 재학생이고, 키 미발급이거나 이메일 없는 학생 계정만이다(옛 이메일 학생은 400으로 기존 재발급을 안내한다). 첫 발급 자리에 이미 계정 행이 있으면 409다(버전 1로 되돌리면 옛 세션이 살아날 수 있다). 재발급은 `credentialVersion`을 올려 세션을 끝낸다. 직접 지정 키는 `validateCustomKey`를 통과해야 하고, 같은 키를 여러 학생에게 주지 못하도록 `custom-key/<mac(정규형)>` 색인으로 재사용을 409 처리한다. 쪽지는 키를 4+4로 띄어 인쇄하되 구분자는 정규화에서 지워지는 공백만 쓴다. 쪽지 화면에는 내려받기·복사·브라우저 저장 경로를 두지 않는다.
 
-**3-A5 로그인 서버.** `POST /api/trace/auth/student-login`, 본문은 strict `{loginId, key}`. 판정은 명부 해석 → `getMany([account, 계정 잠금 행, 신뢰 기기 행])` → 로그인 가능 여부(활성, `role: student`, 양방향 연결, 멤버 존재) → 잠금 확인 → 예약 커밋 → 키 비교 → 성공 커밋(신뢰 행 갱신, 계정 guard, 세션 생성) 순서다. 미등록 아이디는 존재하지 않는 키를 같은 개수로 읽어 읽기 모양을 맞춘다. 검증에서 다음을 고쳤다.
-- 예약 커밋의 모든 예외(충돌·응답 유실·락 대기 초과)를 공통 거절로 바꾼다. 503은 아이디와 무관한 단계와 키가 맞은 뒤의 성공 커밋에만 허용한다. 그렇지 않으면 503 여부로 발급된 아이디가 드러난다.
-- 미신뢰 기기의 성공 로그인도 계정 합산 한 칸을 쓴다. 선 테스트의 기대값을 이 의미로 맞춘다.
-- 계정 잠금 행의 기기 항목은 기기값의 해시를 키로 쓰고, 창(15분)이 지나면 행 전체를 새로 쓰며, 항목 수는 합산 상한 이하로 둔다. 행 크기 상한을 테스트한다.
-- 로그인에 성공하면 기기 쿠키를 새 값으로 바꾸고 신뢰 행은 새 값으로만 만든다(공용 PC에 미리 심어 둔 값이 신뢰 기기가 되는 것을 막는다).
-- 신뢰 행에 계정 잠금 행의 `trustEpoch`를 적고, 재발급 때 "신뢰 기기 모두 해제"를 고르면 epoch를 올린다. 관리자 화면에는 학생별 마지막 로그인 시각과 신뢰 기기 수만 보여 준다.
-- 관리자가 잠금만 푸는 기능을 두고 감사 기록을 남긴다. 친구가 비공개 창 몇 개로 첫 로그인을 반복해서 막는 것을 풀 방법이 필요하다.
-- 키가 비었거나 정규화되지 않으면 형식 오류와 같은 경로(저장소 미접근, 최소 대기 뒤 403)로 처리한다.
-- 거절 로그 검사는 `event`·`reason` 필드만 대상으로 한다(진단 번호의 우연한 숫자와 섞이지 않게).
-- 잠금 수치 초안: 기기당 15분 5회, 미신뢰 기기 합산 15분 20회. 900계정을 1년 공격해도 자동 생성 키의 기대 탈취 수는 약 3.8×10⁻⁴개다(계산). 직접 지정 키에는 이 계산이 성립하지 않는다.
+**3-A5 로그인 서버.** 선 테스트는 `tests/trace-student-login.test.mjs`(서비스)와 `tests/trace-student-login-routes.test.mjs`(라우트)다. 검증에서 받은 수정을 모두 반영한 계약이다.
 
-**인증 전 요청의 저장소 부하(가장 큰 위험).** 모든 Apps Script 호출은 소유자 확인용 UrlFetch를 동반하고(`SchoolStore.gs:149` → `SchoolLibrary.gs:19-29` → `Code.gs:82`), 명부가 30,000자를 넘으면 더 붙는다. 미등록 아이디 시도에도 호출이 두 번 나가므로 익명 요청 수천 건으로 그날의 UrlFetch 할당량(개인 계정 약 2만 회로 알려짐, 미확인)을 소진시켜 사이트 전체를 멈출 수 있다(추정). 3-A5는 Worker 안에 발급된 아이디 해시 집합의 짧은 TTL 캐시를 두어 미등록·미발급 아이디는 저장소를 부르지 않고 거절한다. Worker 인스턴스 단위의 전역 시도 예산도 둔다. Cloudflare Turnstile이나 속도 제한 규칙은 설정 변경 승인이 필요하므로 측정 뒤에 판단한다.
+- `SchoolAuth.studentLogin(loginId, key, deviceToken)` → `{ session, device }`. `device`는 새로 발급한 기기 값이다(성공할 때마다 바꿔, 공용 PC에 미리 심어 둔 값이 신뢰 기기가 되는 것을 막는다). `deviceToken`은 43자 base64url이어야 한다.
+- 거절은 모두 `LoginRejected`(403, `LOGIN_REJECTED`)이고 문구는 "아이디 또는 인증키가 맞지 않거나 잠시 로그인이 제한되었습니다. 15분 뒤 다시 시도하고, 계속 안 되면 담임 선생님께 문의하세요."다. `LoginRejected`에 선택 인자 message를 더한다(교사 경로 문구는 그대로). 로그는 `{ event: "trace_login_rejected", reason, diagnosticId }` 한 줄이고, 사유는 `student_id_format`, `student_key_format`, `student_id_unknown`, `student_id_ambiguous`, `student_not_loginable`, `student_locked`, `student_reservation`, `credential`이다.
+- 순서: 아이디 정규화(실패 시 저장소 미접근) → 키 정규화(`canonicalStudentKey`, 실패 시 미접근) → 발급 아이디 캐시 → 명부 읽기 → 재학생 일치(0명 unknown, 2명 이상 ambiguous) → `getMany([account/<aid>, rate/<aid>/id-login, rate/<aid>/trusted/<hash(기기)>])` → 로그인 가능 판정(계정 활성, role student, email null, id·studentId 일치, 43자 해시, 명부 멤버가 활성 학생) → 잠금 판정 → 예약 커밋 → 키 비교 → 성공 커밋.
+- 발급 아이디 캐시: Worker 메모리에 서버 비밀별로 "로그인 아이디 → 로그인 가능/불가"를 둔다. 명부를 읽을 때마다 새로 만든다. 마지막으로 만든 지 10초가 안 됐고 아이디가 "로그인 가능"이 아니면 저장소를 부르지 않고 거절한다(없음 → unknown, 불가 → not_loginable). 그래서 없는 아이디를 대량으로 넣어도 저장소 호출은 10초에 한 번이고, 키를 막 발급한 학생은 최대 10초 동안 거절될 수 있다.
+- 행: `rate/<aid>/id-login` = `{ failures, until, devices: { <hash(기기)>: 횟수 }, trustEpoch }`(로그인한 적 없는 기기의 합산), `rate/<aid>/trusted/<hash(기기)>` = `{ epoch, since, lastLoginAt, failures, until }`. 신뢰 기기는 신뢰 행이 있고 그 `epoch`가 합산 행의 `trustEpoch`(없으면 0)와 같은 기기다. 창은 첫 실패부터 15분(`until`)이고, 지나면 행을 새로 센다(`devices`도 비운다).
+- 잠금: 신뢰 기기는 자기 행 `failures ≥ 5`, 그 밖의 기기는 합산 `failures ≥ 20`이거나 `devices[기기] ≥ 5`. 잠금은 쓰기 없이 거절한다.
+- 예약 커밋: 신뢰 기기는 자기 신뢰 행만, 그 밖의 기기는 합산 행만 1 올린다. 예약 커밋의 **모든** 예외(충돌·응답 유실·저장소 오류)는 `student_reservation` 거절이다(503이면 발급 여부가 드러나므로).
+- 성공 커밋: 새 기기 값의 신뢰 행(failures 0), 신뢰 기기였다면 옛 신뢰 행 삭제, 계정 guard, `session/<hash>` { accountId, version, expires: 8시간, revoked: false }. 합산 행과 명부는 넣지 않는다. 로그인한 적 없는 기기의 성공도 예약에서 합산 한 칸을 쓴다. 성공 커밋의 충돌은 409다.
+- 관리자 잠금 해제: `write` 작업 `unlockStudentLogin { studentId, releaseTrusted?: boolean }`(관리자 전용). 합산 행을 `{ failures: 0, until: 0, devices: {}, trustEpoch }`로 쓰고, `releaseTrusted`면 `trustEpoch`를 1 올려 모든 신뢰 기기를 해제한다. 감사 `audit/login-unlock/<requestId>` = { actorId, at, studentId, releaseTrusted }. 재학생이 아니면 404, 키 미발급이면 409.
+- 설정: `lib/trace/config.ts`에 `studentLoginEnabled()`(런타임 `TRACE_STUDENT_LOGIN`이 정확히 `id`)와 `studentLoginFloorMs(storage)`(`TRACE_STUDENT_LOGIN_FLOOR_MS` 0~10000 정수, 없거나 잘못되면 google 2500·d1 400). `schoolPortalFlags`와 `TRACE_AUTH_MODE`는 바꾸지 않는다.
+- `lib/trace/http.ts`: `deviceCookie = "__Host-trace-device"`, `cookie(name, value, seconds?)`는 seconds가 없으면 Max-Age를 붙이지 않는다(기존 호출 출력은 같다).
+- 라우트 `POST /api/trace/auth/student-login`: 플래그가 꺼져 있으면 저장소를 만들기 전에 404. 같은 출처 검사 → `parseBody(request, 2048)` → strict `{ loginId: string ≤ 40, key: string ≤ 256 }`. 기기 쿠키가 없거나 형식이 틀리면 새로 만든다. 성공: `{ ok: true }`, 세션 쿠키(Max-Age 없음), 새 기기 쿠키(Max-Age 34560000). `LoginRejected`: 요청 시작부터 floor가 지난 뒤 finish 라우트와 같은 모양의 403(`error` 끝에 진단 번호), 기기 쿠키를 새로 만든 경우에만 설정. 그 밖의 오류는 `failure(e)`. 로그아웃 라우트는 바꾸지 않는다(기기 쿠키는 남는다).
+- 원래 설계의 "미등록 아이디도 같은 개수로 읽기(더미 계정 id)"는 뺐다. 캐시가 저장소 호출을 없애고, 남는 시간 차는 floor가 맡는다.
+
+**인증 전 요청의 저장소 부하(가장 큰 위험).** 모든 Apps Script 호출은 소유자 확인용 UrlFetch를 동반하고(`SchoolStore.gs:149` → `SchoolLibrary.gs:19-29` → `Code.gs:82`), 명부가 30,000자를 넘으면 더 붙는다. 미등록 아이디 시도에도 호출이 두 번 나가므로 익명 요청 수천 건으로 그날의 UrlFetch 할당량(개인 계정 약 2만 회로 알려짐, 미확인)을 소진시켜 사이트 전체를 멈출 수 있다(추정). 3-A5의 발급 아이디 캐시가 없는 아이디 시도의 저장소 호출을 10초에 한 번으로 줄인다. 발급된 아이디를 돌려 가며 틀린 키를 넣는 공격은 계정당 15분 20회까지 쓰기를 일으키므로 전교 규모에서는 여전히 할당량을 소진시킬 수 있다(추정). 이 잔여 위험은 운영 측정 뒤 Cloudflare Turnstile이나 속도 제한 규칙(설정 변경 승인 필요)으로 다룬다.
 
 **3-A6 로그인 화면.** 플래그가 켜졌을 때만 바꾼다. `app/page.tsx`와 `app/school/page.tsx` 모두에 전달한다(루트 주소도 같은 포털을 그린다). 역할 선택 없이 "학생 아이디 로그인"과 "교직원 로그인(Google)" 두 카드를 나란히 둔다. 아이디 입력 중에는 입력값만으로 계산한 "2026학년도 1학년 1반 1번"을 보여 준다.
 

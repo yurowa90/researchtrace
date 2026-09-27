@@ -1,3 +1,5 @@
+import { normalizeLoginId, formatLoginId, loginIdOf } from "./login-id";
+import { canonicalStudentKey } from "./key-policy";
 import { equal, hash, mac, randomKey, encrypt, decrypt } from "./crypto";
 import { memberOf } from "./model";
 import { TraceError, type Store, type Account, type Directory, type Versioned } from "./model";
@@ -18,10 +20,26 @@ export class GoogleVerificationRequired extends TraceError {
 export class LoginRejected extends TraceError {
   readonly code = "LOGIN_REJECTED";
   readonly diagnosticId = crypto.randomUUID();
-  constructor() {
-    super("로그인 정보를 확인하거나 관리자에게 발급정보를 문의하세요.", 403);
+  constructor(message = "로그인 정보를 확인하거나 관리자에게 발급정보를 문의하세요.") {
+    super(message, 403);
   }
 }
+export const STUDENT_LOGIN_MESSAGE =
+  "아이디 또는 인증키가 맞지 않거나 잠시 로그인이 제한되었습니다. 15분 뒤 다시 시도하고, 계속 안 되면 담임 선생님께 문의하세요.";
+type StudentRate = {
+  failures: number;
+  until: number;
+  devices: Record<string, number>;
+  trustEpoch: number;
+};
+type TrustedDevice = {
+  epoch: number;
+  since: number;
+  lastLoginAt: number;
+  failures: number;
+  until: number;
+};
+const issuedStudentIds = new Map<string, { at: number; ids: Map<string, boolean> }>();
 type LoginRejectionReason =
   | "account_context"
   | "directory_context"
@@ -36,6 +54,144 @@ export class SchoolAuth {
   constructor(store: Store, secret: string) {
     this.store = store;
     this.secret = secret;
+  }
+  async studentLogin(loginId: string, key: string, deviceToken: string) {
+    const rejected = (reason: string) => {
+      const error = new LoginRejected(STUDENT_LOGIN_MESSAGE);
+      console.warn(
+        JSON.stringify({ event: "trace_login_rejected", reason, diagnosticId: error.diagnosticId }),
+      );
+      return error;
+    };
+    const normalized = normalizeLoginId(loginId);
+    if (!normalized) throw rejected("student_id_format");
+    const credential = canonicalStudentKey(key);
+    if (!credential) throw rejected("student_key_format");
+    if (!/^[A-Za-z0-9_-]{43}$/.test(deviceToken)) throw rejected("student_id_format");
+    const id = formatLoginId(normalized.year, normalized.number);
+    const cached = issuedStudentIds.get(this.secret);
+    if (cached && Date.now() - cached.at < 10000 && cached.ids.get(id) !== true)
+      throw rejected(cached.ids.has(id) ? "student_not_loginable" : "student_id_unknown");
+    const directory = await this.store.get<Directory>("directory");
+    const students = directory.value?.students.filter((s) => s.status === "active") || [];
+    // This index is roster eligibility only; account eligibility is checked afresh below.
+    const ids = new Map<string, boolean>();
+    for (const student of students) {
+      const login = loginIdOf(student);
+      if (login)
+        ids.set(
+          login,
+          Boolean(
+            student.accountId &&
+            directory.value?.members.some(
+              (m) => m.id === student.accountId && m.active && m.role === "student",
+            ),
+          ),
+        );
+    }
+    issuedStudentIds.set(this.secret, { at: Date.now(), ids });
+    const matches = students.filter(
+      (s) => s.year === normalized.year && s.number === normalized.number,
+    );
+    if (!matches.length) throw rejected("student_id_unknown");
+    if (matches.length > 1) throw rejected("student_id_ambiguous");
+    const student = matches[0];
+    if (!student.accountId) throw rejected("student_not_loginable");
+    const aid = student.accountId,
+      deviceHash = await hash(deviceToken);
+    const [account, rate, trusted] = (await this.store.getMany([
+      "account/" + aid,
+      "rate/" + aid + "/id-login",
+      "rate/" + aid + "/trusted/" + deviceHash,
+    ])) as [Versioned<Account>, Versioned<StudentRate>, Versioned<TrustedDevice>];
+    const a = account.value;
+    if (
+      !a?.active ||
+      a.role !== "student" ||
+      a.email !== null ||
+      a.id !== aid ||
+      a.studentId !== student.id ||
+      !/^[A-Za-z0-9_-]{43}$/.test(a.credentialHash) ||
+      !directory.value?.members.some((m) => m.id === aid && m.active && m.role === "student")
+    )
+      throw rejected("student_not_loginable");
+    const now = Date.now(),
+      epoch = rate.value?.trustEpoch ?? 0;
+    const isTrusted = Boolean(trusted.value && trusted.value.epoch === epoch);
+    const aggregate: StudentRate =
+      rate.value && rate.value.until > now
+        ? rate.value
+        : { failures: 0, until: now + 900000, devices: {}, trustEpoch: epoch };
+    const own =
+      trusted.value && trusted.value.until > now
+        ? trusted.value
+        : {
+            epoch,
+            since: trusted.value?.since ?? now,
+            lastLoginAt: trusted.value?.lastLoginAt ?? now,
+            failures: 0,
+            until: now + 900000,
+          };
+    if (
+      isTrusted
+        ? own.failures >= 5
+        : aggregate.failures >= 20 || (aggregate.devices[deviceHash] ?? 0) >= 5
+    )
+      throw rejected("student_locked");
+    try {
+      await this.store.commit({
+        id: crypto.randomUUID(),
+        changes: [
+          isTrusted
+            ? {
+                key: trusted.key,
+                revision: trusted.revision,
+                value: { ...own, failures: own.failures + 1 },
+              }
+            : {
+                key: rate.key,
+                revision: rate.revision,
+                value: {
+                  ...aggregate,
+                  failures: aggregate.failures + 1,
+                  devices: {
+                    ...aggregate.devices,
+                    [deviceHash]: (aggregate.devices[deviceHash] ?? 0) + 1,
+                  },
+                },
+              },
+        ],
+      });
+    } catch {
+      throw rejected("student_reservation");
+    }
+    if (!equal(a.credentialHash, await mac(this.secret, "credential/" + aid, credential)))
+      throw rejected("credential");
+    const session = randomKey(),
+      device = randomKey();
+    await this.store.commit({
+      id: crypto.randomUUID(),
+      changes: [
+        {
+          key: "rate/" + aid + "/trusted/" + (await hash(device)),
+          revision: 0,
+          value: { epoch, since: now, lastLoginAt: now, failures: 0, until: 0 },
+        },
+        ...(isTrusted ? [{ key: trusted.key, revision: trusted.revision + 1, value: null }] : []),
+        { key: account.key, revision: account.revision },
+        {
+          key: "session/" + (await hash(session)),
+          revision: 0,
+          value: {
+            accountId: aid,
+            version: a.credentialVersion,
+            expires: Date.now() + 8 * 3600000,
+            revoked: false,
+          },
+        },
+      ],
+    });
+    return { session, device };
   }
   async createPending(identity: Identity, role: LoginRole = "auto") {
     return (await this.createPendingForLogin(identity, role)).token;
