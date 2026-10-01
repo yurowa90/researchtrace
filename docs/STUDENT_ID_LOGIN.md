@@ -143,7 +143,13 @@
 
 **인증 전 요청의 저장소 부하(가장 큰 위험).** 모든 Apps Script 호출은 소유자 확인용 UrlFetch를 동반하고(`SchoolStore.gs:149` → `SchoolLibrary.gs:19-29` → `Code.gs:82`), 명부가 30,000자를 넘으면 더 붙는다. 미등록 아이디 시도에도 호출이 두 번 나가므로 익명 요청 수천 건으로 그날의 UrlFetch 할당량(개인 계정 약 2만 회로 알려짐, 미확인)을 소진시켜 사이트 전체를 멈출 수 있다(추정). 3-A5의 발급 아이디 캐시가 없는 아이디 시도의 저장소 호출을 10초에 한 번으로 줄인다. 발급된 아이디를 돌려 가며 틀린 키를 넣는 공격은 계정당 15분 20회까지 쓰기를 일으키므로 전교 규모에서는 여전히 할당량을 소진시킬 수 있다(추정). 이 잔여 위험은 운영 측정 뒤 Cloudflare Turnstile이나 속도 제한 규칙(설정 변경 승인 필요)으로 다룬다.
 
-**3-A6 로그인 화면.** 플래그가 켜졌을 때만 바꾼다. `app/page.tsx`와 `app/school/page.tsx` 모두에 전달한다(루트 주소도 같은 포털을 그린다). 역할 선택 없이 "학생 아이디 로그인"과 "교직원 로그인(Google)" 두 카드를 나란히 둔다. 아이디 입력 중에는 입력값만으로 계산한 "2026학년도 1학년 1반 1번"을 보여 준다.
+**3-A6 로그인 화면.** 선 테스트는 `tests/browser/school.test.mjs`의 3-A6 두 항목이고, 하네스가 확인용 페이지 `/student-login-check`(`<SchoolPortal enabled studentLogin />`)를 만든다.
+
+- `SchoolPortal`에 `studentLogin?: boolean` prop을 더하고 `app/page.tsx`와 `app/school/page.tsx` 모두 `studentLogin={studentLoginEnabled()}`를 넘긴다(루트 주소도 같은 포털을 그린다). `schoolPortalFlags()`는 바꾸지 않는다.
+- 플래그가 꺼져 있으면 지금 화면 그대로다("등록된 계정으로 접속" 한 카드).
+- 켜져 있으면 역할 선택 없이 두 카드를 둔다. 위 카드 제목 "학생 아이디 로그인", 아래 카드 제목 "교직원 로그인(Google)"(지금의 1·2단계, 관리자 설정·인계 도구, 옛 `?verify=student` 확인 칸을 그대로 담는다). `?verify`나 `?login=failed`로 돌아오면 교직원 카드로 스크롤해 초점을 준다. Google 경로의 접근 실패 문구에는 "학생은 학생 아이디 로그인을 이용하세요"를 덧붙인다.
+- 학생 카드: 입력 "학생 아이디"(`inputMode="numeric"`, `autoComplete="username"`, 자리표시 `2026-10101`, 도움말 "숫자만 입력해도 됩니다"), 입력 중 `normalizeLoginId` 결과를 "2026학년도 1학년 1반 1번"처럼 보여 준다(입력값만으로 계산). "인증키"(`type="password"`, `autoComplete="off"`, `autoCapitalize="none"`, `autoCorrect="off"`, `spellCheck={false}`)와 "키 보기"/"키 숨기기" 전환 버튼, 제출 버튼 "학생 로그인". 본문은 `{ loginId, key }`만 `POST /api/trace/auth/student-login`로 보낸다. 실패하면 응답 문구를 `role="alert"`로 보여 주고, 아이디는 남기고 인증키는 비운다. 성공하면 포털을 다시 불러 학생 화면으로 넘어간다. 도움말: "영문 대소문자는 구분하지 않습니다. 인증키는 담임 선생님께 받은 쪽지를 확인하세요."
+- 390px 폭에서 두 카드가 세로로 쌓이고 가로로 넘치지 않는다(`app/school/school-login.css`).
 
 **3-A7 옛 학생 등록 경로 폐쇄.** 학생 `register`와 명부 파일의 학생 행을 거부하고, 테스트 픽스처를 등록·발급 경로로 옮긴다. 포털의 단건 등록 양식에서 학생 선택지를 지우고, 이메일 없는 학생 멤버에는 재발급·Google 연결 해제 버튼 대신 학급 발급 화면 링크를 보여 준다. 플래그를 켜고 실사용을 확인한 뒤 배포하며, 되돌리는 절차를 함께 적는다.
 

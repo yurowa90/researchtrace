@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import "../register.mjs";
 const { fixture } = await import("../trace-fixture.mjs");
+const { seedIdStudent } = await import("../trace-id-student-fixture.mjs");
 
 // Real Vinext browser UI + actual SchoolService with a synthetic Store.
 // OAuth/Drive HTTP boundaries are intercepted; this is not live Google E2E.
@@ -52,6 +53,12 @@ before(
     await writeFile(
       resolve(directory, "app/student-feedback-check/page.tsx"),
       `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled feedback studentFeedback/>;}`,
+    );
+    // 3-A6: 학생 아이디 로그인 플래그가 켜진 화면(개발 서버의 환경값과 무관하게 확인).
+    await mkdir(resolve(directory, "app/student-login-check"), { recursive: true });
+    await writeFile(
+      resolve(directory, "app/student-login-check/page.tsx"),
+      `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled studentLogin/>;}`,
     );
     await writeFile(resolve(directory, ".dev.vars"), "TRACE_AUTH_MODE=google\n", { mode: 0o600 });
     const listener = createServer();
@@ -2955,6 +2962,117 @@ test(
     await page.getByText("관리자 설정 · 계정 인계", { exact: true }).click();
     await page.getByRole("button", { name: "관리자 최초 설정", exact: true }).click();
     assert.equal(await page.locator("input[name=schoolId],input[name=schoolKey]").count(), 0);
+    assert.deepEqual(errors, []);
+    await page.close();
+  },
+);
+
+test(
+  "with student ID login enabled the entry shows both methods without a role choice and posts only loginId and key",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture();
+    const s = await seedIdStudent(f, { number: "10101", name: "가상아이디학생", key: "q8?vend!w" });
+    const page = await browser.newPage({ viewport: { width: 1360, height: 1000 } }),
+      errors = [],
+      posts = [];
+    let loggedIn = false;
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("**/api/trace/**", async (route) => {
+      const request = route.request(),
+        u = new URL(request.url());
+      if (u.pathname === "/api/trace/auth/student-login") {
+        posts.push(request.postDataJSON());
+        if (posts.length === 1)
+          return route.fulfill({
+            status: 403,
+            json: {
+              error:
+                "아이디 또는 인증키가 맞지 않거나 잠시 로그인이 제한되었습니다. 15분 뒤 다시 시도하고, 계속 안 되면 담임 선생님께 문의하세요. 문의 코드: 00000000-0000-4000-8000-000000000000",
+              code: "LOGIN_REJECTED",
+              diagnosticId: "00000000-0000-4000-8000-000000000000",
+            },
+          });
+        loggedIn = true;
+        return route.fulfill({ status: 200, json: { ok: true } });
+      }
+      if (u.pathname === "/api/trace/school" && loggedIn)
+        return route.fulfill({ status: 200, json: await f.service.view(s.account) });
+      return route.fulfill({ status: 401, json: { error: "로그인이 필요합니다." } });
+    });
+    await page.goto(baseURL + "/student-login-check");
+    const student = page.locator("section", {
+      has: page.getByRole("heading", { name: "학생 아이디 로그인", exact: true }),
+    });
+    const staff = page.locator("section", {
+      has: page.getByRole("heading", { name: "교직원 로그인(Google)", exact: true }),
+    });
+    await student.waitFor();
+    await staff.waitFor();
+    assert.equal(await page.getByRole("button", { name: "교사", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "학생", exact: true }).count(), 0);
+    assert.equal(
+      await staff
+        .getByRole("link", { name: "1. Google 계정 확인", exact: true })
+        .getAttribute("href"),
+      "/api/trace/auth/start?role=auto",
+    );
+    const id = student.getByLabel("학생 아이디", { exact: true }),
+      key = student.getByLabel("인증키", { exact: true });
+    assert.equal(await id.getAttribute("inputmode"), "numeric");
+    assert.equal(await key.getAttribute("type"), "password");
+    assert.equal(await key.getAttribute("autocapitalize"), "none");
+    assert.equal(await key.getAttribute("spellcheck"), "false");
+    // 입력값만으로 계산한 학적 미리보기(존재 여부와 무관).
+    await id.fill("2026 10101");
+    await student.getByText("2026학년도 1학년 1반 1번", { exact: true }).waitFor();
+    await id.fill("2026-40101");
+    assert.equal(await student.getByText(/\d{4}학년도 \d학년 \d+반 \d+번/).count(), 0);
+    // 키 보기 전환
+    await key.fill("q8?vend!w");
+    await student.getByRole("button", { name: "키 보기", exact: true }).click();
+    assert.equal(await key.getAttribute("type"), "text");
+    await student.getByRole("button", { name: "키 숨기기", exact: true }).click();
+    assert.equal(await key.getAttribute("type"), "password");
+    // 390px에서도 가로로 넘치지 않는다.
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page.setViewportSize({ width: 1360, height: 1000 });
+    // 실패: 공통 문구, 아이디 보존, 키 비움
+    await id.fill("202610101");
+    await key.fill("wrong-key!2");
+    await student.getByRole("button", { name: "학생 로그인", exact: true }).click();
+    await student.getByRole("alert").filter({ hasText: "담임 선생님께 문의하세요" }).waitFor();
+    assert.equal(await id.inputValue(), "202610101");
+    assert.equal(await key.inputValue(), "");
+    assert.deepEqual(posts[0], { loginId: "202610101", key: "wrong-key!2" });
+    // 성공: 본문은 아이디와 키뿐이고, 학생 화면으로 넘어간다.
+    await key.fill("Q8?VEND!W");
+    await student.getByRole("button", { name: "학생 로그인", exact: true }).click();
+    await student.waitFor({ state: "detached" });
+    assert.deepEqual(posts[1], { loginId: "202610101", key: "Q8?VEND!W" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  },
+);
+
+test(
+  "with the student ID login flag off the entry keeps only the Google method",
+  { timeout: 60000 },
+  async () => {
+    const page = await browser.newPage({ viewport: { width: 1360, height: 1000 } }),
+      errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("**/api/trace/**", (route) =>
+      route.fulfill({ status: 401, json: { error: "로그인이 필요합니다." } }),
+    );
+    await page.goto(baseURL + "/school");
+    await page.getByRole("heading", { name: "등록된 계정으로 접속", exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: "학생 아이디 로그인", exact: true }).count(),
+      0,
+    );
+    assert.equal(await page.getByLabel("학생 아이디", { exact: true }).count(), 0);
     assert.deepEqual(errors, []);
     await page.close();
   },
