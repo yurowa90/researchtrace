@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "./trace-fixture.mjs";
+import { d1Fixture } from "./trace-d1-fixture.mjs";
+import { traceHarness } from "./trace-script-harness.mjs";
 import { seedIdStudent, seedSession } from "./trace-id-student-fixture.mjs";
 
 // 3-A3: 아이디 학생(키 미발급 또는 이메일 없는 계정)의 학적 수정은 생년월일을 받지 않고 인증키·세션을 유지한다.
@@ -150,3 +152,47 @@ test("changing an ID student's class moves it between automatic class groups", a
     { name: "1학년 2반 (2026)", kind: "class", students: [student.id] },
   );
 });
+
+for (const [label, makeStore] of [
+  ["memory", () => undefined],
+  ["d1", (t) => d1Fixture(t).store],
+  ["google", () => traceHarness().store],
+])
+  test(`graduation never strands a first record saved at the same moment (${label})`, async (t) => {
+    // 졸업이 학생 문서(아직 없음)를 읽은 뒤 커밋하기 전에 담당 교사의 첫 기록이 저장되는 경합.
+    // 졸업이 이기면 기록이 보관본에 들어가야 하고, 지면 409로 끝나 학생과 기록이 그대로 남아야 한다.
+    const f = await fixture(makeStore(t));
+    const s = await seedIdStudent(f, { number: "30101", name: "가상졸업" });
+    const teacher = await f.register("race-teacher", "teacher");
+    await f.group([teacher], [s]);
+    const commit = f.store.commit.bind(f.store);
+    let injected = false;
+    f.store.commit = async (value) => {
+      if (!injected && value.changes.some((c) => c.key === "archive/" + s.student.id)) {
+        injected = true;
+        await f.write(teacher, s, "feedback");
+      }
+      return commit(value);
+    };
+    let graduated = true;
+    await edit(f, s.student, { graduate: true }).catch((e) => {
+      assert.equal(e.status, 409);
+      graduated = false;
+    });
+    assert.ok(injected);
+    const doc = (await f.store.get("student/" + s.student.id)).value;
+    const archive = (await f.store.get("archive/" + s.student.id)).value;
+    const index = (await f.store.get("archive-index")).value || [];
+    assert.equal(
+      index.some((x) => x.id === s.student.id),
+      graduated,
+    );
+    if (graduated) {
+      assert.equal(doc, null);
+      assert.equal(archive.entries.length, 1);
+    } else {
+      assert.equal(doc.entries.length, 1);
+      assert.equal(archive, null);
+      assert.ok(await current(f, s.student.id));
+    }
+  });

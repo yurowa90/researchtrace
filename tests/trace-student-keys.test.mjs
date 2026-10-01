@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mac } from "../lib/trace/crypto.ts";
 import { KEY_ALPHABET, canonicalStudentKey } from "../lib/trace/key-policy.ts";
 import { studentAccountId } from "../lib/trace/account-id.ts";
@@ -277,4 +278,45 @@ test("the account action cannot reissue or set a password for ID students but ca
   assert.equal((await f.store.get("account/" + s.account.id)).value.credentialVersion, 1);
   await account(s.account.id, { active: false });
   assert.equal((await f.store.get("account/" + s.account.id)).value.active, false);
+});
+
+// 저장소의 바깥 호출만 센다. Google 저장소에서는 호출 한 번이 Apps Script RPC 한 번(fetch 두 번)이다.
+function countStoreCalls(store) {
+  const inside = new AsyncLocalStorage(),
+    calls = [];
+  for (const name of ["get", "getMany", "commit"]) {
+    const original = store[name].bind(store);
+    store[name] = (...args) => {
+      if (inside.getStore()) return original(...args);
+      calls.push(name);
+      return inside.run(true, () => original(...args));
+    };
+  }
+  return calls;
+}
+
+test("class issuance makes the same few storage calls for 2 or 40 students", async () => {
+  // 무료 Worker는 요청 하나에 하위 요청 50회까지다. 호출 수가 학생 수만큼 늘면 한 반 발급이 실패한다.
+  // 서비스 안의 호출을 8회 이하로 두면 세션 확인 2회를 더해도 RPC 10회, fetch 20회다.
+  async function measure(n, input = {}) {
+    const f = await fixture();
+    const seeded = [];
+    for (let i = 1; i <= n; i++)
+      seeded.push(
+        await seedIdStudent(f, {
+          number: "101" + String(i).padStart(2, "0"),
+          ...(input.reissue ? { key: "q8?vend!w" } : {}),
+        }),
+      );
+    const calls = countStoreCalls(f.store);
+    const result = await issue(f, { studentIds: seeded.map((s) => s.student.id), ...input });
+    assert.equal(result.count, n);
+    return calls.length;
+  }
+  for (const input of [{}, { reissue: true }, { reissue: true, releaseTrusted: true }]) {
+    const few = await measure(2, input),
+      many = await measure(40, input);
+    assert.equal(many, few, JSON.stringify(input));
+    assert.ok(many <= 8, `${JSON.stringify(input)}: ${many}`);
+  }
 });
