@@ -335,12 +335,13 @@ export class SchoolService {
         if (!student) throw new TraceError("재학생을 찾을 수 없습니다.", 404);
         return student;
       });
-      const accounts = await Promise.all(
-        students.map(async (student) => {
-          const id = student.accountId ?? (await studentAccountId(this.secret, student.id));
-          return this.store.get<Account>("account/" + id);
-        }),
+      // 학생 수만큼 따로 읽으면 Google 저장소의 RPC가 늘어 Worker 하위 요청 한도를 넘는다. 한 번에 읽는다.
+      const accountIds = await Promise.all(
+        students.map((s) => s.accountId ?? studentAccountId(this.secret, s.id)),
       );
+      const accounts = (await this.store.getMany(
+        accountIds.map((id) => "account/" + id),
+      )) as Versioned<Account>[];
       if (students.some((s, i) => s.accountId !== null && accounts[i].value?.email != null))
         throw new TraceError("옛 이메일 학생은 계정 재발급을 이용하세요.", 400, "LEGACY_STUDENT");
       const first = students[0];
@@ -393,11 +394,21 @@ export class SchoolService {
           );
         changes.push({ key: index.key, revision: index.revision, value: { studentId: first.id } });
       }
+      const rates = v.releaseTrusted
+        ? ((await this.store.getMany(
+            accountIds.map((id) => "rate/" + id + "/id-login"),
+          )) as Versioned<{
+            failures: number;
+            until: number;
+            devices: Record<string, unknown>;
+            trustEpoch: number;
+          }>[])
+        : [];
       const keys = [];
       let directoryChanged = false;
       for (const [i, student] of students.entries()) {
         const row = accounts[i];
-        const id = student.accountId ?? (await studentAccountId(this.secret, student.id));
+        const id = accountIds[i];
         const key = custom ? canonicalStudentKey(v.key)! : randomLoginKey();
         const account: Account = row.value
           ? { ...row.value, credentialVersion: row.value.credentialVersion + 1 }
@@ -426,12 +437,7 @@ export class SchoolService {
           directoryChanged = true;
         }
         if (v.releaseTrusted) {
-          const rate = await this.store.get<{
-            failures: number;
-            until: number;
-            devices: Record<string, unknown>;
-            trustEpoch: number;
-          }>("rate/" + id + "/id-login");
+          const rate = rates[i];
           changes.push({
             key: rate.key,
             revision: rate.revision,
@@ -981,8 +987,11 @@ export class SchoolService {
           value: [...(archive.value || []), structuredClone(s)],
         });
         d.value.students = d.value.students.filter((x) => x.id !== s.id);
+        // 학생 문서가 아직 없어도 revision 0으로 묶어 둔다. 그사이 첫 기록이 저장되면 졸업이 충돌로 끝난다.
         changes.push(
-          ...(doc.revision > 0 ? [{ key: doc.key, revision: doc.revision, value: null }] : []),
+          doc.revision > 0
+            ? { key: doc.key, revision: doc.revision, value: null }
+            : { key: doc.key, revision: 0 },
           { key: "archive/" + s.id, revision: 0, value: doc.value || emptyStudent() },
         );
       }
