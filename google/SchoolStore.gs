@@ -17,9 +17,9 @@ function traceInitTables(book){
     }
   });
 }
-function traceTables(){const list=['_trace_documents','_trace_accounts','_trace_blobs','_trace_jobs','_trace_library','_trace_library_versions'];for(let i=0;i<16;i++){list.push('_trace_records_'+i,'_trace_ephemeral_'+i,'_trace_requests_'+i);}return list;}
+function traceTables(){const list=['_trace_documents','_trace_accounts','_trace_blobs','_trace_jobs','_trace_library','_trace_library_versions','_trace_student_sources'];for(let i=0;i<16;i++){list.push('_trace_records_'+i,'_trace_ephemeral_'+i,'_trace_requests_'+i);}return list;}
 function traceBucket(key){return (key.split('/')[1]||key).charCodeAt(0)%16;}
-function traceTable(key){if(key.indexOf('library-version/')===0||key.indexOf('library-blob/')===0)return '_trace_library_versions';if(key.indexOf('library/')===0)return '_trace_library';if(key.indexOf('library-scan/')===0||key.indexOf('library-op/')===0||key==='library-state')return '_trace_jobs';if(key.indexOf('backup/')===0)return '_trace_jobs';if(/^(account|subject)\//.test(key)||key==='security'||key==='bootstrap-result')return '_trace_accounts';if(/^(pending|session|rate|secure-result)\//.test(key))return '_trace_ephemeral_'+traceBucket(key);if(/^(student|archive|entry|history|audit)\//.test(key))return '_trace_records_'+traceBucket(key);return '_trace_documents';}
+function traceTable(key){if(key.indexOf('student-source/')===0)return '_trace_student_sources';if(key.indexOf('student-scan/')===0||key==='student-files-state')return '_trace_jobs';if(key.indexOf('library-version/')===0||key.indexOf('library-blob/')===0)return '_trace_library_versions';if(key.indexOf('library/')===0)return '_trace_library';if(key.indexOf('library-scan/')===0||key.indexOf('library-op/')===0||key==='library-state')return '_trace_jobs';if(key.indexOf('backup/')===0)return '_trace_jobs';if(/^(account|subject)\//.test(key)||key==='security'||key==='bootstrap-result')return '_trace_accounts';if(/^(pending|session|rate|secure-result)\//.test(key))return '_trace_ephemeral_'+traceBucket(key);if(/^(student|archive|entry|history|audit)\//.test(key))return '_trace_records_'+traceBucket(key);return '_trace_documents';}
 function traceLedger(id){return '_trace_requests_'+traceBucket(id);}
 function traceSheet(config,name) {
   const s=SpreadsheetApp.openById(config.spreadsheetId).getSheetByName(name);
@@ -103,6 +103,7 @@ function traceBlob(config,id) {
   return {row:row,file:file};
 }
 function traceDispatch(config,op,data) {
+  if(op==='trace.studentFiles'){if(typeof traceStudentFiles!=='function')fail('UNKNOWN_OPERATION');return traceStudentFiles(config,data);}
   if(op==='trace.library')return traceLibrary(config,data);
   if(op==='trace.backup')return traceBackup(config,data);
   if(op==='trace.restoreAuth')return traceRestoreAuth(config,data);
@@ -134,14 +135,17 @@ function traceDispatch(config,op,data) {
     const file=found.hasNext()?found.next():folder.createFile(Utilities.newBlob(bytes,'application/pdf','trace-original-'+data.id));
     traceWithin(config,file.getId(),config.recordsFolderId);
     if(traceHashBytes(file.getBlob().getBytes())!==sha)fail('HASH_MISMATCH');
-    const loc=traceLocation(config,'_trace_blobs',data.id),row=loc.row||loc.sheet.getLastRow()+1;
-    sheetsApi(config,':batchUpdate','post',{requests:[...(row>loc.sheet.getMaxRows()?[{appendDimension:{sheetId:loc.sheet.getSheetId(),dimension:'ROWS',length:1}}]:[]),traceWriteCells(loc.sheet,row,data.id,1,JSON.stringify({driveId:file.getId(),sha256:sha,size:bytes.length}))]});
+    traceWriteBlobRow(config,data.id,{driveId:file.getId(),sha256:sha,size:bytes.length});
     return{id:data.id,sha256:sha};
   }
   if(op==='trace.getBlob'){const b=traceBlob(config,data.id),bytes=b.file.getBlob().getBytes();if(traceHashBytes(bytes)!==b.row.value.sha256)fail('HASH_MISMATCH');return{base64:Utilities.base64Encode(bytes),sha256:b.row.value.sha256};}
   fail('UNKNOWN_OPERATION');
 }
 function traceDirectoryDigest(d){return traceHashText(JSON.stringify({schoolId:d.schoolId,members:d.members,students:d.students,groups:d.groups}));}
+function traceWriteBlobRow(config,id,value){
+  const loc=traceLocation(config,'_trace_blobs',id),row=loc.row||loc.sheet.getLastRow()+1;
+  sheetsApi(config,':batchUpdate','post',{requests:[...(row>loc.sheet.getMaxRows()?[{appendDimension:{sheetId:loc.sheet.getSheetId(),dimension:'ROWS',length:row-loc.sheet.getMaxRows()}}]:[]),traceWriteCells(loc.sheet,row,id,1,JSON.stringify(value))]});
+}
 function tracePost(config,request) {
   if(request.storageId!==config.spreadsheetId)fail('WRONG_SCHOOL');
   if(request.version!==2||!Number.isFinite(request.timestamp)||Math.abs(Date.now()-request.timestamp)>180000||!/^[a-f0-9-]{36}$/.test(request.nonce))fail('EXPIRED_REQUEST');
@@ -149,6 +153,7 @@ function tracePost(config,request) {
   traceWithin(config,config.spreadsheetId,config.folderId);
   const writes=['trace.commit','trace.putBlob','trace.backup','trace.restoreAuth'];
   if(request.operation==='trace.library'&&!['list','detail','file'].includes(request.data?.action))writes.push('trace.library');
+  if(request.operation==='trace.studentFiles'&&['scan-start','scan-step','scan-cancel','copy'].includes(request.data?.action))writes.push('trace.studentFiles');
   if(writes.indexOf(request.operation)>=0) {
     const lock=LockService.getScriptLock();
     try{lock.waitLock(20000);return traceDispatch(config,request.operation,request.data||{});}

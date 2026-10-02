@@ -1,7 +1,7 @@
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
-export function traceHarness() {
+export function traceHarness({ studentFiles = true } = {}) {
   const config = {
     secret: "test-secret-only-".repeat(4),
     spreadsheetId: "school-spreadsheet-0001",
@@ -32,6 +32,9 @@ export function traceHarness() {
       parent,
       bytes: Buffer.from(bytes),
       shared: false,
+      owners: [{ emailAddress: config.ownerEmail }],
+      driveId: undefined,
+      canCopy: true,
       folder,
       trashed: false,
       version: "1",
@@ -53,7 +56,9 @@ export function traceHarness() {
         return "https://drive.google.com/drive/folders/" + this.id;
       },
       getParents() {
-        return iterator(this.parent ? [{ getId: () => this.parent }] : []);
+        return iterator(
+          (this.parents ?? (this.parent ? [this.parent] : [])).map((id) => ({ getId: () => id })),
+        );
       },
       getBlob() {
         if (forbidden.has(this.id)) throw new Error("operating file read during rehearsal");
@@ -66,7 +71,10 @@ export function traceHarness() {
         return this.bytes.length;
       },
       makeCopy(name, target) {
-        return file(randomUUID(), name, target.id, this.bytes);
+        if (!this.canCopy) throw Error("copy restricted");
+        const copy = file(randomUUID(), name, target.id, this.bytes);
+        copy.mimeType = this.mimeType;
+        return copy;
       },
       moveTo(target) {
         this.parent = target.id;
@@ -86,7 +94,9 @@ export function traceHarness() {
         return file(randomUUID(), name, this.id, undefined, true);
       },
       createFile(blob) {
-        return file(randomUUID(), blob.name, this.id, blob.data);
+        const created = file(randomUUID(), blob.name, this.id, blob.data);
+        created.mimeType = blob.type || "application/pdf";
+        return created;
       },
     };
     files.set(id, f);
@@ -261,11 +271,20 @@ export function traceHarness() {
               id: f.id,
               name: f.name,
               mimeType: f.mimeType,
-              size: String(f.bytes.length),
+              size: String(f.metadataSize ?? f.bytes.length),
               version: f.version,
               modifiedTime: f.modifiedTime,
-              parents: [f.parent],
+              parents: f.omitParents
+                ? undefined
+                : Object.hasOwn(f, "parents")
+                  ? f.parents
+                  : f.parent
+                    ? [f.parent]
+                    : [],
               trashed: f.trashed,
+              owners: f.owners,
+              driveId: f.driveId,
+              capabilities: { canCopy: f.canCopy },
             });
           if (u.pathname === "/drive/v3/files") {
             const parent = u.searchParams.get("q").match(/^'([^']+)'/)[1],
@@ -273,7 +292,10 @@ export function traceHarness() {
               start = Number(u.searchParams.get("pageToken") || 0),
               end = start + Number(u.searchParams.get("pageSize") || 20);
             return out({
-              files: all.slice(start, end).map(info),
+              files:
+                !all.length && files.get(parent)?.omitEmptyListing
+                  ? undefined
+                  : all.slice(start, end).map(info),
               nextPageToken: end < all.length ? String(end) : undefined,
             });
           }
@@ -328,7 +350,13 @@ export function traceHarness() {
       },
     },
   });
-  for (const name of ["Code.gs", "SchoolStore.gs", "SchoolBackup.gs", "SchoolLibrary.gs"])
+  for (const name of [
+    "Code.gs",
+    "SchoolStore.gs",
+    "SchoolBackup.gs",
+    "SchoolLibrary.gs",
+    ...(studentFiles ? ["SchoolStudentFiles.gs"] : []),
+  ])
     vm.runInContext(
       readFileSync(new URL("../google/" + name, import.meta.url), "utf8").replace(
         "__TRACE_CONFIG__",
@@ -338,7 +366,16 @@ export function traceHarness() {
     );
   // ACL responses are controlled here, with real caller checks exercised.
   context.assertOwnerOnly = (id, owner) => {
-    if (owner !== config.ownerEmail.toLowerCase() || !files.has(id) || files.get(id).shared)
+    const file = files.get(id);
+    if (
+      owner !== config.ownerEmail.toLowerCase() ||
+      !file ||
+      file.shared ||
+      file.driveId ||
+      !Array.isArray(file.owners) ||
+      file.owners.length !== 1 ||
+      file.owners[0].emailAddress?.toLowerCase() !== owner
+    )
       context.fail("PRIVATE_STORAGE_REQUIRED");
   };
   context.assertPrivateStorage = (c) => {

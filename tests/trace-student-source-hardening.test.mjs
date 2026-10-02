@@ -1,0 +1,196 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { sourceFixture } from "./trace-student-source-fixture.mjs";
+import { traceHarness } from "./trace-script-harness.mjs";
+
+const start = (x, id = randomUUID(), year = 2026) => x.admin({ action: "scan-start", id, year });
+const step = (x, id) => x.admin({ action: "scan-step", id });
+
+test("source root and all TRACE resources reject file roots, malformed ancestry and overlap", async () => {
+  for (const alter of [
+    (x) => (x.source.mimeType = "application/pdf"),
+    (x) => (x.source.parents = [x.drive.id, "root"]),
+    (x) => (x.source.parents = null),
+    (x) => (x.source.parents = "root"),
+    (x) => (x.drive.parents = [null]),
+    (x) => (x.drive.parent = x.source.id),
+    (x) => (x.source.owners = [{ emailAddress: "other@example.test" }]),
+    (x) => (x.source.driveId = "synthetic-shared-drive"),
+    (x) => (x.drive.mimeType = "application/pdf"),
+    (x) => (x.h.files.get("records").parent = x.source.id),
+  ]) {
+    const x = await sourceFixture();
+    alter(x);
+    assert.deepEqual(x.admin({ action: "capabilities" }), { available: false });
+    assert.throws(() => start(x), /INVALID_STATE|PRIVATE_STORAGE_REQUIRED/);
+    assert.equal(x.keys("student-scan/").length, 0);
+  }
+  const missing = await sourceFixture({ files: 1 });
+  missing.drive.omitParents = true;
+  assert.deepEqual(missing.admin({ action: "capabilities" }), { available: true });
+  missing.scan();
+  assert.equal(missing.copy(missing.made[0]).bytes, missing.made[0].bytes.length);
+  const workbook = await sourceFixture();
+  workbook.h.files.get(workbook.h.config.spreadsheetId).parent = workbook.source.id;
+  assert.throws(() => start(workbook), /INVALID_STATE/);
+  const empty = await sourceFixture();
+  empty.grade.omitEmptyListing = true;
+  empty.klass.parent = empty.drive.id;
+  assert.equal(empty.scan().status, "complete");
+  const h = traceHarness({ studentFiles: false });
+  assert.deepEqual(h.send("trace.studentFiles", { action: "capabilities" }), {
+    ok: false,
+    code: "UNKNOWN_OPERATION",
+  });
+});
+
+test("scan jobs reject changed root or year and old cancellation preserves a newer state", async () => {
+  const x = await sourceFixture({ files: 1 }),
+    id = randomUUID();
+  start(x, id);
+  assert.throws(() => start(x, id, 2027), /CONFLICT/);
+  const other = x.drive.createFolder("다른 원본");
+  x.h.config.studentSourceFolderId = other.id;
+  for (const action of ["scan-start", "scan-step", "scan-status"])
+    assert.throws(() => x.admin({ action, id, year: 2026 }), /CONFLICT/);
+  x.admin({ action: "scan-cancel", id });
+  const newer = randomUUID();
+  start(x, newer);
+  const before = x.h.context.traceRead(x.h.config, "student-files-state");
+  x.admin({ action: "scan-cancel", id });
+  assert.deepEqual(x.h.context.traceRead(x.h.config, "student-files-state"), before);
+  assert.deepEqual(x.h.context.traceRead(x.h.config, "student-scan/" + id).value.queue, []);
+  x.scan(newer);
+  assert.deepEqual(x.h.context.traceRead(x.h.config, "student-scan/" + newer).value.queue, []);
+});
+
+test("queued or indexed paths reject folder renames and reparenting within the source", async () => {
+  for (const alter of [
+    (x) => (x.grade.name = "1학년"),
+    (x) => (x.klass.name = "4반"),
+    (x) => (x.klass.parent = x.source.id),
+  ]) {
+    const x = await sourceFixture({ files: 1 }),
+      id = randomUUID();
+    start(x, id);
+    step(x, id);
+    step(x, id);
+    alter(x);
+    assert.throws(() => step(x, id), /INVALID_STATE/);
+    assert.equal(x.row(x.made[0]).value, null);
+  }
+  const x = await sourceFixture({ files: 1 });
+  x.scan();
+  x.grade.name = "1학년";
+  assert.throws(() => x.copy(x.made[0]), /INVALID_STATE/);
+  assert.equal(x.copies().length, 0);
+});
+
+test("depth eight works while oversized scan state never spills names into Drive", async () => {
+  const x = await sourceFixture();
+  let folder = x.source;
+  for (let i = 0; i < 8; i++) folder = folder.createFolder("경로" + i);
+  const pdf = x.pdf("20301 가상학생.pdf", folder);
+  x.scan();
+  assert.equal(x.row(pdf).value.path.length, 8);
+  assert.equal(x.copy(pdf).bytes, pdf.bytes.length);
+  const wide = await sourceFixture();
+  for (let i = 0; i < 25; i++) wide.source.createFolder("가상 폴더".repeat(500) + i);
+  const before = wide.snapshot();
+  assert.throws(() => wide.scan(), /STORAGE_LIMIT/);
+  assert.deepEqual(wide.snapshot(), before);
+  assert.equal(
+    [...wide.h.files.values()].filter((f) => f.name.startsWith("trace-document-")).length,
+    0,
+  );
+});
+
+test("cached copies recheck source ACL, parent and fingerprint after reading bytes", async () => {
+  for (const alter of [
+    (x, file) => (file.shared = true),
+    (x, file) => (file.parent = x.drive.id),
+    (_x, file) => (file.version = "2"),
+    (x) => (x.grade.shared = true),
+  ]) {
+    const x = await sourceFixture({ files: 1 }),
+      file = x.made[0];
+    x.scan();
+    x.copy(file);
+    const copy = x.copies()[0],
+      read = copy.getBlob,
+      row = x.blobRow(x.blobId(file));
+    copy.getBlob = function () {
+      alter(x, file);
+      return read.call(this);
+    };
+    assert.throws(() => x.copy(file), /PRIVATE_STORAGE_REQUIRED|INVALID_STATE|CONFLICT/);
+    assert.deepEqual(x.blobRow(x.blobId(file)), row);
+    assert.equal(x.copies().length, 1);
+  }
+});
+
+test("copy rejects multiple parents, duplicate names, copy restrictions and altered MIME", async () => {
+  for (const alter of [
+    (x, file) => (file.parents = [x.klass.id, x.drive.id]),
+    (_x, file) => (file.canCopy = false),
+  ]) {
+    const x = await sourceFixture({ files: 1 }),
+      file = x.made[0];
+    x.scan();
+    alter(x, file);
+    assert.throws(() => x.copy(file), /INVALID_STATE/);
+    assert.equal(x.copies().length, 0);
+  }
+  for (const alter of [
+    (x, copy) => (copy.parents = ["records", x.drive.id]),
+    (_x, copy) => (copy.mimeType = "text/plain"),
+    (x, copy) => x.h.folders.get("records").createFile({ name: copy.name, data: copy.bytes }),
+    (_x, copy) => (copy.owners = [{ emailAddress: "other@example.test" }]),
+  ]) {
+    const x = await sourceFixture({ files: 1 }),
+      file = x.made[0];
+    x.scan();
+    x.copy(file);
+    alter(x, x.copies()[0]);
+    assert.throws(() => x.copy(file), /INVALID_STATE|PRIVATE_STORAGE_REQUIRED/);
+  }
+});
+
+test("copy bytes I/O cannot leave shared or moved copies and records unchecked", async () => {
+  for (const alter of [
+    (_x, copy) => (copy.shared = true),
+    (x, copy) => (copy.parent = x.drive.id),
+    (x) => (x.h.files.get("records").parent = null),
+    (x) => (x.h.files.get("records").shared = true),
+  ]) {
+    const x = await sourceFixture({ files: 1 }),
+      file = x.made[0];
+    x.scan();
+    x.copy(file);
+    const copy = x.copies()[0],
+      read = copy.getBlob;
+    copy.getBlob = function () {
+      alter(x, copy);
+      return read.call(this);
+    };
+    assert.throws(() => x.copy(file), /PRIVATE_STORAGE_REQUIRED|INVALID_STATE/);
+  }
+});
+
+test("actual byte limit is checked independently and exactly twenty MiB is accepted", async () => {
+  const x = await sourceFixture({ files: 1 }),
+    file = x.made[0];
+  file.bytes = Buffer.alloc(20 * 1024 * 1024);
+  file.bytes.write("%PDF-");
+  x.scan();
+  assert.equal(x.copy(file).bytes, 20 * 1024 * 1024);
+  const spoof = await sourceFixture({ files: 1 }),
+    big = spoof.made[0];
+  big.bytes = Buffer.alloc(20 * 1024 * 1024 + 1);
+  big.bytes.write("%PDF-");
+  big.metadataSize = 100;
+  spoof.scan();
+  assert.throws(() => spoof.copy(big), /STORAGE_LIMIT/);
+  assert.equal(spoof.copies().length, 0);
+});
