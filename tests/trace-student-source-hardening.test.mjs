@@ -194,3 +194,103 @@ test("actual byte limit is checked independently and exactly twenty MiB is accep
   assert.throws(() => spoof.copy(big), /STORAGE_LIMIT/);
   assert.equal(spoof.copies().length, 0);
 });
+
+test(
+  "paged DFS scans nine hundred student folders with bounded durable state",
+  { timeout: 60000 },
+  async () => {
+    const x = await sourceFixture();
+    x.klass.parent = x.drive.id;
+    x.grade.parent = x.drive.id;
+    for (let grade = 1; grade <= 3; grade++) {
+      const g = x.source.createFolder(grade + "학년");
+      for (let klass = 1; klass <= 10; klass++) {
+        const k = g.createFolder(klass + "반");
+        for (let student = 1; student <= 30; student++) {
+          const folder = k.createFolder("가상학생" + student);
+          x.pdf("20301 가상학생.pdf", folder);
+        }
+      }
+    }
+    const before = x.snapshot(),
+      id = randomUUID();
+    start(x, id);
+    let job;
+    for (let n = 0; n < 3000; n++) {
+      job = step(x, id);
+      const durable = x.h.context.traceRead(x.h.config, "student-scan/" + id).value;
+      assert.ok(durable.queue.length <= 500);
+      assert.ok(JSON.stringify(durable).length <= 30000);
+      if (job.status === "complete") break;
+    }
+    assert.equal(job.status, "complete");
+    assert.equal(job.done, 900);
+    assert.equal(x.keys("student-source/").length, 900);
+    assert.deepEqual(x.snapshot(), before);
+    const rows = x.admin({ action: "list" }).rows;
+    assert.ok(rows.every((r) => r.year === 2026 && r.path.length === 3 && r.pathIds.length === 3));
+  },
+);
+
+test("scan child metadata is read once per page and ancestry drift aborts before writing", async () => {
+  const x = await sourceFixture({ files: 20 }),
+    id = randomUUID();
+  start(x, id);
+  step(x, id);
+  step(x, id);
+  const meta = x.h.context.traceStudentMeta,
+    counts = new Map();
+  x.h.context.traceStudentMeta = (fileId) => {
+    counts.set(fileId, (counts.get(fileId) || 0) + 1);
+    return meta(fileId);
+  };
+  assert.equal(step(x, id).done, 20);
+  for (const file of x.made) assert.equal(counts.get(file.id), 1);
+  assert.ok([...counts.values()].reduce((sum, count) => sum + count, 0) <= 60);
+  assert.equal(counts.get(x.source.id), 3, "one root preflight plus two folder walks");
+  for (const alter of [
+    (v) => (v.grade.name = "다른 학년"),
+    (v) => (v.grade.shared = true),
+    (v) => (v.klass.parent = v.source.id),
+  ]) {
+    const v = await sourceFixture({ files: 1 }),
+      scanId = randomUUID();
+    start(v, scanId);
+    step(v, scanId);
+    step(v, scanId);
+    const original = v.h.context.traceStudentMeta;
+    v.h.context.traceStudentMeta = (fileId) => {
+      const live = original(fileId);
+      if (fileId === v.made[0].id) alter(v);
+      return live;
+    };
+    assert.throws(() => step(v, scanId), /INVALID_STATE|PRIVATE_STORAGE_REQUIRED/);
+    assert.equal(v.row(v.made[0]).value, null);
+  }
+});
+
+test("missing source sheet reports unavailable and does not persist scan state", async () => {
+  const x = await sourceFixture();
+  x.h.books.get(x.h.config.spreadsheetId).sheets.delete("_trace_student_sources");
+  assert.deepEqual(x.admin({ action: "capabilities" }), { available: false });
+  assert.throws(() => start(x), /NOT_CONFIGURED/);
+  assert.equal(x.keys("student-scan/").length, 0);
+  assert.equal(x.h.context.traceRead(x.h.config, "student-files-state").value, null);
+});
+
+test("same-named ancestor replacements cannot change the context of queued or copied sources", async () => {
+  for (const scanned of [false, true]) {
+    const x = await sourceFixture({ files: 1 }),
+      sameName = x.source.createFolder(x.grade.name),
+      id = randomUUID();
+    if (scanned) x.scan();
+    else {
+      start(x, id);
+      step(x, id);
+      step(x, id);
+    }
+    x.klass.parent = sameName.id;
+    assert.throws(() => (scanned ? x.copy(x.made[0]) : step(x, id)), /INVALID_STATE/);
+    assert.equal(x.copies().length, 0);
+  }
+});

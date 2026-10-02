@@ -23,6 +23,7 @@ function traceStudentChain(config,id,forbidden){
   fail('INVALID_STATE');
 }
 function traceStudentRoot(config){
+  traceSheet(config,'_trace_student_sources');
   const root=config.studentSourceFolderId;
   if(typeof root!=='string'||!/^[A-Za-z0-9_-]{20,100}$/.test(root)||/replace|example|your-school/i.test(root))fail('INVALID_STATE');
   if(new Set(traceStudentIds(config)).size!==6)fail('INVALID_STATE');
@@ -34,10 +35,11 @@ function traceStudentRoot(config){
   }
   return source[0];
 }
-function traceStudentUnder(config,id,path){
+function traceStudentUnder(config,id,path,pathIds){
   const chain=traceStudentChain(config,id,traceStudentIds(config)),at=chain.findIndex(f=>f.id===config.studentSourceFolderId);
   if(at<0||at>9)fail('INVALID_STATE');
   if(path&&JSON.stringify(chain.slice(0,at).reverse().map(f=>f.name))!==JSON.stringify(path))fail('INVALID_STATE');
+  if(pathIds&&JSON.stringify(chain.slice(0,at).reverse().map(f=>f.id))!==JSON.stringify(pathIds))fail('INVALID_STATE');
   return chain[0];
 }
 function traceStudentPublic(job){return{id:job.id,status:job.status,stage:job.stage,year:job.year,done:job.done};}
@@ -50,7 +52,7 @@ function traceStudentScan(config,input){
     if(job){traceStudentBound(config,job);if(job.year!==input.year)fail('CONFLICT');traceStudentRoot(config);return traceStudentPublic(job);}
     traceStudentRoot(config);
     if(state.value?.status==='running')fail('CONFLICT');
-    job={id:input.id,year:input.year,rootId:config.studentSourceFolderId,configHash:traceStudentConfig(config),status:'running',stage:'scan',queue:[{id:config.studentSourceFolderId,token:'',path:[]}],done:0,markRow:2};
+    job={id:input.id,year:input.year,rootId:config.studentSourceFolderId,configHash:traceStudentConfig(config),status:'running',stage:'scan',queue:[{id:config.studentSourceFolderId,token:'',path:[],pathIds:[]}],done:0,markRow:2};
     traceCommit(config,{id:'student-start-'+input.id,changes:[{key:key,revision:row.revision,value:job},{key:state.key,revision:state.revision,value:{scanId:job.id,rootId:job.rootId,status:job.status}}]});
     return traceStudentPublic(job);
   }
@@ -66,28 +68,33 @@ function traceStudentScan(config,input){
     if(state.value?.scanId!==job.id)fail('CONFLICT');
     traceStudentRoot(config);
     if(job.stage==='scan'){
-      const folder=job.queue[0];
+      // A paginated DFS stack keeps breadth out of durable job state.
+      const folderIndex=job.queue.length-1,folder=job.queue[folderIndex];
       if(folder){
-        const live=traceStudentUnder(config,folder.id,folder.path);
+        const live=traceStudentUnder(config,folder.id,folder.path,folder.pathIds);
         if(live.mimeType!=='application/vnd.google-apps.folder'||folder.parentId&&live.parents[0]!==folder.parentId)fail('INVALID_STATE');
         const q="'"+folder.id+"' in parents and trashed = false";
         const result=traceLibraryDrive('?q='+encodeURIComponent(q)+'&pageSize=20&fields='+encodeURIComponent('nextPageToken,files('+traceLibraryFields()+')')+(folder.token?'&pageToken='+encodeURIComponent(folder.token):''));
         if(result.files===undefined)result.files=[];
         if(!Array.isArray(result.files)||result.files.length>20)fail('INVALID_STATE');
+        const children=[];
         for(const file of result.files){
-          const current=traceStudentUnder(config,file.id,folder.path.concat(file.name));
-          if(current.parents.length!==1||current.parents[0]!==folder.id||traceLibraryFingerprint(traceLibrarySource(current,folder.id))!==traceLibraryFingerprint(traceLibrarySource(file,folder.id)))fail('INVALID_STATE');
+          const current=traceStudentMeta(file.id);traceStudentPrivate(config,current);
+          if(traceStudentIds(config).includes(file.id)||current.id!==file.id||current.trashed||current.parents.length!==1||current.parents[0]!==folder.id||traceLibraryFingerprint(traceLibrarySource(current,folder.id))!==traceLibraryFingerprint(traceLibrarySource(file,folder.id)))fail('INVALID_STATE');
           if(file.mimeType==='application/vnd.google-apps.folder'){
             if(folder.path.length>=8)fail('INVALID_STATE');
-            if(job.queue.length>=500)fail('STORAGE_LIMIT');
-            job.queue.push({id:file.id,parentId:folder.id,token:'',path:folder.path.concat(file.name)});continue;
+            if(job.queue.length+children.length>=500)fail('STORAGE_LIMIT');
+            children.push({id:file.id,parentId:folder.id,token:'',path:folder.path.concat(file.name),pathIds:folder.pathIds.concat(file.id)});continue;
           }
           if(file.mimeType.startsWith('application/vnd.google-apps.'))continue;
           const source=traceLibrarySource(file,folder.id),sourceKey='student-source/'+file.id,prior=traceRead(config,sourceKey);
-          const value=Object.assign({},source,{path:folder.path.slice(),fingerprint:traceLibraryFingerprint(source),scanId:job.id,rootId:job.rootId,configHash:job.configHash,present:true});
+          const value=Object.assign({},source,{path:folder.path.slice(),pathIds:folder.pathIds.slice(),year:job.year,fingerprint:traceLibraryFingerprint(source),scanId:job.id,rootId:job.rootId,configHash:job.configHash,present:true});
           traceStudentSmall(value);changes.push({key:sourceKey,revision:prior.revision,value:value});job.done++;
         }
-        if(result.nextPageToken){if(typeof result.nextPageToken!=='string'||result.nextPageToken===folder.token||result.nextPageToken.length>2000)fail('INVALID_STATE');folder.token=result.nextPageToken;}else job.queue.shift();
+        // Revalidate the shared ancestry after child I/O and before any commit.
+        traceStudentUnder(config,folder.id,folder.path,folder.pathIds);
+        if(result.nextPageToken){if(typeof result.nextPageToken!=='string'||result.nextPageToken===folder.token||result.nextPageToken.length>2000)fail('INVALID_STATE');folder.token=result.nextPageToken;}else job.queue.splice(folderIndex,1);
+        for(let i=children.length-1;i>=0;i--)job.queue.push(children[i]);
       }
       if(!job.queue.length)job.stage='mark';
     }else if(job.stage==='mark'){
@@ -121,7 +128,7 @@ function traceStudentLive(config,source,fingerprint){
   traceStudentRoot(config);
   const live=traceStudentMeta(source.id);
   if(live.trashed||traceLibraryFingerprint(traceLibrarySource(live,source.parentId))!==fingerprint)fail('CONFLICT');
-  traceStudentUnder(config,source.id,source.path.concat(source.name));
+  traceStudentUnder(config,source.id,source.path.concat(source.name),source.pathIds.concat(source.id));
   if(live.parents.length!==1||live.parents[0]!==source.parentId)fail('CONFLICT');
   return live;
 }

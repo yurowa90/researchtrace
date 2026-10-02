@@ -166,7 +166,7 @@ test(
 );
 
 test(
-  "traversal fails closed on shared ancestors or files, cycles, moved queued folders, depth and queue size",
+  "traversal fails closed on shared ancestors or files, cycles, moved queued folders and depth; large fanout completes",
   T,
   async () => {
     for (const target of ["grade", "file"]) {
@@ -194,7 +194,16 @@ test(
     assert.throws(() => deep.scan(), /INVALID_STATE/);
     const wide = await sourceFixture();
     for (let i = 0; i < 501; i++) wide.source.createFolder("폴더" + i);
-    assert.throws(() => wide.scan(), /STORAGE_LIMIT/);
+    // A fanout limit caused ordinary large folder trees to stall. Depth-first,
+    // paginated traversal must finish while keeping each job below its size cap.
+    const wideId = randomUUID();
+    start(wide, wideId);
+    let wideJob;
+    for (let i = 0; i < 800; i++) {
+      wideJob = step(wide, wideId);
+      if (wideJob.status === "complete") break;
+    }
+    assert.equal(wideJob.status, "complete");
   },
 );
 

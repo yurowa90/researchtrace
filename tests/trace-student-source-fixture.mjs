@@ -1,20 +1,11 @@
-import vm from "node:vm";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { traceHarness } from "./trace-script-harness.mjs";
 import { fixture } from "./trace-fixture.mjs";
 
-const script = new URL("../google/SchoolStudentFiles.gs", import.meta.url);
-
 // Synthetic Drive tree only: fictional names, no real Drive or network access.
-// The new script is loaded here until the harness load list includes it.
 export async function sourceFixture({ load = true, configure = true, files = 0 } = {}) {
-  const h = traceHarness();
-  if (load && typeof h.context.traceStudentFiles !== "function" && existsSync(script)) {
-    vm.runInContext(readFileSync(script, "utf8"), h.context);
-    h.context.setupTraceSchool();
-  }
+  const h = traceHarness({ studentFiles: load });
   const f = await fixture(h.store),
     t = await f.register("source-teacher", "teacher"),
     s = await f.register("source-student");
