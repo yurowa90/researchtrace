@@ -85,7 +85,7 @@ test("private Apps Script package is complete, hashed, fresh and confined to ign
   await mkdir(parent, { mode: 0o700 });
   try {
     const manifest = await preparePackage(config, target);
-    assert.equal(manifest.files.length, 5);
+    assert.equal(manifest.files.length, 6);
     assert.equal((await stat(target)).mode & 0o777, 0o700);
     for (const f of manifest.files) {
       const data = await readFile(resolve(target, f.name));
