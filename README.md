@@ -11,7 +11,7 @@
 3. [공통 작업 규칙](AGENTS.md): 협업 방식, 개인정보 보호, 검사와 변경 범위. [CLAUDE.md](CLAUDE.md)는 이 문서들을 연결한다.
 4. [연구·개발 협업 절차](docs/AGENT_WORKFLOW.md): Codex 총괄, GPT-6.1 Sol 기본 구현·GPT-6 Astra 필요 시 배정, 별도 공식 Claude Code 새 세션의 Claude Opus 5.5 독립 검토와 인증 확인. [지시·검토 양식](docs/AGENT_TASK_TEMPLATES.md)을 함께 쓴다.
 
-**공동 작업 기준:** 최신 원격 `main`에서 항목별 브랜치를 만든다. 2026-10-02 확인한 로컬·원격 `main`은 `ba2b613`이며 과거 기준선 PR #1 이후 작업도 병합돼 있다. 이후에는 실제 원격 커밋과 [로드맵](docs/ROADMAP.md)을 다시 확인한다. 다른 worktree의 미커밋 변경은 자동 공유되지 않는다.
+**공동 작업 기준:** 최신 원격 `main`에서 항목별 브랜치를 만든다. W-1의 분기 기준 `main`은 `ba2b613`이며 협업 방식 전환은 [PR #17](https://github.com/yurowa90/researchtrace/pull/17)에 기록한다. 이후에는 실제 원격 커밋과 [로드맵](docs/ROADMAP.md)을 다시 확인한다. 다른 worktree의 미커밋 변경은 자동 공유되지 않는다.
 
 ## 현재 구조와 과거 구조
 
