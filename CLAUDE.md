@@ -1,6 +1,7 @@
 @AGENTS.md
 @docs/PRODUCT_REQUIREMENTS.md
 @docs/DEVELOPMENT_HANDOFF.md
+@docs/AGENT_WORKFLOW.md
 
 # Claude에서 이어서 작업하기
 

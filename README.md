@@ -9,8 +9,9 @@
 1. [확정 요구사항](docs/PRODUCT_REQUIREMENTS.md): 사용자의 구상, 사용자 흐름, 역할별 권한과 바뀌면 안 되는 정책.
 2. [개발 인계](docs/DEVELOPMENT_HANDOFF.md): 현재 작업본, 구현·배포·검증의 구분, 중단 지점과 다음 작업.
 3. [공통 작업 규칙](AGENTS.md): 협업 방식, 개인정보 보호, 검사와 변경 범위. [CLAUDE.md](CLAUDE.md)는 이 문서들을 연결한다.
+4. [연구·개발 협업 절차](docs/AGENT_WORKFLOW.md): Claude의 작업 배정, Codex의 탐색·구현, 독립 연구 감사와 공식 CLI 인증 확인. [지시·검토 양식](docs/AGENT_TASK_TEMPLATES.md)을 함께 쓴다.
 
-**공동 작업 기준:** 최신 학교 코드와 인계 문서는 `codex/researchtrace-stabilization` 브랜치에서 관리한다. GitHub에서 이 브랜치를 선택하고 코드·테스트·설정을 함께 받는다. 2026-09-25 공유 준비 시점의 `main`은 `f15645f`이며, PR 병합 전까지 최신 학교 작업과 다르다. [개발 인계](docs/DEVELOPMENT_HANDOFF.md)의 상태와 원격 브랜치를 확인한다.
+**공동 작업 기준:** 최신 원격 `main`에서 항목별 브랜치를 만든다. 2026-10-02 확인한 로컬·원격 `main`은 `ba2b613`이며 과거 기준선 PR #1 이후 작업도 병합돼 있다. 이후에는 실제 원격 커밋과 [로드맵](docs/ROADMAP.md)을 다시 확인한다. 다른 worktree의 미커밋 변경은 자동 공유되지 않는다.
 
 ## 현재 구조와 과거 구조
 
