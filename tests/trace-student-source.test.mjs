@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sourceFixture } from "./trace-student-source-fixture.mjs";
+import { sourceFixture, singleFrameStep } from "./trace-student-source-fixture.mjs";
 import { checkGoogleConfig } from "../scripts/check-school-settings.mjs";
 import { preparePackage } from "../scripts/prepare-school-package.mjs";
 
@@ -182,7 +182,7 @@ test(
       const x = await sourceFixture({ files: 2 }),
         id = randomUUID();
       start(x, id);
-      for (let i = 0; i < steps; i++) step(x, id);
+      for (let i = 0; i < steps; i++) singleFrameStep(x, id);
       move(x);
       assert.throws(() => step(x, id), /INVALID_STATE/);
       assert.equal(x.row(x.made[0]).value, null);

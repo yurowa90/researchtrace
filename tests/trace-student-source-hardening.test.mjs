@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { sourceFixture } from "./trace-student-source-fixture.mjs";
+import { sourceFixture, singleFrameStep } from "./trace-student-source-fixture.mjs";
 import { traceHarness } from "./trace-script-harness.mjs";
 
 const start = (x, id = randomUUID(), year = 2026) => x.admin({ action: "scan-start", id, year });
@@ -74,8 +74,8 @@ test("queued or indexed paths reject folder renames and reparenting within the s
     const x = await sourceFixture({ files: 1 }),
       id = randomUUID();
     start(x, id);
-    step(x, id);
-    step(x, id);
+    singleFrameStep(x, id);
+    singleFrameStep(x, id);
     alter(x);
     assert.throws(() => step(x, id), /INVALID_STATE/);
     assert.equal(x.row(x.made[0]).value, null);
@@ -198,7 +198,7 @@ test("actual byte limit is checked independently and exactly twenty MiB is accep
 test(
   "paged DFS scans nine hundred student folders with bounded durable state",
   { timeout: 60000 },
-  async () => {
+  async (t) => {
     const x = await sourceFixture();
     x.klass.parent = x.drive.id;
     x.grade.parent = x.drive.id;
@@ -214,10 +214,30 @@ test(
     }
     const before = x.snapshot(),
       id = randomUUID();
+    let metadata = 0,
+      acl = 0,
+      steps = 0,
+      listings = 0;
+    const meta = x.h.context.traceStudentMeta,
+      owner = x.h.context.assertOwnerOnly,
+      drive = x.h.context.traceLibraryDrive;
+    x.h.context.traceStudentMeta = (fileId) => {
+      metadata++;
+      return meta(fileId);
+    };
+    x.h.context.assertOwnerOnly = (...args) => {
+      acl++;
+      return owner(...args);
+    };
+    x.h.context.traceLibraryDrive = (path) => {
+      if (path.startsWith("?q=")) listings++;
+      return drive(path);
+    };
     start(x, id);
     let job;
     for (let n = 0; n < 3000; n++) {
       job = step(x, id);
+      steps++;
       const durable = x.h.context.traceRead(x.h.config, "student-scan/" + id).value;
       assert.ok(durable.queue.length <= 500);
       assert.ok(JSON.stringify(durable).length <= 30000);
@@ -226,6 +246,17 @@ test(
     assert.equal(job.status, "complete");
     assert.equal(job.done, 900);
     assert.equal(x.keys("student-source/").length, 900);
+    assert.ok(steps < 200);
+    t.diagnostic(
+      JSON.stringify({
+        syntheticScan: true,
+        steps,
+        metadata,
+        acl,
+        listings,
+        total: metadata + acl + listings,
+      }),
+    );
     assert.deepEqual(x.snapshot(), before);
     const rows = x.admin({ action: "list" }).rows;
     assert.ok(rows.every((r) => r.year === 2026 && r.path.length === 3 && r.pathIds.length === 3));
@@ -236,8 +267,8 @@ test("scan child metadata is read once per page and ancestry drift aborts before
   const x = await sourceFixture({ files: 20 }),
     id = randomUUID();
   start(x, id);
-  step(x, id);
-  step(x, id);
+  singleFrameStep(x, id);
+  singleFrameStep(x, id);
   const meta = x.h.context.traceStudentMeta,
     counts = new Map();
   x.h.context.traceStudentMeta = (fileId) => {
@@ -247,7 +278,7 @@ test("scan child metadata is read once per page and ancestry drift aborts before
   assert.equal(step(x, id).done, 20);
   for (const file of x.made) assert.equal(counts.get(file.id), 1);
   assert.ok([...counts.values()].reduce((sum, count) => sum + count, 0) <= 60);
-  assert.equal(counts.get(x.source.id), 3, "one root preflight plus two folder walks");
+  assert.equal(counts.get(x.source.id), 2, "shared preflight memo plus a fresh post-I/O walk");
   for (const alter of [
     (v) => (v.grade.name = "다른 학년"),
     (v) => (v.grade.shared = true),
@@ -256,8 +287,8 @@ test("scan child metadata is read once per page and ancestry drift aborts before
     const v = await sourceFixture({ files: 1 }),
       scanId = randomUUID();
     start(v, scanId);
-    step(v, scanId);
-    step(v, scanId);
+    singleFrameStep(v, scanId);
+    singleFrameStep(v, scanId);
     const original = v.h.context.traceStudentMeta;
     v.h.context.traceStudentMeta = (fileId) => {
       const live = original(fileId);
@@ -286,11 +317,81 @@ test("same-named ancestor replacements cannot change the context of queued or co
     if (scanned) x.scan();
     else {
       start(x, id);
-      step(x, id);
-      step(x, id);
+      singleFrameStep(x, id);
+      singleFrameStep(x, id);
     }
     x.klass.parent = sameName.id;
     assert.throws(() => (scanned ? x.copy(x.made[0]) : step(x, id)), /INVALID_STATE/);
     assert.equal(x.copies().length, 0);
   }
+});
+
+test("capabilities distinguish unavailable configuration from transient Drive failures", async () => {
+  for (const code of ["GOOGLE_ERROR", "DRIVE_ACCESS_CHECK_FAILED"]) {
+    const x = await sourceFixture(),
+      original = x.h.context.traceStudentMeta;
+    x.h.context.traceStudentMeta = (id) => {
+      if (id === x.source.id) throw Error(code);
+      return original(id);
+    };
+    assert.throws(() => x.admin({ action: "capabilities" }), new RegExp(code));
+    assert.equal(x.keys("student-scan/").length, 0);
+  }
+});
+
+test("older source rows with missing or malformed paths require a new scan", async () => {
+  const x = await sourceFixture({ files: 1 }),
+    file = x.made[0];
+  for (const key of ["path", "pathIds"]) {
+    for (const value of [undefined, null, "invalid-array"]) {
+      x.scan();
+      const row = x.row(file);
+      if (value === undefined) delete row.value[key];
+      else row.value[key] = value;
+      await x.h.store.commit({ id: randomUUID(), changes: [row] });
+      assert.throws(() => x.copy(file), /CONFLICT/);
+      assert.equal(x.copies().length, 0);
+    }
+  }
+  x.scan();
+  assert.equal(x.copy(file).bytes, file.bytes.length);
+});
+
+test("empty-folder work is capped by frame budget and request memo is never reused", async () => {
+  const x = await sourceFixture(),
+    id = randomUUID();
+  x.grade.parent = x.drive.id;
+  for (let i = 0; i < 50; i++) x.source.createFolder("빈 폴더" + i);
+  start(x, id);
+  step(x, id);
+  let listings = 0;
+  const drive = x.h.context.traceLibraryDrive;
+  x.h.context.traceLibraryDrive = (path) => {
+    if (path.startsWith("?q=")) listings++;
+    return drive(path);
+  };
+  assert.equal(step(x, id).status, "running");
+  assert.equal(listings, 20);
+  x.drive.shared = true;
+  assert.throws(() => step(x, id), /PRIVATE_STORAGE_REQUIRED/);
+});
+
+test("later-frame I/O cannot invalidate an earlier folder before the shared commit", async () => {
+  const x = await sourceFixture(),
+    otherGrade = x.source.createFolder("1학년"),
+    otherClass = otherGrade.createFolder("1반"),
+    first = x.pdf("20301 가상학생.pdf"),
+    second = x.pdf("10101 가상학생.pdf", otherClass),
+    id = randomUUID(),
+    meta = x.h.context.traceStudentMeta;
+  start(x, id);
+  x.h.context.traceStudentMeta = (fileId) => {
+    const live = meta(fileId);
+    if (fileId === second.id) x.grade.shared = true;
+    return live;
+  };
+  assert.throws(() => step(x, id), /PRIVATE_STORAGE_REQUIRED/);
+  assert.equal(x.row(first).value, null);
+  assert.equal(x.row(second).value, null);
+  assert.equal(x.admin({ action: "scan-status", id }).done, 0);
 });

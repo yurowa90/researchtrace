@@ -3,6 +3,23 @@ import { randomUUID } from "node:crypto";
 import { traceHarness } from "./trace-script-harness.mjs";
 import { fixture } from "./trace-fixture.mjs";
 
+// Advance the clock after one frame's I/O so queued-folder tests can inspect
+// unprocessed work without relying on the normal number of frames per step.
+export function singleFrameStep(x, id) {
+  const original = x.h.context.Date;
+  let calls = 0;
+  x.h.context.Date = class extends Date {
+    static now() {
+      return Date.now() + calls++ * 5000;
+    }
+  };
+  try {
+    return x.admin({ action: "scan-step", id });
+  } finally {
+    x.h.context.Date = original;
+  }
+}
+
 // Synthetic Drive tree only: fictional names, no real Drive or network access.
 export async function sourceFixture({ load = true, configure = true, files = 0 } = {}) {
   const h = traceHarness({ studentFiles: load });

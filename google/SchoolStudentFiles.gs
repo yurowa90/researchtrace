@@ -12,31 +12,38 @@ function traceStudentPrivate(config,file){
   if(file.driveId||!Array.isArray(file.owners)||file.owners.length!==1||typeof file.owners[0].emailAddress!=='string'||file.owners[0].emailAddress.toLowerCase()!==config.ownerEmail.toLowerCase())fail('PRIVATE_STORAGE_REQUIRED');
   assertOwnerOnly(file.id,config.ownerEmail.toLowerCase());
 }
-function traceStudentChain(config,id,forbidden){
+function traceStudentChecked(config,id,memo){
+  if(memo?.has(id))return memo.get(id);
+  const file=traceStudentMeta(id);traceStudentPrivate(config,file);
+  if(memo)memo.set(id,file);
+  return file;
+}
+function traceStudentChain(config,id,forbidden,memo){
   const seen=new Set(),chain=[];
   for(let i=0;i<24;i++){
     if(seen.has(id)||(forbidden&&forbidden.includes(id)))fail('INVALID_STATE');seen.add(id);
-    const file=traceStudentMeta(id);traceStudentPrivate(config,file);
+    const file=traceStudentChecked(config,id,memo);
     if(file.id!==id||file.trashed||i>0&&file.mimeType!=='application/vnd.google-apps.folder')fail('INVALID_STATE');
     chain.push(file);if(!file.parents.length)return chain;id=file.parents[0];
   }
   fail('INVALID_STATE');
 }
-function traceStudentRoot(config){
+function traceStudentRoot(config,memo){
+  memo=memo||new Map();
   traceSheet(config,'_trace_student_sources');
   const root=config.studentSourceFolderId;
   if(typeof root!=='string'||!/^[A-Za-z0-9_-]{20,100}$/.test(root)||/replace|example|your-school/i.test(root))fail('INVALID_STATE');
   if(new Set(traceStudentIds(config)).size!==6)fail('INVALID_STATE');
-  const source=traceStudentChain(config,root,traceStudentIds(config));
+  const source=traceStudentChain(config,root,traceStudentIds(config),memo);
   if(source[0].mimeType!=='application/vnd.google-apps.folder')fail('INVALID_STATE');
   for(const id of traceStudentIds(config)){
-    const trace=traceStudentChain(config,id);
+    const trace=traceStudentChain(config,id,undefined,memo);
     if(trace.some(f=>f.id===root))fail('INVALID_STATE');
   }
   return source[0];
 }
-function traceStudentUnder(config,id,path,pathIds){
-  const chain=traceStudentChain(config,id,traceStudentIds(config)),at=chain.findIndex(f=>f.id===config.studentSourceFolderId);
+function traceStudentUnder(config,id,path,pathIds,memo){
+  const chain=traceStudentChain(config,id,traceStudentIds(config),memo),at=chain.findIndex(f=>f.id===config.studentSourceFolderId);
   if(at<0||at>9)fail('INVALID_STATE');
   if(path&&JSON.stringify(chain.slice(0,at).reverse().map(f=>f.name))!==JSON.stringify(path))fail('INVALID_STATE');
   if(pathIds&&JSON.stringify(chain.slice(0,at).reverse().map(f=>f.id))!==JSON.stringify(pathIds))fail('INVALID_STATE');
@@ -66,17 +73,21 @@ function traceStudentScan(config,input){
     if(state.value?.scanId===job.id)changes.push({key:state.key,revision:state.revision,value:{scanId:job.id,rootId:job.rootId,status:job.status}});
   }else if(input.action==='scan-step'){
     if(state.value?.scanId!==job.id)fail('CONFLICT');
-    traceStudentRoot(config);
+    const memo=new Map();traceStudentRoot(config,memo);
     if(job.stage==='scan'){
-      // A paginated DFS stack keeps breadth out of durable job state.
+      // Budgets count all children, including folders and skipped native files.
+      // Metadata/ACL memo lives only in this call; post-I/O walks always read anew.
+      const deadline=Date.now()+1500,postChecks=[];let examined=0,frames=0;
+      while(job.queue.length&&examined<20&&frames<20&&(frames===0||Date.now()<deadline)){
       const folderIndex=job.queue.length-1,folder=job.queue[folderIndex];
-      if(folder){
-        const live=traceStudentUnder(config,folder.id,folder.path,folder.pathIds);
+      if(folder){frames++;
+        const live=traceStudentUnder(config,folder.id,folder.path,folder.pathIds,memo);
         if(live.mimeType!=='application/vnd.google-apps.folder'||folder.parentId&&live.parents[0]!==folder.parentId)fail('INVALID_STATE');
         const q="'"+folder.id+"' in parents and trashed = false";
-        const result=traceLibraryDrive('?q='+encodeURIComponent(q)+'&pageSize=20&fields='+encodeURIComponent('nextPageToken,files('+traceLibraryFields()+')')+(folder.token?'&pageToken='+encodeURIComponent(folder.token):''));
+        const pageSize=20-examined,result=traceLibraryDrive('?q='+encodeURIComponent(q)+'&pageSize='+pageSize+'&fields='+encodeURIComponent('nextPageToken,files('+traceLibraryFields()+')')+(folder.token?'&pageToken='+encodeURIComponent(folder.token):''));
         if(result.files===undefined)result.files=[];
-        if(!Array.isArray(result.files)||result.files.length>20)fail('INVALID_STATE');
+        if(!Array.isArray(result.files)||result.files.length>pageSize)fail('INVALID_STATE');
+        examined+=result.files.length;
         const children=[];
         for(const file of result.files){
           const current=traceStudentMeta(file.id);traceStudentPrivate(config,current);
@@ -91,11 +102,14 @@ function traceStudentScan(config,input){
           const value=Object.assign({},source,{path:folder.path.slice(),pathIds:folder.pathIds.slice(),year:job.year,fingerprint:traceLibraryFingerprint(source),scanId:job.id,rootId:job.rootId,configHash:job.configHash,present:true});
           traceStudentSmall(value);changes.push({key:sourceKey,revision:prior.revision,value:value});job.done++;
         }
-        // Revalidate the shared ancestry after child I/O and before any commit.
-        traceStudentUnder(config,folder.id,folder.path,folder.pathIds);
+        postChecks.push(folder);
         if(result.nextPageToken){if(typeof result.nextPageToken!=='string'||result.nextPageToken===folder.token||result.nextPageToken.length>2000)fail('INVALID_STATE');folder.token=result.nextPageToken;}else job.queue.splice(folderIndex,1);
         for(let i=children.length-1;i>=0;i--)job.queue.push(children[i]);
       }
+      }
+      // All file I/O is over: freshly validate every processed folder before
+      // publishing any source rows or advancing the durable stack.
+      for(const folder of postChecks)traceStudentUnder(config,folder.id,folder.path,folder.pathIds);
       if(!job.queue.length)job.stage='mark';
     }else if(job.stage==='mark'){
       const sheet=traceSheet(config,'_trace_student_sources'),last=sheet.getLastRow(),count=Math.min(20,Math.max(0,last-job.markRow+1));
@@ -147,6 +161,7 @@ function traceStudentCopy(config,input){
   if(typeof input.sourceId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(input.sourceId)||typeof input.fingerprint!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(input.fingerprint))fail('INVALID_STATE');
   const row=traceRead(config,'student-source/'+input.sourceId),source=row.value;
   if(!source||!source.present||source.rootId!==config.studentSourceFolderId||source.configHash!==traceStudentConfig(config)||source.fingerprint!==input.fingerprint)fail('CONFLICT');
+  if(!Array.isArray(source.path)||!Array.isArray(source.pathIds)||source.path.length!==source.pathIds.length||source.path.length>8||source.path.some(p=>typeof p!=='string')||source.pathIds.some(p=>typeof p!=='string'||!p))fail('CONFLICT');
   const configHash=traceStudentConfig(config),live=traceStudentLive(config,source,input.fingerprint);
   if(!/\.pdf$/i.test(source.name)||live.mimeType!=='application/pdf')fail('INVALID_STATE');
   if(live.capabilities?.canCopy===false)fail('INVALID_STATE');
@@ -175,7 +190,7 @@ function traceStudentFiles(config,input){
   if(!input||typeof input.action!=='string')fail('INVALID_STATE');
   const auth=traceLibraryActor(config,input,true);
   if(['scan-start','scan-step','copy'].includes(input.action)&&auth.directory.value.maintenance)fail('CONFLICT');
-  if(input.action==='capabilities'){try{traceStudentRoot(config);return{available:true};}catch{return{available:false};}}
+  if(input.action==='capabilities'){try{traceStudentRoot(config);return{available:true};}catch(error){if(['INVALID_STATE','PRIVATE_STORAGE_REQUIRED','NOT_CONFIGURED'].includes(error.message))return{available:false};throw error;}}
   if(input.action==='list')return traceStudentList(config,input);
   if(input.action==='copy')return traceStudentCopy(config,input);
   if(!['scan-start','scan-step','scan-status','scan-cancel'].includes(input.action))fail('INVALID_STATE');
