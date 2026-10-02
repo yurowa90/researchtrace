@@ -4,9 +4,13 @@
 
 제품의 기준은 [확정 요구사항](PRODUCT_REQUIREMENTS.md), 작업 규칙은 [AGENTS.md](../AGENTS.md), 실행 명령과 코드 지도는 [README](../README.md)다. 아래 날짜별 증거를 요구사항의 대체물로 사용하지 않는다.
 
-**현재 협업 인계:** [PR #17](https://github.com/yurowa90/researchtrace/pull/17), `codex/w1-research-review`에서 **Codex 총괄·Sol/Astra 작업 배정·Opus 5.5 독립 검토**로 전환한다(2026-10-02 최신 사용자 결정). 이전의 Claude 총괄 지시는 새 작업에 적용하지 않는다. Codex가 검토 결과를 통합하고 PR·승인 요청을 맡는다. 2026-10-02 사용자가 `main` 반영을 승인했다. 구현·Opus 절차 검토·`bdadb1a` 전체 CI가 통과했으며 마감 문서의 최종 CI 통과 후 이 PR을 병합한다. 실제 병합 여부·커밋과 최신 CI는 PR에서 확인한다. 배포·실자료·결제 승인은 포함하지 않는다.
+**현재 협업 인계:** [PR #17](https://github.com/yurowa90/researchtrace/pull/17)은 2026-10-02 사용자 승인과 최종 CI 통과 뒤 `13a30c7`로 `main`에 병합됐다. **Codex 총괄·Sol/Astra 작업 배정·Opus 5.5 독립 검토**가 현재 규칙이다. 기존 Claude 총괄 지시는 새 작업에 적용하지 않는다. 다음 구현은 이 커밋에서 분기한 3-1이며 배포·실자료·결제 승인은 포함하지 않는다.
 
-- **3-1 학생부 Drive 백엔드 (2026-10-02, 진행 중)**: `main 13a30c7`에서 `codex/3-1-student-files`로 분기했다. Codex 총괄, Sol 구현, Astra 읽기 전용 설계 검토, 공식 Claude Opus 5.5 선 테스트·교차 검토로 진행한다. 원본·모든 조상은 소유자 전용으로 검사하고 원본 폴더를 바꾸지 않는다. 가상 Drive·Sheets로 권한, 경계, 탐색 재개, 결정적 복사·해시 검증을 확인한다. API·UI 연결은 3-2/3-3, 실제 폴더 접근·Apps Script 설치·배포는 별도 승인이다. 작업 전 기존 자료실·학교·패키지 검사 39/39 통과. Opus 5.5/medium이 제안한 선 테스트를 Codex가 작성해 실행했다: 새 테스트+release 총 16개 중 13개 실패·기존 3개 통과. 실패는 미구현 RPC `UNKNOWN_OPERATION`, 선택 설정 검사 부재, 패키지 5≠6이며 구현 전에 확인했다. 테스트·의도를 먼저 커밋하고 구현한다. 구현 결과는 완료 후 갱신한다.
+- **3-1 학생부 Drive 백엔드 (2026-10-02, 병합·운영 설치 전)**: `main 13a30c7` → `codex/3-1-student-files`. Codex 총괄, Sol 구현, Astra 설계 검토, 공식 Claude Opus 5.5 선 테스트·독립 검토 절차를 적용했다. 선 테스트 `09aaee9`는 16개 중 13개가 미구현 RPC·설정 검사·패키지 개수로 실패하고 기존 3개는 통과했다. 구현 `f8eb28e`는 관리자 전용 capabilities/scan/list/copy, 소유자 전용 원본·조상과 TRACE 경계, 파일·폴더 변경 감지, 결정적 PDF 사본·해시 검증, 재시도·취소와 패키지 6파일을 포함한다. 원본과 학생 문서는 변경하지 않는다.
+  - **로컬 검증**: 최종 코드 `34ea002`, 선 테스트 12개 + 보강 16개, 관련 회귀 **151/151**. 최종 `pnpm check:release` 전체 명령 **exit 0**: 서버 **1079/1079**, 화면 **55/55**, lint·format·typecheck, 레거시/Google/D1 빌드, Google/D1 산출물 검사. 첫 실행의 Playwright 브라우저 미설치 실패는 프로젝트 Chromium 설치 뒤 전체 재실행으로 해소했다. 추가 줄 민감정보 패턴·문서 상대 링크·공백 검사 통과. 이 정상 회귀 결과가 아래 검토 결함을 없애지는 않는다.
+  - **독립 검토**: 공식 `claude-opus-5-5`/medium의 선 테스트·최초 코드 검토·재검토 2회. 첫 중간 3건(넓은 트리·반복 조회·새 시트 누락)과 경로 ID·학년도·fixture 보완은 `ac6aee1`, 요청 내 메모·여러 프레임 예산·일시 오류 구분·구형 행 검사는 `34ea002`에 반영했다. 선 테스트의 1프레임/step 가정은 시간 예산 시뮬레이션으로 바꾸되 미처리 폴더 이동·순환 거부를 유지했다. 900개 학생 폴더 가상 비교는 1,009→137 step이며 실측 범위는 [학생부 가져오기](STUDENT_FILE_IMPORT.md) §8에 있다.
+  - **미해결·다음 결정**: 마지막 Opus 판정은 조건부 통과이며, **병합 준비 완료가 아니다**. 중간 1건: 없는 원본 루트의 404가 일시 `GOOGLE_ERROR`와 구분되지 않음. 낮음 3건: 사후 조상 재검사 중복, 손상된 큐 `[null]`의 반복 종료 누락, 여러 프레임 테스트의 실제 시간 의존성. Codex가 가상 fixture로 404→`GOOGLE_ERROR`, 잘못된 큐의 VM 시간 초과, 느린 시계에서 20회 기대 대신 4회 조회를 재현했다. [협업 절차](AGENT_WORKFLOW.md) §4의 수정·재검토 2회 상한에 도달해 **추가 보완 1회 승인 대기**다. 제안 범위는 학생 전용 404 분류, 잘못된 큐 즉시 거부, 테스트 시계 고정과 마지막 독립 검토다. 사후 검사 최적화는 안전성을 유지하는 별도 선택으로 두며 실제 실행 시간은 미검증이다.
+  - **인계·운영 구분**: 초안 PR과 원격 Checks 상태는 PR 기록을 기준으로 확인한다. 검토 원문·모델/usage·해시·로컬 로그는 Git 제외 `work/agent-review-3-1-20261002/`에 보존한다. 실제 Drive·학생 자료·운영 설정은 조회하거나 변경하지 않았다. 재검토는 코드 검토이며 블라인드 연구 감사가 아니다. `year`는 최근 탐색 학년도이고, 사본 손상은 수동 복구하며, 탐색 상태·미첨부 고아 사본의 백업을 보장하지 않는다. 남은 결함 수정·병합 뒤 3-2 API·중복 첨부 방지·해제, 3-3 관리자 화면을 진행한다. Apps Script 설치·Worker 배포·실자료 작업은 각각 별도 승인이다.
 
 - **W-1 총괄 전환 (2026-10-02)**: Astra(`gpt-6-astra`, high)의 역할 설계 검토와 Sol(`gpt-6.1-sol`, high)의 문서 수정을 실제 실행했다. 이는 현재 대화 엔진을 자동 교체한 것이 아니다. 공식 `claude update`로 로컬 CLI를 2.1.278 → **2.1.287**로 갱신했다. 역할·양식·로드맵 문서 7개를 보완했으며 학교 앱 변경은 없다.
   - **Opus 검토**: 저장소 밖 전용 디렉터리에서 공식 `claude -p`, 명시 모델 `claude-opus-5-5`, medium, safe mode, 빈 도구·MCP 목록, 새 세션으로 최초 검토와 재검토 1회를 실행했다. 응답 JSON 두 건의 `modelUsage`에서 실제 모델 일치를 확인했다. 최초 5건(중간 3·낮음 2)을 수정했고 재검토는 차단 결함 없음으로 판정했다. 재검토가 남긴 기록·표현 보완 5건은 Codex가 반영해 문서 검사로 확인했으며 세 번째 모델 검토는 하지 않았다.
@@ -154,9 +158,9 @@ Google 학교의 Worker 이름은 `researchtrace-school`, 격리된 시험판은
 - `pnpm format`, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm build:school`, `pnpm check:school-artifact` 통과. 선 테스트와 `docs/ROADMAP.md`가 기준 커밋과 동일함을 확인했다. 전체 `pnpm test`·`pnpm test:e2e`는 지시와 샌드박스 제약에 따라 미실행이다.
 - 네트워크·패키지 설치·push·배포·Wrangler CLI·비공개 설정 열람·실자료 접근은 하지 않았다. Claude의 교차 검토와 샌드박스 밖 전체 검사가 남아 있다. 로드맵 3단계 표에는 아직 3-0 항목이 없으며, 사용자 지시에 따라 수정하지 않았다. 아래 API·Apps Script·화면 작업은 그대로 남아 있다.
 
-API 초안은 배포본에서 제거했으며 커밋 `c8b8585`의 `app/api/trace/student-files/route.ts`에서 복원한다. `lib/trace/store.ts`의 RPC 진단명 추가는 유지한다. 제거한 초안은 관리자 인증·origin 검사 후 `trace.studentFiles`에 `capabilities/start/step/status/cancel/import`를 전달하고 capabilities 오류는 준비 중으로 표시하며 D1·교사 시험판은 지원하지 않는 구조였다. **이 RPC의 Apps Script 처리와 호출 화면은 아직 없다.**
+API 초안은 배포본에서 제거했다. 커밋 `c8b8585`의 `app/api/trace/student-files/route.ts`는 구조 참고 자료이며, 임의 folderId를 받던 계약을 그대로 복원하지 않는다([현재 설계](STUDENT_FILE_IMPORT.md) §3·§4). `lib/trace/store.ts`의 RPC 진단명 추가는 유지한다. 제거한 초안은 관리자 인증·origin 검사 후 `trace.studentFiles`에 `capabilities/start/step/status/cancel/import`를 전달하고 capabilities 오류는 준비 중으로 표시하며 D1·교사 시험판은 지원하지 않는 구조였다. **현재 3-1 브랜치에 Apps Script 처리는 구현했으며 API 연결과 호출 화면은 아직 없다.**
 
-예정 구현 위치는 `app/school/student-drive-import.tsx`와 `google/SchoolStudentFiles.gs`이며 아직 생성되지 않았다. Google dispatch·writer lock, 패키지 생성 스크립트와 테스트 harness도 함께 연결해야 한다. API 초안을 배포된 완성 기능으로 취급하지 않는다.
+`google/SchoolStudentFiles.gs`, Google dispatch·writer lock, 패키지와 가상 harness는 3-1에서 구현했다. `app/school/student-drive-import.tsx`와 API 연결은 3-2/3-3에 남아 있다. API 초안을 배포된 완성 기능으로 취급하지 않는다.
 
 확정 입력과 작업 범위:
 

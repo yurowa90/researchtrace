@@ -24,9 +24,9 @@ Google 학교 사이트에서 `TRACE_FEEDBACK_MODE=open`을 설정하면 학생�
 기존 TRACE 전용 루트와 데이터 시트의 식별자는 비공개 운영 설정에서 확인한다. 하위 폴더 01 원본 / 02 참고자료 / 03 분석결과 / 04 설정과 백업을 그대로 사용한다. 교사·학생에게 Drive와 Sheet를 직접 공유하지 않는다.
 
 1. 현재 개인화된 Google 설정과 연결키를 Git에서 제외된 로컬 파일로 준비한다. 기존 연결키를 무심코 재생성하지 않는다.
-2. `node scripts/prepare-school-package.mjs --config work/private-google-config.json --output work/google-school-package`로 설치 파일을 준비한다. 이 명령은 업로드하거나 운영 자료를 변경하지 않는다. 출력은 Git에서 제외된 `work/`의 새 디렉터리여야 하며, 기존 패키지 덮어쓰기와 심볼릭 링크 경로를 거부한다. 폴더는 0700, 다섯 설치 파일과 SHA-256 `manifest.json`은 0600으로 생성한다. 개인화된 Code.gs에는 연결 비밀이 있으므로 공개 저장소에 넣지 않는다.
-3. 검토가 끝난 뒤 기존 bound Apps Script 프로젝트에 생성된 `Code.gs`, `SchoolStore.gs`, `SchoolBackup.gs`, `SchoolLibrary.gs`와 `appsscript.json`을 설치한다. 매니페스트의 Sheets v4 고급 서비스와 OAuth 범위를 적용하고 연결된 Google Cloud 프로젝트의 Sheets API와 Drive API 사용 설정을 확인한다. Google 약관과 필요한 권한은 계정 소유자가 확인한다.
-4. 최초 연결은 기존 `setupTrace` 절차를 완료한 뒤 `setupTraceSchool`을 실행한다. 후자는 새 저장 계층의 없는 탭만 추가한다. 기존 자료를 이전하거나 덮어쓰지 않는다.
+2. `node scripts/prepare-school-package.mjs --config work/private-google-config.json --output work/google-school-package`로 설치 파일을 준비한다. 이 명령은 업로드하거나 운영 자료를 변경하지 않는다. 출력은 Git에서 제외된 `work/`의 새 디렉터리여야 하며, 기존 패키지 덮어쓰기와 심볼릭 링크 경로를 거부한다. 폴더는 0700, 여섯 설치 파일과 SHA-256 `manifest.json`은 0600으로 생성한다. 개인화된 Code.gs에는 연결 비밀이 있으므로 공개 저장소에 넣지 않는다.
+3. 검토가 끝난 뒤 기존 bound Apps Script 프로젝트에 생성된 `Code.gs`, `SchoolStore.gs`, `SchoolBackup.gs`, `SchoolLibrary.gs`, `SchoolStudentFiles.gs`와 `appsscript.json`을 설치한다. 학생부 원본 가져오기를 준비할 때만 비공개 설정에 선택 키 `studentSourceFolderId`를 넣는다. 원본·상위 폴더는 같은 소유자 전용이어야 하며 TRACE 폴더와 겹치면 거부한다. 새 파일은 백엔드만 제공하고 실제 사용에는 3-2/3-3 API·화면과 별도 실자료 승인이 필요하다. 매니페스트의 Sheets v4 고급 서비스와 OAuth 범위를 적용하고 연결된 Google Cloud 프로젝트의 Sheets API와 Drive API 사용 설정을 확인한다. Google 약관과 필요한 권한은 계정 소유자가 확인한다.
+4. 최초 연결과 기존 설치 갱신 모두, 개인화된 `Code.gs`를 저장한 뒤 `setupTrace` → `setupTraceSchool` 순서로 실행한다. `setupTrace`가 `studentSourceFolderId`를 포함한 설정을 Script Properties에 반영하므로 코드 상수만 바꾸면 요청에 적용되지 않는다. `setupTraceSchool`은 새 저장 계층의 없는 탭(학생부 원본 색인 포함)만 추가한다. 기존 자료를 이전하거나 덮어쓰지 않는다. 기존 설정·연결키는 보존한다.
 5. 웹 앱 배포는 **소유자로 실행 / 접근 대상 모든 사용자**로 설정하여 서버의 서명된 POST를 받을 수 있게 한다. 공개되는 것은 서명 검증 진입점이며 시트·Drive 공유 권한은 owner-only를 유지한다. 연결키 없는 요청은 거부한다. v2 요청에는 대상 spreadsheet ID가 포함된다. 배포 주소와 연결키를 서버 비밀 설정에 넣는다.
 
 인증, 임시 세션, 학생 기록, 요청 이력은 같은 workbook의 별도 탭으로 나눈다. CAS 버전 조건과 결과 영수증은 하나의 Sheets batch로 함께 기록한다. 큰 본문은 TRACE의 결과 폴더 안에 불변 JSON으로 저장하며, 학생 요약·본문·이전 버전을 분리한다. 한 번의 화면 조회는 최대 30개 본문이다. tab 분할이 Google 호출 할당량을 늘리지는 않는다.

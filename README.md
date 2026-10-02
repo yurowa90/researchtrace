@@ -66,7 +66,7 @@ flowchart LR
 | 학교 서버 API | `app/api/trace/` |
 | 인증·서버 권한·도메인 모델 | `lib/trace/auth.ts`, `lib/trace/access.ts`, `lib/trace/model.ts`, `lib/trace/service.ts` |
 | 저장소 선택·Google 요청 | `lib/trace/http.ts`, `lib/trace/config.ts`, `lib/trace/store.ts`, `lib/trace/google-response.ts` |
-| Google 서버 처리 | `google/Code.gs`, `google/SchoolStore.gs`, `google/SchoolLibrary.gs`, `google/SchoolBackup.gs` |
+| Google 서버 처리 | `google/Code.gs`, `google/SchoolStore.gs`, `google/SchoolLibrary.gs`, `google/SchoolBackup.gs`, `google/SchoolStudentFiles.gs` |
 | D1 후보·Drive | `lib/trace/d1-*.ts`, `lib/trace/drive.ts`, `migrations/trace-school/` |
 | 서류평가·근거·기록 지도 | `app/school/document-review.tsx`, `app/school/review-evidence.tsx`, `app/school/record-map.tsx`, `lib/trace/review-*.ts`, `lib/trace/record-map-*.ts` |
 | 모드별 실행·빌드 | `scripts/school-framework.mjs`, `scripts/run-framework.mjs`, `vite.config.ts` |
