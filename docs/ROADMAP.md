@@ -2,7 +2,7 @@
 
 작업 순서 기준일: 2026-09-25. 협업 역할 갱신: 2026-10-02, main 병합 권한 갱신: 2026-10-03 사용자 지시. 이 문서는 **작업 순서, 담당, 사용자 승인 지점**만 정한다. 기능별 세부 요구와 현재 상태는 [제품 요구사항](PRODUCT_REQUIREMENTS.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md) §4를 따르며 여기서 반복하지 않는다. 항목을 마치면 아래 표의 상태 칸과 인계 문서의 해당 상태를 함께 갱신한다.
 
-**현재 개발 항목: 3-2 API 연결 (소스 구현·로컬 검증 완료 / 필수 Opus 검토 대기)** — `codex/3-2-student-file-api`는 3-1 [PR #18](https://github.com/yurowa90/researchtrace/pull/18) 병합 `748c416`에서 분기했다(PR CI `37121400478`·병합 main CI `37121920433` SUCCESS). 3-2 제품 커밋 `3b988b2`는 대상·인접 415개, 전체 서버 1218개·화면 55개와 `check:release`를 통과했다. 가상 900명·900개 원본의 list는 22 RPC/44 fetch, import는 23 RPC/46 fetch였으며 실제 Google quota·CPU·지연은 미검증이다. 최종 Opus 제품 검토는 세션 한도로 호출 전 대기하며 API·유료·다른 모델로 우회하지 않는다. [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)로 원격 공유했으며 최종 HEAD의 필수 CI 정본은 해당 PR Checks다. 한도 회복 후 독립 검토 → 결함 수정·재검토 최대 2회 → 최종 CI 확인 → 총괄 판단 병합 → 3-3 화면 순서다. 추가 main 병합 승인은 묻지 않는다. **사용자 측 T-4·T-5와 학생 단계 배포는 별도**다. Apps Script 갱신·Google 학교 배포·학생 등록은 남아 있으며 소스 검증·병합은 설치·배포·실자료 검증 완료를 뜻하지 않는다.
+**현재 개발 항목: 3-3 관리자 UI (로컬 구현·검증 완료 / 독립 검토 대기)** — 3-2 [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)의 동결 HEAD `3cde7ca`에서 `codex/3-3-student-file-ui`를 분기했다. PR #19는 소스·로컬 검증 완료(서버1218·화면55), [최종 HEAD CI](https://github.com/yurowa90/researchtrace/actions/runs/37125220644) SUCCESS이며 Opus 제품 검토는 아직 완료하지 않았다. 2026-10-03 사용자 추가 승인에 따라 한도 대기 중 후속 한 단계인 UI와 기존 API 소비에 필요한 최소 DTO 누락 보완을 분리해 진행한다. 3-3 새 브라우저8·DTO3·import 회귀90 통과, 최종 `check:release` exit 0(서버1221·브라우저63·엄격 lint/format/typecheck·3종 빌드·Google/D1 산출물), Google/D1 dry-run 각 exit 0이다. 모바일 표 가로 넘침 검사 포함 학교 브라우저55도 별도 통과했다. [초안 PR #20](https://github.com/yurowa90/researchtrace/pull/20)은 부모 브랜치 `codex/3-2-student-file-api` 기준이며 제품 DTO `d5d5a41`·UI `0c415fa`를 포함한다. 최종 HEAD CI 상태는 [PR #20 Checks](https://github.com/yurowa90/researchtrace/pull/20/checks)를 정본으로 확인한다. Opus 검토·실제 서비스 반영·개인화 패키지 생성은 미실행이다. 한도 회복 후 API/UI/통합 독립 검토·차단 결함 해결 → 부모 PR 먼저 병합 → 자식 PR main retarget·검사/최종 CI 갱신 → 총괄 판단 병합 순서다. 사용자 측 T-4·T-5, 설치·배포·실자료·결제 승인은 별도로 남는다.
 
 ## 1. Codex 총괄과 독립 검토
 
@@ -12,7 +12,7 @@
 
 **공유 방식.** Codex의 기존 두 worktree는 같은 저장소(`~/Projects/researchtrace/.git`)를 쓰므로 커밋한 브랜치는 push 없이 서로 보인다. Sol·Astra에는 별도 worktree나 겹치지 않는 파일 범위를 배정하고 다른 담당자의 파일을 수정하지 않게 한다. Claude는 승인된 검토 입력만 전달받는 저장소 밖 전용 디렉터리에서 읽기 전용으로 실행한다. 대화 기록은 자동 공유되지 않으므로 필요한 요구사항·커밋·검사 근거를 작업 지시서에 명시한다.
 
-**단위.** 한 항목 = 한 브랜치(`codex/<항목ID>-<요약>`) = 한 PR. 최신 `main`에서 분기한다. 한 항목에서 다른 항목의 파일을 고치지 않는다.
+**단위.** 한 항목 = 한 브랜치(`codex/<항목ID>-<요약>`) = 한 PR. 기본은 최신 `main`에서 분기하되, 사용자 승인된 Opus 한도 대기 후속 한 단계는 동결 부모 커밋에서 분기하고 부모 브랜치 기준의 draft PR을 쓴다([협업 절차](AGENT_WORKFLOW.md)). 한 항목에서 다른 항목의 파일을 고치지 않는다.
 
 **동시 작업.** 기능 구현은 한 번에 한 에이전트만 한다. 병렬 작업은 파일이 겹치지 않는 별도 트랙에 한정한다. 빌드와 브라우저 검사는 동시에 돌리지 않는다.
 
@@ -26,7 +26,7 @@
 
 ## 2. 한 항목의 순환
 
-1. Codex: 최신 `main`에서 항목 브랜치 생성 → 목표·담당 모델·수정 범위·검토 범위 기록
+1. Codex: 최신 `main` 또는 위 사용자 승인 예외의 동결 부모에서 항목 브랜치 생성 → 목표·담당 모델·수정 범위·검토 범위 기록
 2. (★만) Claude: 거부 사례·선 테스트 코드 텍스트 제안 → Codex: 테스트 파일 작성·실패 직접 확인 → 테스트·의도 커밋
 3. Codex: 구현 → 필요한 로컬 검사 → 작업별 커밋·변경 요약 → PR 브랜치 push와 PR 설명 갱신
 4. Claude Opus 5.5: 별도 공식 Claude Code 새 세션의 읽기 전용 diff·근거 검토 → 결함·미확인 목록 반환
@@ -129,8 +129,8 @@ Google 학교 사이트의 Apps Script는 2026-09-20 설치본이다. 현재 소
 | 3-A7 | 옛 이메일·생년월일 학생 등록 경로 폐쇄, 테스트 픽스처 이전 | 배포 | |
 | 3-A8 | 반편성 대응표로 일괄 진급·졸업. 2027-01 말까지 가상 자료로 예행 | 배포·실자료 | |
 | 3-1 ★ | Apps Script `trace.studentFiles`(탐색·목록·복사, 원본 폴더를 바꾸지 않는 새 경계 검사)와 harness 테스트 | 설치·배포·실자료 별도 | **소스 구현·로컬 검증 완료.** [PR #18](https://github.com/yurowa90/researchtrace/pull/18), 기준 `13a30c7`, 마지막 선 테스트 `835a97f`·제품 수정 `2e2baa1`. 잘못된 HTTP 200 메타데이터·손상된 진행 숫자/단계까지 거부하며 취소 유지. 관련203·전체 서버1131·화면55·전체 빌드/산출물 검사 통과. 실제 Opus 5.5 추가 검토 1회 차단 결함 없음. **병합 완료 `748c416`**, PR 최종 필수 CI `37121400478`·병합 main CI `37121920433` SUCCESS([인계](DEVELOPMENT_HANDOFF.md)). 가상 자료만 사용, API·UI는 3-2/3-3 |
-| 3-2 ★ | 관리자 API 연결, 가져오기·해제, 백업·복구 후 중복 방지, 권한 거부 테스트 | 배포·실자료 별도 | **소스 구현·로컬 검증 완료 / 필수 Opus 검토 대기.** `codex/3-2-student-file-api`, 기준 `748c416`·제품 `3b988b2`. Codex 총괄·Sol 구현·Astra 설계·Opus 선 테스트/독립 검토. 대상·인접415·서버1218·화면55·전체검사 exit 0. 가상900 list44/import46 fetch, 복구·해제·재연결 및 사본ID 유지 확인. 최종 Opus 미호출, [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)로 공유·검토 전 draft 유지. 최종 HEAD CI 정본은 PR Checks. 실제 Google·배포·실자료 미검증, 다음 3-3 UI |
-| 3-3 | 관리자 화면(`app/school/student-drive-import.tsx`)과 배포 묶음 | 설치·배포 | |
+| 3-2 ★ | 관리자 API 연결, 가져오기·해제, 백업·복구 후 중복 방지, 권한 거부 테스트 | 배포·실자료 별도 | **소스 구현·로컬 검증 완료 / 필수 Opus 검토 대기.** `codex/3-2-student-file-api`, 기준 `748c416`·제품 `3b988b2`. Codex 총괄·Sol 구현·Astra 설계·Opus 선 테스트/독립 검토. 대상·인접415·서버1218·화면55·전체검사 exit 0. 가상900 list44/import46 fetch, 복구·해제·재연결 및 사본ID 유지 확인. [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19) 최종 HEAD `3cde7ca`·CI `37125220644` SUCCESS, 최종 Opus 미호출·draft 유지. 실제 Google·배포·실자료 미검증, 3-3은 승인된 후속 한 단계로 별도 진행 |
+| 3-3 | 관리자 화면(`app/school/student-drive-import.tsx`)과 배포 묶음 | 설치·배포·실자료 별도 | **로컬 구현·검증 완료 / 독립 검토 대기.** `codex/3-3-student-file-ui`, 동결 부모 PR #19 HEAD `3cde7ca`. UI·관리자 DTO·D1/미리보기 해제 버튼 지원 여부를 보완했다. 새 브라우저8·DTO3(선 실행1통과2실패)·import 회귀90 통과. 최종 전체 검사 exit 0: 서버1221·브라우저63·엄격 lint/format/typecheck·3종 빌드·Google/D1 산출물 통과. 학교 브라우저55(모바일 표 포함)·Google/D1 dry-run도 통과했다. [초안 PR #20](https://github.com/yurowa90/researchtrace/pull/20)(부모 브랜치 기준), 제품 DTO `d5d5a41`·UI `0c415fa`. 최종 HEAD CI 상태는 [PR #20 Checks](https://github.com/yurowa90/researchtrace/pull/20/checks) 참조, Opus 검토·실제 배포는 미실행. 보완은 자식 API·통합 검토에 포함한다. 부모 기준 draft 유지, 부모 검토·병합 뒤 main retarget/최종 CI로 병합. 완료 기준·한계는 [가져오기 설계](STUDENT_FILE_IMPORT.md) §8 |
 | 3-4 | 실제 폴더 미리보기 — 읽기만, 사용자 입회, 상태별 건수만 전달 | 실자료 접근 | |
 | 3-4R | 미리보기의 명부에 없는 학생을 묶음 등록(3-A) | 실자료 | |
 | 3-5 | 한 학급 표본 가져오기 → 교사 화면 확인 → 확대 | 실자료 복사 | |

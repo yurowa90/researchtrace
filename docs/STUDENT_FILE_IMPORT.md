@@ -2,7 +2,7 @@
 
 **기준일** 설계 조사 2026-09-26, 문서화 2026-10-01.
 
-**상태 (2026-10-03)** 아래 설계와 항목별 구현 상태를 구분한다. 3-0은 #8(2026-09-27), 3-1은 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)·`748c416`로 main에 병합됐고 PR·병합 main CI는 SUCCESS다. 3-2 제품 `3b988b2`는 소스 구현·로컬 검증 완료(대상·인접415·서버1218·화면55·전체검사 exit 0)이며 필수 Opus 제품 검토는 한도로 아직 호출 전 대기다. PR 번호·최종 HEAD CI는 생성·확인 후 기록한다. 설치·배포·실제 Google/학생 자료 검증은 미실행이다. 한도 회복 후 독립 검토·최대 2회 수정/재검토·최종 CI·총괄 판단 병합을 거쳐 3-3 UI로 진행한다. main 병합 추가 승인은 필요 없으며 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다. 항목별 근거는 [로드맵](ROADMAP.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md)를 따른다.
+**상태 (2026-10-03)** 아래 설계와 항목별 구현 상태를 구분한다. 3-0은 #8(2026-09-27), 3-1은 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)·`748c416`로 main에 병합됐고 PR·병합 main CI는 SUCCESS다. 3-2 제품 `3b988b2`는 소스 구현·로컬 검증 완료(대상·인접415·서버1218·화면55·전체검사 exit 0)이며 필수 Opus 제품 검토는 한도로 아직 호출 전 대기다. [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19) HEAD `3cde7ca`의 [CI `37125220644`](https://github.com/yurowa90/researchtrace/actions/runs/37125220644)는 SUCCESS다. 설치·배포·실제 Google/학생 자료 검증은 미실행이다. 사용자 추가 승인으로 동결 부모 `3cde7ca`의 별도 브랜치에서 후속 한 단계인 3-3 UI 구현을 마쳤으며 새 브라우저8·DTO3·import 회귀90 통과다. 최종 `check:release` exit 0(서버1221·브라우저63·엄격 정적 검사·3종 빌드·Google/D1 산출물), 모바일 표 검사 포함 학교 브라우저55와 Google/D1 dry-run도 통과했다. [초안 PR #20](https://github.com/yurowa90/researchtrace/pull/20)(base `codex/3-2-student-file-api`)로 공유했고 최종 HEAD CI 상태는 [PR #20 Checks](https://github.com/yurowa90/researchtrace/pull/20/checks) 참조다. Opus 독립 검토는 아직 미실행이다. 한도 회복 후 API/UI/통합 범위별 검토·차단 결함 해결·부모 병합을 마치고 자식 PR을 main으로 바꿔 검사/최종 CI를 갱신한 뒤 총괄이 병합한다. main 병합 추가 승인은 필요 없으며 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다. 항목별 근거는 [로드맵](ROADMAP.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md)를 따른다.
 
 **근거** 2026-09-26 설계 조사 기록. 에이전트 8개가 참여했다. 분야별 조사 6개(삭제된 API 초안과 요구사항, 대입 자료실 탐색 방식, 학생부 PDF 저장·열람 경로, 학생 명부, Apps Script RPC 추가 방법, 규모·개인정보·실패 제약)를 종합 1개가 설계로 묶었고, 반박 검증 1개가 종합의 주장 27건을 코드와 대조했다(확인 20, 틀림 5, 확인 불가 2, 정정 9건). 반박 검증이 바로잡은 내용은 바로잡힌 쪽으로 적었다. 조사는 코드·문서 읽기만 했고 테스트·빌드는 실행하지 않았으며, 실제 Drive와 학생 자료에는 접근하지 않았다.
 
@@ -278,7 +278,7 @@
 
 **2026-10-03 승인 보완 (`a778b11`):** 없는 루트의 404 분류, 잘못된 큐 `[null]` 등 즉시 거부, 여러 프레임 테스트의 고정 시계 적용을 마쳤다. 손상 큐는 Drive 조회·진행 상태 저장 전에 `INVALID_STATE`로 거부하며, 별도 시간 예산 만료 검사도 유지한다. 대상 31개·관련 회귀 154개·전체 서버 1082개·화면 55개 검사가 통과했다. Opus 추가 검토 1회는 승인된 세 수정의 차단 결함이 없다고 판정했다. 후속 의견과 처리 상태는 [개발 인계](DEVELOPMENT_HANDOFF.md)에 남긴다. 사후 조상 조회 중복 최적화는 이번 승인 범위에서 제외했고, 시간 예산은 전체 실행 시간 상한이 아니다.
 
-**2026-10-03 최종 가드 보완 (`2e2baa1`):** HTTP 200 메타데이터 본문은 JSON 파싱·객체 형태·요청 ID 정확 일치를 검사한다. 실행 중 작업의 stage·done(0 이상 정수)·markRow(2 이상 정수)는 Drive I/O 전에 검사하고 손상 상태를 즉시 거부한다. 취소는 유지한다. 선 테스트 `835a97f`는 49개 중 4개 통과·45개 실패였고, 구현 후 대상·인접 회귀 **203/203**과 `pnpm check:release`(서버 **1131/1131**, 화면 **55/55**, lint·format·typecheck·세 모드 빌드·학교 산출물 검사, **exit 0**)를 통과했다. 실제 Opus 5.5/medium 추가 검토 1회는 PASS·차단 결함 없음으로 판정했다. [PR #18](https://github.com/yurowa90/researchtrace/pull/18)은 최종 필수 CI SUCCESS 뒤 총괄 판단으로 `748c416`로 main에 병합됐고 병합 main CI도 SUCCESS다. 현재는 3-2 API를 진행하며, 실제 Google 검증·Apps Script 설치·Worker 배포·실학생 자료 작업은 이 결과에 포함하지 않는다. 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다.
+**2026-10-03 최종 가드 보완 (`2e2baa1`):** HTTP 200 메타데이터 본문은 JSON 파싱·객체 형태·요청 ID 정확 일치를 검사한다. 실행 중 작업의 stage·done(0 이상 정수)·markRow(2 이상 정수)는 Drive I/O 전에 검사하고 손상 상태를 즉시 거부한다. 취소는 유지한다. 선 테스트 `835a97f`는 49개 중 4개 통과·45개 실패였고, 구현 후 대상·인접 회귀 **203/203**과 `pnpm check:release`(서버 **1131/1131**, 화면 **55/55**, lint·format·typecheck·세 모드 빌드·학교 산출물 검사, **exit 0**)를 통과했다. 실제 Opus 5.5/medium 추가 검토 1회는 PASS·차단 결함 없음으로 판정했다. [PR #18](https://github.com/yurowa90/researchtrace/pull/18)은 최종 필수 CI SUCCESS 뒤 총괄 판단으로 `748c416`로 main에 병합됐고 병합 main CI도 SUCCESS다. 현재 3-2 API·3-3 화면은 로컬 검증을 마치고 필수 독립 검토를 기다리며, 실제 Google 검증·Apps Script 설치·Worker 배포·실학생 자료 작업은 이 결과에 포함하지 않는다. 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다.
 
 가상 규모 비교(2026-10-02): 같은 3개 학년 × 10개 반 × 학생별 폴더 30개, PDF 900개에서 `scan-start`부터 완료까지 계수했다.
 
@@ -319,7 +319,7 @@ harness의 한계: 3-1에서 파일별 owners·공유 드라이브·복사 제�
 
 **진행 상태:** `748c416`에서 분기한 `codex/3-2-student-file-api`. 공식 Opus 5.5/medium 새 print 세션에서 핵심 사례 20개를 제안받아 총괄 분류 후 선 테스트 5개 파일을 `2659bd8`로 커밋했다. 총괄 직접 실행은 **161개 중 78개 통과·83개 실패(exit 1)**이며 미구현 서비스/API/GoogleStore·version 2·list 100·직접 업로드 ID 방어 계약의 실패다. strict lint·Prettier·문법·diff 검사는 통과했다. 제품 `3b988b2`의 소스 구현·로컬 검증을 마쳤다. 대상·인접 415개·복구 사본 ID 유지 1개·서버 1218개·화면 55개와 `check:release` exit 0을 확인했다. 아래는 구현 계약이며 필수 Opus 제품 검토·병합과 실제 Google 검증은 아직 완료되지 않았으며 최종 HEAD CI는 PR Checks를 확인한다. 선 테스트와 후검토는 블라인드 연구 감사가 아니다.
 
-**필수 제품 검토:** 선 테스트 호출과 별개로 최종 Opus 검토는 호출 전 대기다. 2026-10-03 21:57 KST 공식 `/usage`의 세션 100%·주간 67% 사용, reset 10-04 00:19 KST 때문에 API·유료·다른 모델 우회 없이 기다린다. 제품 `3b988b2`의 검토 입력 준비는 검토 호출이 아니며 정확한 크기·해시는 검토 manifest를 정본으로 확인한다. 소스·전체 로컬 검사를 마치고 [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)로 공유했으며 검토 전에는 draft로 유지한다. 최종 HEAD 필수 CI 상태는 PR Checks를 확인한다. 독립 검토 → 결함 수정·재검토 최대 2회 → 최종 CI 확인 → 총괄 판단 병합 → 3-3 UI 순서다.
+**필수 제품 검토:** 선 테스트 호출과 별개로 최종 Opus 검토는 호출 전 대기다. 2026-10-03 21:57 KST 공식 `/usage`의 세션 100%·주간 67% 사용, reset 10-04 00:19 KST 때문에 API·유료·다른 모델 우회 없이 기다린다. 제품 `3b988b2`의 검토 입력 준비는 검토 호출이 아니며 정확한 크기·해시는 검토 manifest를 정본으로 확인한다. 소스·전체 로컬 검사를 마치고 [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)로 공유했으며 검토 전에는 draft로 유지한다. 최종 HEAD 필수 CI 상태는 PR Checks를 확인한다. 3-2 최종 HEAD `3cde7ca`의 CI `37125220644`는 SUCCESS다. 3-3 UI는 사용자 승인으로 동결 부모의 별도 후속 한 단계에서 진행한다. 한도 회복 후 API/UI/통합 범위별 검토 → 최대 2회 수정·재검토 → 부모 병합 → 자식 main retarget·검사/최종 CI 갱신 → 총괄 판단 병합 순서다.
 
 범위: `app/api/trace/student-files/route.ts`, `SchoolService.importDriveFile`·`detachFile`, `GoogleStore.copySource`, `view()`의 `source` 숨김, 실제 GoogleStore와 서명된 Apps Script 가상 하네스를 결합한 통합 테스트. `MemoryStore.copySource` 구현은 범위에 포함하지 않는다.
 
@@ -357,6 +357,27 @@ harness의 한계: 3-1에서 파일별 owners·공유 드라이브·복사 제�
 사용자 할 일: 없음.
 
 ### 3-3 관리자 가져오기 화면과 배포 묶음
+
+**진행 상태:** `codex/3-3-student-file-ui`, 동결 부모 [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19) HEAD `3cde7ca` 기준. 2026-10-03 사용자 승인으로 Opus 한도 대기 후속 한 단계만 분리해 진행한다. 부모 CI `37125220644`는 SUCCESS, 필수 Opus 제품 검토는 미완료다. **로컬 구현·검증 완료 / 독립 검토 대기.** Sol 제품 UI·Astra 상태/테스트·총괄 DTO/지원 여부 보완으로 소스 구현과 전체 로컬 검사를 마쳤다. 제품 커밋은 DTO `d5d5a41`·UI `0c415fa`이고 [초안 PR #20](https://github.com/yurowa90/researchtrace/pull/20)은 부모 브랜치 `codex/3-2-student-file-api` 기준 draft다. 최종 HEAD CI 상태는 [PR #20 Checks](https://github.com/yurowa90/researchtrace/pull/20/checks)를 정본으로 확인하며 Opus 독립 검토는 미실행이다. 자식은 draft로 유지하고 부모 검토·병합 이후 main retarget·검사/최종 CI를 갱신한다.
+
+**관리자 목록 DTO 보완:** 기존 목록 응답의 import 필수 fingerprint 누락을 확인해 `StudentFileSourceResult` 각 항목에 `source {fingerprint, name, path, bytes}`를 제공하도록 최소 보완한다. 내부 root/config/pathIds·권한·저장 구조는 바꾸지 않는다. 가상 회귀 `tests/trace-student-import-view` 3건은 1pass/2fail → 3pass이며 부모는 동결 유지, 보완은 자식 API·통합 독립 검토에 포함한다. 이 결과는 UI·전체 검사 통과를 뜻하지 않는다.
+
+**최종 로컬 검사:** 새 브라우저 **8/8**, DTO **3/3**(선 실행1통과2실패), import 회귀 **90/90** 통과. `fnm` 지정 Node의 `pnpm check:release` **exit 0**: 서버 **1221/1221**, 브라우저 **63/63**, 엄격 lint·format·typecheck, 레거시/Google/D1 빌드·Google/D1 산출물 검사 모두 통과했다. 1차 옛 auth mock의 경로 단언에서 발생한 unhandled event·파일 실패는 수정 후 해결했다. 모바일 표 가로 넘침 검사 포함 학교 브라우저 **55/55**도 별도 통과했고 가상 캡처 6장을 생성하고 그중 5장을 직접 확인했다. Google/D1 Wrangler dry-run은 각각 **exit 0**이며 실제 배포·앱 반영은 하지 않았다. manifest 6파일/SHA 검증은 기존 가상 서버 테스트의 결과이며 실제 개인화 패키지 생성·조회는 하지 않았다.
+
+**지원 여부 보완:** D1에서 capabilities가 false이면 PDF 연결 해제 버튼을 숨기는 provider를 추가했다. 탭당 1회 조회하며 미리보기 권한에서는 노출하지 않는다. 역할/예산 예외를 추가하지 않았다.
+
+UI 완료 확인 목록(로컬 검사 완료, 독립 검토·최종 PR/CI와 대조 후 확정):
+
+- [ ] 관리자에게만 메뉴·가져오기·해제 동작을 제공하고 교사·학생·학생 미리보기·교사 시험판의 노출을 막는다.
+- [ ] capabilities 사용 불가와 조회 오류·재시도·로딩을 구분하고 세션/관점 변경 시 이전 응답·선택·진행 표시가 섞이지 않는다.
+- [ ] 탐색 시작·취소·재개와 완료 scan의 전체 분류 결과·상태별 건수를 표시한다.
+- [ ] `exact`만 일괄 선택하고 수동 학생 지정·명시적 확인, 학년도·지문 변경 거부를 정해진 API로 처리한다.
+- [ ] 순차 가져오기 중단·같은 작업 번호 재개·응답 유실 재시도·중복 방지·논리 해제를 확인한다.
+- [ ] 명부에 없는 후보의 묶음 등록은 관리자 검토를 거치며 이름·원본 등 정보를 허용된 화면 밖에 노출하지 않는다.
+- [ ] 가상 브라우저·관련 회귀·전체 검사·산출물 검사 결과와 API/UI/통합 독립 검토 범위를 각각 기록한다.
+- [ ] 부모 수정 반영·부모 먼저 병합·자식 main retarget 후 최종 HEAD CI를 확인한다.
+
+한계·승인: 정해진 API를 사용한다. 기존 API 소비에 필요한 최소 DTO 누락 보완은 자식 diff에 명시하고 API·통합 검토에 포함한다. 인증·스키마·저장소 재설계와 새 ★ 선 테스트 생략을 승인한 것이 아니다. 부모의 900명 가상 요청 계수나 3-2 CI는 UI 성공·실제 Google quota/CPU·설치/배포·실학생 자료 검증을 대신하지 않는다. 개인화된 비공개 패키지는 계속 사용자가 직접 만든다. 기존 도구가 지원하는 비밀값 없는 가상 dry-run·일반 manifest 검사는 그 결과 범위만 기록할 수 있다. 실제 패키지 설치·Worker 배포·비밀값·실자료·결제는 별도 승인을 유지한다.
 
 범위: `app/school/student-drive-import.tsx`와 `portal.tsx` 연결. 탐색 반복·중단·재개, 상태별 후보 표, `exact` 일괄 선택과 확인 단계, 검토 항목 수동 지정, 순차 가져오기 재개, 명부에 없는 항목의 묶음 등록 연결, 학생부 PDF 탭의 해제 버튼. 이어서 배포 묶음(패키지 생성, Worker 빌드·dry-run)을 준비한다.
 
