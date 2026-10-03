@@ -21,12 +21,16 @@ type Plan = ReturnType<typeof planRegistration>;
 export function StudentRegisterPanel({
   disabled,
   reload,
+  initial,
+  onComplete,
 }: {
   disabled: boolean;
   reload: () => Promise<void>;
+  initial?: { year: number; paste: string };
+  onComplete?: () => Promise<void>;
 }) {
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [paste, setPaste] = useState("");
+  const [year, setYear] = useState(initial?.year ?? new Date().getFullYear());
+  const [paste, setPaste] = useState(initial?.paste ?? "");
   const [number, setNumber] = useState("");
   const [name, setName] = useState("");
   const [classGroups, setClassGroups] = useState(true);
@@ -112,6 +116,7 @@ export function StudentRegisterPanel({
         await reload();
       }
       setMessage("학생 등록을 완료했습니다. 인증키 발급 전에는 로그인할 수 없습니다.");
+      await onComplete?.();
     } catch (error) {
       setMessage(
         (error as Error).message +

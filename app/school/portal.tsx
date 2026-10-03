@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { KeySlips, openKeySlips } from "./key-slips";
 import { StudentRegisterPanel } from "./student-register-panel";
+import { StudentDriveImport, StudentFileActions, StudentFileDetach } from "./student-drive-import";
 import { PilotFeedback } from "./pilot-feedback";
 import { DocumentReview } from "./document-review";
 import { ReviewSheetImport } from "./review-sheet-import";
@@ -555,6 +556,14 @@ export function SchoolPortal({
                   <p>현재 배정된 학생이 없습니다. 관리자에게 배정을 요청하세요.</p>
                 )}
               </section>
+              {admin && !preview && !pilot && (
+                <StudentDriveImport
+                  students={view.students}
+                  directoryRevision={view.directoryRevision}
+                  disabled={busy || view.maintenance}
+                  reload={load}
+                />
+              )}
               {admin && !preview && <AdminPanel view={view} busy={busy} save={save} run={run} />}
             </>
           ) : (
@@ -651,21 +660,34 @@ export function SchoolPortal({
                       사용할 자료는 별도 시트 양식으로 등록하세요.
                     </p>
                     <h3>등록된 PDF ({view.document?.files.length || 0})</h3>
-                    {view.document?.files.length ? (
-                      view.document.files.map((f) => (
-                        <p key={f.id}>
-                          <a
-                            href={`/api/trace/files?student=${view.student!.id}&id=${f.id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {f.year}학년도 · {f.name} ({(f.bytes / 1024 / 1024).toFixed(1)}MB)
-                          </a>
-                        </p>
-                      ))
-                    ) : (
-                      <p>아직 등록된 학생부 PDF가 없습니다.</p>
-                    )}
+                    <StudentFileActions
+                      key={view.student!.id + ":" + String(preview)}
+                      enabled={Boolean(admin && !preview && !pilot)}
+                    >
+                      {view.document?.files.length ? (
+                        view.document.files.map((f) => (
+                          <div key={f.id}>
+                            <a
+                              href={`/api/trace/files?student=${view.student!.id}&id=${f.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {f.year}학년도 · {f.name} ({(f.bytes / 1024 / 1024).toFixed(1)}MB)
+                            </a>
+                            {admin && !preview && !pilot && (
+                              <StudentFileDetach
+                                studentId={view.student!.id}
+                                file={f}
+                                disabled={busy || view.maintenance}
+                                reload={load}
+                              />
+                            )}
+                          </div>
+                        ))
+                      ) : (
+                        <p>아직 등록된 학생부 PDF가 없습니다.</p>
+                      )}
+                    </StudentFileActions>
                   </section>
                 ) : studentTab === "review" && !student && !preview ? (
                   <>

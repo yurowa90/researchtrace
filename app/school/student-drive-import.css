@@ -1,0 +1,42 @@
+.trace-drive-import {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trace-drive-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.trace-drive-table {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid #d8e8e3;
+  border-radius: 10px;
+}
+.trace-drive-table table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.trace-drive-table caption {
+  padding: 12px;
+  text-align: left;
+}
+.trace-drive-table th,
+.trace-drive-table td {
+  padding: 12px;
+  border-top: 1px solid #d8e8e3;
+  vertical-align: top;
+}
+.trace-drive-table th {
+  background: #edf7f3;
+}
+.trace-drive-table small {
+  display: block;
+  color: #52766d;
+}
+.trace-drive-detach {
+  margin: 8px 0 18px;
+}
