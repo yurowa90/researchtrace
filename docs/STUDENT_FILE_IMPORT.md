@@ -260,7 +260,7 @@
 
 병합 기록: 선 테스트 17/17 통과, 가상 자료 추가 단언(20MB 경계, 입력 불변성·결정성, 삭제·미지원 우선순위와 중복 제외, 과거 학년도·졸업생 연결 ID 비노출, 잘못된 파일명), lint·typecheck·학교 빌드·산출물 검사 통과([개발 인계](DEVELOPMENT_HANDOFF.md)). 구현은 종합 본문과 두 군데 다르다. 본문의 상태 목록에 없던 `unsupported`를 `excluded`와 나눠 두었고(선 테스트 목록에는 "excluded 또는 unsupported"로 적혀 있었다), 폴더를 읽지 못한 `exact`를 허용하면서 `folderUnknown`으로 센다(§2.3의 2번).
 
-### 3-1 Apps Script `trace.studentFiles`와 harness 테스트
+### 3-1 Apps Script `trace.studentFiles`와 harness 테스트 — 소스 구현·로컬 검증 완료
 
 범위: `google/SchoolStudentFiles.gs`(capabilities·scan·list·copy), `SchoolStore.gs`의 분기·쓰기 판정·시트 라우팅·`_trace_blobs` helper, 패키지 목록, `checkGoogleConfig` 선택 키, harness 로드 목록, release 테스트 파일 수. 가상 트리로만 시험한다. §2.3의 1번은 소유자 전용으로 결정했다. 원본·조상 검사는 실패 시 닫으며, 시작 당시 원본 루트를 작업과 개별 원본 행에 기록해 설정 변경으로 과거 원본이 섞이지 않게 한다.
 
@@ -277,6 +277,8 @@
 - 배포 패키지는 `.gs` 5개 + `appsscript.json`의 6개 파일과 해시 manifest다. `studentSourceFolderId`는 선택 설정이며 미설정은 기존 기능을 막지 않는다. 설정 저장 후 `setupTrace` → `setupTraceSchool`을 실행해야 요청 설정과 새 시트가 반영된다. 설정·권한 경계·새 시트가 준비되지 않았으면 capabilities는 사용 불가이며 scan-start는 작업 상태를 쓰기 전에 거부한다. `GOOGLE_ERROR`·`DRIVE_ACCESS_CHECK_FAILED` 조회 오류는 capabilities에서 사용 불가로 숨기지 않고 호출자에게 돌려준다. 2026-10-03 승인 보완에서 학생 전용 메타데이터 조회의 HTTP 404는 `MISSING_FILE`로 분류해 capabilities가 사용 불가를 반환하도록 했다. 429·5xx는 `GOOGLE_ERROR`를 유지하고 공통 자료실 래퍼는 바꾸지 않았다. 3-2/3-3은 설정 사용 불가와 재시도 오류를 구분해야 한다. 설치는 이번 로컬 구현과 별개다.
 
 **2026-10-03 승인 보완 (`a778b11`):** 없는 루트의 404 분류, 잘못된 큐 `[null]` 등 즉시 거부, 여러 프레임 테스트의 고정 시계 적용을 마쳤다. 손상 큐는 Drive 조회·진행 상태 저장 전에 `INVALID_STATE`로 거부하며, 별도 시간 예산 만료 검사도 유지한다. 대상 31개·관련 회귀 154개·전체 서버 1082개·화면 55개 검사가 통과했다. Opus 추가 검토 1회는 승인된 세 수정의 차단 결함이 없다고 판정했다. 후속 의견과 처리 상태는 [개발 인계](DEVELOPMENT_HANDOFF.md)에 남긴다. 사후 조상 조회 중복 최적화는 이번 승인 범위에서 제외했고, 시간 예산은 전체 실행 시간 상한이 아니다.
+
+**2026-10-03 최종 가드 보완 (`2e2baa1`):** HTTP 200 메타데이터 본문은 JSON 파싱·객체 형태·요청 ID 정확 일치를 검사한다. 실행 중 작업의 stage·done(0 이상 정수)·markRow(2 이상 정수)는 Drive I/O 전에 검사하고 손상 상태를 즉시 거부한다. 취소는 유지한다. 선 테스트 `835a97f`는 49개 중 4개 통과·45개 실패였고, 구현 후 대상·인접 회귀 **203/203**과 `pnpm check:release`(서버 **1131/1131**, 화면 **55/55**, lint·format·typecheck·세 모드 빌드·학교 산출물 검사, **exit 0**)를 통과했다. 실제 Opus 5.5/medium 추가 검토 1회는 PASS·차단 결함 없음으로 판정했다. 최종 HEAD CI·실제 병합 SHA는 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)의 Checks·병합 기록·후속 PR 설명을 확인한다. Codex 총괄이 병합을 자체 판단하며 추가 사용자 승인은 필요 없다. 다음은 3-2 API이고, 실제 Google 검증·Apps Script 설치·Worker 배포·실학생 자료 작업은 이 결과에 포함하지 않는다. 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다.
 
 가상 규모 비교(2026-10-02): 같은 3개 학년 × 10개 반 × 학생별 폴더 30개, PDF 900개에서 `scan-start`부터 완료까지 계수했다.
 
