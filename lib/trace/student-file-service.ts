@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { hash } from "./crypto";
 import { requireAdmin } from "./access";
-import { classifyStudentSources } from "./student-files";
+import { classifyStudentSources, type StudentFileSourceResult } from "./student-files";
 import {
   Conflict,
   TraceError,
@@ -210,7 +210,11 @@ async function sourceSet(
   return { sources, snapshot: snapshot!, documents, students, classification };
 }
 
-export async function studentFileSources(store: Store, actor: Account, year: number) {
+export async function studentFileSources(
+  store: Store,
+  actor: Account,
+  year: number,
+): Promise<StudentFileSourceResult> {
   z.number().int().min(2000).max(2100).parse(year);
   const meta = await metadata(store, actor),
     data = await sourceSet(store, actor, meta, year);
@@ -219,7 +223,22 @@ export async function studentFileSources(store: Store, actor: Account, year: num
     meta.rows.map((r) => r.key),
   );
   if (fresh.some((r, i) => r.revision !== meta.rows[i].revision)) throw new Conflict();
-  return data.classification;
+  const byId = new Map(data.sources.map((source) => [source.id, source]));
+  return {
+    ...data.classification,
+    items: data.classification.items.map((item) => {
+      const source = byId.get(item.sourceId)!;
+      return {
+        ...item,
+        source: {
+          fingerprint: source.fingerprint,
+          name: source.name,
+          path: [...source.path],
+          bytes: source.bytes,
+        },
+      };
+    }),
+  };
 }
 
 async function replay(store: Store, meta: Awaited<ReturnType<typeof metadata>>, digest: string) {
