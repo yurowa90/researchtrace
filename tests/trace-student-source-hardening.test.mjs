@@ -482,3 +482,151 @@ test("deadline expiry stops another frame and leaves queued work for the next st
   assert.equal(x.row(x.made[0]).value, null);
   assert.equal(step(x, id).done, 1);
 });
+
+const sheetSnapshot = (x) =>
+  structuredClone(
+    [...x.h.books.values()].flatMap((book) =>
+      [...book.sheets.values()].map((sheet) => sheet.cells),
+    ),
+  );
+
+test("invalid HTTP 200 student metadata fails explicitly without state or source writes", async (t) => {
+  const cases = [
+    ["null", () => "null"],
+    ["boolean", () => "true"],
+    ["number", () => "7"],
+    ["string", () => '"synthetic"'],
+    ["array", () => "[]"],
+    ["empty object", () => "{}"],
+    ["missing ID", (good) => JSON.stringify({ ...good, id: undefined })],
+    ["null ID", (good) => JSON.stringify({ ...good, id: null })],
+    ["numeric ID", (good) => JSON.stringify({ ...good, id: 42 })],
+    ["empty ID", (good) => JSON.stringify({ ...good, id: "" })],
+    ["invalid ID", (good) => JSON.stringify({ ...good, id: "../synthetic" })],
+    ["different ID", (good) => JSON.stringify({ ...good, id: "different-valid-id" })],
+    ["malformed JSON", () => "{not-json"],
+  ];
+  for (const [label, body] of cases) {
+    await t.test(label, async () => {
+      const x = await sourceFixture({ files: 1 }),
+        id = randomUUID();
+      start(x, id);
+      const good = x.h.context.traceStudentMeta(x.source.id),
+        text = body(good),
+        before = sheetSnapshot(x),
+        sourceBefore = x.snapshot(),
+        fetch = x.h.context.UrlFetchApp.fetch;
+      let batches = 0;
+      x.h.context.UrlFetchApp.fetch = (url, options) => {
+        if (options.method === "post" && url.endsWith(":batchUpdate")) batches++;
+        if (url.includes("/files/" + x.source.id + "?"))
+          return { getResponseCode: () => 200, getContentText: () => text };
+        return fetch(url, options);
+      };
+      assert.throws(
+        () => x.h.context.traceStudentMeta(x.source.id),
+        (error) => error.message === "INVALID_STATE",
+      );
+      assert.deepEqual(x.admin({ action: "capabilities" }), { available: false });
+      assert.throws(
+        () => start(x),
+        (error) => error.message === "INVALID_STATE",
+      );
+      assert.throws(
+        () => step(x, id),
+        (error) => error.message === "INVALID_STATE",
+      );
+      assert.equal(batches, 0);
+      assert.deepEqual(sheetSnapshot(x), before);
+      assert.deepEqual(x.snapshot(), sourceBefore);
+    });
+  }
+});
+
+test("invalid running scan counters reject before Drive or batch writes and remain cancellable", async (t) => {
+  const invalid = [undefined, null, "2", 1.5, -1, Number.MAX_SAFE_INTEGER + 1];
+  for (const stage of ["scan", "mark"]) {
+    for (const field of ["done", "markRow"]) {
+      const values = field === "markRow" ? [...invalid, 0, 1] : invalid;
+      for (const [index, value] of values.entries()) {
+        await t.test(stage + "/" + field + "/" + index, async () => {
+          const x = await sourceFixture({ files: 1 }),
+            id = randomUUID();
+          start(x, id);
+          const row = x.h.context.traceRead(x.h.config, "student-scan/" + id);
+          row.value.stage = stage;
+          if (stage === "mark") row.value.queue = [];
+          if (value === undefined) delete row.value[field];
+          else row.value[field] = value;
+          await x.h.store.commit({ id: randomUUID(), changes: [row] });
+          const before = sheetSnapshot(x),
+            sourceBefore = x.snapshot(),
+            meta = x.h.context.traceStudentMeta,
+            fetch = x.h.context.UrlFetchApp.fetch;
+          let metadata = 0,
+            batches = 0;
+          x.h.context.traceStudentMeta = (fileId) => {
+            metadata++;
+            return meta(fileId);
+          };
+          x.h.context.UrlFetchApp.fetch = (url, options) => {
+            if (options.method === "post" && url.endsWith(":batchUpdate")) batches++;
+            return fetch(url, options);
+          };
+          assert.throws(
+            () => step(x, id),
+            (error) => error.message === "INVALID_STATE",
+          );
+          assert.equal(metadata, 0);
+          assert.equal(batches, 0);
+          assert.deepEqual(sheetSnapshot(x), before);
+          assert.deepEqual(x.snapshot(), sourceBefore);
+          assert.equal(x.admin({ action: "scan-cancel", id }).status, "cancelled");
+        });
+      }
+    }
+  }
+});
+
+test("invalid running scan stage rejects before Drive lookup and remains cancellable", async (t) => {
+  for (const [index, stage] of [undefined, null, "invalid-stage", 7].entries()) {
+    await t.test(String(index), async () => {
+      const x = await sourceFixture(),
+        id = randomUUID();
+      start(x, id);
+      const row = x.h.context.traceRead(x.h.config, "student-scan/" + id);
+      if (stage === undefined) delete row.value.stage;
+      else row.value.stage = stage;
+      await x.h.store.commit({ id: randomUUID(), changes: [row] });
+      const before = sheetSnapshot(x),
+        meta = x.h.context.traceStudentMeta;
+      let metadata = 0;
+      x.h.context.traceStudentMeta = (fileId) => {
+        metadata++;
+        return meta(fileId);
+      };
+      assert.throws(
+        () => step(x, id),
+        (error) => error.message === "INVALID_STATE",
+      );
+      assert.equal(metadata, 0);
+      assert.deepEqual(sheetSnapshot(x), before);
+      assert.equal(x.admin({ action: "scan-cancel", id }).status, "cancelled");
+    });
+  }
+});
+
+test("valid integer counters still complete the mark phase and mark prior sources absent", async () => {
+  const x = await sourceFixture({ files: 3 }),
+    id = randomUUID();
+  x.scan();
+  start(x, id);
+  const row = x.h.context.traceRead(x.h.config, "student-scan/" + id);
+  row.value.stage = "mark";
+  row.value.queue = [];
+  row.value.done = 0;
+  row.value.markRow = 2;
+  await x.h.store.commit({ id: randomUUID(), changes: [row] });
+  assert.equal(step(x, id).status, "complete");
+  assert.ok(x.made.every((file) => x.row(file).value.present === false));
+});
