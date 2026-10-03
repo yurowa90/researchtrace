@@ -29,7 +29,7 @@ test("source root and all TRACE resources reject file roots, malformed ancestry 
   }
   const missing = await sourceFixture({ files: 1 });
   missing.drive.omitParents = true;
-  assert.deepEqual(missing.admin({ action: "capabilities" }), { available: true });
+  assert.deepEqual(missing.admin({ action: "capabilities" }), { available: true, version: 2 });
   missing.scan();
   assert.equal(missing.copy(missing.made[0]).bytes, missing.made[0].bytes.length);
   const workbook = await sourceFixture();
