@@ -11,7 +11,7 @@
 3. [공통 작업 규칙](AGENTS.md): 협업 방식, 개인정보 보호, 검사와 변경 범위. [CLAUDE.md](CLAUDE.md)는 이 문서들을 연결한다.
 4. [연구·개발 협업 절차](docs/AGENT_WORKFLOW.md): Codex 총괄, GPT-6.1 Sol 기본 구현·GPT-6 Astra 필요 시 배정, 별도 공식 Claude Code 새 세션의 Claude Opus 5.5 독립 검토와 인증 확인. [지시·검토 양식](docs/AGENT_TASK_TEMPLATES.md)을 함께 쓴다.
 
-**공동 작업 기준:** 최신 원격 `main`에서 항목별 브랜치를 만든다. W-1의 분기 기준 `main`은 `ba2b613`이며 협업 방식 전환은 [PR #17](https://github.com/yurowa90/researchtrace/pull/17)에 기록한다. 이후에는 실제 원격 커밋과 [로드맵](docs/ROADMAP.md)을 다시 확인한다. 다른 worktree의 미커밋 변경은 자동 공유되지 않는다.
+**공동 작업 기준:** 최신 원격 `main`에서 항목별 브랜치를 만들고 PR로 병합한다. 작업 상태·최종 HEAD CI·병합 커밋은 해당 PR과 [로드맵](docs/ROADMAP.md)을 확인한다. 다른 worktree의 미커밋 변경은 자동 공유되지 않는다.
 
 ## 현재 구조와 과거 구조
 
@@ -52,7 +52,7 @@ flowchart LR
 | 공통 로그인·명부·학번 자동 입력·그룹 | 로컬 구현 및 기존 Google 학교 배포 기록이 있다. 사용자 로그인 성공도 확인했으나 장기 안정성과 전체 계정 검증을 뜻하지 않는다. |
 | 공동 서류평가·표·그래프·근거·기록 지도 | 학교 코드와 가상 자료 검사, 별도 교사 시험판 기록이 있다. 세부 범위는 [평가](docs/MOCK_DOCUMENT_REVIEW.md)·[기록 지도](docs/RECORD_MAP.md) 문서를 본다. |
 | 학생부 PDF 독립 탭 | 로컬 UI 및 관련 브라우저 검사 통과. 이 탭의 운영 배포 완료는 아직 확인되지 않았다. 기존 PDF 보관 API와 별개로 구분한다. |
-| 기존 Drive 학생부 자동 가져오기 | **미완성.** 원본 폴더·2026학년도 기준은 확인했으며 API 초안은 배포본에서 제거했다(복원 위치는 개발 인계 §4.2 참고). 가져오기 화면과 Apps Script 처리 구현·검증이 남아 있다. |
+| 기존 Drive 학생부 자동 가져오기 | **미완성.** 원본 폴더·2026학년도 기준은 확인했으며 API 초안은 배포본에서 제거했다(복원 위치는 개발 인계 §4.2 참고). 3-1 Apps Script 백엔드는 소스 구현·가상 자료 검증을 마쳤으며, 최종 HEAD CI·병합 SHA는 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)을 확인한다. 다음은 3-2 API·학생별 첨부 연결과 3-3 관리자 화면이다. 실제 Google 검증·운영 설치·배포는 미실행이며 [개발 인계](docs/DEVELOPMENT_HANDOFF.md)를 따른다. |
 | PDF 내용 자동 추출·성적/활동 자동 채우기 | 현재 제공하지 않는다. 파일 보관과 [구조화 시트 등록](docs/REVIEW_SHEETS.md)은 별개다. |
 | 실제 자료 D1 이전 | 보류. 가상 자료 검증과 운영 전환을 구분한다. |
 
@@ -66,7 +66,7 @@ flowchart LR
 | 학교 서버 API | `app/api/trace/` |
 | 인증·서버 권한·도메인 모델 | `lib/trace/auth.ts`, `lib/trace/access.ts`, `lib/trace/model.ts`, `lib/trace/service.ts` |
 | 저장소 선택·Google 요청 | `lib/trace/http.ts`, `lib/trace/config.ts`, `lib/trace/store.ts`, `lib/trace/google-response.ts` |
-| Google 서버 처리 | `google/Code.gs`, `google/SchoolStore.gs`, `google/SchoolLibrary.gs`, `google/SchoolBackup.gs` |
+| Google 서버 처리 | `google/Code.gs`, `google/SchoolStore.gs`, `google/SchoolLibrary.gs`, `google/SchoolBackup.gs`, `google/SchoolStudentFiles.gs` |
 | D1 후보·Drive | `lib/trace/d1-*.ts`, `lib/trace/drive.ts`, `migrations/trace-school/` |
 | 서류평가·근거·기록 지도 | `app/school/document-review.tsx`, `app/school/review-evidence.tsx`, `app/school/record-map.tsx`, `lib/trace/review-*.ts`, `lib/trace/record-map-*.ts` |
 | 모드별 실행·빌드 | `scripts/school-framework.mjs`, `scripts/run-framework.mjs`, `vite.config.ts` |

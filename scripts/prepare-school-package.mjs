@@ -27,6 +27,7 @@ export async function preparePackage(config, output) {
     "SchoolStore.gs",
     "SchoolBackup.gs",
     "SchoolLibrary.gs",
+    "SchoolStudentFiles.gs",
     "appsscript.json",
   ]) {
     let source = await readFile(new URL("../google/" + name, import.meta.url), "utf8");

@@ -46,6 +46,14 @@ export function checkGoogleConfig(config) {
   for (const key of ids) if (!/^[A-Za-z0-9_-]{20,100}$/.test(config[key] || "")) errors.push(key);
   if (new Set([config.folderId, ...ids.map((k) => config[k])]).size !== 6)
     errors.push("resource IDs must be distinct");
+  if (
+    Object.hasOwn(config, "studentSourceFolderId") &&
+    (typeof config.studentSourceFolderId !== "string" ||
+      !/^[A-Za-z0-9_-]{20,100}$/.test(config.studentSourceFolderId) ||
+      placeholder(config.studentSourceFolderId) ||
+      [config.folderId, ...ids.map((k) => config[k])].includes(config.studentSourceFolderId))
+  )
+    errors.push("studentSourceFolderId");
   return errors;
 }
 export function checkSettings(v, { phase = "before-bootstrap", config } = {}) {
