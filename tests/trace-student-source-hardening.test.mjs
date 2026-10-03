@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { sourceFixture, singleFrameStep } from "./trace-student-source-fixture.mjs";
+import vm from "node:vm";
+import { sourceFixture, singleFrameStep, fixedClock } from "./trace-student-source-fixture.mjs";
 import { traceHarness } from "./trace-script-harness.mjs";
 
 const start = (x, id = randomUUID(), year = 2026) => x.admin({ action: "scan-start", id, year });
@@ -200,6 +201,7 @@ test(
   { timeout: 60000 },
   async (t) => {
     const x = await sourceFixture();
+    t.after(fixedClock(x));
     x.klass.parent = x.drive.id;
     x.grade.parent = x.drive.id;
     for (let grade = 1; grade <= 3; grade++) {
@@ -357,9 +359,10 @@ test("older source rows with missing or malformed paths require a new scan", asy
   assert.equal(x.copy(file).bytes, file.bytes.length);
 });
 
-test("empty-folder work is capped by frame budget and request memo is never reused", async () => {
+test("empty-folder work is capped by frame budget and request memo is never reused", async (t) => {
   const x = await sourceFixture(),
     id = randomUUID();
+  t.after(fixedClock(x));
   x.grade.parent = x.drive.id;
   for (let i = 0; i < 50; i++) x.source.createFolder("빈 폴더" + i);
   start(x, id);
@@ -376,7 +379,7 @@ test("empty-folder work is capped by frame budget and request memo is never reus
   assert.throws(() => step(x, id), /PRIVATE_STORAGE_REQUIRED/);
 });
 
-test("later-frame I/O cannot invalidate an earlier folder before the shared commit", async () => {
+test("later-frame I/O cannot invalidate an earlier folder before the shared commit", async (t) => {
   const x = await sourceFixture(),
     otherGrade = x.source.createFolder("1학년"),
     otherClass = otherGrade.createFolder("1반"),
@@ -384,6 +387,7 @@ test("later-frame I/O cannot invalidate an earlier folder before the shared comm
     second = x.pdf("10101 가상학생.pdf", otherClass),
     id = randomUUID(),
     meta = x.h.context.traceStudentMeta;
+  t.after(fixedClock(x));
   start(x, id);
   x.h.context.traceStudentMeta = (fileId) => {
     const live = meta(fileId);
@@ -394,4 +398,87 @@ test("later-frame I/O cannot invalidate an earlier folder before the shared comm
   assert.equal(x.row(first).value, null);
   assert.equal(x.row(second).value, null);
   assert.equal(x.admin({ action: "scan-status", id }).done, 0);
+});
+
+test("missing source HTTP metadata is unavailable while throttling and server errors remain retryable", async () => {
+  const missing = await sourceFixture();
+  missing.h.files.delete(missing.source.id);
+  assert.deepEqual(missing.admin({ action: "capabilities" }), { available: false });
+  assert.throws(
+    () => start(missing),
+    (error) => error.message === "MISSING_FILE",
+  );
+  assert.equal(missing.keys("student-scan/").length, 0);
+  for (const status of [429, 500, 503]) {
+    const x = await sourceFixture(),
+      fetch = x.h.context.UrlFetchApp.fetch;
+    x.h.context.UrlFetchApp.fetch = (url, options) => {
+      if (url.includes("/files/" + x.source.id + "?"))
+        return { getResponseCode: () => status, getContentText: () => "synthetic error body" };
+      return fetch(url, options);
+    };
+    assert.throws(() => x.admin({ action: "capabilities" }), /GOOGLE_ERROR/);
+  }
+});
+
+test("corrupted durable queue rejects before traversal instead of spinning past a VM bound", async (t) => {
+  const x = await sourceFixture(),
+    id = randomUUID();
+  t.after(fixedClock(x));
+  start(x, id);
+  x.h.context.queueConfig = x.h.config;
+  x.h.context.queueJobId = id;
+  const validFrame = x.h.context.traceRead(x.h.config, "student-scan/" + id).value.queue[0],
+    meta = x.h.context.traceStudentMeta;
+  let metadata = 0;
+  x.h.context.traceStudentMeta = (fileId) => {
+    metadata++;
+    return meta(fileId);
+  };
+  for (const queue of [
+    [null],
+    null,
+    false,
+    0,
+    "",
+    42,
+    "invalid",
+    {},
+    [false],
+    [0],
+    [""],
+    [42],
+    ["invalid"],
+    [{}],
+    [[]],
+    [null, validFrame],
+  ]) {
+    const row = x.h.context.traceRead(x.h.config, "student-scan/" + id);
+    row.value.queue = queue;
+    await x.h.store.commit({ id: randomUUID(), changes: [row] });
+    const revision = x.h.context.traceRead(x.h.config, row.key).revision;
+    assert.throws(
+      () =>
+        vm.runInContext(
+          'traceStudentScan(queueConfig,{action:"scan-step",id:queueJobId})',
+          x.h.context,
+          { timeout: 100 },
+        ),
+      (error) => error.message === "INVALID_STATE",
+    );
+    assert.equal(metadata, 0, "damaged queue must reject before Drive metadata I/O");
+    assert.equal(x.h.context.traceRead(x.h.config, row.key).revision, revision);
+  }
+});
+
+test("deadline expiry stops another frame and leaves queued work for the next step", async (t) => {
+  const x = await sourceFixture({ files: 1 }),
+    id = randomUUID();
+  t.after(fixedClock(x));
+  start(x, id);
+  assert.equal(singleFrameStep(x, id).done, 0);
+  const job = x.h.context.traceRead(x.h.config, "student-scan/" + id).value;
+  assert.equal(job.queue.at(-1).id, x.grade.id);
+  assert.equal(x.row(x.made[0]).value, null);
+  assert.equal(step(x, id).done, 1);
 });

@@ -3,14 +3,30 @@ import { randomUUID } from "node:crypto";
 import { traceHarness } from "./trace-script-harness.mjs";
 import { fixture } from "./trace-fixture.mjs";
 
+// Freeze only the Apps Script clock. Request timestamps still come from the
+// harness host clock; the test remains within the signed request's time window.
+export function fixedClock(x) {
+  const original = x.h.context.Date,
+    epoch = Date.now();
+  x.h.context.Date = class extends Date {
+    static now() {
+      return epoch;
+    }
+  };
+  return () => {
+    x.h.context.Date = original;
+  };
+}
+
 // Advance the clock after one frame's I/O so queued-folder tests can inspect
 // unprocessed work without relying on the normal number of frames per step.
 export function singleFrameStep(x, id) {
-  const original = x.h.context.Date;
+  const original = x.h.context.Date,
+    epoch = Date.now();
   let calls = 0;
   x.h.context.Date = class extends Date {
     static now() {
-      return Date.now() + calls++ * 5000;
+      return epoch + calls++ * 5000;
     }
   };
   try {

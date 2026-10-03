@@ -3,7 +3,13 @@ function traceStudentIds(config){return ['folderId','spreadsheetId','recordsFold
 function traceStudentConfig(config){return traceHashText(JSON.stringify([config.studentSourceFolderId,config.ownerEmail,...traceStudentIds(config)]));}
 function traceStudentMeta(id){
   if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(id))fail('INVALID_STATE');
-  const file=traceLibraryDrive('/'+encodeURIComponent(id)+'?fields='+encodeURIComponent(traceLibraryFields()+',driveId,owners(emailAddress),capabilities(canCopy)'));
+  // Classify absence only for student-source metadata; library RPC semantics
+  // stay unchanged and throttling/server failures must remain retryable.
+  const response=UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?fields='+encodeURIComponent(traceLibraryFields()+',driveId,owners(emailAddress),capabilities(canCopy)'),{
+    method:'get',headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
+  if(response.getResponseCode()===404)fail('MISSING_FILE');
+  if(response.getResponseCode()!==200)fail('GOOGLE_ERROR');
+  const file=JSON.parse(response.getContentText());
   if(file.parents===undefined)file.parents=[];
   if(!Array.isArray(file.parents)||file.parents.length>1||file.parents.some(p=>typeof p!=='string'||!p))fail('INVALID_STATE');
   return file;
@@ -52,6 +58,9 @@ function traceStudentUnder(config,id,path,pathIds,memo){
 function traceStudentPublic(job){return{id:job.id,status:job.status,stage:job.stage,year:job.year,done:job.done};}
 function traceStudentBound(config,job){if(job.rootId!==config.studentSourceFolderId||job.configHash!==traceStudentConfig(config))fail('CONFLICT');}
 function traceStudentSmall(value){if(JSON.stringify(value).length>30000)fail('STORAGE_LIMIT');}
+function traceStudentFrame(folder){
+  if(!folder||typeof folder!=='object'||Array.isArray(folder)||typeof folder.id!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(folder.id)||typeof folder.token!=='string'||!Array.isArray(folder.path)||!Array.isArray(folder.pathIds)||folder.path.length!==folder.pathIds.length||folder.path.length>8||folder.path.some(p=>typeof p!=='string')||folder.pathIds.some(p=>typeof p!=='string'||!p))fail('INVALID_STATE');
+}
 function traceStudentScan(config,input){
   const key='student-scan/'+input.id,row=traceRead(config,key),state=traceRead(config,'student-files-state');let job=row.value;
   if(input.action==='scan-start'){
@@ -73,6 +82,10 @@ function traceStudentScan(config,input){
     if(state.value?.scanId===job.id)changes.push({key:state.key,revision:state.revision,value:{scanId:job.id,rootId:job.rootId,status:job.status}});
   }else if(input.action==='scan-step'){
     if(state.value?.scanId!==job.id)fail('CONFLICT');
+    if(job.stage==='scan'){
+      if(!Array.isArray(job.queue)||job.queue.length>500)fail('INVALID_STATE');
+      job.queue.forEach(traceStudentFrame);
+    }
     const memo=new Map();traceStudentRoot(config,memo);
     if(job.stage==='scan'){
       // Budgets count all children, including folders and skipped native files.
@@ -80,6 +93,7 @@ function traceStudentScan(config,input){
       const deadline=Date.now()+1500,postChecks=[];let examined=0,frames=0;
       while(job.queue.length&&examined<20&&frames<20&&(frames===0||Date.now()<deadline)){
       const folderIndex=job.queue.length-1,folder=job.queue[folderIndex];
+      traceStudentFrame(folder);
       if(folder){frames++;
         const live=traceStudentUnder(config,folder.id,folder.path,folder.pathIds,memo);
         if(live.mimeType!=='application/vnd.google-apps.folder'||folder.parentId&&live.parents[0]!==folder.parentId)fail('INVALID_STATE');
@@ -190,7 +204,7 @@ function traceStudentFiles(config,input){
   if(!input||typeof input.action!=='string')fail('INVALID_STATE');
   const auth=traceLibraryActor(config,input,true);
   if(['scan-start','scan-step','copy'].includes(input.action)&&auth.directory.value.maintenance)fail('CONFLICT');
-  if(input.action==='capabilities'){try{traceStudentRoot(config);return{available:true};}catch(error){if(['INVALID_STATE','PRIVATE_STORAGE_REQUIRED','NOT_CONFIGURED'].includes(error.message))return{available:false};throw error;}}
+  if(input.action==='capabilities'){try{traceStudentRoot(config);return{available:true};}catch(error){if(['INVALID_STATE','MISSING_FILE','PRIVATE_STORAGE_REQUIRED','NOT_CONFIGURED'].includes(error.message))return{available:false};throw error;}}
   if(input.action==='list')return traceStudentList(config,input);
   if(input.action==='copy')return traceStudentCopy(config,input);
   if(!['scan-start','scan-step','scan-status','scan-cancel'].includes(input.action))fail('INVALID_STATE');
