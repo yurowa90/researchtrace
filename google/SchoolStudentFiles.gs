@@ -9,7 +9,9 @@ function traceStudentMeta(id){
     method:'get',headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true});
   if(response.getResponseCode()===404)fail('MISSING_FILE');
   if(response.getResponseCode()!==200)fail('GOOGLE_ERROR');
-  const file=JSON.parse(response.getContentText());
+  const text=response.getContentText();let file;
+  try{file=JSON.parse(text);}catch{fail('INVALID_STATE');}
+  if(!file||typeof file!=='object'||Array.isArray(file)||typeof file.id!=='string'||file.id!==id)fail('INVALID_STATE');
   if(file.parents===undefined)file.parents=[];
   if(!Array.isArray(file.parents)||file.parents.length>1||file.parents.some(p=>typeof p!=='string'||!p))fail('INVALID_STATE');
   return file;
@@ -82,6 +84,7 @@ function traceStudentScan(config,input){
     if(state.value?.scanId===job.id)changes.push({key:state.key,revision:state.revision,value:{scanId:job.id,rootId:job.rootId,status:job.status}});
   }else if(input.action==='scan-step'){
     if(state.value?.scanId!==job.id)fail('CONFLICT');
+    if(!['scan','mark'].includes(job.stage)||!Number.isSafeInteger(job.done)||job.done<0||!Number.isSafeInteger(job.markRow)||job.markRow<2)fail('INVALID_STATE');
     if(job.stage==='scan'){
       if(!Array.isArray(job.queue)||job.queue.length>500)fail('INVALID_STATE');
       job.queue.forEach(traceStudentFrame);
