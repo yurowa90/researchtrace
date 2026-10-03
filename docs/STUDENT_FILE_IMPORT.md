@@ -317,9 +317,9 @@ harness의 한계: 3-1에서 파일별 owners·공유 드라이브·복사 제�
 
 ### 3-2 API 연결, 가져오기·해제, 권한 거부 테스트
 
-**진행 상태:** `748c416`에서 분기한 `codex/3-2-student-file-api`. 공식 Opus 5.5/medium 새 print 세션에서 핵심 사례 20개를 제안받아 총괄 분류 후 선 테스트 5개 파일을 `2659bd8`로 커밋했다. 총괄 직접 실행은 **161개 중 78개 통과·83개 실패(exit 1)**이며 미구현 서비스/API/GoogleStore·version 2·list 100·직접 업로드 ID 방어 계약의 실패다. strict lint·Prettier·문법·diff 검사는 통과했다. 제품 `3b988b2`의 소스 구현·로컬 검증을 마쳤다. 대상·인접 415개·복구 사본 ID 유지 1개·서버 1218개·화면 55개와 `check:release` exit 0을 확인했다. 아래는 구현 계약이며 필수 Opus 제품 검토·최종 HEAD CI·병합과 실제 Google 검증은 아직 완료되지 않았다. 선 테스트와 후검토는 블라인드 연구 감사가 아니다.
+**진행 상태:** `748c416`에서 분기한 `codex/3-2-student-file-api`. 공식 Opus 5.5/medium 새 print 세션에서 핵심 사례 20개를 제안받아 총괄 분류 후 선 테스트 5개 파일을 `2659bd8`로 커밋했다. 총괄 직접 실행은 **161개 중 78개 통과·83개 실패(exit 1)**이며 미구현 서비스/API/GoogleStore·version 2·list 100·직접 업로드 ID 방어 계약의 실패다. strict lint·Prettier·문법·diff 검사는 통과했다. 제품 `3b988b2`의 소스 구현·로컬 검증을 마쳤다. 대상·인접 415개·복구 사본 ID 유지 1개·서버 1218개·화면 55개와 `check:release` exit 0을 확인했다. 아래는 구현 계약이며 필수 Opus 제품 검토·병합과 실제 Google 검증은 아직 완료되지 않았으며 최종 HEAD CI는 PR Checks를 확인한다. 선 테스트와 후검토는 블라인드 연구 감사가 아니다.
 
-**필수 제품 검토:** 선 테스트 호출과 별개로 최종 Opus 검토는 호출 전 대기다. 2026-10-03 21:57 KST 공식 `/usage`의 세션 100%·주간 67% 사용, reset 10-04 00:19 KST 때문에 API·유료·다른 모델 우회 없이 기다린다. 제품 `3b988b2`의 검토 입력 준비는 검토 호출이 아니며 정확한 크기·해시는 검토 manifest를 정본으로 확인한다. 소스·전체 로컬 검사는 완료했으나 PR 번호·최종 HEAD CI는 아직 기록하지 않았으며 검토 전에는 draft로 유지한다. 독립 검토 → 결함 수정·재검토 최대 2회 → 최종 CI 확인 → 총괄 판단 병합 → 3-3 UI 순서다.
+**필수 제품 검토:** 선 테스트 호출과 별개로 최종 Opus 검토는 호출 전 대기다. 2026-10-03 21:57 KST 공식 `/usage`의 세션 100%·주간 67% 사용, reset 10-04 00:19 KST 때문에 API·유료·다른 모델 우회 없이 기다린다. 제품 `3b988b2`의 검토 입력 준비는 검토 호출이 아니며 정확한 크기·해시는 검토 manifest를 정본으로 확인한다. 소스·전체 로컬 검사를 마치고 [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)로 공유했으며 검토 전에는 draft로 유지한다. 최종 HEAD 필수 CI 상태는 PR Checks를 확인한다. 독립 검토 → 결함 수정·재검토 최대 2회 → 최종 CI 확인 → 총괄 판단 병합 → 3-3 UI 순서다.
 
 범위: `app/api/trace/student-files/route.ts`, `SchoolService.importDriveFile`·`detachFile`, `GoogleStore.copySource`, `view()`의 `source` 숨김, 실제 GoogleStore와 서명된 Apps Script 가상 하네스를 결합한 통합 테스트. `MemoryStore.copySource` 구현은 범위에 포함하지 않는다.
 
