@@ -16,6 +16,7 @@ import { studentAccountId } from "./account-id";
 import { formatLoginId } from "./login-id";
 import { canonicalStudentKey, randomLoginKey, validateCustomKey } from "./key-policy";
 import { customKeyMessages } from "./key-messages";
+import { studentFileSources, importDriveFile, detachFile } from "./student-file-service";
 import {
   Conflict,
   TraceError,
@@ -206,7 +207,19 @@ export class SchoolService {
       directoryRevision: d.revision,
       student: publicStudent(viewer, student),
       revision: doc.revision,
-      document: { entries, files: viewer.role === "student" ? [] : data.files },
+      document: {
+        entries,
+        files:
+          viewer.role === "student"
+            ? []
+            : viewer.role === "admin"
+              ? data.files
+              : data.files.map((file) => {
+                  const visible = { ...file };
+                  delete visible.source;
+                  return visible;
+                }),
+      },
       page: Math.floor(offset / 30),
       hasNext: visible.length > offset + 30,
       shareTargets:
@@ -1084,6 +1097,8 @@ export class SchoolService {
         throw new Conflict();
       return { saved: true };
     }
+    if (!z.string().uuid().safeParse(requestId).success)
+      throw new TraceError("새 파일의 요청 번호를 확인하세요.");
     const blob = await this.store.putBlob(requestId, bytes, "application/pdf");
     data.files.push({
       id: requestId,
@@ -1104,6 +1119,15 @@ export class SchoolService {
       ],
     });
     return { saved: true };
+  }
+  studentFileSources(actor: Account, year: number) {
+    return studentFileSources(this.store, actor, year);
+  }
+  importDriveFile(actor: Account, input: unknown) {
+    return importDriveFile(this.store, actor, input);
+  }
+  detachFile(actor: Account, input: unknown) {
+    return detachFile(this.store, actor, input);
   }
   async file(actor: Account, studentId: string, fileId: string) {
     if (actor.role === "student") throw new TraceError("자료를 찾을 수 없습니다.", 404);

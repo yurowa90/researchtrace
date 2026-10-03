@@ -450,7 +450,8 @@ for (const [label, mutate] of [
   test("finalize refuses post-copy race: " + label, async () => {
     const x = await ready(),
       req = x.input(),
-      copy = x.h.store.copySource;
+      copy = x.h.store.copySource,
+      owner = x.h.config.ownerEmail;
     x.h.store.copySource = async (...args) => {
       const result = await copy(...args);
       await mutate(x);
@@ -462,6 +463,9 @@ for (const [label, mutate] of [
         (e) => [403, 409, 503].includes(e.status),
       );
     else await rejected(() => importFile(x, req));
+    // Restore only the fixture transport's owner setting after asserting the
+    // rejection so the following signed metadata reads can observe no writes.
+    if (label === "owner") x.h.config.ownerEmail = owner;
     assert.equal(x.copies().length, 1);
     assert.deepEqual(await x.attachments(), []);
     assert.equal(x.keys(auditPrefix).length, 0);
@@ -553,6 +557,8 @@ test("attached originals survive actual backup rehearsal and same-target restore
   await backup.activate();
   assert.equal(x.row(x.made[0]).value, null);
   x.scan();
+  const restoredCopyId = x.blobRow(file.blobId).driveId;
+  assert.equal(x.h.files.get(restoredCopyId).name, "original-" + file.blobId);
   const copies = x.copies().length;
   const result = await importFile(x);
   assert.equal(result.saved, true);
@@ -561,6 +567,14 @@ test("attached originals survive actual backup rehearsal and same-target restore
   assert.equal(x.copies().length, copies);
   assert.equal((await x.attachments()).length, 1);
   assert.equal((await x.svc.file(x.adminAcc, x.st.student.id, file.id)).bytes.length, file.bytes);
+  await x.svc.detachFile(x.adminAcc, detach(x, file));
+  const relinked = await importFile(x);
+  assert.equal(relinked.saved, true);
+  assert.notEqual(relinked.fileId, file.id);
+  assert.equal(x.copies().length, copies);
+  assert.equal(x.blobRow(file.blobId).driveId, restoredCopyId);
+  assert.equal(x.h.files.get(restoredCopyId).trashed, false);
+  assert.equal((await x.attachments()).length, 1);
 });
 
 test("imported files preserve teacher ACL and hide all source metadata from teacher projections", async () => {
@@ -708,3 +722,26 @@ test("logical detach succeeds when the original Drive file no longer exists", as
   assert.deepEqual(await x.attachments(), []);
   assert.equal(x.copies().length, 1);
 });
+
+for (const restored of [false, true])
+  test(`conflicting size and bytes metadata rejects ${restored ? "restored" : "existing"} copies`, async () => {
+    const x = await ready();
+    await importFile(x);
+    if (restored) {
+      const backup = await backupCandidate(x);
+      await backup.activate();
+      x.scan();
+    }
+    const [file] = await x.attachments(),
+      old = x.blobRow(file.blobId);
+    x.h.context.traceWriteBlobRow(x.h.config, file.blobId, {
+      ...old,
+      size: file.bytes,
+      bytes: file.bytes + 1,
+    });
+    assert.throws(() => x.copy(x.made[0]), /HASH_MISMATCH/);
+    const audits = x.keys(auditPrefix).length;
+    await rejected(() => importFile(x), 503);
+    assert.equal(x.keys(auditPrefix).length, audits);
+    assert.equal((await x.attachments()).length, 1);
+  });

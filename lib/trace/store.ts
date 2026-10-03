@@ -1,5 +1,14 @@
 import { traceConfig } from "./config";
-import { Conflict, TraceError, type Commit, type Store, type Versioned } from "./model";
+import {
+  Conflict,
+  TraceError,
+  type Account,
+  type Commit,
+  type Store,
+  type Versioned,
+  type StudentFileCopy,
+  type StudentFileFinalize,
+} from "./model";
 import { hash } from "./crypto";
 import { Buffer } from "node:buffer";
 import {
@@ -320,6 +329,30 @@ export class GoogleStore implements Store {
     if ((await hash(bytes)) !== result.sha256)
       throw new TraceError("파일 검증에 실패했습니다.", 503);
     return bytes;
+  }
+  studentFiles<T>(actor: Account, input: Record<string, unknown>): Promise<T> {
+    return this.rpc<T>("trace.studentFiles", {
+      ...input,
+      actorId: actor.id,
+      version: actor.credentialVersion,
+    });
+  }
+  async copySource(actor: Account, input: { sourceId: string; fingerprint: string }) {
+    const result = await this.studentFiles<StudentFileCopy>(actor, { ...input, action: "copy" });
+    if (
+      !result ||
+      result.id !== (await hash("student-copy/" + input.sourceId + "/" + input.fingerprint)) ||
+      typeof result.sha256 !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(result.sha256) ||
+      !Number.isSafeInteger(result.bytes) ||
+      result.bytes < 5 ||
+      result.bytes > 20 * 1024 * 1024
+    )
+      throw new TraceError("파일 검증에 실패했습니다.", 503);
+    return result;
+  }
+  finalizeStudentFile<T>(actor: Account, input: StudentFileFinalize): Promise<T> {
+    return this.studentFiles<T>(actor, { ...input, action: "finalize" });
   }
 }
 export async function limitedText(response: Response, max: number) {
