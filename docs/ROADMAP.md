@@ -2,7 +2,7 @@
 
 작업 순서 기준일: 2026-09-25. 협업 역할 갱신: 2026-10-02, main 병합 권한 갱신: 2026-10-03 사용자 지시. 이 문서는 **작업 순서, 담당, 사용자 승인 지점**만 정한다. 기능별 세부 요구와 현재 상태는 [제품 요구사항](PRODUCT_REQUIREMENTS.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md) §4를 따르며 여기서 반복하지 않는다. 항목을 마치면 아래 표의 상태 칸과 인계 문서의 해당 상태를 함께 갱신한다.
 
-**현재 개발 항목: 3-2 API 연결 (소스 구현·로컬 검증 완료 / 필수 Opus 검토 대기)** — `codex/3-2-student-file-api`는 3-1 [PR #18](https://github.com/yurowa90/researchtrace/pull/18) 병합 `748c416`에서 분기했다(PR CI `37121400478`·병합 main CI `37121920433` SUCCESS). 3-2 제품 커밋 `3b988b2`는 대상·인접 415개, 전체 서버 1218개·화면 55개와 `check:release`를 통과했다. 가상 900명·900개 원본의 list는 22 RPC/44 fetch, import는 23 RPC/46 fetch였으며 실제 Google quota·CPU·지연은 미검증이다. 최종 Opus 제품 검토는 세션 한도로 호출 전 대기하며 API·유료·다른 모델로 우회하지 않는다. PR 번호·최종 HEAD CI는 생성·확인 후 기록한다. 한도 회복 후 독립 검토 → 결함 수정·재검토 최대 2회 → 최종 CI 확인 → 총괄 판단 병합 → 3-3 화면 순서다. 추가 main 병합 승인은 묻지 않는다. **사용자 측 T-4·T-5와 학생 단계 배포는 별도**다. Apps Script 갱신·Google 학교 배포·학생 등록은 남아 있으며 소스 검증·병합은 설치·배포·실자료 검증 완료를 뜻하지 않는다.
+**현재 개발 항목: 3-2 API 연결 (소스 구현·로컬 검증 완료 / 필수 Opus 검토 대기)** — `codex/3-2-student-file-api`는 3-1 [PR #18](https://github.com/yurowa90/researchtrace/pull/18) 병합 `748c416`에서 분기했다(PR CI `37121400478`·병합 main CI `37121920433` SUCCESS). 3-2 제품 커밋 `3b988b2`는 대상·인접 415개, 전체 서버 1218개·화면 55개와 `check:release`를 통과했다. 가상 900명·900개 원본의 list는 22 RPC/44 fetch, import는 23 RPC/46 fetch였으며 실제 Google quota·CPU·지연은 미검증이다. 최종 Opus 제품 검토는 세션 한도로 호출 전 대기하며 API·유료·다른 모델로 우회하지 않는다. [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)로 원격 공유했으며 최종 HEAD의 필수 CI 정본은 해당 PR Checks다. 한도 회복 후 독립 검토 → 결함 수정·재검토 최대 2회 → 최종 CI 확인 → 총괄 판단 병합 → 3-3 화면 순서다. 추가 main 병합 승인은 묻지 않는다. **사용자 측 T-4·T-5와 학생 단계 배포는 별도**다. Apps Script 갱신·Google 학교 배포·학생 등록은 남아 있으며 소스 검증·병합은 설치·배포·실자료 검증 완료를 뜻하지 않는다.
 
 ## 1. Codex 총괄과 독립 검토
 
