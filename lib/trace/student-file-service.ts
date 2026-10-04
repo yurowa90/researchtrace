@@ -223,7 +223,7 @@ async function sourceSet(
     if (item.status === "exact" && item.folder === "unknown")
       classification.counts.folderUnknown -= 1;
     item.status = "imported";
-    item.reason = "이미 다른 학생 기록에 연결된 원본입니다.";
+    item.reason = "SOURCE_IMPORTED";
     delete item.studentId;
     classification.counts.imported += 1;
   }
