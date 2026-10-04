@@ -38,3 +38,24 @@ test("teacher and student never receive the enriched candidate DTO", async () =>
   for (const actor of [x.t.account, x.st.account])
     await assert.rejects(() => x.svc.studentFileSources(actor, 2026), { status: 403 });
 });
+
+test("candidate DTO binds classification to the actual directory revision after registration", async () => {
+  const x = await ready();
+  const first = await x.svc.studentFileSources(x.adminAcc, 2026);
+  assert.equal(first.directoryRevision, (await x.svc.directory()).revision);
+  await x.f.register("추가가상학생", "student", { number: "20302", year: 2026 });
+  const next = await x.svc.studentFileSources(x.adminAcc, 2026);
+  assert.equal(next.directoryRevision, (await x.svc.directory()).revision);
+  assert.ok(next.directoryRevision > first.directoryRevision);
+});
+
+test("administrator candidates do not offer a source already attached to an archived student", async () => {
+  const x = await ready();
+  await x.svc.importDriveFile(x.adminAcc, x.input());
+  await x.graduate();
+  const list = await x.svc.studentFileSources(x.adminAcc, 2026);
+  assert.equal(list.items[0].status, "imported");
+  assert.equal(list.items[0].studentId, undefined);
+  assert.equal(list.counts.imported, 1);
+  assert.equal(list.counts.no_student, 0);
+});

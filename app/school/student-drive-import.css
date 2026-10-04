@@ -40,3 +40,16 @@
 .trace-drive-detach {
   margin: 8px 0 18px;
 }
+.trace-drive-registration,
+.trace-drive-confirm-pairs {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.trace-drive-confirm-pairs {
+  padding-left: 20px;
+}
+.trace-drive-table td:last-child {
+  width: 50%;
+  min-width: 280px;
+}

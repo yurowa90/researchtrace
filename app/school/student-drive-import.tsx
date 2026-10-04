@@ -3,6 +3,7 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -34,6 +35,12 @@ const labels: Record<StudentFileStatus, string> = {
 type Item = StudentFileSourceResult["items"][number];
 type Preview = StudentFileSourceResult;
 type Scan = { id: string; year: number; status: string; stage: string; done: number };
+type Capability = {
+  available: boolean;
+  reason?: string;
+  activeScan?: Scan & { canResume: boolean };
+};
+const maxImportFiles = 20;
 type ImportRequest = {
   requestId: string;
   sourceId: string;
@@ -60,13 +67,33 @@ async function api<T>(query: string, value?: unknown, signal?: AbortSignal): Pro
           body: JSON.stringify(value),
         }),
   });
-  const result = (await response.json()) as T & { error?: string; code?: string };
+  let result: T & { error?: string; code?: string };
+  try {
+    const parsed: unknown = await response.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    result = parsed as T & { error?: string; code?: string };
+  } catch {
+    throw Object.assign(new Error("서버의 처리 결과를 확인하지 못했습니다."), {
+      status: response.status >= 400 ? response.status : undefined,
+    });
+  }
   if (!response.ok)
     throw Object.assign(new Error(result.error || "처리하지 못했습니다."), {
       status: response.status,
       code: result.code,
     });
   return result;
+}
+function definitive(error: unknown) {
+  const { status, code } = error as { status?: number; code?: string };
+  return (
+    code === "SCRIPT_OUTDATED" ||
+    (status !== undefined && status >= 400 && status < 500 && ![408, 429].includes(status))
+  );
+}
+function staleFailure(error: unknown) {
+  const { status, code } = error as { status?: number; code?: string };
+  return status === 409 && code !== "SCAN_INCOMPLETE";
 }
 function failure(error: unknown) {
   const problem = error as Error & { status?: number; code?: string };
@@ -77,6 +104,7 @@ function failure(error: unknown) {
     REQUEST_REUSED: "작업 번호와 요청이 다릅니다. 목록을 새로 불러오세요.",
     STALE_REQUEST: "기존 연결이 바뀌었습니다. 목록을 새로 불러오세요.",
     SCRIPT_OUTDATED: "가져오기 연결을 준비해 주세요. 현재는 PDF를 직접 등록할 수 있습니다.",
+    INVALID_STATE: "탐색 상태를 확인하지 못했습니다. 연결 설정을 확인하고 다시 시도하세요.",
   };
   return codes[problem.code || ""] || problem.message || "처리하지 못했습니다.";
 }
@@ -103,6 +131,7 @@ export function StudentDriveImport({
   );
   const [scan, setScan] = useState<Scan | null>(null);
   const [scanId, setScanId] = useState<string | null>(null);
+  const [scanCanResume, setScanCanResume] = useState(true);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewRevision, setPreviewRevision] = useState<number | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -110,11 +139,14 @@ export function StudentDriveImport({
   const [manualConfirmed, setManualConfirmed] = useState<string[]>([]);
   const [reviewId, setReviewId] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [multipleConfirmed, setMultipleConfirmed] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [queueState, setQueueState] = useState<Queue | null>(null);
   const [busy, setBusy] = useState<"scan" | "import" | "list" | "cancel" | null>(null);
   const [paused, setPaused] = useState(false);
   const [staleError, setStaleError] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [terminal, setTerminal] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
@@ -127,20 +159,78 @@ export function StudentDriveImport({
   const queue = useRef<Queue | null>(null),
     scanRequest = useRef<string | null>(null);
   const current = useRef({ disabled, directoryRevision });
+  const confirmationInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     current.current = { disabled, directoryRevision };
   }, [disabled, directoryRevision]);
-  const stale = staleError || (previewRevision !== null && previewRevision !== directoryRevision);
+  const staleSnapshot =
+    staleError || (previewRevision !== null && previewRevision !== directoryRevision);
+  const stale = staleSnapshot || needsRefresh;
   const unfinished = Boolean(queueState && queueState.done < queueState.requests.length);
   const locked = disabled || busy !== null || unfinished;
   const activeStudents = students.filter((s) => s.status === "active" && s.year === year);
+  const selectedItems = (preview?.items || []).filter((item) => selected.includes(item.sourceId));
+  const targetOf = (item: Item) => (exact(item) ? item.studentId : manual[item.sourceId]);
+  const targets = new Map<string, number>();
+  for (const item of selectedItems) {
+    const id = targetOf(item);
+    if (id) targets.set(id, (targets.get(id) || 0) + 1);
+  }
+  const multipleTargets = [...targets.keys()].filter(
+    (id) =>
+      (targets.get(id) || 0) > 1 ||
+      preview?.items.some((item) => item.status === "imported" && item.studentId === id),
+  );
+  useEffect(() => {
+    if (confirmOpen) {
+      confirmationInput.current?.focus();
+      confirmationInput.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [confirmOpen]);
+  const acceptCapability = useCallback((result: Capability) => {
+    setCapability(result.available === true ? "ready" : "unavailable");
+    if (result.reason === "SCRIPT_OUTDATED") setMessage(failure({ code: result.reason }));
+    if (result.activeScan) {
+      const existing = result.activeScan;
+      if (
+        !/^[A-Za-z0-9_-]{8,150}$/.test(existing.id) ||
+        !Number.isInteger(existing.year) ||
+        existing.year < 2000 ||
+        existing.year > 2100 ||
+        !["running", "complete"].includes(existing.status) ||
+        !["scan", "mark"].includes(existing.stage) ||
+        !Number.isSafeInteger(existing.done) ||
+        existing.done < 0 ||
+        typeof existing.canResume !== "boolean"
+      ) {
+        throw new Error("기존 탐색 상태를 확인하지 못했습니다. 연결을 다시 확인하세요.");
+      }
+      scanRequest.current = existing.id;
+      setScanId(existing.id);
+      setScan(existing);
+      setYear(existing.year);
+      setScanCanResume(result.available === true && existing.canResume);
+      setPaused(existing.status === "running");
+      setMessage(
+        result.available !== true
+          ? "설정이 변경된 탐색입니다. 기존 탐색을 취소하고 가져오기 연결을 준비하세요."
+          : !existing.canResume
+            ? "설정이 변경된 탐색입니다. 취소 후 새로 탐색하세요."
+            : existing.status === "running"
+              ? "기존 탐색이 진행 중입니다. 탐색 재개 또는 탐색 취소를 선택하세요."
+              : "완료된 탐색이 있습니다. 목록을 새로 불러와 확인하세요.",
+      );
+    }
+  }, []);
 
   useEffect(() => {
     alive.current = true;
     const controller = new AbortController();
-    void api<{ available: boolean }>("?action=capabilities", undefined, controller.signal)
+    void api<Capability>("?action=capabilities", undefined, controller.signal)
       .then((result) => {
-        if (alive.current) setCapability(result.available === true ? "ready" : "unavailable");
+        if (alive.current) {
+          acceptCapability(result);
+        }
       })
       .catch((problem) => {
         if (alive.current && !controller.signal.aborted) {
@@ -153,16 +243,18 @@ export function StudentDriveImport({
       stop.current = true;
       controller.abort();
     };
-  }, []);
+  }, [acceptCapability]);
 
   function clearSelection() {
     setSelected([]);
     setManual({});
     setManualConfirmed([]);
     setConfirmed(false);
+    setMultipleConfirmed(false);
     setConfirmOpen(false);
     queue.current = null;
     setQueueState(null);
+    setTerminal(false);
     setRegistration(null);
   }
   async function checkCapability() {
@@ -171,8 +263,10 @@ export function StudentDriveImport({
     setCapability("loading");
     setError("");
     try {
-      const result = await api<{ available: boolean }>("?action=capabilities");
-      if (alive.current) setCapability(result.available === true ? "ready" : "unavailable");
+      const result = await api<Capability>("?action=capabilities");
+      if (alive.current) {
+        acceptCapability(result);
+      }
     } catch (problem) {
       if (alive.current) {
         setCapability("error");
@@ -183,12 +277,13 @@ export function StudentDriveImport({
     }
   }
   async function readList(scanYear = year) {
-    const revision = current.current.directoryRevision;
     const result = await api<Preview>("?action=list&year=" + scanYear);
     if (!alive.current) return;
     if (result.year !== scanYear) throw new Error("목록의 학년도가 다릅니다. 다시 탐색하세요.");
     if (
       !Array.isArray(result.items) ||
+      !Number.isSafeInteger(result.directoryRevision) ||
+      result.directoryRevision < 0 ||
       !result.counts ||
       result.items.some(
         (item) =>
@@ -208,8 +303,9 @@ export function StudentDriveImport({
     )
       throw new Error("후보 목록의 결과를 확인하지 못했습니다. 다시 불러오세요.");
     setPreview(result);
-    setPreviewRevision(revision);
+    setPreviewRevision(result.directoryRevision);
     setStaleError(false);
+    setNeedsRefresh(false);
     setPage(0);
     clearSelection();
     setMessage(
@@ -219,7 +315,7 @@ export function StudentDriveImport({
     );
   }
   async function refreshList() {
-    if (running.current || disabled || (unfinished && !stale)) return;
+    if (running.current || current.current.disabled || (unfinished && !stale)) return;
     running.current = true;
     setBusy("list");
     setError("");
@@ -227,7 +323,7 @@ export function StudentDriveImport({
       await readList();
     } catch (problem) {
       if (alive.current) {
-        setStaleError(true);
+        if (staleFailure(problem)) setStaleError(true);
         setError(failure(problem));
       }
     } finally {
@@ -236,7 +332,8 @@ export function StudentDriveImport({
     }
   }
   async function explore(start: boolean) {
-    if (running.current || current.current.disabled || unfinished) return;
+    if (running.current || current.current.disabled || unfinished || (!start && !scanCanResume))
+      return;
     running.current = true;
     stop.current = false;
     setBusy("scan");
@@ -246,8 +343,9 @@ export function StudentDriveImport({
     setPreview(null);
     setPreviewRevision(null);
     if (start) setScan(null);
+    if (start) setScanCanResume(true);
     clearSelection();
-    const id = start ? (scanRequest.current ?? crypto.randomUUID()) : scanRequest.current;
+    const id = start ? crypto.randomUUID() : scanRequest.current;
     if (!id) {
       running.current = false;
       setBusy(null);
@@ -255,6 +353,7 @@ export function StudentDriveImport({
     }
     scanRequest.current = id;
     setScanId(id);
+    let startConfirmed = false;
     try {
       let result: Scan;
       if (start) result = await api<Scan>("", { action: "scan-start", id, year });
@@ -266,6 +365,7 @@ export function StudentDriveImport({
           result = await api<Scan>("", { action: "scan-start", id, year });
         }
       }
+      startConfirmed = true;
       while (alive.current) {
         setScan(result);
         if (result.status !== "running" || stop.current || current.current.disabled) break;
@@ -282,7 +382,12 @@ export function StudentDriveImport({
     } catch (problem) {
       if (alive.current) {
         setError(failure(problem));
-        setPaused(true);
+        if (!startConfirmed && definitive(problem)) {
+          scanRequest.current = null;
+          setScanId(null);
+          setScan(null);
+          setPaused(false);
+        } else setPaused(true);
       }
     } finally {
       running.current = false;
@@ -305,7 +410,15 @@ export function StudentDriveImport({
         setMessage("탐색을 취소했습니다. 원본 파일은 변경하지 않았습니다.");
       }
     } catch (problem) {
-      if (alive.current) setError(failure(problem));
+      if (alive.current) {
+        setError(failure(problem));
+        if ((problem as { status?: number }).status === 404) {
+          scanRequest.current = null;
+          setScanId(null);
+          setScan(null);
+          setPaused(false);
+        }
+      }
     } finally {
       running.current = false;
       if (alive.current) setBusy(null);
@@ -318,13 +431,21 @@ export function StudentDriveImport({
       checked ? [...new Set([...values, id])] : values.filter((value) => value !== id),
     );
     setConfirmed(false);
+    setMultipleConfirmed(false);
     setConfirmOpen(false);
   }
   async function importFiles() {
-    if (running.current || current.current.disabled || stale) return;
+    if (running.current || current.current.disabled || stale || terminal) return;
     let job = queue.current;
     if (!job) {
-      if (!preview || !confirmed || !selected.length) return;
+      if (
+        !preview ||
+        !confirmed ||
+        !selected.length ||
+        selected.length > maxImportFiles ||
+        (multipleTargets.length > 0 && !multipleConfirmed)
+      )
+        return;
       const requests: ImportRequest[] = [];
       for (const item of preview.items.filter((item) => selected.includes(item.sourceId))) {
         const studentId = exact(item) ? item.studentId : manual[item.sourceId];
@@ -348,7 +469,7 @@ export function StudentDriveImport({
         });
       }
       if (!requests.length) return;
-      job = { requests, done: 0, year, revision: directoryRevision };
+      job = { requests, done: 0, year, revision: preview.directoryRevision };
       queue.current = job;
       setQueueState({ ...job });
     }
@@ -391,7 +512,8 @@ export function StudentDriveImport({
           if (alive.current) setQueueState({ ...job });
         } catch (problem) {
           if (alive.current) {
-            setStaleError(true);
+            setNeedsRefresh(true);
+            if (staleFailure(problem)) setStaleError(true);
             setError(
               "선택한 파일은 모두 가져왔지만 후보 목록을 갱신하지 못했습니다. " + failure(problem),
             );
@@ -406,8 +528,15 @@ export function StudentDriveImport({
         );
     } catch (problem) {
       if (alive.current) {
-        if ((problem as { status?: number }).status === 409) setStaleError(true);
-        setError(failure(problem) + " 응답을 확인하지 못한 파일은 같은 작업 번호로 재시도합니다.");
+        if (staleFailure(problem)) setStaleError(true);
+        const terminalError = definitive(problem);
+        setTerminal(terminalError);
+        setError(
+          failure(problem) +
+            (terminalError
+              ? " 남은 가져오기를 중단하고 목록을 다시 확인하세요."
+              : " 응답을 확인하지 못한 파일은 같은 작업 번호로 재시도합니다."),
+        );
       }
     } finally {
       if (alive.current) {
@@ -419,6 +548,31 @@ export function StudentDriveImport({
           );
         }
       }
+      running.current = false;
+      if (alive.current) setBusy(null);
+    }
+  }
+  async function abandonImport() {
+    if (running.current || current.current.disabled) return;
+    if (
+      !window.confirm(
+        "남은 가져오기를 중단하고 목록을 다시 확인할까요? 응답을 받지 못한 파일은 이미 연결됐을 수 있습니다.",
+      )
+    )
+      return;
+    clearSelection();
+    setNeedsRefresh(true);
+    setError("");
+    running.current = true;
+    setBusy("list");
+    try {
+      await readList();
+    } catch (problem) {
+      if (alive.current) {
+        if (staleFailure(problem)) setStaleError(true);
+        setError(failure(problem));
+      }
+    } finally {
       running.current = false;
       if (alive.current) setBusy(null);
     }
@@ -441,15 +595,29 @@ export function StudentDriveImport({
         보관합니다.
       </p>
       <p>
-        다른 화면으로 이동하거나 새로고침하면 작업 번호와 선택 정보는 사라집니다. 현재 요청이 끝난
-        뒤 추가 요청을 멈추며, 돌아오면 목록을 다시 불러와 연결 상태를 확인하세요.
+        다른 화면으로 이동하거나 새로고침하면 가져오기 요청 번호와 선택 정보는 사라집니다. 현재
+        요청이 끝난 뒤 추가 요청을 멈추며, 돌아오면 기존 탐색 상태와 목록을 다시 확인하세요.
       </p>
       {capability === "loading" && <p role="status">가져오기 연결을 확인하고 있습니다.</p>}
       {capability === "unavailable" && (
-        <p role="status">
-          Drive 학생부 가져오기는 준비 중입니다. 학생을 선택한 뒤 ‘학생부 PDF’ 탭에서 직접
-          등록하세요.
-        </p>
+        <>
+          <p role="status">
+            Drive 학생부 가져오기는 준비 중입니다. 학생을 선택한 뒤 ‘학생부 PDF’ 탭에서 직접
+            등록하세요.
+          </p>
+          {scanning && (
+            <div className="trace-toolbar">
+              <button
+                type="button"
+                className="trace-button"
+                disabled={disabled || busy !== null}
+                onClick={() => void cancelScan()}
+              >
+                탐색 취소
+              </button>
+            </div>
+          )}
+        </>
       )}
       {capability === "error" && (
         <>
@@ -508,7 +676,7 @@ export function StudentDriveImport({
               <button
                 type="button"
                 className="trace-button"
-                disabled={locked}
+                disabled={locked || !scanCanResume}
                 onClick={() => void explore(false)}
               >
                 탐색 재개
@@ -554,10 +722,15 @@ export function StudentDriveImport({
             </p>
           )}
           {busy === "list" && <p role="status">전체 탐색 목록을 분류하고 있습니다.</p>}
-          {stale && (
+          {staleSnapshot && (
             <p role="alert">
               명부 또는 원본 목록이 바뀌었습니다. 가져오기를 멈추고 목록을 새로 불러와 다시
               확인하세요.
+            </p>
+          )}
+          {needsRefresh && !staleSnapshot && (
+            <p role="alert">
+              연결 상태를 다시 확인해야 합니다. 목록을 새로 불러온 뒤 파일을 다시 선택하세요.
             </p>
           )}
           {preview && (
@@ -619,7 +792,7 @@ export function StudentDriveImport({
                     setConfirmOpen(false);
                   }}
                 >
-                  폴더까지 일치한 항목 선택
+                  전체 중 폴더까지 일치한 항목 선택
                 </button>
                 <button
                   type="button"
@@ -677,6 +850,9 @@ export function StudentDriveImport({
                             <input
                               type="checkbox"
                               aria-label={description + " 선택"}
+                              aria-describedby={
+                                !exact(item) ? "trace-candidate-reason-" + item.sourceId : undefined
+                              }
                               checked={selected.includes(item.sourceId)}
                               disabled={
                                 locked ||
@@ -699,6 +875,13 @@ export function StudentDriveImport({
                           <td>
                             {labels[item.status]}
                             {item.folder === "unknown" && <small>폴더 학년·반 미확인</small>}
+                            {!exact(item) && (
+                              <small id={"trace-candidate-reason-" + item.sourceId}>
+                                {reviewable(item)
+                                  ? "개별 연결 검토에서 학생을 지정하고 원본과의 연결을 확인하세요."
+                                  : "이 상태의 파일은 가져올 수 없습니다."}
+                              </small>
+                            )}
                           </td>
                           <td>
                             {reviewable(item) ? (
@@ -753,7 +936,9 @@ export function StudentDriveImport({
                                     <label>
                                       <input
                                         type="checkbox"
-                                        aria-label={description + " 연결 대상 확인"}
+                                        aria-label={
+                                          description + " 원본과 선택한 학생의 연결을 확인했습니다."
+                                        }
                                         checked={manualConfirmed.includes(item.sourceId)}
                                         disabled={locked || stale || !manual[item.sourceId]}
                                         onChange={(e) => {
@@ -813,14 +998,21 @@ export function StudentDriveImport({
                 선택 {selected.length}개. 정확 일치 외 후보는 학생을 개별 지정하고 원본과
                 대조하세요.
               </p>
+              {selected.length > maxImportFiles && (
+                <p role="alert">
+                  한 번에 최대 20개까지 가져올 수 있습니다. 한 학급 표본을 확인한 뒤 나누어
+                  선택하세요.
+                </p>
+              )}
               {!unfinished && (
                 <button
                   type="button"
                   className="trace-button"
-                  disabled={locked || stale || !selected.length}
+                  disabled={locked || stale || !selected.length || selected.length > maxImportFiles}
                   onClick={() => {
                     setConfirmOpen(true);
                     setConfirmed(false);
+                    setMultipleConfirmed(false);
                   }}
                 >
                   선택한 파일 가져오기 확인
@@ -832,9 +1024,54 @@ export function StudentDriveImport({
                     {year}학년도 학생부 {selected.length}개를 선택한 학생에게 연결합니다. 파일과
                     대상 학생을 대조했는지 확인하세요.
                   </p>
+                  <p>
+                    정확 일치 {selectedItems.filter(exact).length}개 · 개별 지정{" "}
+                    {selectedItems.filter((item) => !exact(item)).length}개
+                  </p>
+                  {selectedItems.some((item) => !exact(item)) && (
+                    <ul className="trace-drive-confirm-pairs">
+                      {selectedItems
+                        .filter((item) => !exact(item))
+                        .map((item) => {
+                          const target = activeStudents.find((s) => s.id === targetOf(item));
+                          return (
+                            <li key={item.sourceId}>
+                              {item.source.name} →{" "}
+                              {target ? target.number + " · " + target.name : "대상 재확인 필요"}
+                            </li>
+                          );
+                        })}
+                    </ul>
+                  )}
+                  {multipleTargets.length > 0 && (
+                    <>
+                      <p role="alert">
+                        같은 학생에게 여러 파일이 연결됩니다.{" "}
+                        {multipleTargets
+                          .map((id) => {
+                            const target = activeStudents.find((s) => s.id === id);
+                            return target
+                              ? target.number + " · " + target.name
+                              : "대상 재확인 필요";
+                          })
+                          .join(", ")}
+                        . 기존에 가져온 파일도 포함해 서로 다른 PDF가 이 학생의 자료인지 확인하세요.
+                      </p>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={multipleConfirmed}
+                          disabled={locked || stale}
+                          onChange={(e) => setMultipleConfirmed(e.target.checked)}
+                        />
+                        같은 학생의 여러 PDF가 맞는지 확인했습니다.
+                      </label>
+                    </>
+                  )}
                   <label>
                     <input
                       type="checkbox"
+                      ref={confirmationInput}
                       checked={confirmed}
                       disabled={locked || stale}
                       onChange={(e) => setConfirmed(e.target.checked)}
@@ -845,7 +1082,13 @@ export function StudentDriveImport({
                     <button
                       type="button"
                       className="trace-button"
-                      disabled={locked || stale || !confirmed}
+                      disabled={
+                        locked ||
+                        stale ||
+                        !confirmed ||
+                        selected.length > maxImportFiles ||
+                        (multipleTargets.length > 0 && !multipleConfirmed)
+                      }
                       onClick={() => void importFiles()}
                     >
                       확인하고 가져오기
@@ -856,7 +1099,7 @@ export function StudentDriveImport({
             </>
           )}
           {queueState && (
-            <p role="status">
+            <p>
               가져오기 완료 {queueState.done} / {queueState.requests.length}개
             </p>
           )}
@@ -872,7 +1115,7 @@ export function StudentDriveImport({
               가져오기 일시 중지
             </button>
           )}
-          {unfinished && busy !== "import" && (
+          {unfinished && busy !== "import" && !terminal && (
             <button
               type="button"
               className="trace-button"
@@ -880,6 +1123,16 @@ export function StudentDriveImport({
               onClick={() => void importFiles()}
             >
               같은 작업 이어서 가져오기
+            </button>
+          )}
+          {unfinished && busy !== "import" && (
+            <button
+              type="button"
+              className="trace-button"
+              disabled={disabled || busy !== null}
+              onClick={() => void abandonImport()}
+            >
+              남은 가져오기 중단
             </button>
           )}
           {registration && (
@@ -893,7 +1146,13 @@ export function StudentDriveImport({
                 initial={registration}
                 disabled={disabled || busy !== null}
                 reload={reload}
-                onComplete={refreshList}
+                onComplete={async () => {
+                  await refreshList();
+                  if (alive.current)
+                    setMessage(
+                      "학생 등록을 완료했습니다. 인증키 발급 전에는 로그인할 수 없습니다.",
+                    );
+                }}
               />
             </div>
           )}
@@ -957,10 +1216,11 @@ export function StudentFileDetach({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [saved, setSaved] = useState(false);
+  const [terminal, setTerminal] = useState(false);
   const requestId = useRef<string | null>(null),
     running = useRef(false);
   async function detach() {
-    if (!available || disabled || running.current || !confirmed || saved) return;
+    if (!available || disabled || running.current || !confirmed || saved || terminal) return;
     running.current = true;
     setBusy(true);
     setMessage("");
@@ -984,7 +1244,14 @@ export function StudentFileDetach({
         );
       }
     } catch (problem) {
-      setMessage(failure(problem) + " 같은 작업 번호로 재시도할 수 있습니다.");
+      const terminalError = definitive(problem);
+      setTerminal(terminalError);
+      setMessage(
+        failure(problem) +
+          (terminalError
+            ? " 목록을 새로 불러와 연결 상태를 확인하세요."
+            : " 같은 작업 번호로 재시도할 수 있습니다."),
+      );
     } finally {
       running.current = false;
       setBusy(false);
@@ -996,7 +1263,7 @@ export function StudentFileDetach({
       <button
         type="button"
         className="trace-button"
-        disabled={disabled || busy || saved}
+        disabled={disabled || busy || saved || terminal}
         onClick={() => {
           setOpen(true);
           setConfirmed(false);
@@ -1007,8 +1274,10 @@ export function StudentFileDetach({
       {open && (
         <div className="trace-status" role="region" aria-label={file.name + " 연결 해제 확인"}>
           <p>
-            {file.year}학년도 · {file.name}의 학생 연결을 해제합니다. 원본과 TRACE 보관본은 삭제하지
-            않습니다.
+            {file.year}학년도 · {file.name}의 학생 연결을 해제합니다. 이 학생의 PDF 목록에서
+            제거되어 교사·관리자가 열람할 수 없게 됩니다.
+            {!file.source && " 직접 등록한 파일은 원본 PDF를 다시 등록해야 합니다."} 원본과 보관
+            파일 자체는 삭제하지 않습니다.
           </p>
           <label>
             <input
@@ -1023,7 +1292,7 @@ export function StudentFileDetach({
             <button
               type="button"
               className="trace-button"
-              disabled={disabled || busy || !confirmed}
+              disabled={disabled || busy || !confirmed || terminal}
               onClick={() => void detach()}
             >
               {busy ? "연결 해제 중…" : "확인하고 연결 해제"}

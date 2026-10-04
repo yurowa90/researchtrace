@@ -59,6 +59,7 @@ export type StudentSourceResult = {
 // Administrator-only view metadata. Internal storage/configuration identifiers
 // stay on the server; the fingerprint binds an import to the reviewed source.
 export type StudentFileSourceResult = Omit<StudentSourceResult, "items"> & {
+  directoryRevision: number;
   items: Array<
     StudentFileItem & {
       source: { fingerprint: string; name: string; path: string[]; bytes: number };

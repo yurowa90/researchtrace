@@ -207,6 +207,26 @@ async function sourceSet(
     students: meta.d.value.students,
     links,
   });
+  // The shared classifier deliberately hides archived identities. This
+  // administrator-only view must still prevent selecting their linked files.
+  const currentIds = new Set(
+    meta.d.value.students.filter((s) => s.status === "active" && s.year === year).map((s) => s.id),
+  );
+  const unavailableLinks = new Map(
+    links.filter((link) => !currentIds.has(link.studentId)).map((link) => [link.fileId, link]),
+  );
+  for (const item of classification.items) {
+    const link = unavailableLinks.get(item.sourceId);
+    if (!link || !["exact", "name_mismatch", "folder_mismatch", "no_student"].includes(item.status))
+      continue;
+    classification.counts[item.status] -= 1;
+    if (item.status === "exact" && item.folder === "unknown")
+      classification.counts.folderUnknown -= 1;
+    item.status = "imported";
+    item.reason = "이미 다른 학생 기록에 연결된 원본입니다.";
+    delete item.studentId;
+    classification.counts.imported += 1;
+  }
   return { sources, snapshot: snapshot!, documents, students, classification };
 }
 
@@ -226,6 +246,7 @@ export async function studentFileSources(
   const byId = new Map(data.sources.map((source) => [source.id, source]));
   return {
     ...data.classification,
+    directoryRevision: meta.d.revision,
     items: data.classification.items.map((item) => {
       const source = byId.get(item.sourceId)!;
       return {

@@ -527,7 +527,10 @@ test("invalid HTTP 200 student metadata fails explicitly without state or source
         () => x.h.context.traceStudentMeta(x.source.id),
         (error) => error.message === "INVALID_STATE",
       );
-      assert.deepEqual(x.admin({ action: "capabilities" }), { available: false });
+      assert.deepEqual(x.admin({ action: "capabilities" }), {
+        available: false,
+        activeScan: { id, year: 2026, status: "running", stage: "scan", done: 0, canResume: false },
+      });
       assert.throws(
         () => start(x),
         (error) => error.message === "INVALID_STATE",

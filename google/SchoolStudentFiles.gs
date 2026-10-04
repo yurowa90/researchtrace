@@ -58,6 +58,16 @@ function traceStudentUnder(config,id,path,pathIds,memo){
   return chain[0];
 }
 function traceStudentPublic(job){return{id:job.id,status:job.status,stage:job.stage,year:job.year,done:job.done};}
+function traceStudentActiveScan(config){
+  const state=traceRead(config,'student-files-state').value;
+  if(!state)return null;
+  if(typeof state!=='object'||Array.isArray(state)||!['running','complete','cancelled'].includes(state.status))fail('INVALID_STATE');
+  if(state.status!=='running')return null;
+  if(typeof state.scanId!=='string'||!/^[A-Za-z0-9_-]{8,150}$/.test(state.scanId))fail('INVALID_STATE');
+  const job=traceRead(config,'student-scan/'+state.scanId).value;
+  if(!job||typeof job!=='object'||Array.isArray(job)||job.id!==state.scanId||job.status!=='running'||typeof job.rootId!=='string'||!/^[A-Za-z0-9_-]{20,100}$/.test(job.rootId)||job.rootId!==state.rootId||typeof job.configHash!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(job.configHash)||!Number.isSafeInteger(job.year)||job.year<2000||job.year>2100||!['scan','mark'].includes(job.stage)||!Number.isSafeInteger(job.done)||job.done<0)fail('INVALID_STATE');
+  return Object.assign(traceStudentPublic(job),{canResume:job.rootId===config.studentSourceFolderId&&job.configHash===traceStudentConfig(config)});
+}
 function traceStudentBound(config,job){if(job.rootId!==config.studentSourceFolderId||job.configHash!==traceStudentConfig(config))fail('CONFLICT');}
 function traceStudentSmall(value){if(JSON.stringify(value).length>30000)fail('STORAGE_LIMIT');}
 function traceStudentFrame(folder){
@@ -260,7 +270,15 @@ function traceStudentFiles(config,input){
   if(!input||typeof input.action!=='string')fail('INVALID_STATE');
   const auth=traceLibraryActor(config,input,true);
   if(['scan-start','scan-step','copy','finalize'].includes(input.action)&&auth.directory.value.maintenance)fail('CONFLICT');
-  if(input.action==='capabilities'){try{traceStudentRoot(config);return typeof traceStudentFinalize==='function'?{available:true,version:2}:{available:false};}catch(error){if(['INVALID_STATE','MISSING_FILE','PRIVATE_STORAGE_REQUIRED','NOT_CONFIGURED'].includes(error.message))return{available:false};throw error;}}
+  if(input.action==='capabilities'){
+    // Read durable work before the root availability catch: corrupt job metadata
+    // must fail closed, while a changed/removed source still permits cancellation.
+    const activeScan=traceStudentActiveScan(config);let result;
+    try{traceStudentRoot(config);result=typeof traceStudentFinalize==='function'?{available:true,version:2}:{available:false};}
+    catch(error){if(['INVALID_STATE','MISSING_FILE','PRIVATE_STORAGE_REQUIRED','NOT_CONFIGURED'].includes(error.message))result={available:false};else throw error;}
+    if(activeScan){if(!result.available)activeScan.canResume=false;result.activeScan=activeScan;}
+    return result;
+  }
   if(input.action==='list')return traceStudentList(config,input);
   if(input.action==='copy')return traceStudentCopy(config,input);
   if(input.action==='finalize')return traceStudentFinalize(config,input);
