@@ -115,7 +115,8 @@ async function ui(f, actor, path = "") {
   const page = await browser.newPage({ viewport: { width: 1360, height: 1100 } }),
     errors = [],
     requests = [];
-  let failSave = false;
+  let failSave = false,
+    loseImportResponse = false;
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/api/trace/**", async (route) => {
     const request = route.request(),
@@ -139,6 +140,16 @@ async function ui(f, actor, path = "") {
           }
           const v = request.postDataJSON();
           data = await f.service.write(actor.id, v.requestId, v.action, v.input);
+        }
+      } else if (u.pathname === "/api/trace/student-files") {
+        const body =
+          request.method() === "POST" ? request.postDataJSON() : Object.fromEntries(u.searchParams);
+        if (body.year !== undefined) body.year = Number(body.year);
+        data = f.studentFilesRpc ? await f.studentFilesRpc(actor, body) : { available: false };
+        // The real service has committed; only the browser response is lost.
+        if (body.action === "import" && loseImportResponse) {
+          loseImportResponse = false;
+          return route.abort("connectionreset");
         }
       } else if (u.pathname === "/api/trace/files") {
         if (request.method() === "POST")
@@ -237,7 +248,7 @@ async function ui(f, actor, path = "") {
       else return route.fulfill({ status: 401, json: { error: "로그인이 필요합니다." } });
       await route.fulfill({ status: 200, json: data });
     } catch (e) {
-      await route.fulfill({ status: e.status || 500, json: { error: e.message } });
+      await route.fulfill({ status: e.status || 500, json: { error: e.message, code: e.code } });
     }
   });
   await page.goto(baseURL + path);
@@ -248,8 +259,857 @@ async function ui(f, actor, path = "") {
     failNextSave: () => {
       failSave = true;
     },
+    loseNextImportResponse: () => {
+      loseImportResponse = true;
+    },
   };
 }
+
+async function defaultSchoolApi(route) {
+  const request = route.request(),
+    url = new URL(request.url());
+  if (
+    url.pathname === "/api/trace/student-files" &&
+    request.method() === "GET" &&
+    (url.searchParams.get("action") || "capabilities") === "capabilities"
+  )
+    return route.fulfill({ status: 200, json: { available: false } });
+  if (url.pathname === "/api/trace/library" && request.method() === "GET")
+    return route.fulfill({ status: 200, json: { items: [], nextCursor: null, scan: null } });
+  return route.fulfill({ status: 401, json: { error: "로그인이 필요합니다." } });
+}
+
+// Browser requests exercise SchoolService and the synthetic Apps Script/Drive
+// implementation. Hooks delay responses; they do not invent successful writes.
+async function studentImportFixture(count = 1) {
+  const { ready } = await import("../trace-student-import-helper.mjs");
+  const x = await ready(count);
+  x.calls = [];
+  x.f.studentFilesRpc = async (actor, input) => {
+    x.calls.push(structuredClone(input));
+    await x.beforeStudentFiles?.(input);
+    const { action, ...value } = input;
+    let result;
+    if (action === "list") result = await x.svc.studentFileSources(actor, input.year);
+    else if (action === "import") result = await x.svc.importDriveFile(actor, value);
+    else if (action === "detach") result = await x.svc.detachFile(actor, value);
+    else result = x.call(actor, { ...input, action: action === "status" ? "scan-status" : action });
+    await x.afterStudentFiles?.(input, result);
+    return result;
+  };
+  return x;
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function studentImportPanel(page) {
+  const panel = page.getByRole("region", { name: "Drive 학생부 가져오기", exact: true });
+  await panel.getByRole("button", { name: "목록 새로 불러오기", exact: true }).waitFor();
+  await panel.getByRole("spinbutton", { name: "가져올 학년도", exact: true }).fill("2026");
+  return panel;
+}
+
+async function loadStudentCandidates(panel, count) {
+  await panel.getByRole("button", { name: "목록 새로 불러오기", exact: true }).click();
+  await panel
+    .getByRole("heading", { name: `후보 상태 요약 · 전체 ${count}개`, exact: true })
+    .waitFor();
+}
+
+async function confirmStudentImport(panel) {
+  await panel.getByRole("button", { name: "선택한 파일 가져오기 확인", exact: true }).click();
+  const confirmation = panel.getByRole("region", { name: "학생부 가져오기 확인", exact: true });
+  await verifyStudentImportMobile(panel.page(), confirmation, "student-import-confirmation");
+  assert.equal(
+    await confirmation.getByRole("button", { name: "확인하고 가져오기", exact: true }).isDisabled(),
+    true,
+  );
+  await confirmation
+    .getByRole("checkbox", { name: "선택한 파일과 학생의 연결을 확인했습니다.", exact: true })
+    .check();
+  await confirmation.getByRole("button", { name: "확인하고 가져오기", exact: true }).click();
+}
+
+async function captureStudentImport(page, name) {
+  if (process.env.TRACE_UI_CAPTURE_DIR) {
+    await mkdir(process.env.TRACE_UI_CAPTURE_DIR, { recursive: true });
+    await page.screenshot({
+      path: resolve(process.env.TRACE_UI_CAPTURE_DIR, name + "-desktop.png"),
+    });
+  }
+  await verifyStudentImportMobile(
+    page,
+    page.getByRole("region", { name: "학생부 후보 표", exact: true }),
+    name + "-table",
+  );
+}
+
+// Layout assertions always run in CI. Only image files require an opt-in path.
+async function verifyStudentImportMobile(page, area, name) {
+  const viewport = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await area.scrollIntoViewIfNeeded();
+    if (process.env.TRACE_UI_CAPTURE_DIR) {
+      await mkdir(process.env.TRACE_UI_CAPTURE_DIR, { recursive: true });
+      await page.screenshot({
+        path: resolve(process.env.TRACE_UI_CAPTURE_DIR, name + "-mobile.png"),
+      });
+    }
+    const width = await area.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        viewport: innerWidth,
+        page: document.documentElement.scrollWidth,
+        left: rect.left,
+        right: rect.right,
+      };
+    });
+    assert.equal(
+      width.page <= width.viewport + 1,
+      true,
+      "mobile document must not overflow horizontally",
+    );
+    assert.equal(
+      width.left >= -1 && width.right <= width.viewport + 1,
+      true,
+      name + " must fit the mobile viewport",
+    );
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
+test(
+  "Drive student import pauses steps, distinguishes cancellation and resumes the same scan",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture(45),
+      u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    let entered = deferred(),
+      release = deferred(),
+      held = false;
+    t.after(() => release.resolve());
+    x.afterStudentFiles = async (input) => {
+      if (input.action === "scan-step" && !held) {
+        held = true;
+        entered.resolve();
+        await release.promise;
+      }
+    };
+    await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
+    await entered.promise;
+    await panel.getByRole("button", { name: "탐색 일시 중지", exact: true }).click();
+    release.resolve();
+    await panel
+      .getByText("탐색을 일시 중지했습니다. 같은 탐색을 재개할 수 있습니다.", { exact: true })
+      .waitFor();
+    assert.equal(x.calls.filter((c) => c.action === "scan-step").length, 1);
+    assert.equal(x.calls.filter((c) => c.action === "list").length, 0);
+    const cancelledId = x.calls.find((c) => c.action === "scan-start").id;
+    page.once("dialog", (dialog) => dialog.accept());
+    await panel.getByRole("button", { name: "탐색 취소", exact: true }).click();
+    await panel
+      .getByText("탐색을 취소했습니다. 원본 파일은 변경하지 않았습니다.", { exact: true })
+      .waitFor();
+    assert.equal(x.admin({ action: "scan-status", id: cancelledId }).status, "cancelled");
+    assert.equal(await panel.getByRole("button", { name: "탐색 재개", exact: true }).count(), 0);
+
+    entered = deferred();
+    release = deferred();
+    held = false;
+    await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
+    await entered.promise;
+    await panel.getByRole("button", { name: "탐색 일시 중지", exact: true }).click();
+    release.resolve();
+    await panel
+      .getByText("탐색을 일시 중지했습니다. 같은 탐색을 재개할 수 있습니다.", { exact: true })
+      .waitFor();
+    const newId = x.calls.filter((c) => c.action === "scan-start")[1].id;
+    assert.notEqual(newId, cancelledId);
+    // Recover the durable job through the real capability RPC, not localStorage
+    // or an ID that only the previous React component remembered.
+    await page.reload();
+    await panel.getByRole("button", { name: "탐색 재개", exact: true }).waitFor();
+    assert.equal(
+      await panel.getByRole("spinbutton", { name: "가져올 학년도", exact: true }).inputValue(),
+      "2026",
+    );
+    assert.equal(
+      await panel.getByRole("button", { name: "탐색 취소", exact: true }).isEnabled(),
+      true,
+    );
+    await panel.getByRole("button", { name: "탐색 재개", exact: true }).click();
+    await panel.getByRole("heading", { name: "후보 상태 요약 · 전체 45개", exact: true }).waitFor();
+    assert.equal(x.calls.find((c) => c.action === "status").id, newId);
+    assert.equal(x.calls.filter((c) => c.action === "scan-step" && c.id === cancelledId).length, 1);
+    assert.equal(x.admin({ action: "scan-status", id: newId }).status, "complete");
+    assert.equal(x.calls.filter((c) => c.action === "list").length, 1);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import requires full classification, folder matches and manual confirmation",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture();
+    const mismatch = await x.f.register("가상학생2", "student", { number: "20302", year: 2026 });
+    await x.f.register("폴더미확인학생", "student", { number: "20303", year: 2026 });
+    x.pdf("20302 이름오류.pdf");
+    x.pdf("20303 폴더미확인학생.pdf", x.source);
+    x.pdf("20304 중복학생.pdf");
+    x.pdf("20304 중복학생 (1).pdf");
+    x.pdf("학급통합.pdf");
+    x.scan();
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    await loadStudentCandidates(panel, 6);
+    await panel.scrollIntoViewIfNeeded();
+    await captureStudentImport(page, "student-import-candidates");
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "20302 이름오류 선택", exact: true }).isDisabled(),
+      true,
+    );
+    assert.equal(
+      await panel
+        .getByRole("checkbox", { name: "20303 폴더미확인학생 선택", exact: true })
+        .isDisabled(),
+      true,
+    );
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .click();
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "20301 가상학생1 선택", exact: true }).isChecked(),
+      true,
+    );
+    assert.equal(await panel.locator('tbody input[type="checkbox"]:checked').count(), 1);
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "20304 중복학생 선택", exact: true }).count(),
+      2,
+    );
+    for (const checkbox of await panel
+      .getByRole("checkbox", { name: "20304 중복학생 선택", exact: true })
+      .all())
+      assert.equal(await checkbox.isDisabled(), true);
+    await panel.getByRole("button", { name: "20302 이름오류 개별 연결 검토", exact: true }).click();
+    await panel
+      .getByRole("combobox", { name: "20302 이름오류 연결 학생", exact: true })
+      .selectOption(mismatch.student.id);
+    await verifyStudentImportMobile(
+      page,
+      panel.getByRole("combobox", { name: "20302 이름오류 연결 학생", exact: true }),
+      "student-import-manual-target",
+    );
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "20302 이름오류 선택", exact: true }).isDisabled(),
+      true,
+    );
+    await panel
+      .getByRole("checkbox", {
+        name: "20302 이름오류 원본과 선택한 학생의 연결을 확인했습니다.",
+        exact: true,
+      })
+      .check();
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "20302 이름오류 선택", exact: true }).isChecked(),
+      true,
+    );
+    assert.equal(
+      x.calls.some((c) => c.action === "import"),
+      false,
+    );
+    await confirmStudentImport(panel);
+    await panel.getByText("가져오기 완료 2 / 2개", { exact: true }).waitFor();
+    const calls = x.calls.filter((c) => c.action === "import");
+    assert.equal(calls.length, 2);
+    assert.equal(calls.find((c) => c.studentId === mismatch.student.id).mode, "manual");
+    assert.equal(calls.find((c) => c.studentId === mismatch.student.id).confirmed, true);
+    assert.equal(calls.find((c) => c.studentId === x.st.student.id).mode, "exact");
+    assert.equal((await x.attachments()).length, 1);
+    assert.equal((await x.attachments(mismatch.student)).length, 1);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import exposes no source controls or requests to teachers, students, previews and pilot",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture();
+    await x.f.group([x.t], [x.st]);
+    await x.svc.importDriveFile(x.adminAcc, x.input());
+    for (const scenario of [
+      { actor: x.st.account },
+      { actor: x.t.account },
+      { actor: x.adminAcc, preview: "student" },
+      { actor: x.adminAcc, preview: "teacher:" + x.t.account.id },
+      { actor: x.adminAcc, pilot: true },
+    ]) {
+      const u = await ui(x.f, scenario.actor, scenario.pilot ? "/pilot-check" : ""),
+        page = u.page;
+      t.after(() => page.close());
+      await page.getByRole("button", { name: /가상학생1/ }).click();
+      if (scenario.preview) {
+        await page
+          .getByRole("combobox", { name: "화면 검토", exact: true })
+          .selectOption(scenario.preview);
+        await page
+          .getByText("선택한 역할에 허용된 내용만 확인하는 읽기 전용 화면입니다.", { exact: true })
+          .waitFor();
+        // An administrator may check capability before entering a preview. All
+        // subsequent requests must remain inside the read-only perspective.
+        u.requests.length = 0;
+      } else
+        await page.getByRole("heading", { name: "가상학생1의 연구 공간", exact: true }).waitFor();
+      assert.equal(
+        await page.getByRole("region", { name: "Drive 학생부 가져오기", exact: true }).count(),
+        0,
+      );
+      assert.equal(
+        await page.getByRole("button", { name: "학생부 연결 해제", exact: true }).count(),
+        0,
+      );
+      const filesTab = page
+        .getByRole("navigation", { name: "학생 작업 공간", exact: true })
+        .getByRole("button", { name: "학생부 PDF", exact: true });
+      if (scenario.actor.role === "teacher" || scenario.preview?.startsWith("teacher:")) {
+        await filesTab.click();
+        await page.getByRole("link", { name: /2026학년도 학생부.pdf/ }).waitFor();
+        assert.equal(
+          await page.getByRole("button", { name: "학생부 연결 해제", exact: true }).count(),
+          0,
+        );
+      } else assert.equal(await filesTab.count(), 0);
+      assert.equal((await page.locator("body").innerText()).includes(x.made[0].name), false);
+      assert.equal(u.requests.filter((r) => r.path === "/api/trace/student-files").length, 0);
+      assert.deepEqual(u.errors, []);
+      await page.close();
+    }
+  },
+);
+
+test(
+  "Drive student import capability fallback leaves direct PDF registration available",
+  { timeout: 60000 },
+  async (t) => {
+    const f = await fixture(),
+      student = await f.register("준비중학생", "student", { number: "20301", year: 2026 });
+    const pdf = "%PDF-1.7\nsynthetic-unavailable-drive-file\n%%EOF";
+    await f.service.attach(
+      f.admin.id,
+      crypto.randomUUID(),
+      student.student.id,
+      2026,
+      "가상-직접등록.pdf",
+      new TextEncoder().encode(pdf),
+      "application/pdf",
+    );
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = page.getByRole("region", { name: "Drive 학생부 가져오기", exact: true });
+    await panel.getByRole("status").filter({ hasText: "준비 중" }).waitFor();
+    assert.equal(await panel.getByRole("button", { name: "탐색 시작", exact: true }).count(), 0);
+    await page.getByRole("button", { name: /준비중학생/ }).click();
+    await page
+      .getByRole("navigation", { name: "학생 작업 공간", exact: true })
+      .getByRole("button", { name: "학생부 PDF", exact: true })
+      .click();
+    await page.getByRole("form", { name: "학생부 PDF 등록", exact: true }).waitFor();
+    const link = page.getByRole("link", { name: /가상-직접등록.pdf/ });
+    await link.waitFor();
+    const fileResponse = await page.evaluate(
+      async (href) => {
+        const response = await fetch(href);
+        return {
+          status: response.status,
+          contentType: response.headers.get("content-type"),
+          body: await response.text(),
+        };
+      },
+      await link.getAttribute("href"),
+    );
+    assert.deepEqual(fileResponse, { status: 200, contentType: "application/pdf", body: pdf });
+    assert.equal((await f.service.view(f.admin, student.student.id)).document.files.length, 1);
+    assert.equal(
+      await page.getByRole("button", { name: "학생부 연결 해제", exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/student-files" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import paginates 900 real classified sources without partial-page duplicate decisions",
+  { timeout: 120000 },
+  async (t) => {
+    const x = await studentImportFixture(0);
+    const folders = new Map();
+    for (let grade = 1; grade <= 3; grade++) {
+      const parent = x.source.createFolder(`${grade}학년`);
+      for (let klass = 1; klass <= 10; klass++)
+        folders.set(`${grade}-${klass}`, parent.createFolder(`${klass}반`));
+    }
+    for (let i = 0; i < 900; i++) {
+      const grade = Math.floor(i / 300) + 1,
+        klass = Math.floor((i % 300) / 30) + 1,
+        number =
+          String(grade) + String(klass).padStart(2, "0") + String((i % 30) + 1).padStart(2, "0");
+      x.pdf(
+        i === 899
+          ? "10101 다른중복후보.pdf"
+          : `${number} ${number === "20301" ? "가상학생1" : "대량가상" + String(i).padStart(3, "0")}.pdf`,
+        folders.get(i === 899 ? "1-1" : `${grade}-${klass}`),
+      );
+    }
+    x.scan();
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    await loadStudentCandidates(panel, 900);
+    const table = panel.getByRole("table");
+    assert.equal(await table.getByRole("row").count(), 51);
+    await table.getByText("학생부 후보 900개 · 페이지 1 / 18", { exact: true }).waitFor();
+    await panel.scrollIntoViewIfNeeded();
+    await captureStudentImport(page, "student-import-900-first-page");
+    for (let i = 0; i < 17; i++)
+      await panel.getByRole("button", { name: "후보 다음 페이지", exact: true }).click();
+    await table.getByText("학생부 후보 900개 · 페이지 18 / 18", { exact: true }).waitFor();
+    assert.equal(await table.getByRole("row").count(), 51);
+    assert.equal(
+      await panel.getByRole("button", { name: "후보 다음 페이지", exact: true }).isDisabled(),
+      true,
+    );
+    assert.equal(
+      x.calls.filter((c) => c.action === "list").length,
+      1,
+      "browser paging reuses one whole-snapshot classification",
+    );
+    await panel.getByRole("combobox", { name: "후보 상태", exact: true }).selectOption("exact");
+    await table.getByText("학생부 후보 1개 · 페이지 1 / 1", { exact: true }).waitFor();
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .click();
+    assert.equal(
+      await table.getByRole("checkbox", { name: "20301 가상학생1 선택", exact: true }).isChecked(),
+      true,
+    );
+    await panel.getByRole("combobox", { name: "후보 상태", exact: true }).selectOption("duplicate");
+    await table.getByText("학생부 후보 2개 · 페이지 1 / 1", { exact: true }).waitFor();
+    for (const checkbox of await table.getByRole("checkbox").all())
+      assert.equal(await checkbox.isDisabled(), true);
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .click();
+    assert.equal(await table.locator('input[type="checkbox"]:checked').count(), 0);
+    await panel.getByText("선택 1개.", { exact: false }).waitFor();
+    assert.equal(
+      x.calls.some((c) => c.action === "import"),
+      false,
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import stops its queue on a stale fingerprint and requires a fresh selection",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture(2);
+    const second = await x.f.register("가상학생2", "student", { number: "20302", year: 2026 });
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    await loadStudentCandidates(panel, 2);
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .click();
+    // A newer completed scan changes the real source fingerprint after preview.
+    // The UI still submits the reviewed value; the service must reject it.
+    x.made[0].version = "2";
+    x.scan();
+    await confirmStudentImport(panel);
+    await panel
+      .getByRole("alert")
+      .filter({ hasText: "명부 또는 원본 목록이 바뀌었습니다" })
+      .waitFor();
+    assert.equal(x.calls.filter((c) => c.action === "import").length, 1);
+    assert.equal((await x.attachments()).length, 0);
+    assert.equal((await x.attachments(second.student)).length, 0);
+    assert.equal(
+      await panel.getByRole("button", { name: "같은 작업 이어서 가져오기", exact: true }).count(),
+      0,
+    );
+    await panel.getByRole("button", { name: "목록 새로 불러오기", exact: true }).click();
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .waitFor();
+    await page.waitForFunction(
+      () =>
+        !Array.from(document.querySelectorAll('[role="alert"]')).some((el) =>
+          el.textContent.includes("명부 또는 원본 목록이 바뀌었습니다"),
+        ),
+    );
+    assert.equal(await panel.locator('tbody input[type="checkbox"]:checked').count(), 0);
+    assert.equal(
+      await panel.getByRole("button", { name: "같은 작업 이어서 가져오기", exact: true }).count(),
+      0,
+    );
+    assert.equal(x.calls.filter((c) => c.action === "import").length, 1);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import replays an ambiguous committed response without duplicate files and detaches",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture(2);
+    const second = await x.f.register("가상학생2", "student", { number: "20302", year: 2026 });
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    await loadStudentCandidates(panel, 2);
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .click();
+    u.loseNextImportResponse();
+    await confirmStudentImport(panel);
+    await panel.getByRole("alert").filter({ hasText: "같은 작업 번호로 재시도" }).waitFor();
+    assert.equal(x.calls.filter((c) => c.action === "import").length, 1);
+    assert.equal((await x.attachments()).length, 1);
+    assert.equal((await x.attachments(second.student)).length, 0);
+    await panel.getByRole("button", { name: "같은 작업 이어서 가져오기", exact: true }).click();
+    await panel.getByText("가져오기 완료 2 / 2개", { exact: true }).waitFor();
+    const imports = x.calls.filter((c) => c.action === "import");
+    assert.equal(imports.length, 3);
+    assert.deepEqual(
+      imports[1],
+      imports[0],
+      "replay retains request ID, student, fingerprint and confirmation",
+    );
+    assert.notEqual(imports[2].requestId, imports[0].requestId);
+    assert.equal((await x.attachments()).length, 1);
+    assert.equal((await x.attachments(second.student)).length, 1);
+    assert.equal(x.copies().length, 2);
+
+    await page.getByRole("button", { name: /20301.*가상학생1|가상학생1.*20301/ }).click();
+    await page
+      .getByRole("navigation", { name: "학생 작업 공간", exact: true })
+      .getByRole("button", { name: "학생부 PDF", exact: true })
+      .click();
+    await page.getByRole("button", { name: "학생부 연결 해제", exact: true }).click();
+    assert.equal(
+      await page.getByRole("button", { name: "확인하고 연결 해제", exact: true }).isDisabled(),
+      true,
+    );
+    await page
+      .getByRole("checkbox", { name: "이 파일의 연결 해제를 확인했습니다.", exact: true })
+      .check();
+    await page.getByRole("button", { name: "확인하고 연결 해제", exact: true }).click();
+    await page.getByText("아직 등록된 학생부 PDF가 없습니다.", { exact: true }).waitFor();
+    assert.equal((await x.attachments()).length, 0);
+    assert.equal(x.copies().length, 2, "detach keeps original and stored copies");
+    assert.equal(x.calls.filter((c) => c.action === "detach").length, 1);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import bridges missing students to reviewed batch registration and reclassifies",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture();
+    x.pdf("20302 등록대기학생.pdf");
+    x.scan();
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    await loadStudentCandidates(panel, 2);
+    const candidate = panel.getByRole("row").filter({ hasText: "20302 등록대기학생" });
+    await candidate.getByRole("cell", { name: /^명부에 없음/ }).waitFor({ timeout: 10000 });
+    await panel.getByRole("button", { name: "명부에 없는 학생 묶음 등록", exact: true }).click();
+    await verifyStudentImportMobile(
+      page,
+      panel.locator(".trace-drive-registration"),
+      "student-import-registration",
+    );
+    assert.equal(
+      await panel
+        .getByRole("textbox", { name: "학번,이름 붙여넣기 (쉼표 또는 탭 구분)", exact: true })
+        .inputValue(),
+      "20302\t등록대기학생",
+    );
+    assert.equal(
+      (await x.svc.directory()).value.students.some((s) => s.number === "20302"),
+      false,
+    );
+    await panel.getByRole("button", { name: "미리보기", exact: true }).click();
+    await panel.getByText("추가 1명 · 건너뛰기 0명", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "등록 / 같은 작업 재시도", exact: true }).click();
+    await candidate.getByRole("cell", { name: /^정확 일치/ }).waitFor({ timeout: 10000 });
+    assert.equal(
+      await panel
+        .getByRole("alert")
+        .filter({ hasText: "명부 또는 원본 목록이 바뀌었습니다" })
+        .count(),
+      0,
+    );
+    const selection = panel.getByRole("checkbox", { name: "20302 등록대기학생 선택", exact: true });
+    assert.equal(await selection.isEnabled(), true);
+    const registered = (await x.svc.directory()).value.students.find((s) => s.number === "20302");
+    assert.equal(registered.name, "등록대기학생");
+    assert.equal(x.calls.filter((c) => c.action === "list").length >= 2, true);
+    assert.equal(
+      x.calls.some((c) => c.action === "import"),
+      false,
+    );
+    // The refreshed classification must be usable immediately, without an
+    // extra user refresh to repair a stale pre-registration directory revision.
+    const listsBeforeImport = x.calls.filter((c) => c.action === "list").length;
+    await selection.check();
+    await confirmStudentImport(panel);
+    await panel.getByText("가져오기 완료 1 / 1개", { exact: true }).waitFor();
+    assert.equal((await x.attachments(registered)).length, 1);
+    assert.equal(x.calls.filter((c) => c.action === "import").length, 1);
+    assert.equal(
+      x.calls.filter((c) => c.action === "list").length,
+      listsBeforeImport + 1,
+      "only the post-import refresh follows registration classification",
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import releases a definitively rejected scan start for a new attempt",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture(),
+      otherScan = crypto.randomUUID();
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    x.admin({ action: "scan-start", id: otherScan, year: 2026 });
+    await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
+    await panel.getByRole("alert").waitFor();
+    assert.equal(
+      await panel.getByRole("button", { name: "탐색 시작", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(
+      await panel.getByRole("spinbutton", { name: "가져올 학년도", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(await panel.getByRole("button", { name: "탐색 재개", exact: true }).count(), 0);
+    assert.equal(
+      x.calls.filter((c) => c.action === "scan-step" || c.action === "status").length,
+      0,
+    );
+    const rejectedId = x.calls.find((c) => c.action === "scan-start").id;
+    x.admin({ action: "scan-cancel", id: otherScan });
+    await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
+    await panel.getByRole("heading", { name: "후보 상태 요약 · 전체 1개", exact: true }).waitFor();
+    assert.notEqual(x.calls.filter((c) => c.action === "scan-start")[1].id, rejectedId);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import abandons a failed queue while preserving committed files and distinguishes terminal errors",
+  { timeout: 120000 },
+  async (t) => {
+    for (const status of [503, 400]) {
+      const x = await studentImportFixture(3);
+      const second = await x.f.register("가상학생2", "student", { number: "20302", year: 2026 });
+      const third = await x.f.register("가상학생3", "student", { number: "20303", year: 2026 });
+      let attempts = 0;
+      x.beforeStudentFiles = async (input) => {
+        if (input.action === "import" && ++attempts === 2)
+          throw Object.assign(
+            new Error(status === 503 ? "가상 저장소 일시 오류" : "가상 연결 확인 오류"),
+            { status, ...(status === 400 ? { code: "CONFIRM_REQUIRED" } : {}) },
+          );
+      };
+      const u = await ui(x.f, x.adminAcc),
+        page = u.page;
+      t.after(() => page.close());
+      const panel = await studentImportPanel(page);
+      await loadStudentCandidates(panel, 3);
+      await panel
+        .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+        .click();
+      await confirmStudentImport(panel);
+      const error = panel
+        .getByRole("alert")
+        .filter({ hasText: status === 503 ? "가상 저장소 일시 오류" : "가상 연결 확인 오류" });
+      await error.waitFor();
+      assert.equal(x.calls.filter((c) => c.action === "import").length, 2);
+      assert.equal((await x.attachments()).length, 1);
+      assert.equal((await x.attachments(second.student)).length, 0);
+      assert.equal((await x.attachments(third.student)).length, 0);
+      if (status === 400) {
+        assert.equal(/재시도|같은 작업 번호/.test(await error.innerText()), false);
+        const resume = panel.getByRole("button", {
+          name: "같은 작업 이어서 가져오기",
+          exact: true,
+        });
+        if (await resume.count()) assert.equal(await resume.isDisabled(), true);
+      }
+      page.once("dialog", (dialog) => dialog.accept());
+      await panel.getByRole("button", { name: "남은 가져오기 중단", exact: true }).click();
+      await panel
+        .getByRole("row")
+        .filter({ hasText: "20301 가상학생1" })
+        .getByRole("cell", { name: /^가져오기 완료/ })
+        .waitFor({ timeout: 10000 });
+      assert.equal(
+        await panel.getByRole("button", { name: "같은 작업 이어서 가져오기", exact: true }).count(),
+        0,
+      );
+      assert.equal(x.copies().length, 1);
+      await panel
+        .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+        .click();
+      await confirmStudentImport(panel);
+      await panel.getByText("가져오기 완료 2 / 2개", { exact: true }).waitFor();
+      assert.equal(
+        x.calls.filter((c) => c.action === "import" && c.sourceId === x.made[0].id).length,
+        1,
+      );
+      assert.equal((await x.attachments()).length, 1);
+      assert.equal((await x.attachments(second.student)).length, 1);
+      assert.equal((await x.attachments(third.student)).length, 1);
+      assert.equal(x.copies().length, 3);
+      assert.deepEqual(u.errors, []);
+      await page.close();
+    }
+  },
+);
+
+test(
+  "Drive student import requires separate acknowledgment for exact and manual files targeting one student",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture();
+    const second = await x.f.register("가상학생2", "student", { number: "20302", year: 2026 });
+    x.pdf("20302 이름오류.pdf");
+    x.scan();
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    await loadStudentCandidates(panel, 2);
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .click();
+    await panel.getByRole("button", { name: "20302 이름오류 개별 연결 검토", exact: true }).click();
+    await panel
+      .getByRole("combobox", { name: "20302 이름오류 연결 학생", exact: true })
+      .selectOption(x.st.student.id);
+    await panel
+      .getByRole("checkbox", {
+        name: "20302 이름오류 원본과 선택한 학생의 연결을 확인했습니다.",
+        exact: true,
+      })
+      .check();
+    await panel.getByRole("button", { name: "선택한 파일 가져오기 확인", exact: true }).click();
+    const confirmation = panel.getByRole("region", { name: "학생부 가져오기 확인", exact: true });
+    await confirmation.getByText("정확 일치 1개 · 개별 지정 1개", { exact: true }).waitFor();
+    await confirmation
+      .getByText("같은 학생에게 여러 파일이 연결됩니다.", { exact: false })
+      .waitFor();
+    await verifyStudentImportMobile(page, confirmation, "student-import-target-collision");
+    await confirmation
+      .getByRole("checkbox", { name: "선택한 파일과 학생의 연결을 확인했습니다.", exact: true })
+      .check();
+    assert.equal(
+      await confirmation
+        .getByRole("button", { name: "확인하고 가져오기", exact: true })
+        .isDisabled(),
+      true,
+    );
+    assert.equal(x.calls.filter((c) => c.action === "import").length, 0);
+    await confirmation
+      .getByRole("checkbox", { name: "같은 학생의 여러 PDF가 맞는지 확인했습니다.", exact: true })
+      .check();
+    await confirmation.getByRole("button", { name: "확인하고 가져오기", exact: true }).click();
+    await panel.getByText("가져오기 완료 2 / 2개", { exact: true }).waitFor();
+    assert.equal(
+      (await x.attachments()).length,
+      2,
+      "multiple PDFs remain supported after explicit acknowledgment",
+    );
+    assert.equal((await x.attachments(second.student)).length, 0);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Drive student import blocks selections above twenty files and accepts a reviewed smaller batch",
+  { timeout: 90000 },
+  async (t) => {
+    const x = await studentImportFixture(21);
+    for (let i = 2; i <= 21; i++)
+      await x.f.register("가상학생" + i, "student", {
+        number: "203" + String(i).padStart(2, "0"),
+        year: 2026,
+      });
+    const u = await ui(x.f, x.adminAcc),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await studentImportPanel(page);
+    await loadStudentCandidates(panel, 21);
+    await panel
+      .getByRole("button", { name: "전체 중 폴더까지 일치한 항목 선택", exact: true })
+      .click();
+    await panel
+      .getByText(
+        "한 번에 최대 20개까지 가져올 수 있습니다. 한 학급 표본을 확인한 뒤 나누어 선택하세요.",
+        { exact: true },
+      )
+      .waitFor();
+    assert.equal(await panel.locator('tbody input[type="checkbox"]:checked').count(), 21);
+    const confirm = panel.getByRole("button", { name: "선택한 파일 가져오기 확인", exact: true });
+    assert.equal(await confirm.isDisabled(), true);
+    assert.equal(x.calls.filter((c) => c.action === "import").length, 0);
+    await panel.getByRole("checkbox", { name: "20321 가상학생21 선택", exact: true }).uncheck();
+    assert.equal(await confirm.isEnabled(), true);
+    await confirm.click();
+    const region = panel.getByRole("region", { name: "학생부 가져오기 확인", exact: true });
+    await region
+      .getByRole("checkbox", { name: "선택한 파일과 학생의 연결을 확인했습니다.", exact: true })
+      .check();
+    assert.equal(
+      await region.getByRole("button", { name: "확인하고 가져오기", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(x.calls.filter((c) => c.action === "import").length, 0);
+    assert.deepEqual(u.errors, []);
+  },
+);
 
 test(
   "D1 library keyset pagination and search work in the school browser UI",
@@ -1237,17 +2097,19 @@ test(
     const pending = new Promise((resolve) => {
       release = resolve;
     });
-    await page.route("**/api/trace/**", async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path === "/api/trace/library")
-        return route.fulfill({ status: 200, json: { items: [], nextCursor: null, scan: null } });
-      assert.equal(path, "/api/trace/school");
-      if (++calls === 1) {
-        await pending;
-        return route.fulfill({ status: 503, json: { error: "일시적인 저장소 오류" } });
-      }
-      return route.fulfill({ status: 200, json: await f.service.view(f.admin) });
-    });
+    await page.route("**/api/trace/**", defaultSchoolApi);
+    await page.route(
+      (url) => url.pathname === "/api/trace/school",
+      async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        assert.equal(path, "/api/trace/school");
+        if (++calls === 1) {
+          await pending;
+          return route.fulfill({ status: 503, json: { error: "일시적인 저장소 오류" } });
+        }
+        return route.fulfill({ status: 200, json: await f.service.view(f.admin) });
+      },
+    );
     await page.goto(baseURL);
     await page.getByText("접속 상태를 확인하고 있습니다.", { exact: true }).waitFor();
     assert.equal(
@@ -1521,31 +2383,33 @@ test(
       window.confirm = () => false;
     });
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.route("**/api/trace/**", async (route) => {
-      const request = route.request(),
-        path = new URL(request.url()).pathname;
-      requests.push({ path, method: request.method() });
-      if (path === "/api/trace/school")
-        return route.fulfill(
-          signedIn
-            ? { status: 200, json: await f.service.view(f.admin) }
-            : { status: 401, json: { error: "로그인이 필요합니다." } },
-        );
-      if (path === "/api/trace/library")
-        return route.fulfill({ status: 200, json: { items: [], nextCursor: null, scan: null } });
-      assert.equal(path, "/api/trace/auth/transfer");
-      assert.equal(request.method(), "POST");
-      bodies.push(request.postDataJSON());
-      if (bodies.length === 1)
-        return route.fulfill({
-          status: 403,
-          json: { error: "초대 계정과 발급키를 다시 확인하세요." },
-        });
-      started();
-      await pending;
-      signedIn = true;
-      return route.fulfill({ status: 200, json: { signedIn: true } });
-    });
+    await page.route("**/api/trace/**", defaultSchoolApi);
+    await page.route(
+      (url) => ["/api/trace/school", "/api/trace/auth/transfer"].includes(url.pathname),
+      async (route) => {
+        const request = route.request(),
+          path = new URL(request.url()).pathname;
+        requests.push({ path, method: request.method() });
+        if (path === "/api/trace/school")
+          return route.fulfill(
+            signedIn
+              ? { status: 200, json: await f.service.view(f.admin) }
+              : { status: 401, json: { error: "로그인이 필요합니다." } },
+          );
+        assert.equal(path, "/api/trace/auth/transfer");
+        assert.equal(request.method(), "POST");
+        bodies.push(request.postDataJSON());
+        if (bodies.length === 1)
+          return route.fulfill({
+            status: 403,
+            json: { error: "초대 계정과 발급키를 다시 확인하세요." },
+          });
+        started();
+        await pending;
+        signedIn = true;
+        return route.fulfill({ status: 200, json: { signedIn: true } });
+      },
+    );
     await page.goto(baseURL + "/school?verify=teacher");
     await page.getByText("관리자 설정 · 계정 인계", { exact: true }).click();
     const summary = page.getByText("새 관리자 초대 수락", { exact: true });
@@ -1615,29 +2479,31 @@ test(
     let schoolReads = 0,
       acceptances = 0;
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.route("**/api/trace/**", async (route) => {
-      const request = route.request(),
-        path = new URL(request.url()).pathname;
-      if (path === "/api/trace/school") {
-        assert.equal(request.method(), "GET");
-        schoolReads++;
-        if (schoolReads === 1)
-          return route.fulfill({ status: 401, json: { error: "로그인이 필요합니다." } });
-        if (schoolReads === 2)
-          return route.fulfill({
-            status: 503,
-            json: { error: "관리자 화면을 일시적으로 불러오지 못했습니다." },
-          });
-        return route.fulfill({ status: 200, json: await f.service.view(f.admin) });
-      }
-      if (path === "/api/trace/library")
-        return route.fulfill({ status: 200, json: { items: [], nextCursor: null, scan: null } });
-      assert.equal(path, "/api/trace/auth/transfer");
-      assert.equal(request.method(), "POST");
-      assert.deepEqual(request.postDataJSON(), { key: "fixture-accepted-transfer-key" });
-      acceptances++;
-      return route.fulfill({ status: 200, json: { signedIn: true } });
-    });
+    await page.route("**/api/trace/**", defaultSchoolApi);
+    await page.route(
+      (url) => ["/api/trace/school", "/api/trace/auth/transfer"].includes(url.pathname),
+      async (route) => {
+        const request = route.request(),
+          path = new URL(request.url()).pathname;
+        if (path === "/api/trace/school") {
+          assert.equal(request.method(), "GET");
+          schoolReads++;
+          if (schoolReads === 1)
+            return route.fulfill({ status: 401, json: { error: "로그인이 필요합니다." } });
+          if (schoolReads === 2)
+            return route.fulfill({
+              status: 503,
+              json: { error: "관리자 화면을 일시적으로 불러오지 못했습니다." },
+            });
+          return route.fulfill({ status: 200, json: await f.service.view(f.admin) });
+        }
+        assert.equal(path, "/api/trace/auth/transfer");
+        assert.equal(request.method(), "POST");
+        assert.deepEqual(request.postDataJSON(), { key: "fixture-accepted-transfer-key" });
+        acceptances++;
+        return route.fulfill({ status: 200, json: { signedIn: true } });
+      },
+    );
     await page.goto(baseURL + "/school?verify=teacher");
     await page.getByText("관리자 설정 · 계정 인계", { exact: true }).click();
     await page.getByText("새 관리자 초대 수락", { exact: true }).click();

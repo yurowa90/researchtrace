@@ -56,6 +56,16 @@ export type StudentSourceResult = {
   items: StudentFileItem[];
   counts: Record<StudentFileStatus | "folderUnknown", number>;
 };
+// Administrator-only view metadata. Internal storage/configuration identifiers
+// stay on the server; the fingerprint binds an import to the reviewed source.
+export type StudentFileSourceResult = Omit<StudentSourceResult, "items"> & {
+  directoryRevision: number;
+  items: Array<
+    StudentFileItem & {
+      source: { fingerprint: string; name: string; path: string[]; bytes: number };
+    }
+  >;
+};
 
 // 파일명을 NFC로 통일하고 학번·이름·사본 표시를 분리한다.
 export function parseStudentFileName(name: string): StudentFileName | null {
