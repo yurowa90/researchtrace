@@ -637,6 +637,10 @@ test("service denies teacher, student and stale administrator sessions before so
 test("two concurrent imports of one source create exactly one logical attachment", async () => {
   const x = await ready(),
     other = await x.f.register("다른가상학생", "student", { number: "20309" });
+  // Both requests must be permitted review cases before they race. Exact
+  // candidates cannot be redirected through manual mode to another student.
+  x.made[0].name = "20301 가상검토이름.pdf";
+  x.scan();
   const copy = x.h.store.copySource;
   let release;
   const bothReady = new Promise((resolve) => {
@@ -650,7 +654,7 @@ test("two concurrent imports of one source create exactly one logical attachment
     return result;
   };
   const results = await Promise.allSettled([
-    importFile(x),
+    importFile(x, x.input(undefined, { mode: "manual", confirmed: true })),
     importFile(
       x,
       x.input(undefined, { studentId: other.student.id, mode: "manual", confirmed: true }),
