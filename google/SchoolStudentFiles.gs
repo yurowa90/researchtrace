@@ -144,16 +144,19 @@ function traceStudentScan(config,input){
 }
 function traceStudentList(config,input){
   const cursor=input.cursor===undefined?2:input.cursor;if(!Number.isSafeInteger(cursor)||cursor<2)fail('INVALID_STATE');
+  const limit=input.limit===undefined?25:input.limit;if(!Number.isSafeInteger(limit)||limit<1||limit>100)fail('INVALID_STATE');
   if(config.studentSourceFolderId!==undefined)traceStudentRoot(config);
   const sheet=traceSheet(config,'_trace_student_sources'),last=sheet.getLastRow(),rows=[];let next=cursor,examined=0;
-  while(next<=last&&rows.length<25&&examined<500){
-    const count=Math.min(25,last-next+1,500-examined),cells=sheet.getRange(next,1,count,3).getValues();
+  while(next<=last&&rows.length<limit&&examined<500){
+    const count=Math.min(limit,last-next+1,500-examined),cells=sheet.getRange(next,1,count,3).getValues();
     for(const cell of cells){next++;examined++;if(!String(cell[0]).startsWith('student-source/'))continue;
       const value=traceDecode(config,cell[2]);if(value?.rootId===config.studentSourceFolderId&&value.configHash===traceStudentConfig(config))rows.push(Object.assign({},value,{revision:Number(cell[1])}));
-      if(rows.length===25)break;
+      if(rows.length===limit)break;
     }
   }
-  return{rows:rows,nextCursor:next<=last?next:null};
+  const state=traceRead(config,'student-files-state'),job=state.value?.scanId?traceRead(config,'student-scan/'+state.value.scanId).value:null;
+  const snapshot=job&&job.rootId===config.studentSourceFolderId&&job.configHash===traceStudentConfig(config)?{stateRevision:state.revision,scanId:job.id,rootId:job.rootId,configHash:job.configHash,year:job.year,status:state.value.status===job.status?job.status:'invalid'}:null;
+  return{rows:rows,nextCursor:next<=last?next:null,version:2,snapshot:snapshot};
 }
 function traceStudentLive(config,source,fingerprint){
   traceStudentRoot(config);
@@ -174,6 +177,11 @@ function traceStudentCopyFile(config,file,sha,size){
   const bytes=file.getBlob().getBytes();if(bytes.length!==size||traceHashBytes(bytes)!==sha)fail('HASH_MISMATCH');
   traceStudentCopyBoundary(config,file);
 }
+function traceStudentBlobSize(value){
+  const size=value.size??value.bytes;
+  if(!Number.isSafeInteger(size)||size<5||size>20*1024*1024||value.size!==undefined&&value.bytes!==undefined&&value.size!==value.bytes)fail('HASH_MISMATCH');
+  return size;
+}
 function traceStudentCopy(config,input){
   if(typeof input.sourceId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(input.sourceId)||typeof input.fingerprint!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(input.fingerprint))fail('INVALID_STATE');
   const row=traceRead(config,'student-source/'+input.sourceId),source=row.value;
@@ -192,8 +200,10 @@ function traceStudentCopy(config,input){
   const folder=DriveApp.getFolderById(config.recordsFolderId),found=folder.getFilesByName('trace-original-'+id);let copy=found.hasNext()?found.next():null;
   if(found.hasNext())fail('INVALID_STATE');
   if(old.value){
-    if(old.value.sha256!==sha||old.value.size!==bytes.length)fail('HASH_MISMATCH');
-    const stored=traceBlob(config,id).file;if(!copy||stored.getId()!==copy.getId())fail('INVALID_STATE');copy=stored;
+    if(old.value.sha256!==sha||traceStudentBlobSize(old.value)!==bytes.length)fail('HASH_MISMATCH');
+    const stored=traceBlob(config,id).file;
+    const restored=!copy&&old.value.size===undefined&&old.value.bytes===bytes.length&&stored.getName()==='original-'+id;
+    if(!restored&&(!copy||stored.getId()!==copy.getId()))fail('INVALID_STATE');copy=stored;
   }else if(!copy)copy=file.makeCopy('trace-original-'+id,folder);
   traceStudentCopyFile(config,copy,sha,bytes.length);
   // Recheck authorization and storage after file I/O, including cached copies.
@@ -203,13 +213,57 @@ function traceStudentCopy(config,input){
   if(!old.value)traceWriteBlobRow(config,id,{driveId:copy.getId(),sha256:sha,size:bytes.length});
   return{id:id,sha256:sha,bytes:bytes.length};
 }
+function traceStudentFinalize(config,input){
+  if(!['import','detach'].includes(input.kind)||typeof input.requestId!=='string'||!/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(input.requestId)||!Array.isArray(input.guards)||!input.guards.length||input.guards.length>12||!Array.isArray(input.changes)||!input.changes.length||input.changes.length>6)fail('INVALID_STATE');
+  if(typeof input.studentId!=='string'||!/^[A-Za-z0-9_-]{8,80}$/.test(input.studentId)||typeof input.fileId!=='string'||!/^[A-Za-z0-9_-]{8,80}$/.test(input.fileId))fail('INVALID_STATE');
+  const auth=traceLibraryActor(config,input,true);if(auth.directory.value.maintenance)fail('CONFLICT');
+  const directory=auth.directory.value,archive=traceRead(config,'archive-index'),students=directory.students.concat(archive.value||[]),student=students.find(s=>s.id===input.studentId);
+  if(!student||input.kind==='import'&&student.status!=='active')fail('CONFLICT');
+  const docKey=(student.status==='graduated'?'archive/':'student/')+student.id,auditKey='audit/student-file-requests/'+input.actorId+'/'+input.requestId,state=traceRead(config,'student-files-state');
+  if(state.revision!==input.stateRevision)fail('CONFLICT');
+  const required=['account/'+input.actorId,'directory','archive-index','student-files-state',auditKey,docKey],allowed=new Set(required),seen=new Set();
+  if(input.sourceId){if(typeof input.sourceId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(input.sourceId))fail('INVALID_STATE');required.push('student-source/'+input.sourceId);allowed.add('student-source/'+input.sourceId);}
+  // Detach may have a source guard without a source binding. It is a logical
+  // operation and must not depend on the original Drive file still existing.
+  for(const g of input.guards){
+    if(!g||typeof g.key!=='string'||seen.has(g.key)||!Number.isSafeInteger(g.revision)||g.revision<0||!allowed.has(g.key)&&!/^student-source\/[A-Za-z0-9_-]{1,100}$/.test(g.key))fail('INVALID_STATE');
+    seen.add(g.key);allowed.add(g.key);
+  }
+  if(required.some(k=>!seen.has(k)))fail('INVALID_STATE');
+  const writable=new Set([docKey,'student-files-state',auditKey,...[...allowed].filter(k=>k.startsWith('student-source/'))]),changed=new Set();
+  for(const c of input.changes){if(!c||!writable.has(c.key)||changed.has(c.key)||!seen.has(c.key)||!Object.prototype.hasOwnProperty.call(c,'value')||c.restoreRevision!==undefined)fail('INVALID_STATE');changed.add(c.key);}
+  if(!changed.has(auditKey)||!changed.has('student-files-state'))fail('INVALID_STATE');
+  const audit=input.changes.find(c=>c.key===auditKey).value;
+  if(!audit||audit.actorId!==input.actorId||audit.action!==input.kind||audit.studentId!==input.studentId||audit.fileId!==input.fileId||typeof audit.digest!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(audit.digest)||audit.result?.saved!==true)fail('INVALID_STATE');
+  const checkGuards=()=>{for(const g of input.guards)if(traceRead(config,g.key).revision!==g.revision)fail('CONFLICT');};
+  checkGuards();
+  if(input.kind==='import'){
+    if(!input.sourceId||input.configHash!==traceStudentConfig(config)||state.value?.status!=='complete'||state.value.scanId!==input.scanId)fail('CONFLICT');
+    const job=traceRead(config,'student-scan/'+input.scanId).value,source=traceRead(config,'student-source/'+input.sourceId).value;
+    if(!job||job.status!=='complete'||!source||!source.present||source.scanId!==job.id||source.configHash!==input.configHash||source.rootId!==config.studentSourceFolderId||source.fingerprint!==input.fingerprint||source.year!==job.year||student.year!==job.year)fail('CONFLICT');
+    traceStudentBound(config,job);
+    if(!Array.isArray(source.path)||!Array.isArray(source.pathIds)||source.path.length!==source.pathIds.length)fail('CONFLICT');
+    traceStudentLive(config,source,input.fingerprint);
+    const nextDoc=input.changes.find(c=>c.key===docKey)?.value||traceRead(config,docKey).value,file=nextDoc?.files?.find(f=>f.id===input.fileId),blobId=traceHashText('student-copy/'+source.id+'/'+source.fingerprint);
+    if(!file||file.blobId!==blobId||file.source?.kind!=='drive'||file.source.fileId!==source.id||file.source.fingerprint!==source.fingerprint||file.year!==job.year||file.contentType!=='application/pdf'||!Number.isSafeInteger(file.bytes)||file.bytes<5||file.bytes>20*1024*1024)fail('INVALID_STATE');
+    const blob=traceBlob(config,blobId);
+    if(blob.row.value.sha256!==file.sha256||traceStudentBlobSize(blob.row.value)!==file.bytes)fail('HASH_MISMATCH');
+    traceStudentCopyFile(config,blob.file,file.sha256,file.bytes);
+    traceStudentLive(config,source,input.fingerprint);
+  }
+  const fresh=traceLibraryActor(config,input,true);if(fresh.directory.value.maintenance)fail('CONFLICT');checkGuards();
+  // Only the current server-generated changes reach the generic atomic batch.
+  traceCommit(config,{id:input.actorId+'_'+input.requestId,changes:input.changes.concat(input.guards.filter(g=>!changed.has(g.key)))});
+  return audit.result;
+}
 function traceStudentFiles(config,input){
   if(!input||typeof input.action!=='string')fail('INVALID_STATE');
   const auth=traceLibraryActor(config,input,true);
-  if(['scan-start','scan-step','copy'].includes(input.action)&&auth.directory.value.maintenance)fail('CONFLICT');
-  if(input.action==='capabilities'){try{traceStudentRoot(config);return{available:true};}catch(error){if(['INVALID_STATE','MISSING_FILE','PRIVATE_STORAGE_REQUIRED','NOT_CONFIGURED'].includes(error.message))return{available:false};throw error;}}
+  if(['scan-start','scan-step','copy','finalize'].includes(input.action)&&auth.directory.value.maintenance)fail('CONFLICT');
+  if(input.action==='capabilities'){try{traceStudentRoot(config);return typeof traceStudentFinalize==='function'?{available:true,version:2}:{available:false};}catch(error){if(['INVALID_STATE','MISSING_FILE','PRIVATE_STORAGE_REQUIRED','NOT_CONFIGURED'].includes(error.message))return{available:false};throw error;}}
   if(input.action==='list')return traceStudentList(config,input);
   if(input.action==='copy')return traceStudentCopy(config,input);
+  if(input.action==='finalize')return traceStudentFinalize(config,input);
   if(!['scan-start','scan-step','scan-status','scan-cancel'].includes(input.action))fail('INVALID_STATE');
   if(!/^[A-Za-z0-9_-]{8,150}$/.test(input.id))fail('INVALID_STATE');
   return traceStudentScan(config,input);

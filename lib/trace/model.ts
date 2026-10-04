@@ -110,12 +110,32 @@ export type Versioned<T = unknown> = { key: string; revision: number; value: T |
 // row (revision: 0). Public action schemas never accept this storage field.
 export type Change = { key: string; revision: number; value?: unknown; restoreRevision?: number };
 export type Commit = { id: string; changes: Change[] };
+export type StudentFileCopy = { id: string; sha256: string; bytes: number };
+export type StudentFileFinalize = {
+  kind: "import" | "detach";
+  requestId: string;
+  studentId: string;
+  fileId: string;
+  sourceId?: string;
+  fingerprint?: string;
+  configHash?: string;
+  scanId?: string;
+  stateRevision: number;
+  guards: Pick<Change, "key" | "revision">[];
+  changes: Change[];
+};
 export interface Store {
   get<T>(key: string): Promise<Versioned<T>>;
   getMany(keys: string[]): Promise<Versioned[]>;
   commit(request: Commit): Promise<void>;
   putBlob(id: string, bytes: Uint8Array, type: string): Promise<{ id: string; sha256: string }>;
   getBlob(id: string): Promise<Uint8Array>;
+  studentFiles?<T>(actor: Account, input: Record<string, unknown>): Promise<T>;
+  copySource?(
+    actor: Account,
+    input: { sourceId: string; fingerprint: string },
+  ): Promise<StudentFileCopy>;
+  finalizeStudentFile?<T>(actor: Account, input: StudentFileFinalize): Promise<T>;
 }
 export class TraceError extends Error {
   status: number;

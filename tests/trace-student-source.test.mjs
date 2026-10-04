@@ -26,7 +26,7 @@ test(
       assert.throws(() => start(x), /INVALID_STATE/);
     }
     x.h.config.studentSourceFolderId = x.source.id;
-    assert.deepEqual(x.admin({ action: "capabilities" }), { available: true });
+    assert.deepEqual(x.admin({ action: "capabilities" }), { available: true, version: 2 });
     x.drive.shared = true;
     assert.deepEqual(x.admin({ action: "capabilities" }), { available: false });
     assert.throws(() => start(x), /PRIVATE_STORAGE_REQUIRED/);
@@ -253,7 +253,7 @@ test("admin list pages source rows by cursor without taking the writer lock", T,
     assert.equal(seen.length, 45);
     assert.deepEqual(new Set(seen.map((r) => r.id)), new Set(x.made.map((f) => f.id)));
     assert.ok(seen.every((r) => r.path.join("/") === "2학년/3반" && r.present === true));
-    assert.deepEqual(x.admin({ action: "capabilities" }), { available: true });
+    assert.deepEqual(x.admin({ action: "capabilities" }), { available: true, version: 2 });
     assert.throws(() => start(x));
     assert.throws(() => x.copy(x.made[0]));
   } finally {

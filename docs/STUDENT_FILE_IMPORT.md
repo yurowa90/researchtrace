@@ -2,7 +2,7 @@
 
 **기준일** 설계 조사 2026-09-26, 문서화 2026-10-01.
 
-**상태** 아래 설계와 항목별 구현 상태를 구분한다. 운영 설치·배포는 별도다. 이 가운데 3-0 순수 분류 모듈만 `main`에 병합됐고(#8, 2026-09-27), 3-1은 `codex/3-1-student-files`에서 가상 자료로 구현했다(2026-10-02). 선 테스트 `09aaee9` → 구현 `f8eb28e` → 첫 검토 보완 `ac6aee1` → 요청량 보완 `34ea002`, 2026-10-03 승인된 추가 보완 `a778b11`과 전체 검사·Opus 검토 1회를 마쳤다. 승인된 세 수정에 차단 결함은 없지만 기존 방어 보완 의견 2건의 후속 처리와 main 병합은 사용자 판단 대기다. PR #18은 초안이며 병합·운영 설치 전이다. 3-2~3-5는 시작하지 않았다. 항목별 진행은 [로드맵](ROADMAP.md) 3단계 표와 [개발 인계](DEVELOPMENT_HANDOFF.md)에 적는다.
+**상태 (2026-10-03)** 아래 설계와 항목별 구현 상태를 구분한다. 3-0은 #8(2026-09-27), 3-1은 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)·`748c416`로 main에 병합됐고 PR·병합 main CI는 SUCCESS다. 3-2 제품 `3b988b2`는 소스 구현·로컬 검증 완료(대상·인접415·서버1218·화면55·전체검사 exit 0)이며 필수 Opus 제품 검토는 한도로 아직 호출 전 대기다. PR 번호·최종 HEAD CI는 생성·확인 후 기록한다. 설치·배포·실제 Google/학생 자료 검증은 미실행이다. 한도 회복 후 독립 검토·최대 2회 수정/재검토·최종 CI·총괄 판단 병합을 거쳐 3-3 UI로 진행한다. main 병합 추가 승인은 필요 없으며 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다. 항목별 근거는 [로드맵](ROADMAP.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md)를 따른다.
 
 **근거** 2026-09-26 설계 조사 기록. 에이전트 8개가 참여했다. 분야별 조사 6개(삭제된 API 초안과 요구사항, 대입 자료실 탐색 방식, 학생부 PDF 저장·열람 경로, 학생 명부, Apps Script RPC 추가 방법, 규모·개인정보·실패 제약)를 종합 1개가 설계로 묶었고, 반박 검증 1개가 종합의 주장 27건을 코드와 대조했다(확인 20, 틀림 5, 확인 불가 2, 정정 9건). 반박 검증이 바로잡은 내용은 바로잡힌 쪽으로 적었다. 조사는 코드·문서 읽기만 했고 테스트·빌드는 실행하지 않았으며, 실제 Drive와 학생 자료에는 접근하지 않았다.
 
@@ -278,7 +278,7 @@
 
 **2026-10-03 승인 보완 (`a778b11`):** 없는 루트의 404 분류, 잘못된 큐 `[null]` 등 즉시 거부, 여러 프레임 테스트의 고정 시계 적용을 마쳤다. 손상 큐는 Drive 조회·진행 상태 저장 전에 `INVALID_STATE`로 거부하며, 별도 시간 예산 만료 검사도 유지한다. 대상 31개·관련 회귀 154개·전체 서버 1082개·화면 55개 검사가 통과했다. Opus 추가 검토 1회는 승인된 세 수정의 차단 결함이 없다고 판정했다. 후속 의견과 처리 상태는 [개발 인계](DEVELOPMENT_HANDOFF.md)에 남긴다. 사후 조상 조회 중복 최적화는 이번 승인 범위에서 제외했고, 시간 예산은 전체 실행 시간 상한이 아니다.
 
-**2026-10-03 최종 가드 보완 (`2e2baa1`):** HTTP 200 메타데이터 본문은 JSON 파싱·객체 형태·요청 ID 정확 일치를 검사한다. 실행 중 작업의 stage·done(0 이상 정수)·markRow(2 이상 정수)는 Drive I/O 전에 검사하고 손상 상태를 즉시 거부한다. 취소는 유지한다. 선 테스트 `835a97f`는 49개 중 4개 통과·45개 실패였고, 구현 후 대상·인접 회귀 **203/203**과 `pnpm check:release`(서버 **1131/1131**, 화면 **55/55**, lint·format·typecheck·세 모드 빌드·학교 산출물 검사, **exit 0**)를 통과했다. 실제 Opus 5.5/medium 추가 검토 1회는 PASS·차단 결함 없음으로 판정했다. 최종 HEAD CI·실제 병합 SHA는 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)의 Checks·병합 기록·후속 PR 설명을 확인한다. Codex 총괄이 병합을 자체 판단하며 추가 사용자 승인은 필요 없다. 다음은 3-2 API이고, 실제 Google 검증·Apps Script 설치·Worker 배포·실학생 자료 작업은 이 결과에 포함하지 않는다. 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다.
+**2026-10-03 최종 가드 보완 (`2e2baa1`):** HTTP 200 메타데이터 본문은 JSON 파싱·객체 형태·요청 ID 정확 일치를 검사한다. 실행 중 작업의 stage·done(0 이상 정수)·markRow(2 이상 정수)는 Drive I/O 전에 검사하고 손상 상태를 즉시 거부한다. 취소는 유지한다. 선 테스트 `835a97f`는 49개 중 4개 통과·45개 실패였고, 구현 후 대상·인접 회귀 **203/203**과 `pnpm check:release`(서버 **1131/1131**, 화면 **55/55**, lint·format·typecheck·세 모드 빌드·학교 산출물 검사, **exit 0**)를 통과했다. 실제 Opus 5.5/medium 추가 검토 1회는 PASS·차단 결함 없음으로 판정했다. [PR #18](https://github.com/yurowa90/researchtrace/pull/18)은 최종 필수 CI SUCCESS 뒤 총괄 판단으로 `748c416`로 main에 병합됐고 병합 main CI도 SUCCESS다. 현재는 3-2 API를 진행하며, 실제 Google 검증·Apps Script 설치·Worker 배포·실학생 자료 작업은 이 결과에 포함하지 않는다. 배포·Worker 비밀값·실학생 자료·결제는 별도 승인이다.
 
 가상 규모 비교(2026-10-02): 같은 3개 학년 × 10개 반 × 학생별 폴더 30개, PDF 900개에서 `scan-start`부터 완료까지 계수했다.
 
@@ -317,15 +317,35 @@ harness의 한계: 3-1에서 파일별 owners·공유 드라이브·복사 제�
 
 ### 3-2 API 연결, 가져오기·해제, 권한 거부 테스트
 
-범위: `app/api/trace/student-files/route.ts`, `SchoolService.importDriveFile`·`detachFile`, `GoogleStore.copySource`, `MemoryStore.copySource`, `view()`의 `source` 숨김, harness 저장소와 `SchoolService`를 결합한 통합 테스트.
+**진행 상태:** `748c416`에서 분기한 `codex/3-2-student-file-api`. 공식 Opus 5.5/medium 새 print 세션에서 핵심 사례 20개를 제안받아 총괄 분류 후 선 테스트 5개 파일을 `2659bd8`로 커밋했다. 총괄 직접 실행은 **161개 중 78개 통과·83개 실패(exit 1)**이며 미구현 서비스/API/GoogleStore·version 2·list 100·직접 업로드 ID 방어 계약의 실패다. strict lint·Prettier·문법·diff 검사는 통과했다. 제품 `3b988b2`의 소스 구현·로컬 검증을 마쳤다. 대상·인접 415개·복구 사본 ID 유지 1개·서버 1218개·화면 55개와 `check:release` exit 0을 확인했다. 아래는 구현 계약이며 필수 Opus 제품 검토·병합과 실제 Google 검증은 아직 완료되지 않았으며 최종 HEAD CI는 PR Checks를 확인한다. 선 테스트와 후검토는 블라인드 연구 감사가 아니다.
 
-선 테스트:
+**필수 제품 검토:** 선 테스트 호출과 별개로 최종 Opus 검토는 호출 전 대기다. 2026-10-03 21:57 KST 공식 `/usage`의 세션 100%·주간 67% 사용, reset 10-04 00:19 KST 때문에 API·유료·다른 모델 우회 없이 기다린다. 제품 `3b988b2`의 검토 입력 준비는 검토 호출이 아니며 정확한 크기·해시는 검토 manifest를 정본으로 확인한다. 소스·전체 로컬 검사를 마치고 [초안 PR #19](https://github.com/yurowa90/researchtrace/pull/19)로 공유했으며 검토 전에는 draft로 유지한다. 최종 HEAD 필수 CI 상태는 PR Checks를 확인한다. 독립 검토 → 결함 수정·재검토 최대 2회 → 최종 CI 확인 → 총괄 판단 병합 → 3-3 UI 순서다.
+
+범위: `app/api/trace/student-files/route.ts`, `SchoolService.importDriveFile`·`detachFile`, `GoogleStore.copySource`, `view()`의 `source` 숨김, 실제 GoogleStore와 서명된 Apps Script 가상 하네스를 결합한 통합 테스트. `MemoryStore.copySource` 구현은 범위에 포함하지 않는다.
+
+소스 구현 계약(2026-10-03, 제품 `3b988b2`, 가상 로컬 검증 완료):
+
+- 요청은 중첩 payload 없이 평면 action이다. `import`는 `{action, requestId, sourceId, fingerprint, studentId, year, mode, confirmed?}`, `detach`는 `{action, requestId, studentId, fileId}`를 받는다. 4000바이트·strict 스키마를 유지한다.
+- capabilities는 backend version 2를 확인한다. backend `list` 한 페이지의 상한은 100·기본은 25다. GET list는 현재 완료 scan 전체를 수집·분류하며 단일 backend 페이지와 구분한다. source 가져오기도 완료 scan 전체와 snapshot guard를 사용한다.
+- 중복 판정에는 재학생과 보관된 졸업 자료를 포함한다. 같은 학생의 이미 연결된 원본은 `unchanged`, 다른 학생에게 연결된 원본은 거부한다. 감사 기록과 백업에 보존되는 영수증을 사용하며 옛 영수증 재시도는 `STALE_REQUEST`로 거부한다.
+- detach는 사본을 삭제하지 않는 논리 해제다. source 행이 없어도 기존 첨부의 해제는 허용한다. 백업 복구가 백업 이후 detach 기록까지 보존한다고 가정하거나 그 기록을 새로 만들어 넣지 않는다.
+- 직접 업로드의 새 request ID는 UUID로 제한해 Drive 사본의 43자 해시 ID와 이름 공간 충돌을 막는다. 기존 직접 업로드끼리 UUID를 재사용하는 문제는 이번 범위 밖이다.
+- 선 테스트 시점의 기존 가상 백업 하네스 `ready → backupCandidate → activate` 성공은 별도 기록이며 그 결과만으로 새 API의 전체 왕복이나 실제 Google 성공으로 확대하지 않는다.
+- 복구 blob 바이트 읽기·백업 보관 original-name 호환을 보완했다. size/bytes 충돌 2건은 RED 후 GREEN, 복구 → 해제 → 재연결 때 indexed driveId 유지 1건은 GREEN을 확인했다. source 행이 복구되지 않아도 기존 첨부 근거로 중복을 보존한다.
+- 초기 메타데이터는 `getMany`로 묶고 version 2 list snapshot을 사용해 별도 job/capabilities 조회 중복을 줄인다. 가상 900명·900개 source에서 list 22 RPC/44 fetch, import 23 RPC/46 fetch로 확인했으며 실제 Google 성능 통과를 뜻하지 않는다.
+
+추가 호출 예산 선 테스트(`4634f9e`, 기존 RED 161개와 별도): 총괄 작성 `tests/trace-student-import-budget.test.mjs` 2건은 실제 route에 가상 학생 900명·source 900개와 Google POST 302/ContentService GET 전송을 넣는다. source 전체 9페이지·성공 결과·fetch 50회 이하를 단언하며 구현 전 미구현 route로 **2건 RED**다. 2026-10-03 총괄이 대조한 [공식 Workers 제한](https://developers.cloudflare.com/workers/platform/limits/)의 Free 외부 요청 50회에는 리다이렉트 각 hop이 포함된다. 가상 전송 계수와 실제 Google quota·CPU·지연 검증을 구분하며 후자는 미실행이다.
+
+추가 회귀·한계: 총괄의 `8e330aa` 2건은 구현 도중 GREEN이었던 회귀이며 RED로 집계하지 않는다. 900개를 넘는 추가 행·리다이렉트 hop·재시도는 fetch 예산을 늘릴 수 있으므로 50회 이하를 보장하지 않는다. 실제 Google quota·CPU·지연은 미검증이다. 백업 복구는 백업 이후 detach 기록까지 보존하지 않으며 그 기록을 새로 만들어 넣지 않는다.
+
+선 테스트·회귀 계약:
+
 - 비로그인 401, 교사·학생 403, origin 불일치 거부. 교사 시험판·D1 저장소는 GET `available:false`, POST 503.
 - 본문 4000바이트 초과와 알 수 없는 필드(`folderId` 등)는 strict 스키마로 거부된다.
 - `mode=exact`는 서버 재분류 결과가 `exact`이고 학생이 일치할 때만 성공한다. `name_mismatch` 항목을 `exact`로 보내면 거부된다.
 - `mode=manual`은 확인 플래그가 필요하고, 졸업생이나 다른 학년도 학생에게 연결할 수 없다.
 - 같은 `requestId` 재시도는 멱등이고, 다른 `requestId`로 같은 원본·학생을 보내도 중복 첨부가 생기지 않는다. 다른 학생에게 이미 연결된 원본은 해제 전까지 거부된다.
-- 백업 복구로 원본 행이 사라진 뒤 같은 원본을 다시 가져오면 `Attachment.source` 확인으로 거부된다("blobId 하나에 Attachment 하나", 반박 검증 반영).
+- 백업 복구로 원본 행이 사라진 뒤 같은 원본을 다시 가져오면 보존된 `Attachment.source`로 중복을 판정한다. 같은 학생은 `unchanged`, 다른 학생은 거부하며 새 첨부를 만들지 않는다("blobId 하나에 Attachment 하나", 반박 검증 반영).
 - 가져오는 도중 명부가 바뀌면 Conflict가 나고, 새로 불러와 재시도하면 성공한다.
 - 통합: 가져온 파일을 담당 교사는 `file()`로 열람하고, 미배정 교사와 학생은 404를 받는다. 학생 관점 미리보기의 `files`는 빈 배열이고 교사 응답에는 `source`가 없다.
 - 통합: 백업을 실행하면 가져온 원본이 originals에 들어간다.

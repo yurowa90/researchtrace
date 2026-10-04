@@ -153,7 +153,7 @@ function tracePost(config,request) {
   traceWithin(config,config.spreadsheetId,config.folderId);
   const writes=['trace.commit','trace.putBlob','trace.backup','trace.restoreAuth'];
   if(request.operation==='trace.library'&&!['list','detail','file'].includes(request.data?.action))writes.push('trace.library');
-  if(request.operation==='trace.studentFiles'&&['scan-start','scan-step','scan-cancel','copy'].includes(request.data?.action))writes.push('trace.studentFiles');
+  if(request.operation==='trace.studentFiles'&&['scan-start','scan-step','scan-cancel','copy','finalize'].includes(request.data?.action))writes.push('trace.studentFiles');
   if(writes.indexOf(request.operation)>=0) {
     const lock=LockService.getScriptLock();
     try{lock.waitLock(20000);return traceDispatch(config,request.operation,request.data||{});}
