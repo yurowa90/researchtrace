@@ -360,3 +360,50 @@ test("route invalid GET actions and limits cannot expose raw source operations",
     );
   assert.equal(operations.filter((p) => p.operation === "trace.studentFiles").length, 0);
 });
+
+test("duplicate GET parameters reject before any student-source RPC", async (t) => {
+  const x = await ready(),
+    operations = routeEnvironment(t, x.f, x.h);
+  const { GET } = await handlers();
+  for (const query of [
+    "action=capabilities&action=capabilities",
+    "action=list&year=2026&year=2026",
+    "action=list&year=2026&limit=25&limit=25",
+  ])
+    assert.equal(
+      (
+        await GET(
+          new Request(origin + "/api/trace/student-files?" + query, {
+            headers: { cookie: "__Host-trace-session=" + x.f.adminToken },
+          }),
+        )
+      ).status,
+      400,
+    );
+  assert.equal(operations.filter((p) => p.operation === "trace.studentFiles").length, 0);
+});
+
+test("a v1 list response rejects import with SCRIPT_OUTDATED before copying or finalizing", async (t) => {
+  const x = await ready();
+  routeEnvironment(t, x.f, x.h);
+  const { POST } = await handlers(),
+    fetch = globalThis.fetch,
+    sourceCalls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const payload = JSON.parse(JSON.parse(init.body).payload);
+    if (payload.operation === "trace.studentFiles") sourceCalls.push(payload.data.action);
+    if (
+      String(url) === endpoint &&
+      payload.operation === "trace.studentFiles" &&
+      payload.data.action === "list"
+    )
+      return Response.json({ ok: true, data: { rows: [], nextCursor: null } });
+    return fetch(url, init);
+  });
+  const result = await POST(request(x.f.adminToken, "", { action: "import", ...x.input() }));
+  assert.equal(result.status, 503);
+  assert.equal((await result.json()).code, "SCRIPT_OUTDATED");
+  assert.deepEqual(sourceCalls, ["list"]);
+  assert.equal(x.copies().length, 0);
+  assert.deepEqual(await x.attachments(), []);
+});

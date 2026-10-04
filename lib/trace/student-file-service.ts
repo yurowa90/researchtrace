@@ -147,10 +147,10 @@ async function sourceSet(
       result.snapshot.status !== "complete" ||
       result.snapshot.scanId !== meta.state.value.scanId ||
       result.snapshot.rootId !== meta.state.value.rootId ||
-      result.snapshot.stateRevision !== meta.state.revision ||
       result.snapshot.year !== year
     )
       throw problem("SCAN_INCOMPLETE");
+    if (result.snapshot.stateRevision !== meta.state.revision) throw new Conflict();
     if (snapshot && JSON.stringify(snapshot) !== JSON.stringify(result.snapshot))
       throw new Conflict();
     snapshot = result.snapshot;
@@ -320,7 +320,9 @@ export async function importDriveFile(store: Store, actor: Account, raw: unknown
     !unchanged &&
     (input.mode === "exact"
       ? item?.status !== "exact" || item.studentId !== student.id
-      : !item || !["exact", "name_mismatch", "folder_mismatch", "no_student"].includes(item.status))
+      : !item ||
+        !["exact", "name_mismatch", "folder_mismatch", "no_student"].includes(item.status) ||
+        (item.status === "exact" && item.studentId !== student.id))
   )
     throw problem("NOT_EXACT");
   const doc = data.documents.find(
