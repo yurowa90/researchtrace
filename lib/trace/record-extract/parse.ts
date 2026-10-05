@@ -189,9 +189,15 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     // Do not assemble excluded-region bodies merely to search for headings.
     if (!/^[1-9](?:\.|$)/u.test(line.items[0]?.text ?? "")) return null;
     const cells = fragments(line.items);
-    // Numbered section headings are isolated from ordinary table/body cells.
-    if (cells.length !== 1) return null;
-    const match = /^([1-9])\.(.+)$/u.exec(labelKey(cells[0].text));
+    // Some PDF writers draw the number and title as separate text runs.
+    // Only a standalone numbered heading is joined, never arbitrary table cells.
+    const heading =
+      cells.length === 1
+        ? cells[0].text
+        : cells.length === 2 && /^[1-9]\.$/u.test(normalized(cells[0].text))
+          ? cells[0].text + cells[1].text
+          : "";
+    const match = /^([1-9])\.(.+)$/u.exec(labelKey(heading));
     return match ? { n: Number(match[1]), title: match[2] } : null;
   };
   const identitySections = allLines.filter((line) => sectionNumber(line)?.n === 1);
@@ -560,6 +566,16 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       continue;
     }
     if (region === "excluded") continue;
+    // A repeated identity header must never be mistaken for continued prose.
+    // Without a verified margin template, stop rather than silently remove
+    // a name that might actually be part of the original narrative.
+    if (region !== "attendance" && normalized(lineText(line)).includes(normalized(expected.name))) {
+      result.data.grades = [];
+      result.data.attendance = [];
+      result.data.activities = [];
+      issue("UNSUPPORTED_CONTENT", "blocking");
+      return result;
+    }
     const parts = fragments(line.items, 1);
     const firstKey = labelKey(parts[0]?.text ?? "");
     if (firstKey === "TESTONLY") continue;
@@ -925,11 +941,20 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
             (candidate) =>
               candidate.page === line.page && normalized(lineText(candidate)) !== "TEST ONLY",
           );
-        if (!narrative || (atPageStart && raw.includes(":"))) {
+        const colonPrefix = normalized(raw).split(":", 1)[0];
+        const narrativeLabel = colonPrefix === "분석";
+        if (!narrative || (raw.includes(":") && (atPageStart || !narrativeLabel))) {
           issue("CONTINUATION_AMBIGUOUS", "blocking");
           narrative = null;
           continue;
         }
+        if (raw.includes(":"))
+          issue(
+            "CONTINUATION_AMBIGUOUS",
+            "warning",
+            `activities/${currentNarrative()!.row.id}`,
+            source([line]),
+          );
         appendNarrative(line, raw);
       }
       continue;

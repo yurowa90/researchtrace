@@ -21,7 +21,7 @@ test("continued page identity header never becomes activity text", () => {
 });
 
 test("a separated section number and title cannot silently discard the entire section", () => {
-  const f = recordFixture();
+  const f = recordFixture(2015);
   f.pages[1].items = f.pages[1].items.filter((row) => row.text !== "7. 교과학습발달상황");
   f.pages[1].items.push(item("7.", 30, 45, 20), item("교과학습발달상황", 80, 45, 450));
   const result = parseRecord(f.pages, f.context);
