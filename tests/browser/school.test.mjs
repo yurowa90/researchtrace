@@ -903,7 +903,7 @@ test(
 );
 
 test(
-  "Drive student import adopts a concurrent scan after a rejected start without reloading",
+  "Drive student import adopts concurrent scans and releases definitively rejected starts",
   { timeout: 90000 },
   async (t) => {
     const x = await studentImportFixture(),
@@ -945,6 +945,65 @@ test(
     await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
     await panel.getByRole("heading", { name: "후보 상태 요약 · 전체 1개", exact: true }).waitFor();
     assert.notEqual(x.calls.filter((c) => c.action === "scan-start")[1].id, rejectedId);
+
+    // A definitive validation refusal has no durable scan to adopt. It must
+    // release the draft ID so a corrected start can use a fresh request.
+    let rejectStart = true;
+    x.beforeStudentFiles = async (input) => {
+      if (input.action === "scan-start" && rejectStart) {
+        rejectStart = false;
+        throw Object.assign(new Error("가상 탐색 입력 거부"), { status: 400 });
+      }
+    };
+    const stepsBeforeRefusal = x.calls.filter(
+      (c) => c.action === "scan-step" || c.action === "status",
+    ).length;
+    await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
+    await panel.getByRole("alert").filter({ hasText: "가상 탐색 입력 거부" }).waitFor();
+    assert.equal(
+      await panel.getByRole("button", { name: "탐색 시작", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(
+      await panel.getByRole("spinbutton", { name: "가져올 학년도", exact: true }).isEnabled(),
+      true,
+    );
+    assert.equal(await panel.getByRole("button", { name: "탐색 재개", exact: true }).count(), 0);
+    assert.equal(await panel.getByRole("button", { name: "탐색 취소", exact: true }).count(), 0);
+    assert.equal(
+      x.calls.filter((c) => c.action === "scan-step" || c.action === "status").length,
+      stepsBeforeRefusal,
+    );
+    const refusedId = x.calls.filter((c) => c.action === "scan-start").at(-1).id;
+    await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
+    await panel.getByRole("heading", { name: "후보 상태 요약 · 전체 1개", exact: true }).waitFor();
+    assert.notEqual(x.calls.filter((c) => c.action === "scan-start").at(-1).id, refusedId);
+
+    // A completed scan survives a classification conflict. Only its preview
+    // needs another read; discovering or resuming scans would lose completion.
+    let rejectList = true;
+    x.beforeStudentFiles = async (input) => {
+      if (input.action === "list" && rejectList) {
+        rejectList = false;
+        throw Object.assign(new Error("가상 분류 목록 충돌"), { status: 409 });
+      }
+    };
+    const capabilitiesBeforeList = x.calls.filter((c) => c.action === "capabilities").length;
+    await panel.getByRole("button", { name: "탐색 시작", exact: true }).click();
+    await panel.getByRole("alert").filter({ hasText: "가상 분류 목록 충돌" }).waitFor();
+    await panel.getByRole("status").filter({ hasText: "탐색 완료" }).waitFor();
+    assert.equal(x.calls.filter((c) => c.action === "capabilities").length, capabilitiesBeforeList);
+    assert.equal(await panel.getByRole("button", { name: "탐색 재개", exact: true }).count(), 0);
+    const scanCalls = x.calls.filter((c) =>
+      ["scan-start", "scan-step", "status"].includes(c.action),
+    ).length;
+    await loadStudentCandidates(panel, 1);
+    assert.equal(
+      x.calls.filter((c) => ["scan-start", "scan-step", "status"].includes(c.action)).length,
+      scanCalls,
+      "preview retry does not start or resume another scan",
+    );
+    await panel.getByRole("status").filter({ hasText: "탐색 완료" }).waitFor();
     assert.deepEqual(u.errors, []);
   },
 );
@@ -953,7 +1012,7 @@ test(
   "Drive student import preserves a known scan after configuration conflict and failed recovery",
   { timeout: 90000 },
   async (t) => {
-    for (const failRecovery of [false, true]) {
+    for (const recovery of ["active", "failed", "unavailable"]) {
       const x = await studentImportFixture(),
         id = crypto.randomUUID();
       x.admin({ action: "scan-start", id, year: 2026 });
@@ -965,8 +1024,14 @@ test(
       const before = x.calls.filter((c) => c.action === "capabilities").length;
       x.h.config.studentSourceFolderId = x.drive.createFolder("변경된 가상 원본").id;
       x.beforeStudentFiles = async (input) => {
-        if (failRecovery && input.action === "capabilities")
+        if (recovery === "failed" && input.action === "capabilities")
           throw Object.assign(new Error("가상 탐색 상태 조회 지연"), { status: 503 });
+      };
+      x.afterStudentFiles = async (input, result) => {
+        if (recovery === "unavailable" && input.action === "capabilities") {
+          result.available = false;
+          delete result.activeScan;
+        }
       };
       await panel.getByRole("button", { name: "탐색 재개", exact: true }).click();
       await panel.getByRole("alert").waitFor();
@@ -983,11 +1048,13 @@ test(
       if (await resume.count()) assert.equal(await resume.isDisabled(), true);
       const freshStart = panel.getByRole("button", { name: "탐색 시작", exact: true });
       if (await freshStart.count()) assert.equal(await freshStart.isDisabled(), true);
-      if (failRecovery)
+      if (recovery !== "active")
         assert.match(
-          await panel.innerText(),
+          (await panel.getByRole("status").or(panel.getByRole("alert")).allTextContents()).join(
+            "\n",
+          ),
           /다시|새로|재시도/,
-          "failed recovery explains how to retry checking the retained scan",
+          "status or alert explains recovery retry; toolbar labels alone do not satisfy this",
         );
       else
         await panel
@@ -999,6 +1066,9 @@ test(
         .getByText("탐색을 취소했습니다. 원본 파일은 변경하지 않았습니다.", { exact: true })
         .waitFor();
       assert.equal(x.calls.find((c) => c.action === "scan-cancel").id, id);
+      // Cancellation accepts the old job after a configuration change, but
+      // scan-status still requires its original source configuration.
+      x.h.config.studentSourceFolderId = x.source.id;
       assert.equal(x.admin({ action: "scan-status", id }).status, "cancelled");
       assert.deepEqual(u.errors, []);
       await page.close();
@@ -1080,9 +1150,18 @@ test(
   "Drive student import refreshes a rejected detach for reconfirmation and preserves ambiguous retry IDs",
   { timeout: 90000 },
   async (t) => {
-    for (const status of [409, 503]) {
+    for (const { status, refreshFailure, archived } of [
+      { status: 409 },
+      { status: 503 },
+      { status: 409, refreshFailure: 503 },
+      { status: 409, refreshFailure: 403 },
+      { status: 409, archived: true },
+    ]) {
       const x = await studentImportFixture();
       await x.svc.importDriveFile(x.adminAcc, x.input());
+      if (archived) await x.graduate();
+      const attachments = () =>
+        x.attachments(archived ? { ...x.st.student, status: "graduated" } : x.st.student);
       let attempts = 0;
       x.beforeStudentFiles = async (input) => {
         if (input.action === "detach" && ++attempts === 1)
@@ -1091,6 +1170,8 @@ test(
       const u = await ui(x.f, x.adminAcc),
         page = u.page;
       t.after(() => page.close());
+      if (archived)
+        await page.getByRole("checkbox", { name: "졸업생 자료 포함", exact: true }).check();
       await page.getByRole("button", { name: /20301.*가상학생1|가상학생1.*20301/ }).click();
       await page
         .getByRole("navigation", { name: "학생 작업 공간", exact: true })
@@ -1105,22 +1186,73 @@ test(
       await confirmed.check();
       await submit.click();
       await page.getByRole("status").filter({ hasText: "가상 연결 해제 충돌" }).waitFor();
-      assert.equal((await x.attachments()).length, 1);
+      assert.equal((await attachments()).length, 1);
       assert.equal(x.calls.filter((c) => c.action === "detach").length, 1);
       if (status === 409) {
         assert.equal(await submit.isDisabled(), true);
         const reads = u.requests.filter(
           (r) => r.path === "/api/trace/school" && r.method === "GET",
         ).length;
+        const refreshUrls = [];
+        page.on("request", (request) => {
+          const url = new URL(request.url());
+          if (request.method() === "GET" && url.pathname === "/api/trace/school")
+            refreshUrls.push(url);
+        });
+        let failedReads = 0;
+        const refreshError =
+          refreshFailure === 403 ? "가상 연결 해제 권한 회수" : "가상 연결 상태 조회 지연";
+        if (refreshFailure)
+          await page.route("**/api/trace/school**", async (route) => {
+            if (route.request().method() !== "GET") return route.fallback();
+            failedReads++;
+            return route.fulfill({ status: refreshFailure, json: { error: refreshError } });
+          });
         await page
           .getByRole("button", { name: "연결 상태 새로 확인", exact: true })
           .click({ timeout: 10000 });
+        if (refreshFailure) {
+          await page
+            .locator(".trace-drive-detach")
+            .getByRole("status")
+            .filter({ hasText: refreshError })
+            .waitFor();
+          assert.equal(
+            failedReads > 0,
+            true,
+            "refresh actually requests current authorization and connection state",
+          );
+          const reopen = page.getByRole("button", { name: "학생부 연결 해제", exact: true });
+          if (await reopen.count()) assert.equal(await reopen.isDisabled(), true);
+          if (await submit.count()) assert.equal(await submit.isDisabled(), true);
+          assert.equal(
+            x.calls.filter((c) => c.action === "detach").length,
+            1,
+            "failed or unauthorized refresh cannot retry the detach",
+          );
+          assert.equal((await attachments()).length, 1);
+          assert.deepEqual(u.errors, []);
+          await page.close();
+          continue;
+        }
         await page.getByRole("button", { name: "학생부 연결 해제", exact: true }).click();
         assert.equal(
           u.requests.filter((r) => r.path === "/api/trace/school" && r.method === "GET").length >
             reads,
           true,
         );
+        if (archived) {
+          assert.equal(refreshUrls.length > 0, true);
+          assert.equal(
+            refreshUrls.every(
+              (url) =>
+                url.searchParams.get("archive") === "true" &&
+                url.searchParams.get("student") === x.st.student.id,
+            ),
+            true,
+            "archived attachment refresh keeps the administrator's archive scope",
+          );
+        }
         assert.equal(await confirmed.isChecked(), false);
         assert.equal(await submit.isDisabled(), true);
         assert.equal(
@@ -1140,7 +1272,7 @@ test(
       assert.equal(detaches[1].requestId === detaches[0].requestId, status === 503);
       assert.equal(detaches[1].studentId, detaches[0].studentId);
       assert.equal(detaches[1].fileId, detaches[0].fileId);
-      assert.equal((await x.attachments()).length, 0);
+      assert.equal((await attachments()).length, 0);
       assert.equal(x.copies().length, 1);
       assert.deepEqual(u.errors, []);
       await page.close();

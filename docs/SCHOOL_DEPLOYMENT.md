@@ -100,7 +100,15 @@ pnpm exec playwright install chromium
 pnpm check:release
 ```
 
-이 명령은 lint → 타입 → 전체 테스트 → 기존 Sites 빌드 → 학교 빌드 → 학교 Worker 설정 검사 → 브라우저 회귀 순서로 실행하며 배포 명령은 포함하지 않는다. 마지막 빌드 산출물은 학교 모드의 `dist/server/wrangler.json`이다. CI에서도 같은 검사를 수행한다.
+이 명령은 lint·format → 타입 → 전체 테스트 → 기존 Sites 빌드 → Google 학교 빌드·산출물 검사 → D1 시험판 빌드·산출물 검사 → 브라우저 회귀 순서로 실행하며 배포 명령은 포함하지 않는다. **마지막 `dist/server/wrangler.json`은 D1 시험판용이다.** Google 학교에 반영하기 전에는 아래 순서로 다시 빌드한다. 빌드와 브라우저 검사를 동시에 실행하지 않는다.
+
+```sh
+fnm exec --using=.node-version pnpm build:school
+fnm exec --using=.node-version pnpm check:school-artifact
+fnm exec --using=.node-version pnpm check:cloudflare
+```
+
+`check:cloudflare`는 dry-run이며 실제 배포가 아니다. 산출물 검사는 Google과 D1 모두 지원하므로 PASS만으로 배포 대상을 판정하지 않는다. Google용 결과의 Worker 이름이 `researchtrace-school`이고 D1/R2 바인딩이 없는지 확인한다. 최종 후보 커밋과 산출물 해시를 기록한 뒤 다른 모드를 빌드했다면 이 검사를 다시 수행한다. 학생부 가져오기 설치·배포의 승인 자료는 [배포 후보 준비](IMPORT_RELEASE_PREPARATION.md)를 따른다.
 
 실제 비밀 설정을 준비한 뒤 다음 오프라인 검사를 실행한다.
 
