@@ -9,4 +9,21 @@
 - 불명확한 표·행은 추측 없이 경고 또는 차단하고 정상 행으로 만들지 않는다. 다학생·깨진 글자·이미지 전용·식별 불일치는 전체 반영을 막는다.
 - 코드 분할·그리기 순서·NFD는 같은 수치와 귀속을 유지해야 한다. 본문 비교는 원문 문자열 보존과 별도로 NFC로 비교한다.
 
-테스트는 의도적으로 구현보다 먼저 작성한다. `parse.ts` 부재에 따른 import 실패는 행동상 RED가 아니다. 모듈 구현 후 각 assertion까지 도달해 실패·통과하는지 별도로 확인해야 한다. 합성 좌표 통과는 실제 PDF 정확도·브라우저 렌더링·실자료 검수를 대체하지 않는다.
+2026-10-05 `60ab5ba`에서 독립 파서 검사 44건과 이 코퍼스·golden·합성 PDF를 구현 전에 고정했다. 당시 `parse.ts` 부재에 따른 import 실패는 행동상 RED가 아니다. 모듈 구현 후 각 assertion까지 도달해 실패·통과하는지 별도로 확인해야 한다. 합성 좌표 통과는 실제 PDF 정확도·브라우저 통합·실자료 검수를 대체하지 않는다.
+
+## 합성 PDF와 한글 확인
+
+| 파일 | 교육과정 | 쪽 수 | 고정 당시 크기 |
+|---|---|---|---|
+| `pdf/synthetic-2015.pdf` | 2015 | 3 | 91,247바이트 |
+| `pdf/synthetic-2022.pdf` | 2022 | 3 | 93,856바이트 |
+
+생성 당시 이 맥의 `/System/Library/Fonts/AppleSDGothicNeo.ttc` 존재를 확인한 뒤 PDF에 한글 글꼴을 임베드하고 두 자료를 시각 검증했다. 실제 학생 자료나 나이스 출력본을 사용한 결과가 아니다. 합성 PDF의 한글 표시 확인과 좌표 파서의 정답 일치는 각각 별도 검사다.
+
+재생성 도구는 `scripts/generate-synthetic-record-pdfs.mjs`다. 기본 글꼴 경로는 위 macOS 경로이며, 다른 운영체제에서 그 글꼴이 있다고 가정하지 않는다. 사용 가능한 한글 글꼴의 경로를 `TRACE_SYNTHETIC_FONT`에 지정해 실행한다.
+
+```sh
+TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node-version node scripts/generate-synthetic-record-pdfs.mjs
+```
+
+글꼴과 렌더러 환경에 따라 PDF 바이트 크기는 달라질 수 있다. 재생성 뒤 한글 누락·줄바꿈·쪽 배치와 정답 귀속을 다시 확인한다. 도구는 현재 PDF 두 파일을 다시 쓰므로 의도한 fixture 갱신일 때만 실행한다. 미리보기는 Git 제외 경로에 기록하며 실제 자료를 입력하지 않는다.
