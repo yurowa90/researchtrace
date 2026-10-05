@@ -4810,7 +4810,7 @@ async function captureExtractionLayouts(page, target, name) {
     ["mobile", { width: 390, height: 844 }],
   ]) {
     await page.setViewportSize(viewport);
-    await target.scrollIntoViewIfNeeded();
+    await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       `${name} must keep wide tables inside their own scroll container at ${size}`,
@@ -5326,6 +5326,113 @@ test(
         expected,
       );
     }
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "record extraction regression: a late source page cannot overwrite the newly selected canvas",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const originalModule = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
+    await page.route("**/trace-pdfjs/6.3.289/pdf-render-race-original.mjs", (route) =>
+      route.fulfill({ status: 200, contentType: "text/javascript", body: originalModule }),
+    );
+    // Keep the real bundled PDF.js, worker, synthetic PDF and rendering pipeline.
+    // Only delay one getPage(2) after extraction finishes. The same-origin alias
+    // prevents this wrapper from importing itself; no production file is changed.
+    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: `
+export * from "./pdf-render-race-original.mjs";
+import * as actual from "./pdf-render-race-original.mjs";
+const race = { armed: false, held: false, completed: {}, renders: [] };
+window.__extractionRenderRace = race;
+let release, delivered;
+const gate = new Promise(resolve => { release = resolve; });
+const delivery = new Promise(resolve => { delivered = resolve; });
+race.release = async () => {
+  release();
+  await delivery;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await Promise.all(race.renders);
+  await new Promise(resolve => setTimeout(resolve, 0));
+};
+export function getDocument(...args) {
+  const loading = actual.getDocument(...args);
+  const ready = loading.promise.then(document => {
+    const getPage = document.getPage.bind(document);
+    const wrapped = new WeakSet();
+    document.getPage = async number => {
+      const held = race.armed && !race.held && number === 2;
+      if (held) { race.held = true; await gate; }
+      const page = await getPage(number);
+      if (!wrapped.has(page)) {
+        wrapped.add(page);
+        const render = page.render.bind(page);
+        page.render = (...renderArgs) => {
+          const task = render(...renderArgs);
+          race.renders.push(task.promise.then(() => {
+            race.completed[number] = (race.completed[number] || 0) + 1;
+          }, () => {}));
+          return task;
+        };
+      }
+      if (held) delivered();
+      return page;
+    };
+    return document;
+  });
+  return new Proxy(loading, {
+    get(target, key) {
+      if (key === "promise") return ready;
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+`,
+      }),
+    );
+    const panel = await openRecordExtraction(page);
+    await page.waitForFunction(() => window.__extractionRenderRace.completed[1] > 0);
+    await page.evaluate(() => {
+      window.__extractionRenderRace.armed = true;
+    });
+    await panel.getByRole("button", { name: "원문 2쪽 확인", exact: true }).first().click();
+    await page.waitForFunction(() => window.__extractionRenderRace.held);
+    await panel.getByRole("button", { name: "원문 3쪽 확인", exact: true }).first().click();
+    await page.waitForFunction(() => window.__extractionRenderRace.completed[3] > 0);
+    const canvas = panel.locator('canvas[aria-label="학생부 원문 3쪽"]');
+    assert.equal(await canvas.count(), 1);
+    await canvas.evaluate((element) => {
+      // Synthetic pixels stay inside this browser page; no screenshot, data URL,
+      // source text or PDF metadata is printed or returned to the test runner.
+      window.__extractionCanvasBeforeLatePage = element.toDataURL();
+    });
+    await page.evaluate(() => window.__extractionRenderRace.release());
+    assert.equal(await canvas.count(), 1);
+    assert.equal(
+      await canvas.evaluate(
+        (element) => element.toDataURL() === window.__extractionCanvasBeforeLatePage,
+      ),
+      true,
+      "A late page 2 result must not replace the canvas already labelled and rendered as page 3",
+    );
+    assert.equal(await panel.getByRole("alert").count(), 0);
+    assert.equal(
+      u.requests.filter(
+        (request) => request.path === "/api/trace/review" && request.method === "POST",
+      ).length,
+      0,
+    );
+    assert.equal((await f.store.get("review-data/" + student.student.id)).revision, 0);
     assert.deepEqual(u.errors, []);
   },
 );
