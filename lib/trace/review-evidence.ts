@@ -11,6 +11,7 @@ import {
 } from "./model";
 import type { GradeRow, ReviewActivity, ReviewData } from "./review-model";
 import { reviewDataSchema } from "./review-service";
+import type { ReviewRetraction } from "./record-extract/types";
 
 type EvidenceIdentity = {
   studentId: string;
@@ -21,6 +22,8 @@ type EvidenceIdentity = {
   sourceLabel: string;
   sourceVersion: string;
   courseBasis: string;
+  retracted?: boolean;
+  retraction?: ReviewRetraction;
 };
 export type ReviewEvidence = EvidenceIdentity &
   ({ kind: "grade"; row: GradeRow } | { kind: "activity"; row: ReviewActivity });
@@ -89,7 +92,11 @@ export class EvidenceService {
     rowId.parse(evidenceId);
     const currentKey = "review-data/" + sid,
       historyKey = "review-data-history/" + sid + "/" + revision;
-    const [current, historical] = await this.store.getMany([currentKey, historyKey]);
+    const [current, historical, retractionRow] = await this.store.getMany([
+      currentKey,
+      historyKey,
+      "audit/review-retraction/" + sid + "/" + revision,
+    ]);
     if (!current.value || revision > current.revision)
       throw new TraceError("근거 자료를 찾을 수 없습니다.", 404);
     const source = revision === current.revision ? current : historical;
@@ -101,7 +108,7 @@ export class EvidenceService {
     const grade = data.grades.find((row) => row.id === evidenceId),
       activity = data.activities.find((row) => row.id === evidenceId);
     if (!grade && !activity) throw new TraceError("근거 자료를 찾을 수 없습니다.", 404);
-    const rows = source === current ? [current] : [current, source];
+    const rows = source === current ? [current, retractionRow] : [current, source, retractionRow];
     const freshRows = await this.store.getMany(rows.map((row) => row.key));
     if (freshRows.some((row, i) => row.revision !== rows[i].revision)) throw new Conflict();
     const fresh = await this.scope(actor.id, sid, archive, scope.account.value);
@@ -120,6 +127,9 @@ export class EvidenceService {
       sourceLabel: data.sourceLabel,
       sourceVersion: data.sourceVersion,
       courseBasis: data.courseBasis,
+      ...(retractionRow.value
+        ? { retracted: true, retraction: retractionRow.value as ReviewRetraction }
+        : {}),
     };
     if (grade) return { ...identity, kind: "grade", row: grade };
     return { ...identity, kind: "activity", row: activity! };

@@ -1,0 +1,195 @@
+import { hash } from "../crypto";
+import { TraceError } from "../model";
+import type { ReviewData } from "../review-model";
+import type { ExtractionSaveInput, SourceRef } from "./types";
+import { reviewDataSchema } from "./schemas";
+
+export const extractionRows = (data: ReviewData) => [
+  ...data.grades.map((row) => ({ key: `grades/${row.id}`, row })),
+  ...data.attendance.map((row) => ({ key: `attendance/${row.grade}`, row })),
+  ...data.activities.map((row) => ({ key: `activities/${row.id}`, row })),
+];
+/** Confirmation includes null/blank cells and nested reason counts as source facts. */
+export function requiredExtractionFields(data: ReviewData): string[] {
+  const fields: string[] = [];
+  const visit = (value: unknown, path: string) => {
+    if (value && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) {
+        if (["id", "sourceRef", "sourcePage", "rawValues", "valueStates"].includes(key)) continue;
+        visit(item, `${path}/${key}`);
+      }
+    } else fields.push(path);
+  };
+  for (const { key, row } of extractionRows(data)) visit(row, key);
+  return fields.sort();
+}
+/** A reproducible candidate-seeded sample; the administrator cannot choose easier rows. */
+export async function requiredSampleRows(data: ReviewData): Promise<string[]> {
+  const seed = await hash(JSON.stringify(canonical(reviewDataSchema.parse(data))));
+  const rows = await Promise.all(
+    extractionRows(data).map(async (row) => ({
+      key: row.key,
+      score: await hash(seed + "/" + row.key),
+    })),
+  );
+  const samples: string[] = [];
+  for (const kind of ["grades", "attendance", "activities"]) {
+    const group = rows.filter((row) => row.key.startsWith(kind + "/"));
+    group.sort((a, b) => a.score.localeCompare(b.score));
+    samples.push(...group.slice(0, Math.min(3, group.length)).map((row) => row.key));
+  }
+  return samples.sort();
+}
+export const warningConfirmationKeys = (input: Pick<ExtractionSaveInput, "issues">) =>
+  input.issues.flatMap((issue, index) =>
+    issue.severity === "warning" ? [`${index}/${issue.code}/${issue.path}`] : [],
+  );
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  return value;
+};
+/** Digest binds final values, source locations, warnings and review/exclusion state. */
+export async function extractionCandidateDigest(
+  data: ReviewData,
+  input: Omit<ExtractionSaveInput, "candidateDigest"> | ExtractionSaveInput,
+): Promise<string> {
+  const { candidateDigest: _digest, ...binding } = input as ExtractionSaveInput;
+  void _digest;
+  return hash(
+    JSON.stringify(canonical({ data: reviewDataSchema.parse(data), extraction: binding })),
+  );
+}
+export async function validateExtractionReview(data: ReviewData, input: ExtractionSaveInput) {
+  if (data.format !== "TRACE-review-data-v2" || extractionRows(data).length === 0)
+    throw new TraceError("추출할 자료를 확인하세요.");
+  if (input.issues.some((issue) => issue.severity === "blocking"))
+    throw new TraceError("중단 사유를 해결한 뒤 추출 자료를 반영하세요.");
+  if (
+    extractionRows(data).some(({ row }) => Object.values(row.valueStates || {}).includes("invalid"))
+  )
+    throw new TraceError("인식 실패한 필드를 수정하거나 제외하세요.");
+  const required = requiredExtractionFields(data),
+    confirmed = new Set(input.review.confirmedFields);
+  if (
+    required.some((field) => !confirmed.has(field)) ||
+    input.review.confirmedFields.some((field) => !required.includes(field))
+  )
+    throw new TraceError("모든 필수 필드를 원문과 대조하세요.");
+  const warnings = warningConfirmationKeys(input),
+    acknowledged = new Set(input.review.acknowledgedWarnings);
+  if (
+    warnings.some((key) => !acknowledged.has(key)) ||
+    input.review.acknowledgedWarnings.some((key) => !warnings.includes(key))
+  )
+    throw new TraceError("모든 경고를 확인하세요.");
+  const keys = new Set(extractionRows(data).map((row) => row.key)),
+    samples = await requiredSampleRows(data);
+  if (
+    samples.some((key) => !input.review.sampledRows.includes(key)) ||
+    input.review.sampledRows.some((key) => !keys.has(key)) ||
+    input.review.excludedRows.some((key) => keys.has(key))
+  )
+    throw new TraceError("원문 표본 대조와 제외 목록을 확인하세요.");
+  const matches = (source: SourceRef) =>
+    source.attachmentId === input.attachmentId &&
+    source.sha256 === input.sha256 &&
+    source.extractorVersion === input.extractorVersion &&
+    source.layoutVersion === input.layoutVersion;
+  if (
+    extractionRows(data).some(
+      ({ row }) => !row.sourceRef?.length || row.sourceRef.some((source) => !matches(source)),
+    ) ||
+    input.issues.some((issue) => issue.sources.some((source) => !matches(source)))
+  )
+    throw new TraceError("각 행의 원문 출처가 현재 PDF와 일치하지 않습니다.", 409);
+  if (
+    data.extractionProvenance &&
+    !matches({ ...data.extractionProvenance, page: 1, bbox: [0, 0, 1, 1] })
+  )
+    throw new TraceError("추출 판본 출처가 일치하지 않습니다.", 409);
+  if (input.candidateDigest !== (await extractionCandidateDigest(data, input)))
+    throw new TraceError("추출 후보가 변경되었습니다. 다시 대조하세요.", 409);
+}
+/** Keeping old sources is allowed for unchanged areas; newly sourced rows require review. */
+export function hasUnreviewedSources(before: ReviewData | null, after: ReviewData): boolean {
+  if (
+    after.format === "TRACE-review-data-v2" &&
+    after.extractionProvenance &&
+    JSON.stringify(canonical(after.extractionProvenance)) !==
+      JSON.stringify(
+        canonical(
+          before?.format === "TRACE-review-data-v2" ? before.extractionProvenance : undefined,
+        ),
+      )
+  )
+    return true;
+  const old = new Map(before ? extractionRows(before).map((row) => [row.key, row.row]) : []);
+  return extractionRows(after).some(
+    ({ key, row }) =>
+      row.sourceRef?.length &&
+      JSON.stringify(canonical(row)) !== JSON.stringify(canonical(old.get(key))),
+  );
+}
+/** A CSV replacement may discard extended source facts only with explicit consent. */
+export function losesExtendedFields(before: ReviewData, after: ReviewData): boolean {
+  if (before.format !== "TRACE-review-data-v2") return false;
+  const extended = [
+    "subjectMean",
+    "stdDev",
+    "enrollmentCount",
+    "achievementDistribution",
+    "creditUnit",
+    "schoolYear",
+    "sourceRef",
+    "rawValues",
+    "valueStates",
+    "byReason",
+    "originalArea",
+    "hours",
+  ];
+  const lost = (previous: unknown, next: unknown): boolean => {
+    if (previous === undefined || previous === null) return false;
+    if (next === undefined || next === null) return true;
+    if (typeof previous === "object") {
+      if (typeof next !== "object") return true;
+      return Object.entries(previous).some(([key, value]) =>
+        lost(value, (next as Record<string, unknown>)[key]),
+      );
+    }
+    return false;
+  };
+  for (const kind of ["grades", "attendance", "activities"] as const) {
+    if (JSON.stringify(before[kind]) === JSON.stringify(after[kind])) continue;
+    for (const row of before[kind]) {
+      const key = "id" in row ? row.id : row.grade;
+      const replacement = after[kind].find((item) => ("id" in item ? item.id : item.grade) === key);
+      const old = row as unknown as Record<string, unknown>,
+        next = replacement as unknown as Record<string, unknown> | undefined;
+      if (extended.some((field) => lost(old[field], next?.[field]))) return true;
+      if (
+        "kind" in row &&
+        ["individual", "behavior"].includes(row.kind) &&
+        (!replacement || !("kind" in replacement) || replacement.kind !== row.kind)
+      )
+        return true;
+      if (
+        kind === "attendance" &&
+        ["illness", "unexcused", "other", "late", "early", "missed"].some(
+          (field) => old[field] === null && next?.[field] !== null,
+        )
+      )
+        return true;
+    }
+  }
+  return (
+    !!before.extractionProvenance &&
+    (after.format !== "TRACE-review-data-v2" || !after.extractionProvenance)
+  );
+}

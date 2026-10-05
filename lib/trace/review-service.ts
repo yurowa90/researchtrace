@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { requireAdmin, requireStudent } from "./access";
 import { mac } from "./crypto";
+import { reviewDataSchema, extractionSaveSchema } from "./record-extract/schemas";
+export { reviewDataSchema } from "./record-extract/schemas";
+import {
+  losesExtendedFields,
+  validateExtractionReview,
+  hasUnreviewedSources,
+} from "./record-extract/review";
+import type { ReviewRetraction } from "./record-extract/types";
 import {
   Conflict,
   TraceError,
@@ -9,6 +17,7 @@ import {
   type Directory,
   type Store,
   type Student,
+  type StudentDocument,
   type Versioned,
 } from "./model";
 import {
@@ -24,10 +33,9 @@ import {
 
 const rowId = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 const accountId = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/);
-const revision = z.number().int().nonnegative();
+const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const grade = z.number().int().min(1).max(3);
 const semester = z.number().int().min(1).max(2);
-const credits = z.number().min(0).max(30);
 const text = (max: number) => z.string().trim().max(max);
 const criterion = z.enum(
   reviewCriteria.map((c) => c.id) as [
@@ -35,88 +43,8 @@ const criterion = z.enum(
     ...(typeof reviewCriteria)[number]["id"][],
   ],
 );
-const count = z.number().int().min(0).max(400);
 const unique = <T>(rows: T[], key: (row: T) => string) =>
   new Set(rows.map(key)).size === rows.length;
-const gradeSchema = z
-  .object({
-    id: rowId,
-    grade,
-    semester,
-    subject: text(120).min(1),
-    subjectGroup: text(120).min(1),
-    credits,
-    scale: z.enum(["rank9", "rank5", "achievement"]),
-    rank: z.number().int().min(1).max(9).nullable(),
-    achievement: z.enum(["", "A", "B", "C", "D", "E", "P"]),
-    rawScore: z.number().min(0).max(100).nullable(),
-    major: z.boolean(),
-    recommended: z.boolean(),
-    core: z.boolean(),
-    sourcePage: text(80),
-  })
-  .strict()
-  .refine(
-    (v) =>
-      v.scale === "achievement"
-        ? v.rank === null
-        : v.rank === null || v.rank <= (v.scale === "rank5" ? 5 : 9),
-    "성적 체계를 확인하세요.",
-  );
-const attendanceSchema = z
-  .object({
-    grade,
-    schoolDays: count.nullable(),
-    illness: count,
-    unexcused: count,
-    other: count,
-    late: count,
-    early: count,
-    missed: count,
-    note: text(2000),
-  })
-  .strict()
-  .refine(
-    (v) => v.schoolDays === null || v.illness + v.unexcused + v.other <= v.schoolDays,
-    "결석일수를 확인하세요.",
-  );
-const activitySchema = z
-  .object({
-    id: rowId,
-    kind: z.enum(["creative", "subject"]),
-    grade,
-    semester: semester.nullable(),
-    area: text(120),
-    subject: text(120),
-    subjectGroup: text(120),
-    credits: credits.nullable(),
-    text: text(20000).min(1),
-    sourcePage: text(80),
-  })
-  .strict()
-  .refine(
-    (v) =>
-      v.kind === "creative" ? v.area.length > 0 : v.subject.length > 0 && v.subjectGroup.length > 0,
-    "활동 영역 또는 과목을 확인하세요.",
-  );
-export const reviewDataSchema = z
-  .object({
-    format: z.literal("TRACE-review-data-v1"),
-    sourceLabel: text(200),
-    sourceVersion: text(120),
-    courseBasis: text(1000),
-    grades: z.array(gradeSchema).max(200),
-    attendance: z.array(attendanceSchema).max(3),
-    activities: z.array(activitySchema).max(200),
-  })
-  .strict()
-  .refine(
-    (v) =>
-      unique([...v.grades, ...v.activities], (r) => r.id) &&
-      unique(v.grades, (r) => JSON.stringify([r.grade, r.semester, r.subject])) &&
-      unique(v.attendance, (r) => String(r.grade)),
-    "자료 번호, 같은 학기의 과목 또는 출결 학년이 중복되었습니다.",
-  );
 const benchmarkSchema = z
   .object({
     id: rowId,
@@ -194,7 +122,31 @@ const writeSchema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("saveData"),
-      input: z.object({ revision, data: reviewDataSchema }).strict(),
+      input: z
+        .object({
+          revision,
+          data: reviewDataSchema,
+          clearKinds: z
+            .array(z.enum(["grades", "attendance", "activities"]))
+            .max(3)
+            .refine((rows) => unique(rows, (r) => r))
+            .optional(),
+          allowExtendedFieldLoss: z.literal(true).optional(),
+          extraction: extractionSaveSchema.optional(),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("restoreData"),
+      input: z
+        .object({
+          revision,
+          fromRevision: revision.refine((v) => v > 0),
+          reasonCode: z.enum(["EXTRACTION_ERROR", "WRONG_SOURCE", "ADMIN_CORRECTION"]),
+        })
+        .strict(),
     })
     .strict(),
   z
@@ -303,11 +255,30 @@ export class ReviewService {
         scope.account.value.role === "admin",
     );
     const shared = new Set(evaluations.filter((e) => e.status === "shared").map((e) => e.id));
+    const historyRevisions =
+      scope.account.value.role === "admin"
+        ? Array.from(
+            { length: Math.min(25, Math.max(0, data.revision - 1)) },
+            (_, i) => data.revision - i - 1,
+          )
+        : [];
+    const revisions = [
+      ...new Set([data.revision, ...evaluations.map((e) => e.dataRevision), ...historyRevisions]),
+    ];
+    const retractionRows = await this.store.getMany(
+      revisions.map((rev) => "audit/review-retraction/" + sid + "/" + rev),
+    );
+    const retractions = retractionRows.flatMap((row) =>
+      row.value ? [row.value as ReviewRetraction] : [],
+    );
+    const historyRows = await this.store.getMany(
+      historyRevisions.map((rev) => "review-data-history/" + sid + "/" + rev),
+    );
     // Withdrawing a shared evaluation while a read is in flight must not return
     // that evaluation or its discussion from the earlier board snapshot.
-    const currentRows = await this.store.getMany([data.key, board.key, benchmarks.key]);
-    if (currentRows.some((row, i) => row.revision !== [data, board, benchmarks][i].revision))
-      throw new Conflict();
+    const snapshots = [data, board, benchmarks, ...retractionRows, ...historyRows];
+    const currentRows = await this.store.getMany(snapshots.map((row) => row.key));
+    if (currentRows.some((row, i) => row.revision !== snapshots[i].revision)) throw new Conflict();
     await this.recheck(scope, archive);
     const s = scope.student,
       a = scope.account.value;
@@ -326,10 +297,32 @@ export class ReviewService {
       readOnly: s.status !== "active",
       data: (data.value as ReviewData | null) || emptyReviewData(),
       dataRevision: data.revision,
+      directoryRevision: scope.directory.revision,
       boardRevision: board.revision,
       benchmarkRevision: benchmarks.revision,
       benchmarks: (benchmarks.value as BenchmarkRow[] | null) || [],
-      evaluations,
+      evaluations: evaluations.map((e) => {
+        const retraction = retractions.find((r) => r.revision === e.dataRevision);
+        return { ...e, retracted: !!retraction, ...(retraction ? { retraction } : {}) };
+      }),
+      retracted: retractions.some((r) => r.revision === data.revision),
+      retractions,
+      ...(a.role === "admin"
+        ? {
+            adminHistory: historyRows.flatMap((row, index) =>
+              row.value
+                ? [
+                    {
+                      revision: historyRevisions[index],
+                      sourceLabel: (row.value as ReviewData).sourceLabel,
+                      sourceVersion: (row.value as ReviewData).sourceVersion,
+                      retracted: retractions.some((r) => r.revision === historyRevisions[index]),
+                    },
+                  ]
+                : [],
+            ),
+          }
+        : {}),
       comments: (current?.comments || []).filter((c) => shared.has(c.evaluationId)),
     };
   }
@@ -352,7 +345,7 @@ export class ReviewService {
     if (scope.student.status !== "active")
       throw new TraceError("졸업생 평가는 읽기 전용입니다.", 403);
     const request = writeSchema.parse({ action, input });
-    if (request.action === "saveData" || request.action === "saveBenchmarks") requireAdmin(actor);
+    if (["saveData", "restoreData", "saveBenchmarks"].includes(request.action)) requireAdmin(actor);
     bounded(request.input);
     const digest = await mac(
       this.secret,
@@ -376,13 +369,122 @@ export class ReviewService {
     if (request.action === "saveData") {
       const row = await this.store.get<ReviewData>("review-data/" + sid);
       if (request.input.revision !== row.revision) throw new Conflict();
+      if (!request.input.data.sourceLabel.trim() || !request.input.data.sourceVersion.trim())
+        throw new TraceError("자료 출처와 판본을 입력하세요.");
+      for (const kind of ["grades", "attendance", "activities"] as const) {
+        if (
+          row.value?.[kind].length &&
+          !request.input.data[kind].length &&
+          !request.input.clearKinds?.includes(kind)
+        )
+          throw new TraceError("비우려는 자료 영역을 명시적으로 확인하세요.");
+      }
+      if (
+        row.value &&
+        !request.input.extraction &&
+        losesExtendedFields(row.value, request.input.data) &&
+        !request.input.allowExtendedFieldLoss
+      )
+        throw new TraceError("CSV 교체로 사라지는 확장 필드를 명시적으로 확인하세요.");
+      let saved: ReviewData = request.input.data;
+      if (!request.input.extraction && hasUnreviewedSources(row.value, saved))
+        throw new TraceError("원문 출처가 있는 새 자료 또는 수정 자료는 추출 대조를 완료하세요.");
+      if (request.input.extraction) {
+        const extraction = request.input.extraction;
+        if (extraction.directoryRevision !== scope.directory.revision) throw new Conflict();
+        await validateExtractionReview(saved, extraction);
+        const document = await this.store.get<StudentDocument>("student/" + sid);
+        if (document.revision !== extraction.studentRevision) throw new Conflict();
+        const file = document.value?.files.find((file) => file.id === extraction.attachmentId);
+        if (
+          !file ||
+          file.sha256 !== extraction.sha256 ||
+          file.contentType !== "application/pdf" ||
+          file.bytes <= 0 ||
+          file.bytes >= 1_000_000
+        )
+          throw new TraceError("학생에게 연결된 추출 가능한 PDF 판본을 확인하세요.", 409);
+        guards.push({ key: document.key, revision: document.revision });
+        saved = {
+          ...saved,
+          format: "TRACE-review-data-v2",
+          extractionProvenance: {
+            attachmentId: extraction.attachmentId,
+            sha256: extraction.sha256,
+            extractorVersion: extraction.extractorVersion,
+            layoutVersion: extraction.layoutVersion,
+            method: "pdf-text",
+          },
+        };
+        changes.push({
+          key: "audit/review-extraction/" + sid + "/" + requestId,
+          revision: 0,
+          value: {
+            format: "TRACE-review-extraction-audit-v1",
+            actorId,
+            studentId: sid,
+            revision: row.revision + 1,
+            attachmentId: extraction.attachmentId,
+            sha256: extraction.sha256,
+            extractorVersion: extraction.extractorVersion,
+            layoutVersion: extraction.layoutVersion,
+            gradeCount: saved.grades.length,
+            attendanceCount: saved.attendance.length,
+            activityCount: saved.activities.length,
+            confirmedFieldCount: extraction.review.confirmedFields.length,
+            warningCount: extraction.issues.length,
+            excludedRowCount: extraction.review.excludedRows.length,
+          },
+        });
+      }
+      bounded(saved);
       if (row.value)
         changes.push({
           key: "review-data-history/" + sid + "/" + row.revision,
           revision: 0,
           value: row.value,
         });
-      changes.push({ key: row.key, revision: row.revision, value: request.input.data });
+      changes.push({ key: row.key, revision: row.revision, value: saved });
+    } else if (request.action === "restoreData") {
+      const current = await this.store.get<ReviewData>("review-data/" + sid);
+      if (request.input.revision !== current.revision) throw new Conflict();
+      if (!current.value || request.input.fromRevision >= current.revision)
+        throw new TraceError("복원할 이전 판본을 선택하세요.", 404);
+      const [historical, retracted, currentRetraction] = await this.store.getMany([
+        "review-data-history/" + sid + "/" + request.input.fromRevision,
+        "audit/review-retraction/" + sid + "/" + request.input.fromRevision,
+        "audit/review-retraction/" + sid + "/" + current.revision,
+      ]);
+      if (!historical.value) throw new TraceError("복원할 이전 판본을 찾을 수 없습니다.", 404);
+      if (retracted.value || currentRetraction.value)
+        throw new TraceError("철회한 판본은 복원할 수 없습니다.", 409);
+      const parsed = reviewDataSchema.safeParse(historical.value);
+      if (!parsed.success) throw new TraceError("이전 자료의 형식을 확인하세요.", 503);
+      guards.push(
+        { key: historical.key, revision: historical.revision },
+        { key: retracted.key, revision: retracted.revision },
+      );
+      const retraction: ReviewRetraction = {
+        retracted: true,
+        revision: current.revision,
+        restoredFromRevision: request.input.fromRevision,
+        replacementRevision: current.revision + 1,
+        reasonCode: request.input.reasonCode,
+      };
+      changes.push(
+        {
+          key: "review-data-history/" + sid + "/" + current.revision,
+          revision: 0,
+          value: current.value,
+        },
+        { key: current.key, revision: current.revision, value: parsed.data },
+        { key: currentRetraction.key, revision: currentRetraction.revision, value: retraction },
+        {
+          key: "audit/review-restore/" + sid + "/" + requestId,
+          revision: 0,
+          value: { actorId, ...retraction },
+        },
+      );
     } else if (request.action === "saveBenchmarks") {
       const row = await this.store.get<BenchmarkRow[]>("review-benchmarks");
       if (request.input.revision !== row.revision) throw new Conflict();

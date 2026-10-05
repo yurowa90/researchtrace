@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ReviewRetraction } from "./record-extract/types";
 import { requireAdmin, requireStudent } from "./access";
 import { mac } from "./crypto";
 import {
@@ -241,7 +242,17 @@ export class RecordMapService {
     )
       throw new Conflict();
   }
-  async view(actor: Account, sid: string, archive = false): Promise<MapView> {
+  async view(
+    actor: Account,
+    sid: string,
+    archive = false,
+  ): Promise<
+    MapView & {
+      retractions: ReviewRetraction[];
+      retracted: boolean;
+      layers: (MapLayer & { retracted: boolean; retraction?: ReviewRetraction })[];
+    }
+  > {
     const scope = await this.scope(actor.id, sid, archive, actor);
     const [data, board] = await this.store.getMany(["review-data/" + sid, "review-map/" + sid]);
     const value = board.value as MapBoard | null;
@@ -254,8 +265,16 @@ export class RecordMapService {
     const shared = new Set(
       layers.filter((layer) => layer.status === "shared").map((layer) => layer.id),
     );
-    const current = await this.store.getMany([data.key, board.key]);
-    if (current.some((row, i) => row.revision !== [data, board][i].revision)) throw new Conflict();
+    const revisions = [...new Set([data.revision, ...layers.map((layer) => layer.dataRevision)])];
+    const retractionRows = await this.store.getMany(
+      revisions.map((rev) => "audit/review-retraction/" + sid + "/" + rev),
+    );
+    const retractions = retractionRows.flatMap((row) =>
+      row.value ? [row.value as ReviewRetraction] : [],
+    );
+    const snapshots = [data, board, ...retractionRows];
+    const current = await this.store.getMany(snapshots.map((row) => row.key));
+    if (current.some((row, i) => row.revision !== snapshots[i].revision)) throw new Conflict();
     await this.recheck(scope, archive);
     const s = scope.student,
       a = scope.account.value;
@@ -274,7 +293,12 @@ export class RecordMapService {
       revision: board.revision,
       maintenance: scope.directory.value.maintenance,
       readOnly: s.status !== "active",
-      layers,
+      layers: layers.map((layer) => {
+        const retraction = retractions.find((r) => r.revision === layer.dataRevision);
+        return { ...layer, retracted: !!retraction, ...(retraction ? { retraction } : {}) };
+      }),
+      retractions,
+      retracted: retractions.some((r) => r.revision === data.revision),
       comments: (value?.comments || []).filter((comment) => shared.has(comment.layerId)),
     };
   }
