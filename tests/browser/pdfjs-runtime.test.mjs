@@ -7,6 +7,10 @@ import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { chromium } from "playwright";
 import { preparePdfjsAssets, PDFJS_VERSION } from "../../scripts/prepare-pdfjs-assets.mjs";
+import "../register.mjs";
+const { parseRecord } = await import("../../lib/trace/record-extract/parse.ts");
+import { recordFixture, CANARIES } from "../fixtures/record-extract/corpus.mjs";
+import { GOLDEN, ATTENDANCE, MATH_TEXT } from "../fixtures/record-extract/golden.mjs";
 
 test(
   "pinned browser PDF runtime reads Korean synthetic PDFs without an external request",
@@ -71,9 +75,32 @@ test(
           try {
             const document = await task.promise;
             const pages = [];
+            const coordinates = [];
             for (let number = 1; number <= document.numPages; number++) {
               const page = await document.getPage(number);
               const text = await page.getTextContent();
+              const viewport = page.getViewport({ scale: 1 });
+              coordinates.push({
+                page: number,
+                width: viewport.width,
+                height: viewport.height,
+                hasImages: false,
+                items: text.items
+                  .filter((item) => "str" in item && item.str.trim())
+                  .map((item) => {
+                    const transform = pdfjs.Util.transform(viewport.transform, item.transform);
+                    const height = Math.hypot(transform[2], transform[3]);
+                    return {
+                      text: item.str,
+                      x: transform[4] / viewport.width,
+                      y: (transform[5] - height) / viewport.height,
+                      width: item.width / viewport.width,
+                      height: height / viewport.height,
+                      fontId: 0,
+                      hasEOL: item.hasEOL,
+                    };
+                  }),
+              });
               pages.push(
                 text.items
                   .filter((item) => "str" in item)
@@ -81,7 +108,6 @@ test(
                   .join(" "),
               );
               if (number === 1) {
-                const viewport = page.getViewport({ scale: 1 });
                 const canvas = window.document.createElement("canvas");
                 canvas.width = viewport.width;
                 canvas.height = viewport.height;
@@ -89,7 +115,7 @@ test(
               }
               page.cleanup();
             }
-            return { version: pdfjs.version, pages };
+            return { version: pdfjs.version, pages, coordinates };
           } finally {
             await task.destroy();
           }
@@ -99,6 +125,37 @@ test(
         assert.ok(result.pages[0].includes("학교생활기록부"));
         assert.ok(result.pages[1].includes("가상 수학"));
         assert.ok(result.pages[2].includes("행동특성"));
+        const parsed = parseRecord(result.coordinates, recordFixture(curriculum).context);
+        assert.equal(parsed.identity, "matched");
+        assert.deepEqual(
+          parsed.issues.filter((issue) => issue.severity === "blocking"),
+          [],
+        );
+        const keys = Object.keys(GOLDEN[curriculum].grades[0]);
+        assert.deepEqual(
+          parsed.data.grades.map((row) => Object.fromEntries(keys.map((key) => [key, row[key]]))),
+          GOLDEN[curriculum].grades,
+        );
+        assert.deepEqual(
+          Object.fromEntries(
+            Object.keys(ATTENDANCE).map((key) => [key, parsed.data.attendance[0]?.[key]]),
+          ),
+          ATTENDANCE,
+        );
+        assert.equal(parsed.data.activities.length, 7);
+        const normalize = (text) => text.normalize("NFC").replace(/\s+/gu, " ").trim();
+        assert.equal(
+          normalize(parsed.data.activities.find((row) => row.subject === "가상 수학").text),
+          normalize(MATH_TEXT),
+        );
+        const serialized = JSON.stringify(parsed).replace(/\s/gu, "");
+        for (const excluded of [...Object.values(CANARIES), "합성학생가"]) {
+          assert.equal(
+            serialized.includes(excluded),
+            false,
+            "Excluded region appeared in parser result",
+          );
+        }
       }
       assert.deepEqual(external, []);
     } finally {
