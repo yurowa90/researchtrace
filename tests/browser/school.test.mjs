@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
-import { mkdir, mkdtemp, readdir, cp, symlink, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, cp, symlink, writeFile, readFile, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
@@ -4643,5 +4643,113 @@ test(
     assert.equal(u.requests.filter((request) => request.method === "POST").length, 1);
     assert.deepEqual(u.errors, []);
     await page.close();
+  },
+);
+
+// Extraction acceptance contracts were written before the extraction UI.
+// Real PDF.js/parser and real service calls; only Google I/O uses synthetic data.
+async function recordExtractionFixture() {
+  const f = await fixture();
+  const student = await f.register("합성학생가", "student", {
+    number: "20101",
+    grade: 2,
+    className: "1반",
+    year: 2026,
+  });
+  const teacher = await f.register("합성추출교사", "teacher");
+  await f.group([teacher], [student]);
+  const bytes = new Uint8Array(
+    await readFile(resolve(root, "tests/fixtures/record-extract/pdf/synthetic-2022.pdf")),
+  );
+  await f.service.attach(
+    f.admin.id,
+    crypto.randomUUID(),
+    student.student.id,
+    2026,
+    "TEST_ONLY_2022.pdf",
+    bytes,
+    "application/pdf",
+  );
+  return { f, student, teacher };
+}
+
+async function openRecordExtraction(page) {
+  await page.getByRole("button", { name: /합성학생가/ }).click();
+  await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+  await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click({ timeout: 5000 });
+  const panel = page.getByRole("region", { name: "학생부 추출 검토", exact: true });
+  await panel.getByRole("combobox", { name: "교육과정", exact: true }).selectOption("2022");
+  await panel.getByRole("button", { name: "PDF 읽기", exact: true }).click();
+  await panel.locator('[data-extract-field$="/rawScore"]').first().waitFor({ timeout: 30000 });
+  return panel;
+}
+
+test(
+  "record extraction: actual synthetic PDF needs source review and cancel discards the draft",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    const canvas = panel.locator('canvas[aria-label="학생부 원문 1쪽"]');
+    assert.equal(await canvas.count(), 1);
+    assert.ok(await canvas.evaluate((c) => c.width > 0 && c.height > 0));
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await panel.locator("[data-extract-confirm]").first().check();
+    assert.equal(await save.isDisabled(), true, "One confirmation cannot approve the whole PDF");
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    assert.equal(await page.locator("[data-extract-field]").count(), 0);
+    await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click();
+    assert.equal(
+      await page.locator("[data-extract-field]").count(),
+      0,
+      "Reopening must not recover a RAM draft",
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "record extraction: teacher can read assigned PDF but cannot start extraction, student cannot see it",
+  { timeout: 60000 },
+  async () => {
+    const { f, student, teacher } = await recordExtractionFixture();
+    for (const actor of [teacher.account, student.account]) {
+      const u = await ui(f, actor),
+        page = u.page;
+      try {
+        await page.getByRole("button", { name: /합성학생가/ }).click();
+        if (actor.role === "teacher") {
+          await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+          assert.equal(await page.getByRole("link", { name: /TEST_ONLY_2022/ }).count(), 1);
+        } else {
+          await page
+            .getByRole("heading", { name: "합성학생가의 연구 공간", exact: true })
+            .waitFor();
+          assert.equal(
+            await page.getByRole("button", { name: "학생부 PDF", exact: true }).count(),
+            0,
+          );
+        }
+        assert.equal(
+          await page.getByRole("button", { name: "성적·활동 추출", exact: true }).count(),
+          0,
+        );
+        assert.equal(
+          await page.getByRole("region", { name: "학생부 추출 검토", exact: true }).count(),
+          0,
+        );
+        assert.deepEqual(u.errors, []);
+      } finally {
+        await page.close();
+      }
+    }
   },
 );
