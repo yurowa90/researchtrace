@@ -240,6 +240,14 @@ export class ReviewService {
     )
       throw new Conflict();
   }
+  private async readRows(keys: string[]): Promise<Versioned[]> {
+    const rows: Versioned[] = [];
+    // Both adapters limit a read to 100 keys. Preserve caller order so the
+    // final version comparison still covers every history and retraction row.
+    for (let offset = 0; offset < keys.length; offset += 100)
+      rows.push(...(await this.store.getMany(keys.slice(offset, offset + 100))));
+    return rows;
+  }
   async view(actor: Account, sid: string, archive = false): Promise<ReviewView> {
     const scope = await this.scope(actor.id, sid, archive, actor);
     const [data, board, benchmarks] = await this.store.getMany([
@@ -265,19 +273,19 @@ export class ReviewService {
     const revisions = [
       ...new Set([data.revision, ...evaluations.map((e) => e.dataRevision), ...historyRevisions]),
     ];
-    const retractionRows = await this.store.getMany(
+    const retractionRows = await this.readRows(
       revisions.map((rev) => "audit/review-retraction/" + sid + "/" + rev),
     );
     const retractions = retractionRows.flatMap((row) =>
       row.value ? [row.value as ReviewRetraction] : [],
     );
-    const historyRows = await this.store.getMany(
+    const historyRows = await this.readRows(
       historyRevisions.map((rev) => "review-data-history/" + sid + "/" + rev),
     );
     // Withdrawing a shared evaluation while a read is in flight must not return
     // that evaluation or its discussion from the earlier board snapshot.
     const snapshots = [data, board, benchmarks, ...retractionRows, ...historyRows];
-    const currentRows = await this.store.getMany(snapshots.map((row) => row.key));
+    const currentRows = await this.readRows(snapshots.map((row) => row.key));
     if (currentRows.some((row, i) => row.revision !== snapshots[i].revision)) throw new Conflict();
     await this.recheck(scope, archive);
     const s = scope.student,
@@ -421,6 +429,7 @@ export class ReviewService {
           revision: 0,
           value: {
             format: "TRACE-review-extraction-audit-v1",
+            at: new Date().toISOString(),
             actorId,
             studentId: sid,
             revision: row.revision + 1,
@@ -466,6 +475,7 @@ export class ReviewService {
       );
       const retraction: ReviewRetraction = {
         retracted: true,
+        at: new Date().toISOString(),
         revision: current.revision,
         restoredFromRevision: request.input.fromRevision,
         replacementRevision: current.revision + 1,

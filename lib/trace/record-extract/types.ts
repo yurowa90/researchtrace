@@ -74,6 +74,8 @@ export type ExtractionSaveInput = Omit<ExtractionProvenance, "method"> & {
 export type RetractionReason = "EXTRACTION_ERROR" | "WRONG_SOURCE" | "ADMIN_CORRECTION";
 export type ReviewRetraction = {
   retracted: true;
+  /** Server event time. Optional only for markers saved before audit timing. */
+  at?: string;
   revision: number;
   restoredFromRevision: number;
   replacementRevision: number;
