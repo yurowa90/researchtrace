@@ -2,7 +2,7 @@
 
 작업 순서 기준일: 2026-09-25. 협업 역할 갱신: 2026-10-02, main 병합 권한 갱신: 2026-10-03 사용자 지시. 이 문서는 **작업 순서, 담당, 사용자 승인 지점**만 정한다. 기능별 세부 요구와 현재 상태는 [제품 요구사항](PRODUCT_REQUIREMENTS.md)과 [개발 인계](DEVELOPMENT_HANDOFF.md) §4를 따르며 여기서 반복하지 않는다. 항목을 마치면 아래 표의 상태 칸과 인계 문서의 해당 상태를 함께 갱신한다.
 
-**현재 개발 항목: 3-3a 가져오기 복구 보완, 운영 반영 전** — [PR #21](https://github.com/yurowa90/researchtrace/pull/21). 3-2 API [PR #19](https://github.com/yurowa90/researchtrace/pull/19)는 최종 HEAD `d9b6c02`의 [CI](https://github.com/yurowa90/researchtrace/actions/runs/37173980489) 성공 후 `34ffd87`로, 3-3 관리자 UI [PR #20](https://github.com/yurowa90/researchtrace/pull/20)는 최종 HEAD `21bc0ac`의 [CI](https://github.com/yurowa90/researchtrace/actions/runs/37174536290) 성공 후 `ad05ae0`으로 main에 병합했다. 2026-10-04 공식 Opus의 API·UI·통합 검토와 수정 재검토는 PASS였고 당시 전체 로컬 검사는 서버 1245/1245·화면 67/67을 통과했다. 2026-10-05에는 `ad05ae0`에서 `codex/3-3a-import-recovery`로 분기해 탐색 충돌·개별 대상 선택·이미 연결된 파일 설명·연결 해제 재확인 동선을 보완한다. 선 회귀 4건 RED를 확인하고 테스트를 `d5928cb`로 기록했다. 공식 Opus 첫 검토·수정 재검토 PASS, 첫 전체 로컬 검사 서버1245/1245·화면70/70, 추가 검토 수정 후 대상 화면15/15·정적 검사·Google 빌드·산출물·dry-run 통과. 최종 HEAD 전체 CI와 병합 결과는 항목 PR을 정본으로 확인한다. 설치·배포·실자료는 미실행이며 [배포 후보 준비](IMPORT_RELEASE_PREPARATION.md)를 마친 뒤 각 승인 지점에서 멈춘다.
+**현재 항목: 3-4·3-5 한 학급 운영 검증 준비** — 3-3a [PR #21](https://github.com/yurowa90/researchtrace/pull/21)은 최종 HEAD `aecbc76`의 [전체 CI](https://github.com/yurowa90/researchtrace/actions/runs/37249716152) 성공 후 `94b3aa2`로 main에 병합했다(서버1245/1245·화면70/70, 필수 정적 검사·빌드 통과). 공식 Opus 첫 검토·수정 재검토 PASS. 이후 사용자가 설치·배포와 지정한 한 학급의 실제 자료 가져오기·검증을 승인했으며, 해당 main에서 `codex/3-4-class-validation`으로 분기했다. 개인화 설치물 6개 준비와 Google Worker 후보 업로드 완료, 아직 트래픽 전환하지 않았다. Google 로그인·Apps Script 갱신·Worker 활성화·명부 대조·실제 연결·권한별 열람 검증이 남아 있다. 상세는 [운영 검증 기록](CLASS_VALIDATION.md), 배포 순서는 [배포 후보 준비](IMPORT_RELEASE_PREPARATION.md)를 따른다.
 
 ## 1. Codex 총괄과 독립 검토
 
@@ -131,10 +131,10 @@ Google 학교 사이트의 Apps Script는 2026-09-20 설치본이다. 현재 소
 | 3-1 ★ | Apps Script `trace.studentFiles`(탐색·목록·복사, 원본 폴더를 바꾸지 않는 새 경계 검사)와 harness 테스트 | 설치·배포·실자료 별도 | **소스 구현·로컬 검증 완료.** [PR #18](https://github.com/yurowa90/researchtrace/pull/18), 기준 `13a30c7`, 마지막 선 테스트 `835a97f`·제품 수정 `2e2baa1`. 잘못된 HTTP 200 메타데이터·손상된 진행 숫자/단계까지 거부하며 취소 유지. 관련203·전체 서버1131·화면55·전체 빌드/산출물 검사 통과. 실제 Opus 5.5 추가 검토 1회 차단 결함 없음. **병합 완료 `748c416`**, PR 최종 필수 CI `37121400478`·병합 main CI `37121920433` SUCCESS([인계](DEVELOPMENT_HANDOFF.md)). 가상 자료만 사용, API·UI는 3-2/3-3 |
 | 3-2 ★ | 관리자 API 연결, 가져오기·해제, 백업·복구 후 중복 방지, 권한 거부 테스트 | 배포·실자료 별도 | **main 병합 완료 / 운영 전.** [PR #19](https://github.com/yurowa90/researchtrace/pull/19) `34ffd87`(2026-10-04). Opus API 재검토 PASS, 수정 관련 257개 통과, 최종 HEAD `d9b6c02` [전체 CI](https://github.com/yurowa90/researchtrace/actions/runs/37173980489) SUCCESS. 가상 자료 검증이며 실제 Google·설치·배포는 미실행 |
 | 3-3 | 관리자 화면(`app/school/student-drive-import.tsx`)과 배포 묶음 | 설치·배포·실자료 별도 | **main 병합 완료 / 운영 전.** [PR #20](https://github.com/yurowa90/researchtrace/pull/20) `ad05ae0`(2026-10-04), 최종 HEAD `21bc0ac` [CI](https://github.com/yurowa90/researchtrace/actions/runs/37174536290) SUCCESS. Opus UI·통합 재검토 PASS, 당시 전체 로컬 서버1245·화면67 통과. 남은 복구 동선은 3-3a에서 보완 |
-| 3-3a | 탐색 충돌·연결 대상·해제 실패 후 복구와 배포 후보 문서 | 설치·배포·실자료 별도 | **코드·검토·로컬 검증 완료 / 운영 전.** [PR #21](https://github.com/yurowa90/researchtrace/pull/21) · 제품 커밋 `b9737c7`. 선 회귀4건 RED `d5928cb`; Opus 최초·수정 재검토 PASS. 전체 로컬 서버1245·화면70, 최종 보완 화면15·정적 검사·Google 빌드·dry-run 통과. 최종 HEAD 필수 CI 확인 후 총괄이 PR 병합. [배포 후보 준비](IMPORT_RELEASE_PREPARATION.md) |
-| 3-4 | 실제 폴더 미리보기 — 읽기만, 사용자 입회, 상태별 건수만 전달 | 실자료 접근 | |
+| 3-3a | 탐색 충돌·연결 대상·해제 실패 후 복구와 배포 후보 문서 | 설치·배포·실자료 별도 | **main 병합 완료 / 운영 반영 준비.** [PR #21](https://github.com/yurowa90/researchtrace/pull/21) · 제품 커밋 `b9737c7`. 선 회귀4건 RED `d5928cb`; Opus 최초·수정 재검토 PASS. 전체 로컬 서버1245·화면70, 최종 보완 화면15·정적 검사·Google 빌드·dry-run 통과. 최종 HEAD `aecbc76` 전체 CI `37249716152` SUCCESS 후 `94b3aa2`로 병합. [배포 후보 준비](IMPORT_RELEASE_PREPARATION.md) |
+| 3-4 | 실제 폴더 미리보기 — 읽기만, 사용자 입회, 상태별 건수만 전달 | 실자료 접근 | 한 학급 범위 승인. 커넥터 메타데이터 사전 확인 완료; 앱 탐색은 설치·로그인 후 진행([기록](CLASS_VALIDATION.md)) |
 | 3-4R | 미리보기의 명부에 없는 학생을 묶음 등록(3-A) | 실자료 | |
-| 3-5 | 한 학급 표본 가져오기 → 교사 화면 확인 → 확대 | 실자료 복사 | |
+| 3-5 | 한 학급 표본 가져오기 → 교사 화면 확인 → 확대 | 실자료 복사 | 지정한 한 학급 가져오기·검증 승인, 실제 연결 미실행. 다른 반 확대는 승인에 포함하지 않음 |
 
 원본 위치는 비공개 설정(`studentSourceFolderId`)에 고정하고 화면에서 받지 않는다. 보관본 파일명은 실명 대신 학년도 이름을 쓰고 원본 파일명은 관리자 전용 출처 기록에 둔다. 학생당 후보가 둘 이상이면 검토 대상으로 둔다. 학급 그룹은 학번으로 만들고 담당 교사 배정은 관리자가 한다.
 
