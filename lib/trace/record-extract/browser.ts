@@ -22,6 +22,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
   let task: PDFDocumentLoadingTask | undefined;
   let document: PDFDocumentProxy | undefined;
   let rendering: RenderTask | undefined;
+  let renderGeneration = 0;
   let disposed = false;
   let readStarted = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -31,6 +32,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
   };
   async function destroy() {
     disposed = true;
+    renderGeneration++;
     controller.abort();
     clearTimeout(timer);
     rendering?.cancel();
@@ -176,8 +178,14 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
     async render(canvas, number, source) {
       check();
       if (!document) throw new BrowserRecordError(fallback);
-      rendering?.cancel();
+      const generation = ++renderGeneration;
+      const previous = rendering;
+      previous?.cancel();
+      await previous?.promise.catch(() => undefined);
+      if (generation !== renderGeneration) return;
+      check();
       const page = await document.getPage(number);
+      if (generation !== renderGeneration) return;
       check();
       const original = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: Math.min(1.5, 900 / original.width) });
@@ -185,8 +193,17 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
       canvas.height = Math.ceil(viewport.height);
       const context = canvas.getContext("2d");
       if (!context) throw new BrowserRecordError("원문 화면을 그리지 못했습니다.");
-      rendering = page.render({ canvas, canvasContext: context, viewport });
-      await rendering.promise;
+      const current = page.render({ canvas, canvasContext: context, viewport });
+      rendering = current;
+      try {
+        await current.promise;
+      } catch (problem) {
+        if (generation !== renderGeneration) return;
+        throw problem;
+      } finally {
+        if (rendering === current) rendering = undefined;
+      }
+      if (generation !== renderGeneration) return;
       check();
       if (source) {
         const [x, y, w, h] = source.bbox;
