@@ -52,7 +52,7 @@ flowchart LR
 | 공통 로그인·명부·학번 자동 입력·그룹 | 로컬 구현 및 기존 Google 학교 배포 기록이 있다. 사용자 로그인 성공도 확인했으나 장기 안정성과 전체 계정 검증을 뜻하지 않는다. |
 | 공동 서류평가·표·그래프·근거·기록 지도 | 학교 코드와 가상 자료 검사, 별도 교사 시험판 기록이 있다. 세부 범위는 [평가](docs/MOCK_DOCUMENT_REVIEW.md)·[기록 지도](docs/RECORD_MAP.md) 문서를 본다. |
 | 학생부 PDF 독립 탭 | 로컬 UI 및 관련 브라우저 검사 통과. 이 탭의 운영 배포 완료는 아직 확인되지 않았다. 기존 PDF 보관 API와 별개로 구분한다. |
-| 기존 Drive 학생부 자동 가져오기 | **미완성.** 원본 폴더·2026학년도 기준은 확인했으며 API 초안은 배포본에서 제거했다(복원 위치는 개발 인계 §4.2 참고). 3-1 Apps Script 백엔드는 소스 구현·가상 자료 검증을 마쳤으며, 최종 HEAD CI·병합 SHA는 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)을 확인한다. 다음은 3-2 API·학생별 첨부 연결과 3-3 관리자 화면이다. 실제 Google 검증·운영 설치·배포는 미실행이며 [개발 인계](docs/DEVELOPMENT_HANDOFF.md)를 따른다. |
+| 기존 Drive 학생부 자동 가져오기 | 백엔드·API·관리자 화면은 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)·[PR #19](https://github.com/yurowa90/researchtrace/pull/19)·[PR #20](https://github.com/yurowa90/researchtrace/pull/20)으로 main에 병합했다. 3-3a는 탐색 충돌·연결 해제 후 복구 동선을 보완하고 독립 검토·로컬 검증을 마쳤다. 최종 CI·병합 상태는 로드맵과 항목 PR을 따른다. 실제 Google 검증·설치·배포는 미실행이다. [배포 후보 준비](docs/IMPORT_RELEASE_PREPARATION.md)와 [개발 인계](docs/DEVELOPMENT_HANDOFF.md)를 따른다. |
 | PDF 내용 자동 추출·성적/활동 자동 채우기 | 현재 제공하지 않는다. 파일 보관과 [구조화 시트 등록](docs/REVIEW_SHEETS.md)은 별개다. |
 | 실제 자료 D1 이전 | 보류. 가상 자료 검증과 운영 전환을 구분한다. |
 
