@@ -38,7 +38,12 @@ type Props = {
   viewerId: string;
   archive?: boolean;
   disabled?: boolean;
-  DataManagement?: ComponentType<{ view: ReviewView; reload: () => Promise<void> }>;
+  DataManagement?: ComponentType<{
+    view: ReviewView;
+    reload: () => Promise<void>;
+    onDirty?: (dirty: boolean) => void;
+    disabled?: boolean;
+  }>;
   onDirty?: (dirty: boolean) => void;
 };
 type Draft = Pick<
@@ -167,7 +172,8 @@ function ReviewWorkspace({
   const [view, setView] = useState<ReviewView | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [mapVisited, setMapVisited] = useState(false),
-    [mapDirty, setMapDirty] = useState(false);
+    [mapDirty, setMapDirty] = useState(false),
+    [sheetDirty, setSheetDirty] = useState(false);
   const [evidence, setEvidence] = useState<{ revision: number; id: string } | null>(null);
   const openEvidence = useCallback(
     (revision: number, id: string) => setEvidence({ revision, id }),
@@ -197,7 +203,7 @@ function ReviewWorkspace({
     saving = useRef(false);
   const receipt = useRef<{ signature: string; id: string } | null>(null);
   const prefix = useId();
-  const unsaved = dirty || mapDirty || Boolean(commentBody.trim());
+  const unsaved = dirty || mapDirty || sheetDirty || Boolean(commentBody.trim());
   const load = useCallback(
     async (rebase = false) => {
       controller.current?.abort();
@@ -852,7 +858,12 @@ function ReviewWorkspace({
               </section>
             </div>
             {view.viewer.role === "admin" && !view.readOnly && DataManagement && (
-              <DataManagement view={view} reload={reload} />
+              <DataManagement
+                view={view}
+                reload={reload}
+                onDirty={setSheetDirty}
+                disabled={locked}
+              />
             )}
             <ReviewRestore key={view.student.id} view={view} reload={reload} />
             {evidence && (
