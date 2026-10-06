@@ -211,7 +211,11 @@ test("replacement preserves immutable source history and blocks relinking previo
     status(409),
   );
   await assert.rejects(
-    () => f.write(f.t, "saveEvaluation", { revision: 1, evaluation: evaluation({ id }) }),
+    () =>
+      f.write(f.t, "saveEvaluation", {
+        revision: 1,
+        evaluation: evaluation({ id, summary: "이전 판본에 대한 수정된 가상 평가" }),
+      }),
     status(409),
   );
   await f.write(f.t, "saveEvaluation", {

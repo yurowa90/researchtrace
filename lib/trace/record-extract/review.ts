@@ -174,6 +174,13 @@ export function losesExtendedFields(before: ReviewData, after: ReviewData): bool
         next = replacement as unknown as Record<string, unknown> | undefined;
       if (extended.some((field) => lost(old[field], next?.[field]))) return true;
       if (
+        kind === "grades" &&
+        ["rawScore", "subjectMean", "stdDev", "enrollmentCount", "creditUnit"].some(
+          (field) => old[field] === null && next?.[field] !== null,
+        )
+      )
+        return true;
+      if (
         "kind" in row &&
         ["individual", "behavior"].includes(row.kind) &&
         (!replacement || !("kind" in replacement) || replacement.kind !== row.kind)

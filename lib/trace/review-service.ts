@@ -513,13 +513,22 @@ export class ReviewService {
         if (v.id && (!prior || prior.authorId !== actor.id))
           throw new TraceError("본인이 작성한 평가만 수정할 수 있습니다.", 403);
         if (!prior && board.evaluations.some((e) => e.id === requestId)) throw new Conflict();
-        if (v.dataRevision !== dataRow.revision || (prior && prior.dataRevision !== v.dataRevision))
+        const unchanged =
+          prior &&
+          (["dataRevision", "ratings", "summary", "questions", "nextSteps"] as const).every(
+            (field) => JSON.stringify(prior[field]) === JSON.stringify(v[field]),
+          );
+        const withdraw = prior?.status === "shared" && v.status === "draft" && unchanged;
+        if (
+          !withdraw &&
+          (v.dataRevision !== dataRow.revision || (prior && prior.dataRevision !== v.dataRevision))
+        )
           throw new TraceError(
             "학생부 자료가 변경되었습니다. 기존 평가는 보존하고 새 평가를 작성하세요.",
             409,
           );
         const available = new Set([...data.grades, ...data.activities].map((r) => r.id));
-        if (v.ratings.some((r) => r.evidenceIds.some((id) => !available.has(id))))
+        if (!withdraw && v.ratings.some((r) => r.evidenceIds.some((id) => !available.has(id))))
           throw new TraceError("현재 자료에 있는 평가 근거를 선택하세요.");
         if (
           v.status === "shared" &&

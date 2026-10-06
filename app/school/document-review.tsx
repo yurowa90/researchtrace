@@ -1,4 +1,5 @@
 "use client";
+import { emptyValueLabel } from "@/lib/trace/record-extract/value-label";
 
 import {
   cloneElement,
@@ -853,11 +854,7 @@ function ReviewWorkspace({
             {view.viewer.role === "admin" && !view.readOnly && DataManagement && (
               <DataManagement view={view} reload={reload} />
             )}
-            <ReviewRestore
-              key={`${view.student.id}/${view.dataRevision}`}
-              view={view}
-              reload={reload}
-            />
+            <ReviewRestore key={view.student.id} view={view} reload={reload} />
             {evidence && (
               <EvidenceDrawer
                 key={`${evidence.revision}/${evidence.id}`}
@@ -1042,7 +1039,9 @@ function Activities({
                 <p className="review-source">
                   {row.subjectGroup || row.area}
                   {row.originalArea ? ` · 원문 영역: ${row.originalArea}` : ""}
-                  {row.hours !== undefined ? ` · 이수시간: ${row.hours ?? "미기재"}` : ""}
+                  {row.hours !== undefined
+                    ? ` · 이수시간: ${row.hours ?? emptyValueLabel(row, "hours")}`
+                    : ""}
                 </p>
                 <p className="review-prose">{row.text}</p>
                 <Source
@@ -1251,19 +1250,21 @@ function Overview({
                     </td>
                     <td>
                       {row.scale === "achievement"
-                        ? row.achievement || "미기재"
-                        : (row.rank ?? "미기재")}
+                        ? row.achievement || emptyValueLabel(row, "achievement", "미기재")
+                        : (row.rank ?? emptyValueLabel(row, "rank", "미기재"))}
                     </td>
-                    <td>{row.rawScore ?? "미기재"}</td>
-                    <td>{row.subjectMean ?? "미기재"}</td>
-                    <td>{row.stdDev ?? "미산출"}</td>
-                    <td>{row.enrollmentCount ?? "미기재"}</td>
+                    <td>{row.rawScore ?? emptyValueLabel(row, "rawScore", "미기재")}</td>
+                    <td>{row.subjectMean ?? emptyValueLabel(row, "subjectMean", "미기재")}</td>
+                    <td>{row.stdDev ?? emptyValueLabel(row, "stdDev", "미산출")}</td>
+                    <td>
+                      {row.enrollmentCount ?? emptyValueLabel(row, "enrollmentCount", "미기재")}
+                    </td>
                     <td>
                       {row.achievementDistribution
                         ? Object.entries(row.achievementDistribution)
                             .map(([level, value]) => `${level}: ${value}%`)
                             .join(" · ")
-                        : "미기재"}
+                        : emptyValueLabel(row, "achievementDistribution")}
                     </td>
                     <td>{row.schoolYear ?? "미기재"}</td>
                     <td>
@@ -1320,13 +1321,13 @@ function Overview({
                 {view.data.attendance.map((row) => (
                   <tr key={row.grade}>
                     <th>{row.grade}학년</th>
-                    <td>{row.schoolDays ?? "미기재"}</td>
-                    <td>{row.illness ?? "미기재"}</td>
-                    <td>{row.unexcused ?? "미기재"}</td>
-                    <td>{row.other ?? "미기재"}</td>
-                    <td>{row.late ?? "미기재"}</td>
-                    <td>{row.early ?? "미기재"}</td>
-                    <td>{row.missed ?? "미기재"}</td>
+                    <td>{row.schoolDays ?? emptyValueLabel(row, "schoolDays", "미기재")}</td>
+                    <td>{row.illness ?? emptyValueLabel(row, "illness", "미기재")}</td>
+                    <td>{row.unexcused ?? emptyValueLabel(row, "unexcused", "미기재")}</td>
+                    <td>{row.other ?? emptyValueLabel(row, "other", "미기재")}</td>
+                    <td>{row.late ?? emptyValueLabel(row, "late", "미기재")}</td>
+                    <td>{row.early ?? emptyValueLabel(row, "early", "미기재")}</td>
+                    <td>{row.missed ?? emptyValueLabel(row, "missed", "미기재")}</td>
                     <td className="review-prose">{row.note || "—"}</td>
                   </tr>
                 ))}

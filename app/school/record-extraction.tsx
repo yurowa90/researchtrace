@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Attachment, Student } from "@/lib/trace/model";
 import type { ReviewDataV2, ReviewView } from "@/lib/trace/review-model";
 import { parseStudentNumber } from "@/lib/trace/student-number";
@@ -151,29 +151,36 @@ function ExtractionPanel({
   const [requiredSamples, setRequiredSamples] = useState<string[]>([]);
   const [identity, setIdentity] = useState(false),
     [busy, setBusy] = useState(false),
+    [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const [page, setPage] = useState(1),
     [highlight, setHighlight] = useState<SourceRef | undefined>();
   const canvas = useRef<HTMLCanvasElement>(null),
     session = useRef<BrowserRecordSession | null>(null),
     alive = useRef(true),
-    running = useRef(false);
+    running = useRef(false),
+    postInFlight = useRef(false);
+  const originalRows = useRef(new Map<string, Record<string, unknown>>());
+  const setCanvas = useCallback((element: HTMLCanvasElement | null) => {
+    if (canvas.current && canvas.current !== element) {
+      canvas.current.width = 0;
+      canvas.current.height = 0;
+    }
+    canvas.current = element;
+  }, []);
   const abort = useRef<AbortController | null>(null),
     receipt = useRef<{ digest: string; id: string } | null>(null);
   useEffect(() => {
     alive.current = true;
-    const element = canvas.current;
     return () => {
       alive.current = false;
       abort.current?.abort();
       void session.current?.destroy();
       session.current = null;
-      if (element) {
-        element.width = 0;
-        element.height = 0;
-      }
+      originalRows.current.clear();
+      setCanvas(null);
     };
-  }, []);
+  }, [setCanvas]);
   useEffect(() => {
     let active = true;
     if (candidate)
@@ -218,6 +225,7 @@ function ExtractionPanel({
     setCleared([]);
     setIdentity(false);
     receipt.current = null;
+    originalRows.current.clear();
     void session.current?.destroy();
     const currentSession = browserRecordSession(student.id, file);
     session.current = currentSession;
@@ -254,6 +262,12 @@ function ExtractionPanel({
       if (!alive.current) return;
       result.data.sourceVersion = `${file.year}학년도 · TRACE-extract-1`;
       result.data.courseBasis = current.data.courseBasis || result.data.courseBasis;
+      originalRows.current = new Map(
+        extractionRows(result.data).map(({ key, row }) => [
+          key,
+          structuredClone(row) as unknown as Record<string, unknown>,
+        ]),
+      );
       setPage(1);
       setHighlight(undefined);
       setCandidate({ ...result, current });
@@ -342,8 +356,22 @@ function ExtractionPanel({
     for (const part of parts.slice(0, -1)) target = target[part] as Record<string, unknown>;
     target[parts.at(-1)!] = value;
     const states = row.valueStates as Record<string, string> | undefined;
-    if (states && parts.length === 1 && parts[0] in states)
-      states[parts[0]] = value === null || value === "" ? "missing" : "value";
+    const original = originalRows.current.get(`${kind}/${id}`);
+    if (states && parts.length === 1 && parts[0] in states) {
+      const field = parts[0];
+      const originalState = (original?.valueStates as Record<string, string> | undefined)?.[field];
+      states[field] =
+        value === null || value === ""
+          ? original &&
+            (original[field] === null || original[field] === "" || original[field] === undefined)
+            ? originalState || "missing"
+            : "missing"
+          : "value";
+    }
+    if (kind === "attendance" && parts[0] === "grade" && original) {
+      originalRows.current.delete(`${kind}/${id}`);
+      originalRows.current.set(`${kind}/${value}`, original);
+    }
     setCandidate({ ...candidate, data });
     const validFields = new Set(requiredExtractionFields(data));
     setConfirmed((current) => current.filter((key) => key !== path && validFields.has(key)));
@@ -402,6 +430,8 @@ function ExtractionPanel({
       if (new TextEncoder().encode(body).byteLength > 1_000_000)
         throw new Error("확인 항목을 포함한 저장 내용이 1MB 상한을 넘습니다.");
       if (!alive.current || abort.current?.signal.aborted) return;
+      postInFlight.current = true;
+      setSaving(true);
       const response = await fetch("/api/trace/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -421,6 +451,7 @@ function ExtractionPanel({
       }
       await session.current?.destroy();
       session.current = null;
+      originalRows.current.clear();
       setCandidate(null);
       await reload();
       if (alive.current) close();
@@ -428,8 +459,12 @@ function ExtractionPanel({
       if (alive.current)
         setError(problem instanceof Error ? problem.message : "반영하지 못했습니다.");
     } finally {
+      postInFlight.current = false;
       running.current = false;
-      if (alive.current) setBusy(false);
+      if (alive.current) {
+        setBusy(false);
+        setSaving(false);
+      }
     }
   }
   const source = (ref: SourceRef) => {
@@ -461,7 +496,9 @@ function ExtractionPanel({
       <button
         className="trace-button"
         type="button"
+        disabled={saving}
         onClick={() => {
+          if (postInFlight.current) return;
           alive.current = false;
           abort.current?.abort();
           void session.current?.destroy();
@@ -514,7 +551,7 @@ function ExtractionPanel({
               }}
             >
               <canvas
-                ref={canvas}
+                ref={setCanvas}
                 aria-label={`학생부 원문 ${page}쪽`}
                 style={{ width: "100%", height: "auto" }}
               />

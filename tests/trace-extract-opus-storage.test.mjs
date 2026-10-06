@@ -5,11 +5,21 @@ import { fixture } from "./trace-fixture.mjs";
 import { ReviewService, reviewDataSchema } from "../lib/trace/review-service.ts";
 import { emptyReviewData } from "../lib/trace/review-model.ts";
 import { hash } from "../lib/trace/crypto.ts";
-import {
-  extractionCandidateDigest,
-  requiredExtractionFields,
-  requiredSampleRows,
-} from "../lib/trace/record-extract/review.ts";
+import { requiredExtractionFields } from "../lib/trace/record-extract/review.ts";
+
+// A client can forge a digest without running our schema. Model that wire
+// payload here so the server, not the test's payload builder, rejects it.
+const canonicalWire = (value) => {
+  if (Array.isArray(value)) return value.map(canonicalWire);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, item]) => item !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => [key, canonicalWire(item)]),
+    );
+  return value;
+};
 
 // Official Opus storage review regressions. Every record and attachment is synthetic.
 async function storageFixture() {
@@ -116,12 +126,15 @@ async function storageFixture() {
         review: {
           identityConfirmed: true,
           confirmedFields: requiredExtractionFields(input.data),
-          sampledRows: await requiredSampleRows(input.data),
+          // Exactly one row per kind: all three must be sampled regardless of seed.
+          sampledRows: ["activities/opus-activity", "attendance/1", "grades/opus-grade"],
           acknowledgedWarnings: [],
           excludedRows: [],
         },
       };
-      extraction.candidateDigest = await extractionCandidateDigest(input.data, extraction);
+      extraction.candidateDigest = await hash(
+        JSON.stringify(canonicalWire({ data: input.data, extraction })),
+      );
       input.extraction = extraction;
     }
     return input;
@@ -170,6 +183,15 @@ const mismatches = [
     },
   ],
 ];
+
+test("Opus storage regression: forged-wire harness also accepts coherent reviewed data", async () => {
+  for (const path of ["CSV", "extraction"]) {
+    const f = await storageFixture();
+    const result = await f.write(await f.build(f.data, path));
+    assert.equal(result.saved, true);
+    assert.equal((await f.store.get("review-data/" + f.sid)).revision, 1);
+  }
+});
 
 test("Opus storage regression: v2 schema rejects values inconsistent with their states", async (t) => {
   const f = await storageFixture();

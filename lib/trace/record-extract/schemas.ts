@@ -171,6 +171,23 @@ const attendanceFields = [
   "missed",
 ] as const;
 const activityFields = ["hours", "credits", "semester"] as const;
+const consistentValueStates = (
+  row: { valueStates?: Record<string, string | undefined> } & Record<string, unknown>,
+  context: z.RefinementCtx,
+) => {
+  for (const [field, state] of Object.entries(row.valueStates || {})) {
+    if (state === undefined) continue;
+    const value = row[field];
+    const empty =
+      value === null || value === undefined || (field === "achievement" && value === "");
+    if ((state === "value" && empty) || (state !== "value" && !empty))
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["valueStates", field],
+        message: "값과 미기재·미산출·해당 없음 상태가 일치하지 않습니다.",
+      });
+  }
+};
 const extendedGrade = gradeSchema
   .innerType()
   .extend({
@@ -201,7 +218,8 @@ const extendedGrade = gradeSchema
         ? v.rank === null
         : v.rank === null || v.rank <= (v.scale === "rank5" ? 5 : 9),
     "성적 체계를 확인하세요.",
-  );
+  )
+  .superRefine(consistentValueStates);
 const reason = z
   .object({ illness: count.nullable(), unexcused: count.nullable(), other: count.nullable() })
   .strict();
@@ -243,7 +261,8 @@ const extendedAttendance = attendanceSchema
       v.early === sum(v.byReason.early) &&
       v.missed === sum(v.byReason.missed)
     );
-  }, "사유별 출결과 합계가 일치하지 않습니다.");
+  }, "사유별 출결과 합계가 일치하지 않습니다.")
+  .superRefine(consistentValueStates);
 const extendedActivity = activitySchema
   .innerType()
   .extend({
@@ -267,7 +286,8 @@ const extendedActivity = activitySchema
           ? !!v.subject && !!v.subjectGroup
           : !v.subject && !v.subjectGroup && v.semester === null,
     "활동 영역 또는 과목을 확인하세요.",
-  );
+  )
+  .superRefine(consistentValueStates);
 const reviewDataV2Schema = reviewDataV1Schema
   .innerType()
   .extend({
