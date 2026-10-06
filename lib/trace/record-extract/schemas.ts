@@ -47,6 +47,7 @@ export const extractionSaveSchema = extractionProvenanceSchema
   .extend({
     directoryRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     studentRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    baseDataRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     candidateDigest: sha256Schema,
     issues: z.array(extractionIssueSchema).max(1000),
     review: z
@@ -56,6 +57,7 @@ export const extractionSaveSchema = extractionProvenanceSchema
         acknowledgedWarnings: list(1000),
         sampledRows: list(403),
         excludedRows: list(403),
+        removedRows: list(403),
       })
       .strict(),
   })

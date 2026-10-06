@@ -152,6 +152,7 @@ async function extractionInput(f) {
     ...provenance,
     directoryRevision: (await f.store.get("directory")).revision,
     studentRevision: document.revision,
+    baseDataRevision: 0,
     issues: [],
     review: {
       identityConfirmed: true,
@@ -159,6 +160,7 @@ async function extractionInput(f) {
       acknowledgedWarnings: [],
       sampledRows: await requiredSampleRows(candidate),
       excludedRows: [],
+      removedRows: [],
     },
   };
   extraction.candidateDigest = await extractionCandidateDigest(candidate, extraction);

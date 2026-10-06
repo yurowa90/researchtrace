@@ -121,6 +121,7 @@ async function storageFixture() {
       const extraction = {
         directoryRevision: (await f.store.get("directory")).revision,
         studentRevision: (await f.store.get("student/" + sid)).revision,
+        baseDataRevision: input.revision,
         attachmentId,
         sha256,
         extractorVersion: source.extractorVersion,
@@ -133,6 +134,7 @@ async function storageFixture() {
           sampledRows: await requiredSampleRows(input.data),
           acknowledgedWarnings: [],
           excludedRows: [],
+          removedRows: [],
         },
       };
       extraction.candidateDigest = await hash(
@@ -220,6 +222,12 @@ for (const kind of ["grades", "activities"])
     await f.write({ revision: 0, data: previous });
     const input = await f.build(f.data, "extraction");
     input.revision = 1;
+    input.extraction.baseDataRevision = input.revision;
+    const { candidateDigest: _previousDigest, ...extraction } = input.extraction;
+    void _previousDigest;
+    input.extraction.candidateDigest = await hash(
+      JSON.stringify(canonicalWire({ data: input.data, extraction })),
+    );
     // All existing confirmation gates are satisfied. No invented removal contract:
     // this unchanged wire payload has no acknowledgement of the prior omitted row.
     assert.ok(input.data[kind].length > 0);

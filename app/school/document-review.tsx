@@ -1032,8 +1032,14 @@ function Activities({
                         : "개인별 세부능력 및 특기사항")}
                   </h5>
                   <span>
-                    {row.grade}학년{row.semester ? ` ${row.semester}학기` : ""}
-                    {row.credits !== null ? ` · ${row.credits}학점` : ""}
+                    {row.grade}학년 ·{" "}
+                    {row.semester === null
+                      ? emptyValueLabel(row, "semester", "학기 구분 없음")
+                      : `${row.semester}학기`}{" "}
+                    ·{" "}
+                    {row.credits === null
+                      ? `학점·단위: ${emptyValueLabel(row, "credits", "미입력")}`
+                      : `${row.credits}학점`}
                   </span>
                 </div>
                 <p className="review-source">

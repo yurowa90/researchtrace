@@ -155,7 +155,9 @@ function EvidenceDialog({
                 <dt>학년·학기</dt>
                 <dd>
                   {result.row.grade}학년 ·{" "}
-                  {result.row.semester === null ? "학기 구분 없음" : result.row.semester + "학기"}
+                  {result.row.semester === null
+                    ? emptyValueLabel(result.row, "semester", "학기 구분 없음")
+                    : result.row.semester + "학기"}
                 </dd>
               </div>
               <div>

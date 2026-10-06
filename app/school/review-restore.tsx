@@ -5,8 +5,12 @@ import type { RetractionReason } from "@/lib/trace/record-extract/types";
 export function ReviewRestore({ view, reload }: { view: ReviewView; reload: () => Promise<void> }) {
   const [revision, setRevision] = useState("");
   const [reason, setReason] = useState<RetractionReason>("EXTRACTION_ERROR");
-  const [confirmed, setConfirmed] = useState(false),
-    [busy, setBusy] = useState(false),
+  const [approval, setApproval] = useState<{
+    currentDataRevision: number;
+    fromRevision: number;
+    reason: RetractionReason;
+  } | null>(null);
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const running = useRef(false),
@@ -15,6 +19,11 @@ export function ReviewRestore({ view, reload }: { view: ReviewView; reload: () =
   const history =
     view.adminHistory?.filter((row) => row.revision < view.dataRevision && !row.retracted) || [];
   const selected = history.find((row) => String(row.revision) === revision);
+  const confirmed =
+    !!selected &&
+    approval?.currentDataRevision === view.dataRevision &&
+    approval.fromRevision === selected.revision &&
+    approval.reason === reason;
   async function restore() {
     if (!selected || !confirmed || busy || running.current || view.maintenance) return;
     running.current = true;
@@ -37,13 +46,13 @@ export function ReviewRestore({ view, reload }: { view: ReviewView; reload: () =
       });
       const result = (await response.json()) as { saved?: boolean; error?: string };
       if (!response.ok || result.saved !== true) {
-        if ([401, 403, 404, 409].includes(response.status)) setConfirmed(false);
+        if ([401, 403, 404, 409].includes(response.status)) setApproval(null);
         throw new Error(
           result.error || "복원 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도할 수 있습니다.",
         );
       }
       receipt.current = null;
-      setConfirmed(false);
+      setApproval(null);
       setRevision("");
       setNotice(
         "이전 자료를 새 판본으로 복원했습니다. 기존 평가·토론은 작성 당시 근거를 유지합니다.",
@@ -71,7 +80,7 @@ export function ReviewRestore({ view, reload }: { view: ReviewView; reload: () =
           disabled={busy || view.maintenance}
           onChange={(e) => {
             setRevision(e.target.value);
-            setConfirmed(false);
+            setApproval(null);
             receipt.current = null;
           }}
         >
@@ -92,7 +101,7 @@ export function ReviewRestore({ view, reload }: { view: ReviewView; reload: () =
           disabled={busy || view.maintenance}
           onChange={(e) => {
             setReason(e.target.value as RetractionReason);
-            setConfirmed(false);
+            setApproval(null);
             receipt.current = null;
           }}
         >
@@ -106,7 +115,17 @@ export function ReviewRestore({ view, reload }: { view: ReviewView; reload: () =
           type="checkbox"
           checked={confirmed}
           disabled={busy || !selected || view.maintenance}
-          onChange={(e) => setConfirmed(e.target.checked)}
+          onChange={(e) =>
+            setApproval(
+              e.target.checked && selected
+                ? {
+                    currentDataRevision: view.dataRevision,
+                    fromRevision: selected.revision,
+                    reason,
+                  }
+                : null,
+            )
+          }
         />{" "}
         현재 판본 철회와 이전 자료 복원을 확인했습니다.
       </label>

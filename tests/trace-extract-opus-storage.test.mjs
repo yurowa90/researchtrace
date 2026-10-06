@@ -118,6 +118,7 @@ async function storageFixture() {
       const extraction = {
         directoryRevision: (await f.store.get("directory")).revision,
         studentRevision: (await f.store.get("student/" + sid)).revision,
+        baseDataRevision: input.revision,
         attachmentId,
         sha256,
         extractorVersion: source.extractorVersion,
@@ -130,6 +131,7 @@ async function storageFixture() {
           sampledRows: ["activities/opus-activity", "attendance/1", "grades/opus-grade"],
           acknowledgedWarnings: [],
           excludedRows: [],
+          removedRows: [],
         },
       };
       extraction.candidateDigest = await hash(

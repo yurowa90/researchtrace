@@ -13,6 +13,7 @@ import {
   requiredSampleRows,
   warningConfirmationKeys,
   extractionCandidateDigest,
+  removedExtractionRows,
 } from "@/lib/trace/record-extract/review";
 import { reviewDataSchema } from "@/lib/trace/record-extract/schemas";
 import type { ParseResult } from "@/lib/trace/record-extract/parse";
@@ -148,6 +149,10 @@ function ExtractionPanel({
     [samples, setSamples] = useState<string[]>([]),
     [excluded, setExcluded] = useState<string[]>([]),
     [cleared, setCleared] = useState<string[]>([]);
+  const [removalApproval, setRemovalApproval] = useState<{
+    binding: string;
+    kinds: string[];
+  } | null>(null);
   const [requiredSamples, setRequiredSamples] = useState<string[]>([]);
   const [identity, setIdentity] = useState(false),
     [busy, setBusy] = useState(false),
@@ -223,6 +228,7 @@ function ExtractionPanel({
     setRequiredSamples([]);
     setExcluded([]);
     setCleared([]);
+    setRemovalApproval(null);
     setIdentity(false);
     receipt.current = null;
     originalRows.current.clear();
@@ -290,6 +296,23 @@ function ExtractionPanel({
         (kind) => candidate.current.data[kind].length > 0 && !candidate.data[kind].length,
       )
     : [];
+  const removedRows = candidate
+    ? removedExtractionRows(candidate.current.data, candidate.data)
+    : [];
+  const removalKinds = kinds.filter((kind) =>
+    removedRows.some((key) => key.startsWith(kind + "/")),
+  );
+  const removalBinding = JSON.stringify({
+    baseDataRevision: candidate?.current.dataRevision,
+    removedRows,
+  });
+  const approvedRemovalKinds =
+    removalApproval?.binding === removalBinding ? removalApproval.kinds : [];
+  const removalLabels: Record<string, string> = {
+    grades: "성적",
+    attendance: "출결",
+    activities: "활동",
+  };
   const validity = candidate ? reviewDataSchema.safeParse(candidate.data) : null;
   const validationMessage =
     validity && !validity.success
@@ -311,11 +334,13 @@ function ExtractionPanel({
     warningKeys.every((key) => warnings.includes(key)) &&
     requiredSamples.length > 0 &&
     requiredSamples.every((key) => samples.includes(key)) &&
-    clearKinds.every((kind) => cleared.includes(kind));
+    clearKinds.every((kind) => cleared.includes(kind)) &&
+    removalKinds.every((kind) => approvedRemovalKinds.includes(kind));
   const extraction = candidate
     ? {
         directoryRevision,
         studentRevision,
+        baseDataRevision: candidate.current.dataRevision,
         attachmentId: file.id,
         sha256: file.sha256,
         extractorVersion: "TRACE-extract-1",
@@ -328,6 +353,9 @@ function ExtractionPanel({
           acknowledgedWarnings: warnings,
           sampledRows: samples,
           excludedRows: excluded,
+          removedRows: removedRows.filter((key) =>
+            approvedRemovalKinds.includes(key.split("/")[0]),
+          ),
         },
       }
     : null;
@@ -378,6 +406,7 @@ function ExtractionPanel({
     setSamples([]);
     setRequiredSamples([]);
     setWarnings([]);
+    setRemovalApproval(null);
     receipt.current = null;
   }
   function exclude(key: string) {
@@ -392,7 +421,9 @@ function ExtractionPanel({
       ...candidate,
       data,
       issues: candidate.issues.filter(
-        (issue) => issue.path !== key && !issue.path.startsWith(key + "/"),
+        (issue) =>
+          issue.severity === "blocking" ||
+          (issue.path !== key && !issue.path.startsWith(key + "/")),
       ),
     });
     setExcluded([...excluded, key]);
@@ -400,6 +431,7 @@ function ExtractionPanel({
     setWarnings([]);
     setSamples([]);
     setRequiredSamples([]);
+    setRemovalApproval(null);
     receipt.current = null;
   }
   async function save() {
@@ -444,6 +476,7 @@ function ExtractionPanel({
         if ([401, 403, 404, 409].includes(response.status)) {
           setConfirmed([]);
           setIdentity(false);
+          setRemovalApproval(null);
         }
         throw new Error(
           result.error || "반영 결과를 확인하지 못했습니다. 같은 내용으로 다시 반영할 수 있습니다.",
@@ -701,6 +734,43 @@ function ExtractionPanel({
             <p>보존 범위 안내: {candidate.lossCodes.join(", ")}</p>
           )}
           {excluded.length > 0 && <p>제외한 행: {excluded.join(", ")}</p>}
+          {removalKinds.map((kind) => (
+            <fieldset key={kind} disabled={busy}>
+              <legend>반영 시 제외되는 기존 {labels[kind]}</legend>
+              <label>
+                <input
+                  type="checkbox"
+                  data-extract-removal-kind={kind}
+                  checked={approvedRemovalKinds.includes(kind)}
+                  onChange={(e) =>
+                    setRemovalApproval({
+                      binding: removalBinding,
+                      kinds: e.target.checked
+                        ? [...new Set([...approvedRemovalKinds, kind])]
+                        : approvedRemovalKinds.filter((entry) => entry !== kind),
+                    })
+                  }
+                />{" "}
+                기존 {removalLabels[kind]} 행 제외 확인 ·{" "}
+                {extractionRows(candidate.current.data)
+                  .filter(({ key }) => key.startsWith(kind + "/") && removedRows.includes(key))
+                  .map(({ row }) =>
+                    [
+                      `${row.grade}학년`,
+                      "semester" in row && row.semester !== null ? `${row.semester}학기` : "",
+                      "subject" in row
+                        ? row.subject ||
+                          ("area" in row ? row.area : "") ||
+                          ("kind" in row ? choiceLabels[row.kind] : "")
+                        : "출결",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )
+                  .join(" / ")}
+              </label>
+            </fieldset>
+          ))}
           {clearKinds.map((kind) => (
             <p key={kind}>
               <label>

@@ -7,6 +7,7 @@ import {
   losesExtendedFields,
   validateExtractionReview,
   hasUnreviewedSources,
+  removedExtractionRows,
 } from "./record-extract/review";
 import type { ReviewRetraction } from "./record-extract/types";
 import {
@@ -400,6 +401,10 @@ export class ReviewService {
       if (request.input.extraction) {
         const extraction = request.input.extraction;
         if (extraction.directoryRevision !== scope.directory.revision) throw new Conflict();
+        if (extraction.baseDataRevision !== row.revision) throw new Conflict();
+        const removed = removedExtractionRows(row.value, saved);
+        if (JSON.stringify([...extraction.review.removedRows].sort()) !== JSON.stringify(removed))
+          throw new TraceError("반영 시 제외되는 기존 행을 모두 확인하세요.");
         await validateExtractionReview(saved, extraction);
         const document = await this.store.get<StudentDocument>("student/" + sid);
         if (document.revision !== extraction.studentRevision) throw new Conflict();
@@ -443,6 +448,8 @@ export class ReviewService {
             confirmedFieldCount: extraction.review.confirmedFields.length,
             warningCount: extraction.issues.length,
             excludedRowCount: extraction.review.excludedRows.length,
+            removedRowCount: extraction.review.removedRows.length,
+            baseDataRevision: extraction.baseDataRevision,
           },
         });
       }

@@ -116,6 +116,7 @@ async function setup() {
     const extraction = {
       directoryRevision: (await f.store.get("directory")).revision,
       studentRevision: (await f.store.get("student/" + sid)).revision,
+      baseDataRevision: 0,
       attachmentId,
       sha256,
       extractorVersion: source.extractorVersion,
@@ -127,6 +128,7 @@ async function setup() {
         acknowledgedWarnings: [],
         sampledRows: await requiredSampleRows(candidate),
         excludedRows: [],
+        removedRows: [],
       },
     };
     extraction.candidateDigest = await extractionCandidateDigest(candidate, extraction);

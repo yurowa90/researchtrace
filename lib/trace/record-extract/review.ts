@@ -9,6 +9,47 @@ export const extractionRows = (data: ReviewData) => [
   ...data.attendance.map((row) => ({ key: `attendance/${row.grade}`, row })),
   ...data.activities.map((row) => ({ key: `activities/${row.id}`, row })),
 ];
+/** Match semantic rows one-to-one; parser-generated IDs are not stable across PDFs. */
+export function removedExtractionRows(before: ReviewData | null, after: ReviewData): string[] {
+  if (!before) return [];
+  const semantic = ({ key, row }: ReturnType<typeof extractionRows>[number]) =>
+    JSON.stringify(
+      key.startsWith("grades/") && "scale" in row
+        ? ["grades", row.grade, row.semester, row.subject, row.scale]
+        : key.startsWith("activities/") && "kind" in row
+          ? ["activities", row.kind, row.grade, row.semester, row.subject, row.area]
+          : ["attendance", row.grade],
+    );
+  const content = (row: ReturnType<typeof extractionRows>[number]["row"]) =>
+    JSON.stringify(
+      canonical(
+        Object.fromEntries(
+          Object.entries(row).filter(([key]) => !["id", "sourceRef", "sourcePage"].includes(key)),
+        ),
+      ),
+    );
+  const groups = new Map<string, ReturnType<typeof extractionRows>>();
+  for (const entry of extractionRows(before)) {
+    const key = semantic(entry);
+    groups.set(key, [...(groups.get(key) || []), entry]);
+  }
+  const candidates = extractionRows(after);
+  const removed: string[] = [];
+  for (const [key, previous] of groups) {
+    previous.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    const remaining = [...previous];
+    const unmatched = [];
+    // Reserve all exact-content matches before a changed candidate can consume one.
+    for (const candidate of candidates.filter((entry) => semantic(entry) === key)) {
+      const index = remaining.findIndex((entry) => content(entry.row) === content(candidate.row));
+      if (index >= 0) remaining.splice(index, 1);
+      else unmatched.push(candidate);
+    }
+    remaining.splice(0, unmatched.length);
+    removed.push(...remaining.map((entry) => entry.key));
+  }
+  return removed.sort();
+}
 /** Confirmation includes null/blank cells and nested reason counts as source facts. */
 export function requiredExtractionFields(data: ReviewData): string[] {
   const fields: string[] = [];
@@ -172,6 +213,18 @@ export function losesExtendedFields(before: ReviewData, after: ReviewData): bool
       const replacement = after[kind].find((item) => ("id" in item ? item.id : item.grade) === key);
       const old = row as unknown as Record<string, unknown>,
         next = replacement as unknown as Record<string, unknown> | undefined;
+      const nextStates = next?.valueStates as Record<string, string | undefined> | undefined;
+      if (
+        Object.entries(row.valueStates || {}).some(
+          ([field, state]) =>
+            state !== undefined &&
+            (nextStates?.[field] !== state ||
+              (state !== "value" &&
+                JSON.stringify(canonical(old[field])) !==
+                  JSON.stringify(canonical(next?.[field])))),
+        )
+      )
+        return true;
       if (extended.some((field) => lost(old[field], next?.[field]))) return true;
       if (
         kind === "grades" &&

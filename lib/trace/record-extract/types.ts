@@ -63,10 +63,12 @@ export type ReviewConfirmation = {
   acknowledgedWarnings: string[];
   sampledRows: string[];
   excludedRows: string[];
+  removedRows: string[];
 };
 export type ExtractionSaveInput = Omit<ExtractionProvenance, "method"> & {
   directoryRevision: number;
   studentRevision: number;
+  baseDataRevision: number;
   candidateDigest: string;
   issues: ExtractionIssue[];
   review: ReviewConfirmation;
