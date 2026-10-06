@@ -1557,7 +1557,7 @@ test(
         releaseLogout = r;
       });
     await page.route("**/api/trace/school?*", async (route) => {
-      startedRead();
+      startedRead(route.request());
       await readGate;
       await route.fulfill({ status: 200, json: lateView });
     });
@@ -1570,7 +1570,24 @@ test(
       });
     });
     await page.getByRole("button", { name: "새로 불러오기", exact: true }).click();
-    await readStarted;
+    const staleRead = await readStarted;
+    // Logout may abort this request before the held response is released.
+    // Observe both outcomes before logout so an early abort cannot be missed.
+    const readDone = new Promise((resolve) => {
+      const finish = (outcome) => {
+        page.off("response", responded);
+        page.off("requestfailed", failed);
+        resolve(outcome);
+      };
+      const responded = (response) => {
+        if (response.request() === staleRead) finish("response");
+      };
+      const failed = (request) => {
+        if (request === staleRead) finish("requestfailed");
+      };
+      page.on("response", responded);
+      page.on("requestfailed", failed);
+    });
     await page.getByRole("button", { name: "로그아웃", exact: true }).click();
     await logoutStarted;
     await page
@@ -1584,11 +1601,8 @@ test(
     assert.equal(await page.getByRole("button", { name: "로그인", exact: true }).count(), 0);
     assert.equal((await page.locator("body").innerText()).includes("비공개 상담"), false);
     assert.equal((await page.locator("body").innerText()).includes("로그아웃검토학생"), false);
-    const readDone = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === "/api/trace/school",
-    );
     releaseRead();
-    await readDone;
+    assert.ok(["response", "requestfailed"].includes(await readDone));
     assert.equal(await page.getByRole("button", { name: "로그아웃", exact: true }).count(), 0);
     assert.equal(
       await page.getByRole("link", { name: "1. Google 계정 확인", exact: true }).count(),
