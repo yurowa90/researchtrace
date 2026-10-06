@@ -4645,3 +4645,269 @@ test(
     await page.close();
   },
 );
+
+// Login reliability: synthetic requests only; virtual time controls the 8s/45s contract.
+async function reliabilityLogin(t, { heldPost = false, finishStatus = 200 } = {}) {
+  const page = await browser.newPage(),
+    state = { posts: 0, gets: 0, held: null, errors: [], logs: [] };
+  t.after(() => page.close());
+  page.on("pageerror", (error) => state.errors.push(error.message));
+  page.on("console", (message) => state.logs.push(message.text()));
+  await page.clock.install();
+  await page.clock.pauseAt(new Date());
+  await page.route("**/api/trace/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/trace/auth/finish") {
+      state.posts++;
+      if (heldPost) {
+        state.held = route;
+        return;
+      }
+      return route.fulfill({
+        status: finishStatus,
+        json: finishStatus === 200 ? { ok: true } : { error: "인증키가 올바르지 않습니다." },
+      });
+    }
+    state.gets++;
+    return route.fulfill({ status: 401, json: { error: "로그인이 필요합니다." } });
+  });
+  await page.goto(baseURL + "/school?verify=teacher");
+  const key = page.getByLabel("인증키", { exact: true }),
+    link = page.getByRole("link", { name: "1. Google 계정 확인", exact: true });
+  await key.waitFor();
+  async function submit() {
+    await key.fill("synthetic-reliability-key");
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.getByRole("button", { name: "확인 중…", exact: true }).waitFor();
+    // The route callback is observed before advancing the request deadline.
+    for (let n = 0; n < 100 && !state.posts; n++)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(state.posts, 1);
+  }
+  return { page, key, link, state, submit };
+}
+
+test(
+  "login reliability: Google return focuses the real key input and instructions remain plain and associated",
+  { timeout: 60000 },
+  async (t) => {
+    const { page, key } = await reliabilityLogin(t);
+    assert.equal(await key.evaluate((input) => document.activeElement === input), true);
+    assert.equal(await page.getByText("인증키를 입력해 주세요.", { exact: true }).count(), 0);
+    await page.goto(baseURL + "/school");
+    const guidance = page
+      .getByRole("status")
+      .filter({ hasText: "먼저 Google 계정을 확인해 주세요" });
+    await guidance.waitFor();
+    const guidanceId = await guidance.getAttribute("id");
+    assert.ok(guidanceId, "unverified guidance must be associated with a real control");
+    const associated = await page
+      .locator("[aria-describedby]")
+      .evaluateAll(
+        (controls, id) =>
+          controls.some((control) =>
+            (control.getAttribute("aria-describedby") || "").split(/\s+/).includes(id),
+          ),
+        guidanceId,
+      );
+    assert.equal(associated, true);
+    const style = await guidance.evaluate((element) => {
+      const s = getComputedStyle(element);
+      return { background: s.backgroundColor, border: s.borderTopWidth };
+    });
+    assert.equal(style.background, "rgba(0, 0, 0, 0)");
+    assert.equal(style.border, "0px");
+  },
+);
+
+test(
+  "login reliability: busy key remains readonly and focusable and Google navigation explains its lock",
+  { timeout: 60000 },
+  async (t) => {
+    const { page, key, link, state, submit } = await reliabilityLogin(t, { heldPost: true });
+    await submit();
+    assert.equal(await key.isDisabled(), false);
+    assert.equal(await key.evaluate((input) => input.readOnly), true);
+    await key.focus();
+    assert.equal(await key.evaluate((input) => document.activeElement === input), true);
+    assert.equal(await key.inputValue(), "synthetic-reliability-key");
+    assert.equal(await link.getAttribute("aria-disabled"), "true");
+    const descriptionIds = ((await link.getAttribute("aria-describedby")) || "")
+      .split(/\s+/)
+      .filter(Boolean);
+    assert.ok(descriptionIds.length);
+    let explanation = "";
+    for (const id of descriptionIds) {
+      const description = page.locator("[id=" + JSON.stringify(id) + "]");
+      assert.equal(await description.isVisible(), true);
+      explanation += await description.innerText();
+    }
+    assert.match(explanation, /로그인|확인/);
+    assert.notEqual(await link.evaluate((element) => getComputedStyle(element).cursor), "pointer");
+    const url = page.url();
+    await link.click({ force: true });
+    assert.equal(page.url(), url);
+    await key.press("Enter");
+    await page.clock.runFor(1000);
+    assert.equal(state.posts, 1);
+  },
+);
+
+test(
+  "login reliability: eight seconds exposes a delayed status while preserving the 45 second deadline",
+  { timeout: 60000 },
+  async (t) => {
+    const { page, key, submit } = await reliabilityLogin(t, { heldPost: true });
+    await submit();
+    const before = await page.getByRole("status").allTextContents();
+    await page.clock.runFor(8000);
+    const after = await page.getByRole("status").allTextContents();
+    assert.notDeepEqual(
+      after,
+      before,
+      "8 seconds must expose an accessible delayed-request status",
+    );
+    assert.match(after.join(" "), /지연|오래|시간|기다/);
+    assert.equal(
+      await page.getByRole("button", { name: "확인 중…", exact: true }).isDisabled(),
+      true,
+    );
+    assert.equal(await key.inputValue(), "synthetic-reliability-key");
+    await page.clock.runFor(36999);
+    assert.equal(
+      await page.getByRole("alert").filter({ hasText: "결과를 알 수 없습니다" }).count(),
+      0,
+    );
+    await page.clock.runFor(1);
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "결과를 알 수 없습니다" })
+      .waitFor({ timeout: 1500 });
+  },
+);
+
+test(
+  "login reliability: a stalled POST releases at 45 seconds without replay and ignores late success",
+  { timeout: 60000 },
+  async (t) => {
+    const { page, key, link, state, submit } = await reliabilityLogin(t, { heldPost: true });
+    await submit();
+    await page.clock.runFor(45000);
+    const alert = page.getByRole("alert").filter({ hasText: "결과를 알 수 없습니다" });
+    await alert.waitFor({ timeout: 1500 });
+    assert.equal(await page.getByRole("button", { name: "로그인", exact: true }).isEnabled(), true);
+    assert.equal(await key.evaluate((input) => input.readOnly), false);
+    assert.equal(await key.inputValue(), "synthetic-reliability-key");
+    assert.notEqual(await link.getAttribute("aria-disabled"), "true");
+    const gets = state.gets;
+    await state.held.fulfill({ status: 200, json: { ok: true } }).catch(() => {});
+    await page.clock.runFor(90000);
+    assert.equal(state.posts, 1);
+    assert.equal(state.gets, gets, "late success must not trigger the authenticated status load");
+    assert.equal(
+      await page.getByRole("heading", { name: "등록된 계정으로 접속", exact: true }).count(),
+      1,
+    );
+    assert.equal(await alert.count(), 1);
+    assert.equal(
+      state.logs.some((text) => text.includes("synthetic-reliability-key")),
+      false,
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        JSON.stringify({ ...localStorage, ...sessionStorage }).includes(
+          "synthetic-reliability-key",
+        ),
+      ),
+      false,
+    );
+    assert.deepEqual(state.errors, []);
+  },
+);
+
+test(
+  "login reliability: a stalled POST body shares the same 45 second deadline",
+  { timeout: 60000 },
+  async (t) => {
+    const { page, key } = await reliabilityLogin(t);
+    await page.evaluate(() => {
+      const original = window.fetch;
+      window.__reliabilityPosts = 0;
+      window.fetch = (url, init) => {
+        if (String(url).includes("/api/trace/auth/finish")) {
+          window.__reliabilityPosts++;
+          window.__reliabilitySignal = init.signal;
+          return Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 200 }));
+        }
+        return original(url, init);
+      };
+    });
+    await key.fill("synthetic-body-key");
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.getByRole("button", { name: "확인 중…", exact: true }).waitFor();
+    await page.clock.runFor(45000);
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "결과를 알 수 없습니다" })
+      .waitFor({ timeout: 1500 });
+    assert.equal(await key.inputValue(), "synthetic-body-key");
+    assert.equal(await page.evaluate(() => window.__reliabilityPosts), 1);
+    assert.equal(await page.evaluate(() => window.__reliabilitySignal.aborted), true);
+  },
+);
+
+test(
+  "login reliability: a definite 401 preserves the key and does not become timeout or success",
+  { timeout: 60000 },
+  async (t) => {
+    const { page, key, state } = await reliabilityLogin(t, { finishStatus: 401 });
+    await key.fill("synthetic-rejected-key");
+    const gets = state.gets;
+    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "인증키가 올바르지 않습니다." }).waitFor();
+    assert.equal(await key.inputValue(), "synthetic-rejected-key");
+    assert.equal(await page.getByRole("button", { name: "로그인", exact: true }).isEnabled(), true);
+    await page.clock.runFor(90000);
+    assert.equal(await page.getByText("결과를 알 수 없습니다", { exact: false }).count(), 0);
+    assert.equal(state.posts, 1);
+    assert.equal(state.gets, gets);
+    assert.equal(
+      await page.getByRole("heading", { name: "등록된 계정으로 접속", exact: true }).count(),
+      1,
+    );
+  },
+);
+
+test(
+  "login reliability: a stalled status GET is bounded and only an explicit retry starts another request",
+  { timeout: 60000 },
+  async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    let gets = 0,
+      held;
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    await page.route("**/api/trace/school**", (route) => {
+      gets++;
+      held = route;
+    });
+    await page.goto(baseURL + "/school");
+    await page.getByText("접속 상태를 확인하고 있습니다.", { exact: true }).waitFor();
+    await page.clock.runFor(45000);
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "결과를 알 수 없습니다" })
+      .waitFor({ timeout: 1500 });
+    assert.equal(gets, 1);
+    const f = await fixture();
+    await held.fulfill({ status: 200, json: await f.service.view(f.admin) }).catch(() => {});
+    await page.clock.runFor(90000);
+    assert.equal(await page.getByRole("button", { name: "로그아웃", exact: true }).count(), 0);
+    assert.equal(gets, 1);
+    await page.getByRole("button", { name: "접속 상태 다시 확인", exact: true }).click();
+    for (let n = 0; n < 100 && gets < 2; n++)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(gets, 2);
+  },
+);
