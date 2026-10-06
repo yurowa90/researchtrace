@@ -1,4 +1,5 @@
-export type EnrollmentStatus = "promoted" | "retained" | "corrected" | "graduated" | "left";
+export type EnrollmentStatus =
+  "promoted" | "retained" | "corrected" | "graduated" | "left" | "replaced";
 export type Enrollment = {
   year: number;
   number: string;
@@ -46,6 +47,14 @@ export type Student = {
   enrollments?: Enrollment[];
   status: "active" | "graduated";
   graduatedAt?: string;
+  replacement?: {
+    kind: "legacy-test-roster";
+    newStudentId: string;
+    year: number;
+    number: string;
+    requestId: string;
+    at: string;
+  };
 };
 export type Group = {
   id: string;

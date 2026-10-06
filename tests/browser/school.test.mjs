@@ -1171,7 +1171,7 @@ test(
         page = u.page;
       t.after(() => page.close());
       if (archived)
-        await page.getByRole("checkbox", { name: "졸업생 자료 포함", exact: true }).check();
+        await page.getByRole("checkbox", { name: "졸업·교체 보관 자료 포함", exact: true }).check();
       await page.getByRole("button", { name: /20301.*가상학생1|가상학생1.*20301/ }).click();
       await page
         .getByRole("navigation", { name: "학생 작업 공간", exact: true })
@@ -4646,6 +4646,410 @@ test(
   },
 );
 
+// Post-implementation UI regressions. The official Opus server pretests were
+// committed RED in fac1125 before implementation; these are not pretests.
+const replacementSummary = "이메일 테스트 명부를 새 학생 명부로 교체";
+async function replacementPanel(page, name) {
+  await page.getByRole("button", { name: new RegExp(name) }).click();
+  await page.getByText("관리자 · 학적 관리", { exact: true }).click();
+  const panel = page
+    .locator("details")
+    .filter({
+      has: page.locator("summary", { hasText: replacementSummary }),
+    })
+    .last();
+  await panel.locator("summary").click();
+  return panel;
+}
+async function replacementPreview(panel) {
+  await panel.getByLabel("새 학생 이름", { exact: true }).fill("새가상명부");
+  await panel.getByRole("button", { name: "교체 미리보기", exact: true }).click();
+  await panel.getByLabel("명부 교체 확인 문구", { exact: true }).fill("2026-20307 새가상명부");
+}
+function observeReplacements(f) {
+  const calls = [],
+    original = f.service.write.bind(f.service);
+  f.service.write = async (actorId, requestId, action, input) => {
+    if (action !== "replaceLegacyTestStudent") return original(actorId, requestId, action, input);
+    const call = { actorId, requestId, input: structuredClone(input) };
+    calls.push(call);
+    try {
+      call.result = await original(actorId, requestId, action, input);
+      return call.result;
+    } catch (error) {
+      call.status = error.status || 500;
+      throw error;
+    }
+  };
+  return calls;
+}
+function replacementResponse(page) {
+  return page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/trace/school" &&
+      r.request().method() === "POST" &&
+      r.request().postDataJSON().action === "replaceLegacyTestStudent",
+  );
+}
+
+test(
+  "replacement UI exact confirmation preserves 24 peers and selects a new unissued identity",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture();
+    const old = await f.register("교체가상명부", "student", { number: "20307" });
+    await f.service.write(f.admin.id, crypto.randomUUID(), "registerStudents", {
+      year: 2026,
+      students: Array.from({ length: 24 }, (_, i) => ({
+        number: "201" + String(i + 1).padStart(2, "0"),
+        name: `보존가상학생${String.fromCharCode(0xac00 + i)}`,
+      })),
+    });
+    const before = (await f.service.directory()).value.students.filter(
+      (s) => s.id !== old.student.id,
+    );
+    const calls = observeReplacements(f),
+      u = await ui(f, f.admin),
+      page = u.page;
+    try {
+      const panel = await replacementPanel(page, "교체가상명부");
+      await replacementPreview(panel);
+      const confirm = panel.getByLabel("명부 교체 확인 문구", { exact: true });
+      const submit = panel.getByRole("button", {
+        name: "이전 명부 보관 후 새 명부 만들기",
+        exact: true,
+      });
+      await confirm.fill("2026-20307 새가상명부 ");
+      assert.equal(await submit.isDisabled(), true);
+      assert.equal(calls.length, 0);
+      await confirm.fill("2026-20307 새가상명부");
+      const response = replacementResponse(page);
+      await submit.click();
+      assert.equal((await response).status(), 200);
+      await page.getByRole("heading", { name: "새가상명부의 연구 공간", exact: true }).waitFor();
+      assert.equal(calls.length, 1);
+      const freshId = calls[0].result.newStudentId;
+      assert.notEqual(freshId, old.student.id);
+      const after = (await f.service.directory()).value;
+      assert.deepEqual(
+        after.students.filter((s) => s.id !== freshId),
+        before,
+      );
+      assert.equal(after.students.length, 25);
+      assert.equal(after.students.find((s) => s.id === freshId).accountId, null);
+      assert.equal((await f.store.get("account/" + old.account.id)).value.active, false);
+      assert.equal(await page.getByText(replacementSummary, { exact: true }).count(), 0);
+      const archive = (await f.store.get("archive-index")).value;
+      assert.equal(archive.length, 1);
+      assert.equal(archive[0].replacement.newStudentId, freshId);
+      await page.getByRole("checkbox", { name: "졸업·교체 보관 자료 포함", exact: true }).check();
+      const oldButton = page.getByRole("button", { name: /교체가상명부/ });
+      await oldButton.waitFor();
+      assert.match(await oldButton.innerText(), /교체 보관된 이전 명부/);
+      assert.equal((await oldButton.innerText()).includes("졸업 자료"), false);
+      assert.deepEqual(u.errors, []);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+test(
+  "replacement UI hides controls from teachers students and unissued targets and blocks visible records",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      old = await f.register("권한가상명부", "student", { number: "20307" });
+    const teacher = await f.register("replacement-teacher", "teacher");
+    await f.group([teacher], [old]);
+    const calls = observeReplacements(f);
+    for (const actor of [teacher.account, old.account]) {
+      const u = await ui(f, actor);
+      try {
+        await u.page.getByRole("button", { name: /권한가상명부/ }).click();
+        await u.page
+          .getByRole("heading", { name: "권한가상명부의 연구 공간", exact: true })
+          .waitFor();
+        assert.equal(await u.page.getByText(replacementSummary, { exact: true }).count(), 0);
+        assert.deepEqual(u.errors, []);
+      } finally {
+        await u.page.close();
+      }
+    }
+    await f.write(old, old);
+    const u = await ui(f, f.admin);
+    try {
+      const panel = await replacementPanel(u.page, "권한가상명부");
+      await panel
+        .getByRole("alert")
+        .filter({ hasText: "현재 자료가 있어 자동 교체할 수 없습니다" })
+        .waitFor();
+      assert.equal(await panel.getByLabel("새 학생 이름", { exact: true }).isDisabled(), true);
+      assert.equal(
+        await panel.getByRole("button", { name: "교체 미리보기", exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(calls.length, 0);
+      const result = await f.service.write(f.admin.id, crypto.randomUUID(), "registerStudents", {
+        year: 2026,
+        students: [{ number: "20401", name: "미발급가상명부" }],
+      });
+      assert.ok(result);
+      await u.page.reload();
+      await u.page.getByRole("button", { name: /미발급가상명부/ }).click();
+      await u.page
+        .getByRole("heading", { name: "미발급가상명부의 연구 공간", exact: true })
+        .waitFor();
+      assert.equal(await u.page.getByText(replacementSummary, { exact: true }).count(), 0);
+      assert.deepEqual(u.errors, []);
+    } finally {
+      await u.page.close();
+    }
+  },
+);
+
+test(
+  "replacement UI stale directory preview receives a real conflict without replacement writes",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      old = await f.register("충돌가상명부", "student", { number: "20307" });
+    const calls = observeReplacements(f),
+      u = await ui(f, f.admin),
+      page = u.page;
+    try {
+      const panel = await replacementPanel(page, "충돌가상명부");
+      await replacementPreview(panel);
+      await f.register("동시등록가상명부", "student", { number: "20401" });
+      const before = await f.service.directory(),
+        account = await f.store.get("account/" + old.account.id);
+      const response = replacementResponse(page);
+      await panel
+        .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+        .click();
+      assert.equal((await response).status(), 409);
+      await page.getByRole("alert").waitFor();
+      assert.equal(calls.length, 1);
+      assert.ok(calls[0].input.directoryRevision < before.revision);
+      assert.deepEqual(await f.service.directory(), before);
+      assert.deepEqual(await f.store.get("account/" + old.account.id), account);
+      assert.equal((await f.store.get("archive-index")).value, null);
+      assert.equal(
+        (await f.store.get(`secure-result/${f.admin.id}_${calls[0].requestId}`)).value,
+        null,
+      );
+      assert.equal(
+        await panel.getByRole("button", { name: "다시 준비", exact: true }).isDisabled(),
+        false,
+      );
+      assert.deepEqual(u.errors, []);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+test(
+  "replacement UI lost commit response replays the same request once without duplicate identity",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      old = await f.register("재시도가상명부", "student", { number: "20307" });
+    const calls = observeReplacements(f),
+      u = await ui(f, f.admin),
+      page = u.page;
+    try {
+      const panel = await replacementPanel(page, "재시도가상명부");
+      await replacementPreview(panel);
+      f.store.lost = true;
+      const failed = replacementResponse(page);
+      await panel
+        .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+        .evaluate((button) => {
+          button.click();
+          button.click();
+        });
+      assert.equal((await failed).status(), 500);
+      await page.getByRole("alert").filter({ hasText: "simulated response loss" }).waitFor();
+      assert.equal(calls.length, 1);
+      const afterCommit = await f.service.directory();
+      assert.equal(afterCommit.value.students.length, 1);
+      assert.notEqual(afterCommit.value.students[0].id, old.student.id);
+      assert.equal(
+        await panel.getByLabel("명부 교체 확인 문구", { exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(
+        await panel.getByRole("button", { name: "다시 준비", exact: true }).isDisabled(),
+        true,
+      );
+      const replay = replacementResponse(page);
+      await panel
+        .getByRole("button", { name: "같은 작업 번호로 교체 결과 확인", exact: true })
+        .click();
+      assert.equal((await replay).status(), 200);
+      await page.getByRole("heading", { name: "새가상명부의 연구 공간", exact: true }).waitFor();
+      assert.equal(calls.length, 2);
+      assert.equal(calls[1].requestId, calls[0].requestId);
+      assert.deepEqual(calls[1].input, calls[0].input);
+      assert.equal(calls[1].result.newStudentId, afterCommit.value.students[0].id);
+      assert.deepEqual(await f.service.directory(), afterCommit);
+      assert.equal((await f.store.get("archive-index")).value.length, 1);
+      assert.deepEqual(u.errors, []);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+test(
+  "replacement UI administrator credential race is rejected atomically by the real service",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      old = await f.register("인증경합가상명부", "student", { number: "20307" });
+    const calls = observeReplacements(f),
+      u = await ui(f, f.admin),
+      page = u.page;
+    try {
+      const panel = await replacementPanel(page, "인증경합가상명부");
+      await replacementPreview(panel);
+      const before = await f.service.directory(),
+        account = await f.store.get("account/" + old.account.id);
+      const commit = f.store.commit.bind(f.store);
+      let concurrent,
+        injected = false;
+      f.store.commit = async (request) => {
+        if (!injected && request.changes.some((c) => c.key === "archive/" + old.student.id)) {
+          injected = true;
+          const row = await f.store.get("account/" + f.admin.id);
+          await commit({
+            id: crypto.randomUUID(),
+            changes: [
+              {
+                key: row.key,
+                revision: row.revision,
+                value: { ...row.value, credentialVersion: row.value.credentialVersion + 1 },
+              },
+            ],
+          });
+          concurrent = await f.store.get(row.key);
+        }
+        return commit(request);
+      };
+      const response = replacementResponse(page);
+      await panel
+        .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+        .click();
+      assert.equal((await response).status(), 409);
+      await page.getByRole("alert").waitFor();
+      assert.equal(injected, true);
+      assert.deepEqual(await f.store.get("account/" + f.admin.id), concurrent);
+      assert.deepEqual(await f.service.directory(), before);
+      assert.deepEqual(await f.store.get("account/" + old.account.id), account);
+      assert.equal((await f.store.get("archive-index")).value, null);
+      assert.equal(
+        (await f.store.get(`secure-result/${f.admin.id}_${calls[0].requestId}`)).value,
+        null,
+      );
+      assert.deepEqual(u.errors, []);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+test(
+  "replacement UI keeps the completed replacement and separate PDF handoff notice visible",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture();
+    await f.register("완료안내가상명부", "student", { number: "20307" });
+    const calls = observeReplacements(f),
+      u = await ui(f, f.admin),
+      page = u.page;
+    try {
+      const panel = await replacementPanel(page, "완료안내가상명부");
+      await replacementPreview(panel);
+      const response = replacementResponse(page);
+      await panel
+        .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+        .click();
+      assert.equal((await response).status(), 200);
+      await page.getByRole("heading", { name: "새가상명부의 연구 공간", exact: true }).waitFor();
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].result.saved, true);
+      assert.equal(
+        await page
+          .getByText(
+            "이전 명부를 보관하고 새 명부를 만들었습니다. PDF 연결은 학생부 가져오기에서 별도로 진행하세요.",
+            { exact: true },
+          )
+          .isVisible(),
+        true,
+        "Successful replacement must retain its completion and separate PDF handoff notice after selecting the new identity",
+      );
+      assert.deepEqual(u.errors, []);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+for (const timing of ["before preview", "after preview"])
+  test(
+    `replacement UI blocks unsaved draft ${timing} before any mutation`,
+    { timeout: 60000 },
+    async () => {
+      const f = await fixture();
+      const old = await f.register("미저장가상명부", "student", { number: "20307" });
+      const calls = observeReplacements(f),
+        u = await ui(f, f.admin),
+        page = u.page;
+      page.on("dialog", (dialog) => dialog.dismiss());
+      try {
+        const panel = await replacementPanel(page, "미저장가상명부");
+        if (timing === "after preview") await replacementPreview(panel);
+        await page.getByLabel("제목", { exact: true }).fill("보존할 가상 초안");
+        const draft = page.locator("textarea[name=body]");
+        await draft.fill("교체하기 전에 처리해야 할 미저장 가상 내용");
+        const before = structuredClone(f.store.rows);
+        if (timing === "before preview") {
+          await panel.getByLabel("새 학생 이름", { exact: true }).fill("새가상명부");
+          await panel.getByRole("button", { name: "교체 미리보기", exact: true }).click();
+          assert.equal(
+            await panel.getByLabel("명부 교체 확인 문구", { exact: true }).count(),
+            0,
+            "An unsaved draft must block replacement preview",
+          );
+        } else {
+          const guard = page.getByRole("alert").filter({ hasText: /미저장|저장하지 않은|작성 중/ });
+          const settled = Promise.race([
+            guard.waitFor({ timeout: 3000 }),
+            replacementResponse(page),
+          ]);
+          await panel
+            .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+            .click();
+          await settled;
+          assert.equal(calls.length, 0, "The final dirty-draft guard must run before the POST");
+          assert.equal(await guard.isVisible(), true);
+        }
+        assert.equal(
+          calls.length,
+          0,
+          "An unsaved draft must stop the POST, not just cancel selection after commit",
+        );
+        assert.deepEqual(f.store.rows, before);
+        assert.equal((await f.service.directory()).value.students[0].id, old.student.id);
+        assert.equal(await draft.inputValue(), "교체하기 전에 처리해야 할 미저장 가상 내용");
+        assert.deepEqual(u.errors, []);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+
 // Extraction acceptance contracts were written before the extraction UI.
 // Real PDF.js/parser and real service calls; only Google I/O uses synthetic data.
 async function recordExtractionFixture() {
@@ -6247,5 +6651,202 @@ test(
     await extractionReviewPost(page, () => save.click());
     assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 2);
     assert.deepEqual(u.errors, []);
+  },
+);
+
+// Second official-review follow-up: all staged sheet inputs participate in the
+// same portal dirty guard. Explicit discard contract: "시트 입력 취소".
+async function replacementSheetUI() {
+  const f = await fixture();
+  const old = await f.register("시트보호가상명부", "student", { number: "20307" });
+  const calls = observeReplacements(f),
+    u = await ui(f, f.admin),
+    page = u.page;
+  const replacement = await replacementPanel(page, "시트보호가상명부");
+  await page.getByRole("button", { name: "모의 서류평가", exact: true }).click();
+  await page.getByText("관리자 · 시트 양식과 자료 가져오기", { exact: true }).click();
+  const sheet = page.locator("details.review-import");
+  return { f, old, calls, u, page, replacement, sheet };
+}
+async function syntheticSheetCSV() {
+  const { reviewSheetTemplate } = await import("../../lib/trace/review-sheets.ts");
+  return reviewSheetTemplate("grades") + "1,1,가상 수학,수학,4,5등급제,2,A,90,예,예,예,2\r\n";
+}
+async function assertSheetDraftBlocks(x, timing) {
+  const before = structuredClone(x.f.store.rows);
+  const guard = x.page.getByRole("alert").filter({ hasText: /미저장|저장하지 않은|작성 중/ });
+  if (timing === "before preview") {
+    await x.replacement.getByLabel("새 학생 이름", { exact: true }).fill("새가상명부");
+    await x.replacement.getByRole("button", { name: "교체 미리보기", exact: true }).click();
+    assert.equal(
+      await x.replacement.getByLabel("명부 교체 확인 문구", { exact: true }).count(),
+      0,
+      "A staged sheet must block replacement preview",
+    );
+  } else {
+    const settled = Promise.race([guard.waitFor({ timeout: 3000 }), replacementResponse(x.page)]);
+    await x.replacement
+      .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+      .click();
+    await settled;
+  }
+  assert.equal(x.calls.length, 0, "Sheet staging must block the POST before any replacement write");
+  assert.equal(await guard.isVisible(), true);
+  assert.deepEqual(x.f.store.rows, before);
+  assert.equal((await x.f.service.directory()).value.students[0].id, x.old.student.id);
+}
+
+for (const timing of ["before preview", "after preview"])
+  test(`replacement sheet guard preserves checked CSV ${timing}`, { timeout: 60000 }, async () => {
+    const x = await replacementSheetUI();
+    try {
+      if (timing === "after preview") await replacementPreview(x.replacement);
+      const csv = await syntheticSheetCSV();
+      await x.sheet.getByLabel("CSV 내용", { exact: true }).fill(csv);
+      await x.sheet.getByRole("button", { name: "형식 검사와 미리보기", exact: true }).click();
+      await x.sheet.getByRole("status").filter({ hasText: "형식 검사 완료: 1행" }).waitFor();
+      await assertSheetDraftBlocks(x, timing);
+      // textarea.value normalizes CRLF/CR to LF; compare all content in that DOM form.
+      assert.equal(
+        await x.sheet.getByLabel("CSV 내용", { exact: true }).inputValue(),
+        csv.replace(/\r\n?/g, "\n"),
+      );
+      assert.equal(
+        await x.sheet.getByRole("status").filter({ hasText: "형식 검사 완료: 1행" }).isVisible(),
+        true,
+      );
+      assert.deepEqual(x.u.errors, []);
+    } finally {
+      await x.page.close();
+    }
+  });
+
+test(
+  "replacement sheet guard covers each metadata-only edit before and after preview",
+  { timeout: 60000 },
+  async () => {
+    for (const timing of ["before preview", "after preview"])
+      for (const label of ["자료 출처", "자료 버전", "주요·권장·핵심과목 분류 기준"]) {
+        const x = await replacementSheetUI();
+        try {
+          if (timing === "after preview") await replacementPreview(x.replacement);
+          const value = "보존할 가상 시트 메타정보";
+          await x.sheet.getByLabel(label, { exact: true }).fill(value);
+          assert.equal(await x.sheet.getByLabel("CSV 내용", { exact: true }).inputValue(), "");
+          await assertSheetDraftBlocks(x, timing);
+          assert.equal(await x.sheet.getByLabel(label, { exact: true }).inputValue(), value);
+          assert.deepEqual(x.u.errors, []);
+        } finally {
+          await x.page.close();
+        }
+      }
+  },
+);
+
+test(
+  "replacement sheet guard clears only after explicit discard or successful sheet save",
+  { timeout: 60000 },
+  async () => {
+    const x = await replacementSheetUI();
+    try {
+      const csv = await syntheticSheetCSV();
+      await x.sheet.getByLabel("자료 출처", { exact: true }).fill("취소할 가상 출처");
+      await x.sheet.getByLabel("CSV 내용", { exact: true }).fill(csv);
+      await x.sheet.getByRole("button", { name: "형식 검사와 미리보기", exact: true }).click();
+      const discard = x.sheet.getByRole("button", { name: "시트 입력 취소", exact: true });
+      assert.equal(await discard.count(), 1, "Staged sheet inputs need an explicit discard action");
+      await discard.click();
+      assert.equal(await x.sheet.getByLabel("CSV 내용", { exact: true }).inputValue(), "");
+      assert.equal(await x.sheet.getByLabel("자료 출처", { exact: true }).inputValue(), "");
+      assert.equal(
+        await x.sheet.getByRole("status").filter({ hasText: "형식 검사 완료" }).count(),
+        0,
+      );
+      await replacementPreview(x.replacement);
+      assert.equal(
+        await x.replacement.getByLabel("명부 교체 확인 문구", { exact: true }).isVisible(),
+        true,
+      );
+      assert.equal(x.calls.length, 0);
+      await x.replacement.getByRole("button", { name: "다시 준비", exact: true }).click();
+      await x.sheet.getByLabel("자료 출처", { exact: true }).fill("저장할 가상 출처");
+      await x.sheet.getByLabel("자료 버전", { exact: true }).fill("가상 버전");
+      await x.sheet.getByLabel("CSV 내용", { exact: true }).fill(csv);
+      await x.sheet.getByRole("button", { name: "형식 검사와 미리보기", exact: true }).click();
+      await x.sheet
+        .getByLabel("자료·대상 학생·교체 범위와 교사 전용 공개 범위를 확인했습니다.")
+        .check();
+      await x.sheet.getByRole("button", { name: "검토한 시트 반영", exact: true }).click();
+      await x.sheet.getByRole("status").filter({ hasText: "자료를 반영했습니다." }).waitFor();
+      assert.equal((await x.f.store.get("review-data/" + x.old.student.id)).value.grades.length, 1);
+      assert.equal(await x.sheet.getByLabel("CSV 내용", { exact: true }).inputValue(), "");
+      await replacementPreview(x.replacement);
+      assert.equal(
+        await x.replacement.getByLabel("명부 교체 확인 문구", { exact: true }).isVisible(),
+        true,
+      );
+      assert.equal(
+        x.calls.length,
+        0,
+        "Preparing a preview after saving must not itself replace the student",
+      );
+      assert.deepEqual(x.u.errors, []);
+    } finally {
+      await x.page.close();
+    }
+  },
+);
+
+test(
+  "replacement sheet guard disables CSV and metadata inputs while portal mutation is pending",
+  { timeout: 60000 },
+  async () => {
+    const x = await replacementSheetUI();
+    let release, entered;
+    const hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise((resolve) => {
+      entered = resolve;
+    });
+    const original = x.f.service.write.bind(x.f.service);
+    x.f.service.write = async (...args) => {
+      if (args[2] === "replaceLegacyTestStudent") {
+        entered();
+        await hold;
+      }
+      return original(...args);
+    };
+    let response;
+    try {
+      await replacementPreview(x.replacement);
+      response = replacementResponse(x.page);
+      await x.replacement
+        .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+        .click();
+      await started;
+      for (const label of [
+        "CSV 내용",
+        "시트 CSV 파일",
+        "자료 출처",
+        "자료 버전",
+        "주요·권장·핵심과목 분류 기준",
+        "가져올 시트 종류",
+      ])
+        assert.equal(
+          await x.sheet.getByLabel(label, { exact: true }).isDisabled(),
+          true,
+          `${label} must respect portal busy`,
+        );
+      release();
+      assert.equal((await response).status(), 200);
+      await x.page.getByRole("heading", { name: "새가상명부의 연구 공간", exact: true }).waitFor();
+      assert.equal(x.calls.length, 1);
+      assert.deepEqual(x.u.errors, []);
+    } finally {
+      release();
+      if (response) await response.catch(() => {});
+      await x.page.close();
+    }
   },
 );

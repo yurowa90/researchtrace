@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { KeySlips, openKeySlips } from "./key-slips";
+import { LegacyStudentReplacement } from "./legacy-student-replacement";
 import { StudentRegisterPanel } from "./student-register-panel";
 import { StudentDriveImport, StudentFileActions, StudentFileDetach } from "./student-drive-import";
 import { PilotFeedback } from "./pilot-feedback";
@@ -484,7 +485,7 @@ export function SchoolPortal({
                       if (select("")) setArchive(e.target.checked);
                     }}
                   />{" "}
-                  졸업생 자료 포함
+                  졸업·교체 보관 자료 포함
                 </label>
                 {
                   <label>
@@ -549,7 +550,9 @@ export function SchoolPortal({
                         <span>
                           {s.number} · {s.grade}학년 {s.className}
                         </span>
-                        {s.status === "graduated" && <small>졸업 자료</small>}
+                        {s.status === "graduated" && (
+                          <small>{s.replacement ? "교체 보관된 이전 명부" : "졸업 자료"}</small>
+                        )}
                         {!isKeyIssued(s) && <small>인증키 미발급 · 로그인 불가</small>}
                       </button>
                     ))}
@@ -745,7 +748,7 @@ export function SchoolPortal({
                       studentId={view.student.id}
                       viewerId={view.viewer.id}
                       archive={archive}
-                      disabled={!!readonly}
+                      disabled={!!readonly || busy}
                       onDirty={(v) => {
                         dirty.current = v;
                       }}
@@ -931,6 +934,19 @@ export function SchoolPortal({
                     run={run}
                     save={save}
                     onGraduate={() => select("")}
+                    canReplace={() => {
+                      if (!dirty.current) return true;
+                      setError(
+                        "저장하지 않은 입력이 있습니다. 먼저 저장하거나 취소한 뒤 명부 교체를 진행하세요.",
+                      );
+                      return false;
+                    }}
+                    onReplaced={(id) => {
+                      select(id);
+                      setMessage(
+                        "이전 명부를 보관하고 새 명부를 만들었습니다. PDF 연결은 학생부 가져오기에서 별도로 진행하세요.",
+                      );
+                    }}
                   />
                 )}
               </>
@@ -1974,7 +1990,13 @@ function StudentAdmin({
   run,
   save,
   onGraduate,
-}: AdminProps & { onGraduate: () => void }) {
+  onReplaced,
+  canReplace,
+}: AdminProps & {
+  onGraduate: () => void;
+  onReplaced: (id: string) => void;
+  canReplace: () => boolean;
+}) {
   const s = view.student!;
   const idStudent =
     !isKeyIssued(s) || view.members.find((m) => m.id === s.accountId)?.email === null;
@@ -2108,6 +2130,17 @@ function StudentAdmin({
         </Field>
         <Button disabled={busy || view.maintenance || (!placement && !legacy)}>학적 저장</Button>
       </form>
+      <LegacyStudentReplacement
+        student={s}
+        member={view.members.find((m) => m.id === s.accountId)}
+        directoryRevision={view.directoryRevision}
+        visibleEntries={view.document?.entries.length ?? 0}
+        visibleFiles={view.document?.files.length ?? 0}
+        disabled={busy || view.maintenance}
+        run={run}
+        onReplaced={onReplaced}
+        canReplace={canReplace}
+      />
       {isKeyIssued(s) && s.status === "active" && (
         <div>
           <label>

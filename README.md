@@ -52,8 +52,9 @@ flowchart LR
 | 공통 로그인·명부·학번 자동 입력·그룹 | 로컬 구현 및 기존 Google 학교 배포 기록이 있다. 사용자 로그인 성공도 확인했으나 장기 안정성과 전체 계정 검증을 뜻하지 않는다. |
 | 공동 서류평가·표·그래프·근거·기록 지도 | 학교 코드와 가상 자료 검사, 별도 교사 시험판 기록이 있다. 세부 범위는 [평가](docs/MOCK_DOCUMENT_REVIEW.md)·[기록 지도](docs/RECORD_MAP.md) 문서를 본다. |
 | 학생부 PDF 독립 탭 | 운영 배포 후 관리자 화면의 등록 표시를 확인했다. 원문 다운로드 내용과 실계정 역할별 열람 검증은 남아 있다. |
-| 기존 Drive 학생부 자동 가져오기 | 백엔드·API·관리자 화면·복구 보완은 PR #18~#21로 병합·배포했다. 승인된 한 학급 25개 중 24개 연결을 재조회로 확인했고 테스트 명부 충돌 1개는 보류했다. 지연·간헐 응답 실패와 남은 검증은 [운영 기록](docs/CLASS_VALIDATION.md)을 따른다. |
-| PDF 내용 자동 추출·성적/활동 자동 채우기 | E-0~E-7 로컬 구현과 최종 전체 검사를 마쳤다. 공식 Opus 검토·실자료 검수·배포는 남아 있으며 원격 CI는 PR Checks에서 확인한다. 1MB 미만 글자층 PDF의 지원 서식만 다루며 OCR은 하지 않는다. [현재 상태와 완료 기준](docs/PDF_EXTRACTION_DELIVERY.md)을 따른다. |
+| 기존 Drive 학생부 자동 가져오기 | 백엔드·API·관리자 화면·복구 보완은 PR #18~#21로 병합·배포했다. 승인된 한 학급 25개 중 24개 연결을 재조회로 확인했고 사용자가 테스트 항목임을 확인한 명부 충돌 1개는 교체·마지막 연결을 아직 실행하지 않았다. 지연·간헐 응답 실패와 남은 검증은 [운영 기록](docs/CLASS_VALIDATION.md)을 따른다. |
+| PDF 내용 자동 추출·성적/활동 자동 채우기 | E-0~E-7은 공식 Opus 파서 APPROVED·저장/UI PASS, 가상 검증 및 최종 HEAD `4ab7296` [CI 성공](https://github.com/yurowa90/researchtrace/actions/runs/37455527668) 후 [PR #23](https://github.com/yurowa90/researchtrace/pull/23)을 `f089ec2`로 main에 병합했다. P3 후속 2건과 E-8 실자료 검수·E-9 배포가 남아 있다. 1MB 미만 글자층 PDF의 지원 서식만 다루며 OCR은 하지 않는다. [완료 기준](docs/PDF_EXTRACTION_DELIVERY.md)을 따른다. |
+| 이메일 테스트 명부 교체 | [PR #25](https://github.com/yurowa90/researchtrace/pull/25): 교체 제품 `fdca029`는 공식 Opus 수정 재검토 2회 PASS이며, 기존 재조회 실패의 CSV 초안 유실 LOW 1건은 후속으로 남겼다. 독립 CSV 선 회귀 `dd08e7c` 5/5 RED 뒤 신규 5/5·인접 36/36 화면 검사를 통과했다. 제품 `fdca029`의 전체 릴리스는 exit 0(서버 1472/1472·화면 103/103·정적 검사·3종 빌드·학교 산출물 검사)이다. 최종 HEAD CI는 PR Checks를 정본으로 확인해 총괄이 병합한다. 설치·배포·실제 교체는 미실행이며 운영 PDF 연결은 24/25건이다. [교체 계약](docs/LEGACY_STUDENT_REPLACEMENT.md)을 따른다. |
 | 실제 자료 D1 이전 | 보류. 가상 자료 검증과 운영 전환을 구분한다. |
 
 완료 여부는 [개발 인계](docs/DEVELOPMENT_HANDOFF.md)를 먼저 확인하고, [완료 기준과 과거 검증 기록](docs/IMPLEMENTATION_ACCEPTANCE.md)을 대조한다. 과거 테스트 수치를 현재 작업본 전체의 통과 결과로 사용하지 않는다.

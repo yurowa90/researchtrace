@@ -219,14 +219,130 @@ function traceRehearsalVerify(book,drill,key){
   }
 }
 
-// directory-check.ts와 같은 연결·학적 규칙. 결과에는 위반 코드만 담는다.
-function traceCheckDirectoryLinks(directory,archive){
-  const codes=new Set(),ids=new Set(),accounts=new Set(),members=directory.members.filter(m=>m.role==='student'),valid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{43}$/.test(id);
-  [[directory.students,false],[archive,true]].forEach(pair=>{const archived=pair[1];pair[0].forEach(s=>{
-    if(ids.has(s.id))codes.add('student_id_duplicate');ids.add(s.id);
-    if(s.accountId!==null&&!valid(s.accountId))codes.add('account_id_invalid');
-    if(!archived&&valid(s.accountId)){if(accounts.has(s.accountId))codes.add('account_shared');accounts.add(s.accountId);const linked=members.filter(m=>m.id===s.accountId);if(linked.length!==1)codes.add('student_member_missing');else if(linked[0].studentId!==s.id)codes.add('member_student_mismatch');}
-    const history=s.enrollments||[],aliases=new Set();history.forEach((e,i)=>{if(i>0&&e.year<history[i-1].year)codes.add('enrollment_order');const alias=e.year+'/'+e.number;if(aliases.has(alias))codes.add('enrollment_duplicate');aliases.add(alias);const same=e.year===s.year&&e.number===s.number;if(archived&&i===history.length-1){if(!same||!['graduated','left'].includes(e.status))codes.add('archive_enrollment_mismatch');}else if(!['promoted','retained','corrected'].includes(e.status)||e.year>s.year||same)codes.add('enrollment_invalid');});
-  });});
-  members.forEach(m=>{const students=directory.students.filter(s=>s.id===m.studentId);if(!students.length)codes.add('member_orphan');else if(students.some(s=>s.accountId!==m.id))codes.add('member_link_mismatch');});return Array.from(codes).sort();
+// directory-check.ts / student-roster.ts와 같은 교체 관계·학적 규칙.
+function traceReplacementNumber(value){return /^[1-3]\d{4}$/.test(value)&&Number(value.slice(1,3))>0&&Number(value.slice(3,5))>0;}
+function traceReplacementRelations(directory, archiveIndex) {
+    const all = [...directory.students, ...archiveIndex];
+    const candidates = all.filter((s) => s.replacement !== undefined || s.enrollments?.some((e) => e.status === "replaced"));
+    const valid = new Map();
+    const invalid = new Set();
+    for (const s of candidates) {
+        const r = s.replacement;
+        const last = s.enrollments?.[s.enrollments.length - 1];
+        const alias = `${s.year}/${s.number}`;
+        const target = all.filter((other) => other.id === r?.newStudentId);
+        const unique = candidates.filter((other) => {
+            const claim = other.replacement;
+            return (`${other.year}/${other.number}` === alias ||
+                (r?.newStudentId !== undefined && claim?.newStudentId === r.newStudentId));
+        }).length === 1;
+        const conflictingAlias = all.some((other) => other.id !== s.id &&
+            other.id !== r?.newStudentId &&
+            [other, ...(other.enrollments ?? [])].some((e) => `${e.year}/${e.number}` === alias));
+        if (!archiveIndex.includes(s) ||
+            s.status !== "graduated" ||
+            typeof s.accountId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(s.accountId) ||
+            s.graduatedAt !== undefined ||
+            !r ||
+            typeof r !== "object" ||
+            Array.isArray(r) ||
+            r.kind !== "legacy-test-roster" ||
+            r.year !== s.year ||
+            r.number !== s.number ||
+            !Number.isInteger(s.year) ||
+            s.year < 2000 ||
+            s.year > 2100 ||
+            !traceReplacementNumber(s.number) ||
+            !last ||
+            last.year !== s.year ||
+            last.number !== s.number ||
+            last.status !== "replaced" ||
+            s.enrollments.slice(0, -1).some((e) => e.status === "replaced") ||
+            typeof r.newStudentId !== "string" ||
+            !/^[a-zA-Z0-9_-]{8,80}$/.test(r.newStudentId) ||
+            r.newStudentId === s.id ||
+            typeof r.requestId !== "string" ||
+            !/^[a-zA-Z0-9_-]{8,80}$/.test(r.requestId) ||
+            typeof r.at !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}T/.test(r.at) ||
+            !Number.isFinite(Date.parse(r.at)) ||
+            !unique ||
+            conflictingAlias ||
+            target.length > 1 ||
+            candidates.some((other) => other.replacement?.newStudentId === s.id) ||
+            target.some((t) => (t.status !== "active" && t.status !== "graduated") || t.replacement !== undefined || t.enrollments?.some((e) => e.status === "replaced")))
+            invalid.add(alias);
+        else
+            valid.set(s.id, { newStudentId: r.newStudentId, alias });
+    }
+    return { valid, invalid, candidates };
+}
+// 명부와 보관 색인의 계정 연결·학적 이력을 검사하고 위반 코드만 돌려준다.
+function traceCheckDirectoryLinks(directory, archiveIndex) {
+    const codes = new Set();
+    const relations = traceReplacementRelations(directory, archiveIndex);
+    const all = [...directory.students, ...archiveIndex];
+    for (const student of relations.candidates) {
+        const relation = relations.valid.get(student.id);
+        if (!relation ||
+            relations.invalid.has(relation.alias) ||
+            all.filter((target) => target.id === relation.newStudentId).length !== 1)
+            codes.add("replacement_invalid");
+    }
+    const ids = new Set();
+    const accounts = new Set();
+    const members = directory.members.filter((member) => member.role === "student");
+    const validAccount = (id) => typeof id === "string" && /^[A-Za-z0-9_-]{43}$/.test(id);
+    for (const [students, archived] of [
+        [directory.students, false],
+        [archiveIndex, true],
+    ]) {
+        for (const student of students) {
+            if (ids.has(student.id))
+                codes.add("student_id_duplicate");
+            ids.add(student.id);
+            if (student.accountId !== null && !validAccount(student.accountId))
+                codes.add("account_id_invalid");
+            if (!archived && validAccount(student.accountId)) {
+                if (accounts.has(student.accountId))
+                    codes.add("account_shared");
+                accounts.add(student.accountId);
+                const linked = members.filter((member) => member.id === student.accountId);
+                if (linked.length !== 1)
+                    codes.add("student_member_missing");
+                else if (linked[0].studentId !== student.id)
+                    codes.add("member_student_mismatch");
+            }
+            const history = student.enrollments ?? [];
+            const aliases = new Set();
+            history.forEach((entry, index) => {
+                if (index > 0 && entry.year < history[index - 1].year)
+                    codes.add("enrollment_order");
+                const alias = `${entry.year}/${entry.number}`;
+                if (aliases.has(alias))
+                    codes.add("enrollment_duplicate");
+                aliases.add(alias);
+                const same = entry.year === student.year && entry.number === student.number;
+                if (archived && index === history.length - 1) {
+                    if (!same ||
+                        (!["graduated", "left"].includes(entry.status) &&
+                            !(entry.status === "replaced" && relations.valid.has(student.id))))
+                        codes.add("archive_enrollment_mismatch");
+                }
+                else if (!["promoted", "retained", "corrected"].includes(entry.status) ||
+                    entry.year > student.year ||
+                    same) {
+                    codes.add("enrollment_invalid");
+                }
+            });
+        }
+    }
+    for (const member of members) {
+        const students = directory.students.filter((student) => student.id === member.studentId);
+        if (!students.length)
+            codes.add("member_orphan");
+        else if (students.some((student) => student.accountId !== member.id))
+            codes.add("member_link_mismatch");
+    }
+    return [...codes].sort();
 }
