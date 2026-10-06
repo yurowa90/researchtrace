@@ -538,7 +538,8 @@ test("diagnostics emits only the fixed code/count contract, never source or meta
   );
   assert.equal(diagnostic.format, "TRACE-extraction-diagnostics-v1");
   assert.equal(diagnostic.pageCount, 3);
-  assert.equal(diagnostic.textItemCount, 169);
+  // Three fixture-only page watermarks were removed; the document still has 166 text runs.
+  assert.equal(diagnostic.textItemCount, 166);
   assert.equal(diagnostic.gradeRows, 4);
   assert.equal(diagnostic.attendanceRows, 1);
   assert.equal(diagnostic.activityRows, 7);

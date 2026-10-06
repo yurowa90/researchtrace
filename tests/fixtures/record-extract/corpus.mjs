@@ -34,7 +34,7 @@ function page(number) {
     width: PAGE_WIDTH,
     height: PAGE_HEIGHT,
     hasImages: false,
-    items: [item("TEST ONLY", 30, 15, 110)],
+    items: [],
   };
 }
 

@@ -130,8 +130,25 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           throw new BrowserRecordError("추출은 최대 40쪽까지 지원합니다. CSV 양식을 이용하세요.");
         const pages: TextPage[] = [];
         let itemCount = 0;
+        const imageOperators = new Set([
+          pdfjs.OPS.paintImageXObject,
+          pdfjs.OPS.paintInlineImageXObject,
+          pdfjs.OPS.paintInlineImageXObjectGroup,
+          pdfjs.OPS.paintImageXObjectRepeat,
+          pdfjs.OPS.paintImageMaskXObject,
+          pdfjs.OPS.paintImageMaskXObjectGroup,
+          pdfjs.OPS.paintImageMaskXObjectRepeat,
+          pdfjs.OPS.paintSolidColorImageMask,
+        ]);
         for (let number = 1; number <= document.numPages; number++) {
           const page = await document.getPage(number);
+          const operators = await page.getOperatorList();
+          check();
+          const hasImages = operators.fnArray.some((operator) => imageOperators.has(operator));
+          if (hasImages)
+            throw new BrowserRecordError(
+              "이미지가 포함된 PDF는 일부 기록의 글자층을 확인할 수 없어 추출을 중단합니다. CSV 양식으로 입력하세요.",
+            );
           const content = await page.getTextContent();
           check();
           itemCount += content.items.length;
@@ -144,7 +161,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
             page: number,
             width: viewport.width,
             height: viewport.height,
-            hasImages: false,
+            hasImages,
             items: content.items.flatMap((item) => {
               if (!("str" in item) || !item.str.trim()) return [];
               const t = pdfjs.Util.transform(viewport.transform, item.transform);

@@ -183,6 +183,12 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       issue("IMAGE_ONLY", "blocking");
       return result;
     }
+    // Until image locations are verified, selectable text cannot prove that
+    // every allowed table and narrative is present on a mixed-content page.
+    if (page.hasImages) {
+      issue("UNSUPPORTED_CONTENT", "blocking");
+      return result;
+    }
   }
   const allLines = pages.flatMap((page) => linesForPage(page.page, page.items));
   const sectionNumber = (line: TextLine) => {
@@ -198,18 +204,16 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
           ? cells[0].text + cells[1].text
           : "";
     const match = /^([1-9])\.(.+)$/u.exec(labelKey(heading));
+    // Dates and numeric prose (3.1운동, 4.19, 1.5배) are not section headings.
+    if (match && /^\d/u.test(match[2])) return null;
     return match ? { n: Number(match[1]), title: match[2] } : null;
   };
-  const identitySections = allLines.filter((line) => sectionNumber(line)?.n === 1);
+  const identitySections = allLines.filter((line) => {
+    const section = sectionNumber(line);
+    return section?.n === 1 && section.title === "인적학적사항";
+  });
   if (identitySections.length > 1) {
     issue("MULTI_STUDENT", "blocking");
-    return result;
-  }
-  if (
-    identitySections.length === 1 &&
-    sectionNumber(identitySections[0])?.title !== "인적학적사항"
-  ) {
-    issue("UNKNOWN_LAYOUT", "blocking");
     return result;
   }
   // Identity is used only for equality checks and never retained in IR or errors.
@@ -368,9 +372,15 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     }
     const scoreRaw = joined("score");
     const score = /^(\d+)\s*\/\s*(\d+(?:\.\d+)?)(?:\s*\((\d+(?:\.\d+)?)\))?$/u.exec(scoreRaw);
-    const rawScore = parseNumericCell(score?.[1] ?? "", intRule(100));
-    const subjectMean = parseNumericCell(score?.[2] ?? "", decimalRule);
-    const stdDev = parseNumericCell(score?.[3] ?? "", decimalRule);
+    const notApplicable = { state: "not-applicable" as ValueState, value: null };
+    const hasScore = active.columns.some((column) => column.key === "score");
+    const rawScore = hasScore ? parseNumericCell(score?.[1] ?? "", intRule(100)) : notApplicable;
+    const subjectMean = hasScore ? parseNumericCell(score?.[2] ?? "", decimalRule) : notApplicable;
+    const hasStdDev =
+      hasScore &&
+      active.kind === "main" &&
+      (context.curriculum === 2015 || remark.includes("복학"));
+    const stdDev = hasStdDev ? parseNumericCell(score?.[3] ?? "", decimalRule) : notApplicable;
     if (scoreRaw && !score) {
       issue("NUMERIC_INVALID", "blocking", path, refs);
       return;
@@ -378,7 +388,12 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     const achievementRaw = joined("achievement");
     const achievementMatch = /^([A-E]|P)(?:\s*\((\d+)\))?$/u.exec(achievementRaw);
     const enrollmentRaw = joined("enrollment") || achievementMatch?.[2] || "";
-    const enrollment = parseNumericCell(enrollmentRaw, intRule(10000, 1));
+    const hasEnrollment =
+      active.columns.some((column) => column.key === "enrollment") ||
+      (context.curriculum === 2015 && ["main", "career"].includes(active.kind));
+    const enrollment = hasEnrollment
+      ? parseNumericCell(enrollmentRaw, intRule(10000, 1))
+      : notApplicable;
     const rankRaw = joined("rank");
     const scale = resolveRowScale({
       curriculum: context.curriculum,
@@ -539,7 +554,6 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       behaviorHeader = null;
       lastPage = line.page;
     }
-    if (line.items.length === 1 && normalized(line.items[0].text) === "TEST ONLY") continue;
     const section = sectionNumber(line);
     if (section) {
       flushGrade();
@@ -556,7 +570,15 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       else {
         region = "excluded";
         excluded();
-        if ([2, 6, 7, 9].includes(section.n)) issue("TABLE_UNRECOGNIZED", "blocking");
+        const excludedTitles = new Map([
+          [1, ["인적학적사항"]],
+          [3, ["수상경력"]],
+          [4, ["자격증및인증취득상황", "자격증취득및국가직무능력표준이수상황"]],
+          [5, ["학교폭력조치상황관리"]],
+          [8, ["독서활동상황"]],
+        ]);
+        if (!excludedTitles.get(section.n)?.includes(section.title))
+          issue("TABLE_UNRECOGNIZED", "blocking");
       }
       if (region !== "excluded") allowedSections.add(section.n);
       if (region === "grades") {
@@ -569,7 +591,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     // A repeated identity header must never be mistaken for continued prose.
     // Without a verified margin template, stop rather than silently remove
     // a name that might actually be part of the original narrative.
-    if (region !== "attendance" && normalized(lineText(line)).includes(normalized(expected.name))) {
+    if (labelKey(lineText(line)).includes(labelKey(expected.name))) {
       result.data.grades = [];
       result.data.attendance = [];
       result.data.activities = [];
@@ -578,7 +600,15 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     }
     const parts = fragments(line.items, 1);
     const firstKey = labelKey(parts[0]?.text ?? "");
-    if (firstKey === "TESTONLY") continue;
+    if (
+      (region === "subject" || region === "individual") &&
+      (firstKey === "학기" || (region === "individual" && firstKey === "과목/세부능력및특기사항"))
+    ) {
+      issue("TABLE_UNRECOGNIZED", "blocking");
+      narrative = null;
+      region = "excluded";
+      continue;
+    }
     if (region === "creative" && firstKey === "봉사활동실적") {
       excluded();
       region = "excluded";
@@ -935,12 +965,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
           valueStates: { semester: semester === null ? "missing" : "value" },
         });
       } else {
-        const atPageStart =
-          line ===
-          allLines.find(
-            (candidate) =>
-              candidate.page === line.page && normalized(lineText(candidate)) !== "TEST ONLY",
-          );
+        const atPageStart = line === allLines.find((candidate) => candidate.page === line.page);
         const colonPrefix = normalized(raw).split(":", 1)[0];
         const narrativeLabel = colonPrefix === "분석";
         if (!narrative || (raw.includes(":") && (atPageStart || !narrativeLabel))) {
@@ -995,7 +1020,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     ];
     for (const [section, rows] of sections) {
       if (allowedSections.has(section) && !rows)
-        issue("SECTION_NOT_FOUND", "warning", `sections/${section}`);
+        issue("SECTION_NOT_FOUND", "blocking", `sections/${section}`);
     }
   }
   if (
