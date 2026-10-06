@@ -1,4 +1,6 @@
 export type GoogleResponsePhase = "initial" | "content";
+export type GoogleResponseReason =
+  "endpoint" | "status" | "location" | "loop" | "hop_limit" | "network" | "aborted";
 export type GoogleResponse = {
   response: Response;
   phase: GoogleResponsePhase;
@@ -14,11 +16,15 @@ export class GoogleResponseError extends Error {
   readonly status: number;
   readonly redirectHops: number;
   readonly redirected: boolean;
+  readonly reason: GoogleResponseReason;
+  readonly elapsedMs: number;
   constructor(
     kind: "transport" | "redirect",
     phase: GoogleResponsePhase,
     status: number,
     redirectHops: number,
+    reason: GoogleResponseReason,
+    elapsedMs: number,
   ) {
     super("Google storage transport failed.");
     this.name = "GoogleResponseError";
@@ -27,6 +33,8 @@ export class GoogleResponseError extends Error {
     this.status = status;
     this.redirectHops = redirectHops;
     this.redirected = redirectHops > 0;
+    this.reason = reason;
+    this.elapsedMs = elapsedMs;
   }
 }
 
@@ -64,17 +72,25 @@ export async function fetchGoogleResponse(
   envelope: string,
   signal: AbortSignal,
 ): Promise<GoogleResponse> {
+  const started = Date.now();
   let phase: GoogleResponsePhase = "initial",
     status = 0,
     redirectHops = 0;
-  const failure = (kind: "transport" | "redirect") =>
-    new GoogleResponseError(kind, phase, status, redirectHops);
-  if (!execEndpoint.test(endpoint)) throw failure("redirect");
-  if (signal.aborted) throw failure("transport");
+  const failure = (kind: "transport" | "redirect", reason: GoogleResponseReason) =>
+    new GoogleResponseError(
+      kind,
+      phase,
+      status,
+      redirectHops,
+      reason,
+      Math.max(0, Math.round(Date.now() - started)),
+    );
+  if (!execEndpoint.test(endpoint)) throw failure("redirect", "endpoint");
+  if (signal.aborted) throw failure("transport", "aborted");
   let url = endpoint;
   const seen = new Set<string>();
   for (;;) {
-    if (signal.aborted) throw failure("transport");
+    if (signal.aborted) throw failure("transport", "aborted");
     let response: Response;
     try {
       response = await fetch(
@@ -98,7 +114,7 @@ export async function fetchGoogleResponse(
             },
       );
     } catch {
-      throw failure("transport");
+      throw failure("transport", signal.aborted ? "aborted" : "network");
     }
     status = response.status;
     if (response.status < 300 || response.status >= 400) {
@@ -109,11 +125,12 @@ export async function fetchGoogleResponse(
     void response.body?.cancel().catch(() => {});
     // Standard 301/302/303 redirects convert the initial POST to GET. Never
     // forward the envelope under method-preserving 307/308 redirects.
-    if (![301, 302, 303].includes(response.status) || redirectHops >= maxContentRedirects)
-      throw failure("redirect");
+    if (![301, 302, 303].includes(response.status)) throw failure("redirect", "status");
+    if (redirectHops >= maxContentRedirects) throw failure("redirect", "hop_limit");
     const target = contentLocation(response.headers.get("Location"));
-    if (signal.aborted) throw failure("transport");
-    if (!target || seen.has(target)) throw failure("redirect");
+    if (signal.aborted) throw failure("transport", "aborted");
+    if (!target) throw failure("redirect", "location");
+    if (seen.has(target)) throw failure("redirect", "loop");
     seen.add(target);
     url = target;
     phase = "content";

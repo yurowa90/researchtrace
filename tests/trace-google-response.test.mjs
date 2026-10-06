@@ -49,9 +49,11 @@ function opaque(error, phase, status, hops, kind = "redirect") {
   assert.equal(error.redirected, hops > 0);
   assert.equal(error.cause, undefined);
   assert.deepEqual(Object.keys(error).sort(), [
+    "elapsedMs",
     "kind",
     "name",
     "phase",
+    "reason",
     "redirectHops",
     "redirected",
     "status",
