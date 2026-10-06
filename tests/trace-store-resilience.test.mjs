@@ -410,12 +410,24 @@ function diagnostic(logs) {
     "redirectHops",
     "redirected",
     "status",
+    "transportElapsedMs",
+    "transportReason",
   ]);
   assert.equal(record.event, "trace_storage_failure");
   assert.ok(Number.isInteger(record.elapsedMs) && record.elapsedMs >= 0);
   assert.ok(["script", "content", "other", "unknown"].includes(record.finalHost));
   assert.ok(["exec", "echo", "other", "unknown"].includes(record.finalPath));
   assert.equal(typeof record.redirected, "boolean");
+  assert.ok(
+    record.transportReason === null ||
+      ["endpoint", "status", "location", "loop", "hop_limit", "network", "aborted"].includes(
+        record.transportReason,
+      ),
+  );
+  assert.ok(
+    record.transportElapsedMs === null ||
+      (Number.isInteger(record.transportElapsedMs) && record.transportElapsedMs >= 0),
+  );
   return record;
 }
 
