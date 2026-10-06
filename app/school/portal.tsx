@@ -910,10 +910,10 @@ export function SchoolPortal({
                     save={save}
                     onGraduate={() => select("")}
                     onReplaced={(id) => {
+                      select(id);
                       setMessage(
                         "이전 명부를 보관하고 새 명부를 만들었습니다. PDF 연결은 학생부 가져오기에서 별도로 진행하세요.",
                       );
-                      select(id);
                     }}
                   />
                 )}
