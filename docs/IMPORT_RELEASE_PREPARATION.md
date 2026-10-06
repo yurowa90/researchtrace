@@ -2,7 +2,7 @@
 
 2026-10-05 작성. 3-1~3-3 소스와 3-3a 복구 보완을 Google 학교에 반영하기 위한 절차다. 이 문서 자체가 설치·배포·실자료 작업의 승인을 뜻하지는 않는다. 이후 사용자가 승인한 한 학급 범위와 실제 진행 상태는 [운영 검증 기록](CLASS_VALIDATION.md)을 따른다. 최종 개발 검사 상태는 [로드맵](ROADMAP.md), 기능 계약은 [가져오기 설계](STUDENT_FILE_IMPORT.md)를 따른다.
 
-2026-10-06 추가 범위: 추출 [PR #23](https://github.com/yurowa90/researchtrace/pull/23)은 최종 `4ab7296`의 필수 CI 성공 후 `f089ec2`로 main에 병합했다. 명부 교체 [PR #25](https://github.com/yurowa90/researchtrace/pull/25)는 이를 합친 `f57fc13`을 검토 중이다. 현재 운영에는 이 두 변경을 설치·배포하지 않았다. 실제 24건 연결은 기존 배포의 결과이며, 새 추출 기능의 운영 성공이 아니다.
+2026-10-06 추가 범위: 추출 [PR #23](https://github.com/yurowa90/researchtrace/pull/23)은 최종 `4ab7296`의 필수 CI 성공 후 `f089ec2`로 main에 병합했다. 명부 교체 [PR #25](https://github.com/yurowa90/researchtrace/pull/25)는 추출 통합 후 CSV 초안 보호까지 보완한 제품 `fdca029`의 공식 재검토 PASS·전체 릴리스 통과를 확인했다. 실제 후보는 최종 HEAD CI를 통과한 PR의 병합 커밋으로 고정한다. 현재 운영에는 이 두 변경을 설치·배포하지 않았다. 실제 24건 연결은 기존 배포의 결과이며, 새 추출 기능의 운영 성공이 아니다.
 
 ## 추출·명부 교체의 추가 순서
 
