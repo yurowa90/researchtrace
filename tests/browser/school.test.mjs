@@ -5436,3 +5436,318 @@ export function getDocument(...args) {
     assert.deepEqual(u.errors, []);
   },
 );
+
+// Official Opus UI review: independent regressions, without changing earlier expectations.
+test(
+  "Opus UI regression: clearing an edited null field retains the extracted value state",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    const math = panel
+      .locator("fieldset")
+      .filter({ has: page.locator("legend").filter({ hasText: "가상 수학" }) });
+    const field = math.locator('[data-extract-field$="/stdDev"]');
+    assert.equal(await field.inputValue(), "");
+    const originalState = (
+      await math.locator('[data-extract-confirm$="/stdDev"]').locator("..").innerText()
+    ).match(/상태: ([a-z-]+)/)?.[1];
+    assert.ok(["not-calculated", "not-applicable"].includes(originalState));
+    await field.fill("12");
+    await field.fill("");
+    await confirmRecordExtraction(panel);
+    await extractionReviewPost(page, () =>
+      panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).click(),
+    );
+    const saved = await new ReviewService(f.store, f.secret).view(f.admin, student.student.id);
+    const row = saved.data.grades.find((item) => item.subject === "가상 수학");
+    assert.equal(row.stdDev, null);
+    assert.equal(
+      row.valueStates.stdDev,
+      originalState,
+      "Clearing a temporary correction must preserve the source-derived null state",
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: teacher tables and evidence show distinct null value states",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student, teacher } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const data = {
+      ...emptyReviewData(),
+      format: "TRACE-review-data-v2",
+      sourceLabel: "TEST ONLY 상태 표시",
+      sourceVersion: "opus-ui-states",
+      grades: [
+        {
+          id: "opus-ui-grade",
+          grade: 1,
+          semester: 1,
+          subject: "가상 상태 과목",
+          subjectGroup: "수학",
+          credits: 4,
+          scale: "rank5",
+          rank: null,
+          achievement: "",
+          rawScore: null,
+          major: false,
+          recommended: false,
+          core: false,
+          sourcePage: "1",
+          subjectMean: null,
+          stdDev: null,
+          enrollmentCount: null,
+          valueStates: {
+            rank: "not-applicable",
+            rawScore: "invalid",
+            subjectMean: "not-calculated",
+            stdDev: "missing",
+            enrollmentCount: "not-applicable",
+          },
+        },
+      ],
+      attendance: [
+        {
+          grade: 1,
+          schoolDays: 190,
+          illness: null,
+          unexcused: null,
+          other: null,
+          late: null,
+          early: 0,
+          missed: 0,
+          note: "",
+          valueStates: {
+            illness: "invalid",
+            unexcused: "not-calculated",
+            other: "not-applicable",
+            late: "missing",
+          },
+        },
+      ],
+    };
+    await new ReviewService(f.store, f.secret).write(
+      f.admin.id,
+      crypto.randomUUID(),
+      student.student.id,
+      "saveData",
+      { revision: 0, data },
+    );
+    const u = await ui(f, teacher.account),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    const gradeTable = page
+      .locator("table")
+      .filter({ has: page.locator("caption").filter({ hasText: "성적 원자료" }) });
+    const gradeRow = gradeTable.getByRole("row").filter({ hasText: "가상 상태 과목" });
+    await gradeRow.waitFor();
+    const readCells = async (table, row, columns) => {
+      const headers = await table.locator("thead th").allTextContents();
+      const cells = row.locator("th, td");
+      const result = {};
+      for (const column of columns) {
+        assert.ok(headers.includes(column), `Expected table column ${column}`);
+        result[column] = (await cells.nth(headers.indexOf(column)).innerText()).trim();
+      }
+      return result;
+    };
+    const grades = await readCells(gradeTable, gradeRow, [
+      "등급 / 성취도",
+      "원점수",
+      "과목평균",
+      "표준편차",
+      "수강자수",
+    ]);
+    const attendanceTable = page.getByRole("table", {
+      name: "학년별 출결 원자료 · 결석은 일수, 지각·조퇴·결과는 횟수",
+      exact: true,
+    });
+    const attendance = await readCells(attendanceTable, attendanceTable.locator("tbody tr"), [
+      "질병 결석",
+      "미인정 결석",
+      "기타 결석",
+      "지각",
+    ]);
+    await gradeRow.getByRole("button", { name: /근거 열기/ }).click();
+    const dialog = page.getByRole("dialog");
+    const details = dialog.getByRole("region", { name: "과목 성적 상세" });
+    // The labelled section is exposed as a region; inspect visible primary metadata,
+    // not the optional collapsed raw-value details.
+    await details.waitFor();
+    const evidence = {};
+    for (const label of ["석차 등급", "원점수", "과목평균", "표준편차", "수강자수"])
+      evidence[label] = (
+        await details
+          .locator("dl > div")
+          .filter({ has: page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }) })
+          .locator("dd")
+          .innerText()
+      ).trim();
+    assert.deepEqual(
+      { grades, attendance, evidence },
+      {
+        grades: {
+          "등급 / 성취도": "해당 없음",
+          원점수: "판독 불가",
+          과목평균: "미산출",
+          표준편차: "미기재",
+          수강자수: "해당 없음",
+        },
+        attendance: {
+          "질병 결석": "판독 불가",
+          "미인정 결석": "미산출",
+          "기타 결석": "해당 없음",
+          지각: "미기재",
+        },
+        evidence: {
+          "석차 등급": "해당 없음",
+          원점수: "판독 불가",
+          과목평균: "미산출",
+          표준편차: "미기재",
+          수강자수: "해당 없음",
+        },
+      },
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: disposing extraction releases the rendered source canvas",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await page.waitForFunction(() => {
+      const element = document.querySelector('[aria-label="학생부 추출 검토"] canvas');
+      return element && element.width > 300 && element.height > 150;
+    });
+    const canvas = await panel.locator("canvas").elementHandle();
+    assert.ok(await canvas.evaluate((element) => element.width * element.height > 0));
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    assert.equal(await panel.count(), 0);
+    assert.deepEqual(
+      await canvas.evaluate((element) => ({ width: element.width, height: element.height })),
+      { width: 0, height: 0 },
+      "Disposed source pixels must be explicitly released before garbage collection",
+    );
+    await canvas.dispose();
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: cancellation after a committed save cannot leave the portal at the old revision",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const review = new ReviewService(f.store, f.secret);
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmRecordExtraction(panel);
+    let markCommitted, release;
+    const committed = new Promise((resolve) => {
+      markCommitted = resolve;
+    });
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    t.after(() => release());
+    await page.route("**/api/trace/review", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const v = route.request().postDataJSON();
+      const result = await review.write(f.admin.id, v.requestId, v.studentId, v.action, v.input);
+      markCommitted();
+      await gate;
+      await route.fulfill({ status: 200, json: result });
+    });
+    const response = page.waitForResponse(
+      (result) =>
+        new URL(result.url()).pathname === "/api/trace/review" &&
+        result.request().method() === "POST",
+    );
+    await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).click();
+    await committed;
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 1);
+    const cancel = panel.getByRole("button", { name: "추출 취소", exact: true });
+    // Both disabling cancellation and completing a cancelled in-flight save are
+    // acceptable. The committed revision must reach the user without a manual reload.
+    if (await cancel.isEnabled()) await cancel.click();
+    const refreshed = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/trace/school" && request.method() === "GET",
+      { timeout: 10000 },
+    );
+    release();
+    assert.equal((await response).status(), 200);
+    await refreshed;
+    await page.getByRole("button", { name: "모의 서류평가", exact: true }).click();
+    await page.getByText("자료 v1", { exact: true }).waitFor({ timeout: 10000 });
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: restore success remains visible after the new revision loads",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    for (const revision of [0, 1])
+      await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+        revision,
+        data: {
+          ...emptyReviewData(),
+          sourceLabel: "TEST ONLY 복원",
+          sourceVersion: `opus-ui-${revision + 1}`,
+        },
+      });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    await page.getByText("자료 v2", { exact: true }).waitFor();
+    await page.getByText("관리자 · 이전 자료 복원", { exact: true }).click();
+    await page.getByRole("combobox", { name: "복원할 자료 판본", exact: true }).selectOption("1");
+    await page
+      .getByRole("checkbox", {
+        name: "현재 판본 철회와 이전 자료 복원을 확인했습니다.",
+        exact: true,
+      })
+      .check();
+    await extractionReviewPost(page, () =>
+      page.getByRole("button", { name: "이전 자료 복원", exact: true }).click(),
+    );
+    await page.getByText("자료 v3", { exact: true }).waitFor();
+    const notice = page.getByRole("status").filter({
+      hasText:
+        "이전 자료를 새 판본으로 복원했습니다. 기존 평가·토론은 작성 당시 근거를 유지합니다.",
+    });
+    assert.equal(
+      await notice.count(),
+      1,
+      "Restoring must leave a success notice after reloading the committed revision",
+    );
+    assert.equal(await notice.isVisible(), true);
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 3);
+    assert.deepEqual(u.errors, []);
+  },
+);
