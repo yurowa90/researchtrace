@@ -1,9 +1,14 @@
 // 명부와 보관 색인의 계정 연결·학적 이력을 검사하고 위반 코드만 돌려준다.
+import { replacementRelations } from "./student-roster";
+
 type DirectoryStudent = {
   id: string;
   year: number;
   number: string;
   accountId?: unknown;
+  status?: string;
+  graduatedAt?: string;
+  replacement?: unknown;
   enrollments?: readonly { year: number; number: string; status: string }[];
 };
 type DirectoryMember = { id: string; role: string; studentId?: string | null };
@@ -13,6 +18,17 @@ export function checkDirectory(
   archiveIndex: readonly DirectoryStudent[],
 ): string[] {
   const codes = new Set<string>();
+  const relations = replacementRelations(directory, archiveIndex);
+  const all = [...directory.students, ...archiveIndex];
+  for (const student of relations.candidates) {
+    const relation = relations.valid.get(student.id);
+    if (
+      !relation ||
+      relations.invalid.has(relation.alias) ||
+      all.filter((target) => target.id === relation.newStudentId).length !== 1
+    )
+      codes.add("replacement_invalid");
+  }
   const ids = new Set<string>();
   const accounts = new Set<string>();
   const members = directory.members.filter((member) => member.role === "student");
@@ -43,7 +59,11 @@ export function checkDirectory(
         aliases.add(alias);
         const same = entry.year === student.year && entry.number === student.number;
         if (archived && index === history.length - 1) {
-          if (!same || !["graduated", "left"].includes(entry.status))
+          if (
+            !same ||
+            (!["graduated", "left"].includes(entry.status) &&
+              !(entry.status === "replaced" && relations.valid.has(student.id)))
+          )
             codes.add("archive_enrollment_mismatch");
         } else if (
           !["promoted", "retained", "corrected"].includes(entry.status) ||

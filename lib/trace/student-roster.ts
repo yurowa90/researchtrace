@@ -2,11 +2,15 @@
 import { parseStudentNumber } from "./student-number";
 
 export type { Enrollment, EnrollmentStatus } from "./model";
-type AliasStudent = {
+export type AliasStudent = {
   id: string;
   year: number;
   number: string;
-  enrollments?: readonly { year: number; number: string }[];
+  accountId?: unknown;
+  status?: string;
+  graduatedAt?: string;
+  replacement?: unknown;
+  enrollments?: readonly { year: number; number: string; status?: string }[];
 };
 type RegistrationRow = { number: string; name: string };
 type RegistrationPlan = {
@@ -43,6 +47,86 @@ export function parseStudentPaste(text: string): { rows: RegistrationRow[]; erro
   return { rows, errors };
 }
 
+// Alias lookup sometimes omits the current owner during an edit. Target existence
+// is therefore checked by checkDirectory, while relation structure is checked here.
+export function replacementRelations(
+  directory: { students: readonly AliasStudent[] },
+  archiveIndex: readonly AliasStudent[],
+) {
+  const all = [...directory.students, ...archiveIndex];
+  const candidates = all.filter(
+    (s) => s.replacement !== undefined || s.enrollments?.some((e) => e.status === "replaced"),
+  );
+  const valid = new Map<string, { newStudentId: string; alias: string }>();
+  const invalid = new Set<string>();
+  for (const s of candidates) {
+    const r = s.replacement as Record<string, unknown> | null | undefined;
+    const last = s.enrollments?.[s.enrollments.length - 1];
+    const alias = `${s.year}/${s.number}`;
+    const target = all.filter((other) => other.id === r?.newStudentId);
+    const unique =
+      candidates.filter((other) => {
+        const claim = other.replacement as Record<string, unknown> | null | undefined;
+        return (
+          `${other.year}/${other.number}` === alias ||
+          (r?.newStudentId !== undefined && claim?.newStudentId === r.newStudentId)
+        );
+      }).length === 1;
+    const conflictingAlias = all.some(
+      (other) =>
+        other.id !== s.id &&
+        other.id !== r?.newStudentId &&
+        [other, ...(other.enrollments ?? [])].some((e) => `${e.year}/${e.number}` === alias),
+    );
+    if (
+      !archiveIndex.includes(s) ||
+      s.status !== "graduated" ||
+      typeof s.accountId !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(s.accountId) ||
+      s.graduatedAt !== undefined ||
+      !r ||
+      typeof r !== "object" ||
+      Array.isArray(r) ||
+      r.kind !== "legacy-test-roster" ||
+      r.year !== s.year ||
+      r.number !== s.number ||
+      !Number.isInteger(s.year) ||
+      s.year < 2000 ||
+      s.year > 2100 ||
+      !parseStudentNumber(s.number) ||
+      !last ||
+      last.year !== s.year ||
+      last.number !== s.number ||
+      last.status !== "replaced" ||
+      s.enrollments!.slice(0, -1).some((e) => e.status === "replaced") ||
+      typeof r.newStudentId !== "string" ||
+      !/^[a-zA-Z0-9_-]{8,80}$/.test(r.newStudentId) ||
+      r.newStudentId === s.id ||
+      typeof r.requestId !== "string" ||
+      !/^[a-zA-Z0-9_-]{8,80}$/.test(r.requestId) ||
+      typeof r.at !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T/.test(r.at) ||
+      !Number.isFinite(Date.parse(r.at)) ||
+      !unique ||
+      conflictingAlias ||
+      target.length > 1 ||
+      candidates.some(
+        (other) =>
+          (other.replacement as Record<string, unknown> | null | undefined)?.newStudentId === s.id,
+      ) ||
+      target.some(
+        (t) =>
+          (t.status !== "active" && t.status !== "graduated") ||
+          t.replacement !== undefined ||
+          t.enrollments?.some((e) => e.status === "replaced"),
+      )
+    )
+      invalid.add(alias);
+    else valid.set(s.id, { newStudentId: r.newStudentId, alias });
+  }
+  return { valid, invalid, candidates };
+}
+
 export function aliasIndex(
   directory: { students: readonly AliasStudent[] },
   archiveIndex: readonly AliasStudent[],
@@ -53,6 +137,11 @@ export function aliasIndex(
       aliases.set(`${alias.year}/${alias.number}`, student.id);
     }
   }
+  const relations = replacementRelations(directory, archiveIndex);
+  for (const relation of relations.valid.values())
+    aliases.set(relation.alias, relation.newStudentId);
+  // A malformed claim remains reserved and cannot be owned by a real student ID.
+  for (const alias of relations.invalid) aliases.set(alias, "!replacement-invalid");
   return aliases;
 }
 
