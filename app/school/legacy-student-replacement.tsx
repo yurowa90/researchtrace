@@ -25,6 +25,7 @@ export function LegacyStudentReplacement({
   disabled,
   run,
   onReplaced,
+  canReplace,
 }: {
   student: Student;
   member?: Member;
@@ -34,6 +35,7 @@ export function LegacyStudentReplacement({
   disabled: boolean;
   run: (work: () => Promise<unknown>) => Promise<void>;
   onReplaced: (newStudentId: string) => void;
+  canReplace: () => boolean;
 }) {
   const [name, setName] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -56,6 +58,7 @@ export function LegacyStudentReplacement({
   const blocked = visibleEntries > 0 || visibleFiles > 0;
   async function replace() {
     if (disabled || executing.current || !preview || confirmation !== typed || blocked) return;
+    if (!canReplace()) return;
     executing.current = true;
     setSubmitted(true);
     try {
@@ -124,7 +127,7 @@ export function LegacyStudentReplacement({
             disabled={disabled || blocked || normalizeStudentName(name) === null}
             onClick={() => {
               const normalized = normalizeStudentName(name);
-              if (!normalized) return;
+              if (!normalized || !canReplace()) return;
               setRequestId(crypto.randomUUID());
               setConfirmation("");
               setPreview({

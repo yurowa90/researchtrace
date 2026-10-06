@@ -10,7 +10,12 @@ import {
   publicStudent,
   assignedTeachers,
 } from "./access";
-import { aliasIndex, planRegistration, normalizeStudentName } from "./student-roster";
+import {
+  aliasIndex,
+  planRegistration,
+  normalizeStudentName,
+  replacementRelations,
+} from "./student-roster";
 import { checkDirectory } from "./directory-check";
 import { parseStudentNumber } from "./student-number";
 import { studentAccountId } from "./account-id";
@@ -87,6 +92,25 @@ function normalizeStudentNumber(input: unknown, existingNumber?: string): unknow
     throw new TraceError("학번은 학년 1~3, 학급과 번호는 각각 01~99인 5자리 숫자로 입력하세요.");
   // Existing nonstandard numbers retain their explicitly supplied school fields.
   return parsed ? { ...value, grade: parsed.grade, className: parsed.className } : input;
+}
+// Protect only aliases reserved by replacement relations. Ordinary legacy
+// graduation behaviour is outside this operation's scope.
+function requireReplacementAliasAvailable(
+  directory: Directory,
+  archive: Student[],
+  year: number,
+  number: string,
+  ownerId?: string,
+) {
+  const alias = `${year}/${number}`;
+  const relations = replacementRelations(directory, archive);
+  if (
+    relations.invalid.has(alias) ||
+    [...relations.valid.values()].some(
+      (relation) => relation.alias === alias && relation.newStudentId !== ownerId,
+    )
+  )
+    throw new TraceError("재사용할 수 없는 학번입니다.", 409, "ALIAS_RETIRED");
 }
 function automaticClass(student: Pick<Student, "year" | "number">) {
   const parsed = parseStudentNumber(student.number)!;
@@ -618,6 +642,9 @@ export class SchoolService {
         )
       )
         throw new TraceError("이미 등록된 학번입니다.");
+      const archive =
+        v.role === "student" ? await this.store.get<Student[]>("archive-index") : null;
+      if (archive) requireReplacementAliasAvailable(d.value, archive.value || [], v.year, v.number);
       const id = await mac(this.secret, "account-id", v.email),
         key = randomKey(),
         sid = crypto.randomUUID();
@@ -639,9 +666,10 @@ export class SchoolService {
         ),
       };
       d.value.members.push(memberOf(account));
-      const changes = [
+      const changes: Change[] = [
         { key: "account/" + id, revision: 0, value: account },
         { key: d.key, revision: d.revision, value: d.value },
+        ...(archive ? [{ key: archive.key, revision: archive.revision }] : []),
       ];
       if (v.role === "student") {
         d.value.students.push({
@@ -1070,9 +1098,10 @@ export class SchoolService {
           )
         )
           throw new TraceError("이미 등록된 학번입니다.", 409, "NUMBER_TAKEN");
-        const owner = aliasIndex({ students: d.value.students }, archive.value || []).get(
-          `${v.year}/${v.number}`,
-        );
+        const owner = aliasIndex(
+          { students: d.value.students.filter((x) => x.id !== s.id) },
+          archive.value || [],
+        ).get(`${v.year}/${v.number}`);
         if (owner && owner !== s.id)
           throw new TraceError("재사용할 수 없는 학번입니다.", 409, "ALIAS_RETIRED");
         if (v.number !== s.number) {
@@ -1111,6 +1140,7 @@ export class SchoolService {
           d.value.students.some((x) => x.id !== s.id && x.number === v.number && x.year === v.year)
         )
           throw new TraceError("이미 등록된 학번입니다.");
+        requireReplacementAliasAvailable(d.value, archive.value || [], v.year, v.number, s.id);
       }
       const doc = await this.store.get<StudentDocument>(studentKey(s));
       Object.assign(s, {
@@ -1188,7 +1218,7 @@ export class SchoolService {
           { key: "archive/" + s.id, revision: 0, value: doc.value || emptyStudent() },
         );
       }
-      if (!v.graduate && idStudent) changes.push({ key: archive.key, revision: archive.revision });
+      if (!v.graduate) changes.push({ key: archive.key, revision: archive.revision });
       const fields = ["name", "number", "grade", "year", "className", "status"] as const;
       const changedFields = Object.fromEntries(
         fields

@@ -723,7 +723,7 @@ export function SchoolPortal({
                       studentId={view.student.id}
                       viewerId={view.viewer.id}
                       archive={archive}
-                      disabled={!!readonly}
+                      disabled={!!readonly || busy}
                       onDirty={(v) => {
                         dirty.current = v;
                       }}
@@ -909,6 +909,13 @@ export function SchoolPortal({
                     run={run}
                     save={save}
                     onGraduate={() => select("")}
+                    canReplace={() => {
+                      if (!dirty.current) return true;
+                      setError(
+                        "저장하지 않은 입력이 있습니다. 먼저 저장하거나 취소한 뒤 명부 교체를 진행하세요.",
+                      );
+                      return false;
+                    }}
                     onReplaced={(id) => {
                       select(id);
                       setMessage(
@@ -1959,7 +1966,12 @@ function StudentAdmin({
   save,
   onGraduate,
   onReplaced,
-}: AdminProps & { onGraduate: () => void; onReplaced: (id: string) => void }) {
+  canReplace,
+}: AdminProps & {
+  onGraduate: () => void;
+  onReplaced: (id: string) => void;
+  canReplace: () => boolean;
+}) {
   const s = view.student!;
   const idStudent =
     !isKeyIssued(s) || view.members.find((m) => m.id === s.accountId)?.email === null;
@@ -2102,6 +2114,7 @@ function StudentAdmin({
         disabled={busy || view.maintenance}
         run={run}
         onReplaced={onReplaced}
+        canReplace={canReplace}
       />
       {isKeyIssued(s) && s.status === "active" && (
         <div>
