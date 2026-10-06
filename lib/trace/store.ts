@@ -222,6 +222,7 @@ export class GoogleStore implements Store {
         if (envelope.length > 32 * 1024 * 1024)
           throw new OversizeStorageError("요청을 더 작은 단위로 나누어 주세요.", 413);
         let text: string;
+        const transportStarted = Date.now();
         try {
           category = "transport";
           attempts++;
@@ -244,6 +245,9 @@ export class GoogleStore implements Store {
               category = "format";
               throw requestFailed();
             }
+          } else {
+            transportReason = signal.aborted ? "aborted" : "network";
+            transportElapsedMs = Math.max(0, Math.round(Date.now() - transportStarted));
           }
           if (response && !response.ok && !retryableHttpStatus(response.status, phase)) {
             category = "http";
