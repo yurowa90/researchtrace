@@ -1,3 +1,9 @@
+import type {
+  SourceRef,
+  ValueState,
+  ExtractionProvenance,
+  ReviewRetraction,
+} from "./record-extract/types";
 /** Teacher-only mock review. No real admissions scoring rule is implied. */
 export const reviewCriteria = [
   { id: "achievement", area: "학업역량", label: "학업성취와 변화" },
@@ -27,21 +33,68 @@ export type GradeRow = {
   recommended: boolean;
   core: boolean;
   sourcePage: string;
+  subjectMean?: number | null;
+  stdDev?: number | null;
+  enrollmentCount?: number | null;
+  achievementDistribution?: Partial<Record<"A" | "B" | "C" | "D" | "E", number>>;
+  creditUnit?: "unit" | "credit" | null;
+  schoolYear?: number;
+  sourceRef?: SourceRef[];
+  rawValues?: Partial<
+    Record<
+      | "credits"
+      | "rank"
+      | "achievement"
+      | "rawScore"
+      | "subjectMean"
+      | "stdDev"
+      | "enrollmentCount"
+      | "achievementDistribution",
+      string
+    >
+  >;
+  valueStates?: Partial<
+    Record<
+      | "credits"
+      | "rank"
+      | "achievement"
+      | "rawScore"
+      | "subjectMean"
+      | "stdDev"
+      | "enrollmentCount"
+      | "achievementDistribution",
+      ValueState
+    >
+  >;
 };
 export type AttendanceRow = {
   grade: number;
   schoolDays: number | null;
-  illness: number;
-  unexcused: number;
-  other: number;
-  late: number;
-  early: number;
-  missed: number;
+  illness: number | null;
+  unexcused: number | null;
+  other: number | null;
+  late: number | null;
+  early: number | null;
+  missed: number | null;
   note: string;
+  sourceRef?: SourceRef[];
+  byReason?: Record<
+    "absence" | "late" | "early" | "missed",
+    { illness: number | null; unexcused: number | null; other: number | null }
+  >;
+  rawValues?: Partial<
+    Record<"schoolDays" | "illness" | "unexcused" | "other" | "late" | "early" | "missed", string>
+  >;
+  valueStates?: Partial<
+    Record<
+      "schoolDays" | "illness" | "unexcused" | "other" | "late" | "early" | "missed",
+      ValueState
+    >
+  >;
 };
 export type ReviewActivity = {
   id: string;
-  kind: "creative" | "subject";
+  kind: "creative" | "subject" | "individual" | "behavior";
   grade: number;
   semester: number | null;
   area: string;
@@ -50,8 +103,13 @@ export type ReviewActivity = {
   credits: number | null;
   text: string;
   sourcePage: string;
+  originalArea?: string;
+  hours?: number | null;
+  sourceRef?: SourceRef[];
+  rawValues?: Partial<Record<"hours" | "credits" | "semester", string>>;
+  valueStates?: Partial<Record<"hours" | "credits" | "semester", ValueState>>;
 };
-export type ReviewData = {
+export type ReviewDataV1 = {
   format: "TRACE-review-data-v1";
   sourceLabel: string;
   sourceVersion: string;
@@ -60,6 +118,11 @@ export type ReviewData = {
   attendance: AttendanceRow[];
   activities: ReviewActivity[];
 };
+export type ReviewDataV2 = Omit<ReviewDataV1, "format"> & {
+  format: "TRACE-review-data-v2";
+  extractionProvenance?: ExtractionProvenance;
+};
+export type ReviewData = ReviewDataV1 | ReviewDataV2;
 export type BenchmarkRow = {
   id: string;
   population: "school" | "applicants";
@@ -96,6 +159,8 @@ export type MockEvaluation = {
   nextSteps: string;
   createdAt: string;
   updatedAt: string;
+  retracted?: boolean;
+  retraction?: ReviewRetraction;
 };
 export type ReviewComment = {
   id: string;
@@ -123,10 +188,19 @@ export type ReviewView = {
   data: ReviewData;
   dataRevision: number;
   boardRevision: number;
+  directoryRevision: number;
   benchmarkRevision: number;
   benchmarks: BenchmarkRow[];
   evaluations: MockEvaluation[];
   comments: ReviewComment[];
+  retracted?: boolean;
+  retractions?: ReviewRetraction[];
+  adminHistory?: {
+    revision: number;
+    sourceLabel: string;
+    sourceVersion: string;
+    retracted: boolean;
+  }[];
 };
 export const emptyReviewData = (): ReviewData => ({
   format: "TRACE-review-data-v1",

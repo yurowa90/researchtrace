@@ -6,6 +6,7 @@ import { LegacyStudentReplacement } from "./legacy-student-replacement";
 import { StudentRegisterPanel } from "./student-register-panel";
 import { StudentDriveImport, StudentFileActions, StudentFileDetach } from "./student-drive-import";
 import { PilotFeedback } from "./pilot-feedback";
+import { RecordExtraction } from "./record-extraction";
 import { DocumentReview } from "./document-review";
 import { ReviewSheetImport } from "./review-sheet-import";
 import { RosterPanel, download } from "./roster-panel";
@@ -38,6 +39,7 @@ type View = {
   groups: Group[];
   references: Reference[];
   directoryRevision: number;
+  revision?: number;
   maintenance: boolean;
   backupId?: string;
   student?: Student;
@@ -659,8 +661,8 @@ export function SchoolPortal({
                       </p>
                     )}
                     <p>
-                      PDF를 등록해도 성적·출결·창체·세특이 자동 분석되지는 않습니다. 모의 서류평가에
-                      사용할 자료는 별도 시트 양식으로 등록하세요.
+                      관리자는 PDF 글자층에서 성적·출결·활동 초안을 읽고 원문 대조 후 반영할 수
+                      있습니다. 읽기 어려운 PDF는 시트 양식으로 등록하세요.
                     </p>
                     <h3>등록된 PDF ({view.document?.files.length || 0})</h3>
                     <StudentFileActions
@@ -677,6 +679,29 @@ export function SchoolPortal({
                             >
                               {f.year}학년도 · {f.name} ({(f.bytes / 1024 / 1024).toFixed(1)}MB)
                             </a>
+                            {admin &&
+                              !preview &&
+                              !pilot &&
+                              !readonly &&
+                              !view.maintenance &&
+                              typeof view.revision === "number" && (
+                                <RecordExtraction
+                                  key={[
+                                    view.viewer.id,
+                                    view.student!.id,
+                                    f.id,
+                                    f.sha256,
+                                    view.directoryRevision,
+                                    view.revision,
+                                  ].join(":")}
+                                  student={view.student!}
+                                  file={f}
+                                  viewerId={view.viewer.id}
+                                  directoryRevision={view.directoryRevision}
+                                  studentRevision={view.revision}
+                                  reload={load}
+                                />
+                              )}
                             {admin && !preview && !pilot && (
                               <StudentFileDetach
                                 studentId={view.student!.id}

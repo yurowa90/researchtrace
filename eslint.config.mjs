@@ -18,6 +18,7 @@ const eslintConfig = defineConfig([
     ".sites-runtime/**",
     "work/**",
     "outputs/**",
+    "public/trace-pdfjs/**",
   ]),
   {
     files: ["components/ui/**/*.{ts,tsx}", "hooks/use-mobile.ts"],

@@ -1,4 +1,5 @@
 "use client";
+import { emptyValueLabel } from "@/lib/trace/record-extract/value-label";
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReviewEvidence } from "@/lib/trace/review-evidence";
@@ -127,6 +128,11 @@ function EvidenceDialog({
               {result.dataRevision === result.currentRevision ? "현재 자료" : "과거 자료"} · 버전{" "}
               {result.dataRevision}
             </span>
+            {result.retracted && (
+              <p className="trace-evidence-notice">
+                철회된 자료의 근거입니다. 당시 원문과 판단을 보존하며 재검토가 필요합니다.
+              </p>
+            )}
             {result.dataRevision !== result.currentRevision && (
               <p className="trace-evidence-notice">
                 이 판단을 작성할 때 사용한 과거 자료입니다. 현재 자료 버전은{" "}
@@ -138,14 +144,20 @@ function EvidenceDialog({
                 ? result.row.subject + " 성적"
                 : result.row.kind === "creative"
                   ? result.row.area
-                  : result.row.subject + " 세부능력 및 특기사항"}
+                  : result.row.kind === "individual"
+                    ? "개인별 세부능력 및 특기사항"
+                    : result.row.kind === "behavior"
+                      ? "행동특성 및 종합의견"
+                      : result.row.subject + " 세부능력 및 특기사항"}
             </h3>
             <dl className="trace-evidence-meta">
               <div>
                 <dt>학년·학기</dt>
                 <dd>
                   {result.row.grade}학년 ·{" "}
-                  {result.row.semester === null ? "학기 구분 없음" : result.row.semester + "학기"}
+                  {result.row.semester === null
+                    ? emptyValueLabel(result.row, "semester", "학기 구분 없음")
+                    : result.row.semester + "학기"}
                 </dd>
               </div>
               <div>
@@ -154,7 +166,7 @@ function EvidenceDialog({
               </div>
               <div>
                 <dt>이수 학점</dt>
-                <dd>{result.row.credits ?? "미입력"}</dd>
+                <dd>{result.row.credits ?? emptyValueLabel(result.row, "credits", "미입력")}</dd>
               </div>
               <div>
                 <dt>자료 이름</dt>
@@ -173,9 +185,26 @@ function EvidenceDialog({
                 <dd>{result.evidenceId}</dd>
               </div>
             </dl>
+            {result.row.sourceRef?.length ? (
+              <p className="trace-evidence-notice">
+                원문 출처:{" "}
+                {result.row.sourceRef
+                  .map((ref) => ref.page)
+                  .filter((page, i, all) => all.indexOf(page) === i)
+                  .join(", ")}
+                쪽 · {result.row.sourceRef[0].extractorVersion} /{" "}
+                {result.row.sourceRef[0].layoutVersion}
+              </p>
+            ) : null}
             {result.kind === "activity" ? (
               <section aria-label="활동 기록 전체 내용">
                 <h4>활동 기록</h4>
+                <p className="trace-evidence-notice">
+                  {result.row.originalArea ? `원문 영역: ${result.row.originalArea} · ` : ""}
+                  {result.row.hours !== undefined
+                    ? `이수시간: ${result.row.hours ?? emptyValueLabel(result.row, "hours", "미기재")}`
+                    : ""}
+                </p>
                 <p className="trace-evidence-text">{result.row.text}</p>
               </section>
             ) : (
@@ -197,17 +226,63 @@ function EvidenceDialog({
                       <dt>석차 등급</dt>
                       <dd>
                         {result.row.scale === "achievement"
-                          ? "해당 없음"
-                          : (result.row.rank ?? "미입력")}
+                          ? emptyValueLabel(result.row, "rank", "해당 없음")
+                          : (result.row.rank ?? emptyValueLabel(result.row, "rank", "미입력"))}
                       </dd>
                     </div>
                     <div>
                       <dt>성취도</dt>
-                      <dd>{result.row.achievement || "미입력"}</dd>
+                      <dd>
+                        {result.row.achievement ||
+                          emptyValueLabel(result.row, "achievement", "미입력")}
+                      </dd>
                     </div>
                     <div>
                       <dt>원점수</dt>
-                      <dd>{result.row.rawScore ?? "미입력"}</dd>
+                      <dd>
+                        {result.row.rawScore ?? emptyValueLabel(result.row, "rawScore", "미입력")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>과목평균</dt>
+                      <dd>
+                        {result.row.subjectMean ??
+                          emptyValueLabel(result.row, "subjectMean", "미기재")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>표준편차</dt>
+                      <dd>
+                        {result.row.stdDev ?? emptyValueLabel(result.row, "stdDev", "미산출")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>수강자수</dt>
+                      <dd>
+                        {result.row.enrollmentCount ??
+                          emptyValueLabel(result.row, "enrollmentCount", "미기재")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>성취도 분포</dt>
+                      <dd>
+                        {result.row.achievementDistribution
+                          ? Object.entries(result.row.achievementDistribution)
+                              .map(([level, value]) => `${level}: ${value}%`)
+                              .join(" · ")
+                          : emptyValueLabel(result.row, "achievementDistribution")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>학년도·단위</dt>
+                      <dd>
+                        {result.row.schoolYear ?? "미기재"} ·{" "}
+                        {result.row.creditUnit === "unit"
+                          ? "단위"
+                          : result.row.creditUnit === "credit"
+                            ? "학점"
+                            : "미기재"}
+                      </dd>
                     </div>
                     <div>
                       <dt>과목 분류</dt>
@@ -230,6 +305,23 @@ function EvidenceDialog({
                   </section>
                 )}
               </>
+            )}
+            {(result.row.rawValues || result.row.valueStates) && (
+              <details>
+                <summary>원문 표기와 값 상태</summary>
+                <dl className="trace-evidence-meta">
+                  {Object.entries(result.row.rawValues || {}).map(([key, value]) => (
+                    <div key={key}>
+                      <dt>{key}</dt>
+                      <dd>
+                        {value || "빈칸"} ·{" "}
+                        {(result.row.valueStates as Record<string, string> | undefined)?.[key] ||
+                          "상태 미기재"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
             )}
           </>
         )}

@@ -554,6 +554,9 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
               </select>
             </Field>
             <span className="map-badge">자료 v{draft.dataRevision}</span>
+            {(currentLayer as (MapLayer & { retracted?: boolean }) | undefined)?.retracted && (
+              <p className="map-info">철회된 자료에 근거한 기록 지도입니다. 재검토가 필요합니다.</p>
+            )}
             <span className="map-badge">
               {draft.status === "shared" ? "교사 공유" : "비공개 초안"}
             </span>

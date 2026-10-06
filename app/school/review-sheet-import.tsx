@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { losesExtendedFields } from "@/lib/trace/record-extract/review";
 import type { ReviewView } from "@/lib/trace/review-model";
 import {
   parseReviewSheet,
@@ -108,6 +109,7 @@ export function ReviewSheetImport({
     [error, setError] = useState(""),
     [status, setStatus] = useState(""),
     [confirmed, setConfirmed] = useState(false),
+    [lossConfirmed, setLossConfirmed] = useState(false),
     [busy, setBusy] = useState(false);
   const fileRead = useRef(0),
     request = useRef<{ digest: string; id: string } | null>(null),
@@ -124,16 +126,25 @@ export function ReviewSheetImport({
   function reset() {
     setPreview(null);
     setConfirmed(false);
+    setLossConfirmed(false);
     setError("");
     setStatus("");
     request.current = null;
   }
+  const extendedLoss =
+    !!preview &&
+    kind !== "benchmarks" &&
+    losesExtendedFields(preview.dataSnapshot, {
+      ...preview.dataSnapshot,
+      [kind]: preview.rows,
+    } as ReviewView["data"]);
   async function save() {
     if (
       saving.current ||
       !preview ||
       !preview.rows.length ||
       !confirmed ||
+      (extendedLoss && !lossConfirmed) ||
       stale ||
       view.maintenance
     )
@@ -151,6 +162,7 @@ export function ReviewSheetImport({
             ? { revision: preview.benchmarkRevision, rows: preview.rows }
             : {
                 revision: preview.dataRevision,
+                ...(extendedLoss ? { allowExtendedFieldLoss: true } : {}),
                 data: {
                   ...preview.dataSnapshot,
                   [kind]: preview.rows,
@@ -407,6 +419,21 @@ export function ReviewSheetImport({
               </tbody>
             </table>
           </div>
+          {extendedLoss && (
+            <p className="trace-error">
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label="확장 정보 손실 확인"
+                  checked={lossConfirmed}
+                  disabled={busy || stale}
+                  onChange={(e) => setLossConfirmed(e.target.checked)}
+                />{" "}
+                이 CSV로 교체하면 원문 출처·과목평균·표준편차·수강자수·사유별 출결·활동시간 등의
+                확장 정보가 사라지는 것을 확인했습니다.
+              </label>
+            </p>
+          )}
           <label>
             <input
               type="checkbox"
@@ -420,7 +447,14 @@ export function ReviewSheetImport({
             <button
               type="button"
               className="trace-button"
-              disabled={busy || stale || !confirmed || !preview.rows.length || view.maintenance}
+              disabled={
+                busy ||
+                stale ||
+                !confirmed ||
+                (extendedLoss && !lossConfirmed) ||
+                !preview.rows.length ||
+                view.maintenance
+              }
               onClick={() => void save()}
             >
               {busy ? "반영 중…" : "검토한 시트 반영"}

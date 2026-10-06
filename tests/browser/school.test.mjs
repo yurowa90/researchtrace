@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
-import { mkdir, mkdtemp, readdir, cp, symlink, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, cp, symlink, writeFile, readFile, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
@@ -5049,3 +5049,1607 @@ for (const timing of ["before preview", "after preview"])
       }
     },
   );
+
+// Extraction acceptance contracts were written before the extraction UI.
+// Real PDF.js/parser and real service calls; only Google I/O uses synthetic data.
+async function recordExtractionFixture() {
+  const f = await fixture();
+  const student = await f.register("합성학생가", "student", {
+    number: "20101",
+    grade: 2,
+    className: "1반",
+    year: 2026,
+  });
+  const teacher = await f.register("합성추출교사", "teacher");
+  await f.group([teacher], [student]);
+  const bytes = new Uint8Array(
+    await readFile(resolve(root, "tests/fixtures/record-extract/pdf/synthetic-2022.pdf")),
+  );
+  await f.service.attach(
+    f.admin.id,
+    crypto.randomUUID(),
+    student.student.id,
+    2026,
+    "TEST_ONLY_2022.pdf",
+    bytes,
+    "application/pdf",
+  );
+  return { f, student, teacher };
+}
+
+async function openRecordExtraction(page, alreadyOnFiles = false) {
+  if (!alreadyOnFiles) {
+    await page.getByRole("button", { name: /합성학생가/ }).click();
+    await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click({ timeout: 5000 });
+  const panel = page.getByRole("region", { name: "학생부 추출 검토", exact: true });
+  await panel.getByRole("combobox", { name: "교육과정", exact: true }).selectOption("2022");
+  await panel.getByRole("button", { name: "PDF 읽기", exact: true }).click();
+  await panel
+    .locator('[data-extract-field$="/rawScore"]')
+    .first()
+    .waitFor({ timeout: 30000 })
+    .catch(async () => {
+      throw new Error(
+        "Synthetic extraction did not open: " +
+          (await panel.getByRole("alert").allTextContents()).join(" | "),
+      );
+    });
+  return panel;
+}
+
+test(
+  "record extraction: actual synthetic PDF needs source review and cancel discards the draft",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    const canvas = panel.locator('canvas[aria-label="학생부 원문 1쪽"]');
+    assert.equal(await canvas.count(), 1);
+    assert.ok(await canvas.evaluate((c) => c.width > 0 && c.height > 0));
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await panel.locator("[data-extract-confirm]").first().check();
+    assert.equal(await save.isDisabled(), true, "One confirmation cannot approve the whole PDF");
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    assert.equal(await page.locator("[data-extract-field]").count(), 0);
+    await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click();
+    assert.equal(
+      await page.locator("[data-extract-field]").count(),
+      0,
+      "Reopening must not recover a RAM draft",
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "record extraction: teacher can read assigned PDF but cannot start extraction, student cannot see it",
+  { timeout: 60000 },
+  async () => {
+    const { f, student, teacher } = await recordExtractionFixture();
+    for (const actor of [teacher.account, student.account]) {
+      const u = await ui(f, actor),
+        page = u.page;
+      try {
+        await page.getByRole("button", { name: /합성학생가/ }).click();
+        if (actor.role === "teacher") {
+          await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+          assert.equal(await page.getByRole("link", { name: /TEST_ONLY_2022/ }).count(), 1);
+        } else {
+          await page
+            .getByRole("heading", { name: "합성학생가의 연구 공간", exact: true })
+            .waitFor();
+          assert.equal(
+            await page.getByRole("button", { name: "학생부 PDF", exact: true }).count(),
+            0,
+          );
+        }
+        assert.equal(
+          await page.getByRole("button", { name: "성적·활동 추출", exact: true }).count(),
+          0,
+        );
+        assert.equal(
+          await page.getByRole("region", { name: "학생부 추출 검토", exact: true }).count(),
+          0,
+        );
+        assert.deepEqual(u.errors, []);
+      } finally {
+        await page.close();
+      }
+    }
+  },
+);
+
+// Independent integration contracts. Only this appended extraction section is
+// extended; the two acceptance tests above remain frozen. No parser-derived goldens.
+async function confirmRecordExtraction(panel, { requiresWarnings = false } = {}) {
+  const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+  for (const attribute of ["data-extract-confirm", "data-extract-warning", "data-extract-sample"]) {
+    const checks = panel.locator(`[${attribute}]`);
+    if (attribute !== "data-extract-warning" || requiresWarnings)
+      assert.ok(await checks.count(), `${attribute} must expose actual review controls`);
+    for (const check of await checks.all()) await check.check();
+    assert.equal(await save.isDisabled(), true, "Identity confirmation is still required");
+  }
+  await panel
+    .getByRole("checkbox", { name: "대상 학생과 원문 신원 일치 확인", exact: true })
+    .check();
+  await save.waitFor();
+  assert.equal(await save.isDisabled(), false);
+  // Each gate must independently prevent saving; identity alone must not mask
+  // missing field, warning or sample enforcement.
+  for (const attribute of ["data-extract-confirm", "data-extract-warning", "data-extract-sample"]) {
+    const checks = panel.locator(`[${attribute}]`);
+    if (!(await checks.count())) continue;
+    await checks.first().uncheck();
+    assert.equal(await save.isDisabled(), true, `${attribute} is a mandatory gate`);
+    await checks.first().check();
+    assert.equal(await save.isDisabled(), false);
+  }
+}
+
+async function extractionReviewPost(page, click) {
+  const pending = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/trace/review" &&
+      response.request().method() === "POST",
+  );
+  await click();
+  assert.equal((await pending).status(), 200);
+}
+
+async function captureExtractionLayouts(page, target, name) {
+  const original = page.viewportSize();
+  for (const [size, viewport] of [
+    ["desktop", { width: 1440, height: 1000 }],
+    ["mobile", { width: 390, height: 844 }],
+  ]) {
+    await page.setViewportSize(viewport);
+    await target.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `${name} must keep wide tables inside their own scroll container at ${size}`,
+    );
+    await page.screenshot({ path: resolve(root, `work/extraction-${name}-${size}.png`) });
+  }
+  if (original) await page.setViewportSize(original);
+}
+
+test(
+  "record extraction integration: reviewed PDF preserves golden v2 values, teacher analysis and forward restore",
+  { timeout: 120000 },
+  async (t) => {
+    const { f, student, teacher } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const { GOLDEN, ATTENDANCE, MATH_TEXT, SCIENCE_TEXT, INDIVIDUAL_TEXT, BEHAVIOR_TEXT } =
+      await import("../fixtures/record-extract/golden.mjs");
+    const { CANARIES } = await import("../fixtures/record-extract/corpus.mjs");
+    const review = new ReviewService(f.store, f.secret),
+      sid = student.student.id;
+    const previous = {
+      ...emptyReviewData(),
+      sourceLabel: "TEST ONLY 이전 자료",
+      sourceVersion: "before-extraction",
+    };
+    await review.write(f.admin.id, crypto.randomUUID(), sid, "saveData", {
+      revision: 0,
+      data: previous,
+    });
+    const admin = await ui(f, f.admin),
+      page = admin.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await captureExtractionLayouts(page, panel.getByRole("heading").first(), "source-review");
+    await confirmRecordExtraction(panel);
+    await extractionReviewPost(page, () =>
+      panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).click(),
+    );
+
+    const saved = await review.view(f.admin, sid),
+      data = saved.data;
+    assert.equal(saved.dataRevision, 2);
+    assert.equal(data.format, "TRACE-review-data-v2");
+    assert.equal(data.grades.length, 4);
+    for (const expected of GOLDEN[2022].grades) {
+      const row = data.grades.find((value) => value.subject === expected.subject);
+      assert.ok(row);
+      assert.deepEqual(
+        Object.fromEntries(Object.keys(expected).map((key) => [key, row[key]])),
+        expected,
+      );
+      assert.equal(row.creditUnit, "credit");
+    }
+    assert.equal(data.attendance.length, 1);
+    assert.deepEqual(
+      Object.fromEntries(Object.keys(ATTENDANCE).map((key) => [key, data.attendance[0][key]])),
+      ATTENDANCE,
+    );
+    assert.equal(data.attendance[0].note, "");
+    assert.equal(data.activities.length, 7);
+    for (const expected of GOLDEN[2022].creative) {
+      const row = data.activities.find(
+        (value) => value.kind === "creative" && value.originalArea === expected.area,
+      );
+      assert.ok(row);
+      assert.equal(row.hours, expected.hours);
+      assert.equal(row.text, expected.text);
+    }
+    const math = data.activities.find(
+      (row) => row.kind === "subject" && row.subject === "가상 수학",
+    );
+    assert.equal(math.text, MATH_TEXT);
+    assert.deepEqual([...new Set(math.sourceRef.map((source) => source.page))].sort(), [2, 3]);
+    assert.equal(
+      data.activities.find((row) => row.kind === "subject" && row.subject === "가상 과학").text,
+      SCIENCE_TEXT,
+    );
+    assert.equal(data.activities.find((row) => row.kind === "individual").text, INDIVIDUAL_TEXT);
+    assert.equal(data.activities.find((row) => row.kind === "behavior").text, BEHAVIOR_TEXT);
+    const attachment = (await f.store.get("student/" + sid)).value.files[0];
+    for (const row of [...data.grades, ...data.attendance, ...data.activities]) {
+      assert.ok(row.sourceRef.length > 0);
+      for (const source of row.sourceRef) {
+        assert.equal(source.attachmentId, attachment.id);
+        assert.equal(source.sha256, attachment.sha256);
+        assert.equal(source.method, "pdf-text");
+        assert.equal(source.extractorVersion, "TRACE-extract-1");
+        assert.equal(source.layoutVersion, "TRACE-nais-1");
+        assert.ok(source.page >= 1 && source.page <= 3);
+        assert.equal(source.bbox.length, 4);
+        assert.ok(source.bbox.every((value) => Number.isFinite(value) && value >= 0 && value <= 1));
+      }
+    }
+    for (const canary of Object.values(CANARIES))
+      assert.equal(JSON.stringify(data).includes(canary), false);
+    await review.write(teacher.account.id, crypto.randomUUID(), sid, "saveEvaluation", {
+      revision: 0,
+      evaluation: {
+        status: "shared",
+        dataRevision: 2,
+        ratings: [
+          {
+            criterionId: "inquiry",
+            score: null,
+            reason: "TEST ONLY 원문 대조",
+            evidenceIds: [math.id],
+          },
+        ],
+        summary: "TEST ONLY 추출 판본 평가",
+        questions: "",
+        nextSteps: "",
+      },
+    });
+    const teacherUI = await ui(f, teacher.account);
+    t.after(() => teacherUI.page.close());
+    await openReview(teacherUI, "합성학생가");
+    const teacherPage = teacherUI.page;
+    await teacherPage.getByLabel("성적 체계", { exact: true }).waitFor();
+    assert.equal(await teacherPage.getByLabel("성적 체계", { exact: true }).inputValue(), "rank5");
+    await teacherPage.locator('svg[role="img"]').first().waitFor();
+    await teacherPage.getByRole("cell", { name: "2.43", exact: true }).waitFor();
+    await captureExtractionLayouts(
+      teacherPage,
+      teacherPage.locator('svg[role="img"]').first(),
+      "teacher-grades",
+    );
+    await teacherPage.getByText("창체", { exact: true }).click();
+    for (const row of GOLDEN[2022].creative)
+      await teacherPage.getByText(row.text, { exact: true }).waitFor();
+    await teacherPage.getByText("세특", { exact: true }).click();
+    await teacherPage.getByText(MATH_TEXT, { exact: true }).waitFor();
+    await teacherPage.getByText(SCIENCE_TEXT, { exact: true }).waitFor();
+    await teacherPage.getByText("개인별 세특", { exact: true }).click();
+    await teacherPage.getByText(INDIVIDUAL_TEXT, { exact: true }).waitFor();
+    await teacherPage.getByText("행특", { exact: true }).click();
+    await teacherPage.getByText(BEHAVIOR_TEXT, { exact: true }).waitFor();
+    assert.deepEqual(
+      (await review.view(teacher.account, sid)).data,
+      data,
+      "Viewing cannot rewrite original values",
+    );
+
+    await page.getByRole("button", { name: "모의 서류평가", exact: true }).click();
+    await page.getByText("관리자 · 이전 자료 복원", { exact: true }).click();
+    await page.getByRole("combobox", { name: "복원할 자료 판본", exact: true }).selectOption("1");
+    await page
+      .getByRole("combobox", { name: "복원 사유", exact: true })
+      .selectOption("EXTRACTION_ERROR");
+    const restore = page.getByRole("button", { name: "이전 자료 복원", exact: true });
+    assert.equal(await restore.isDisabled(), true);
+    await page
+      .getByRole("checkbox", {
+        name: "현재 판본 철회와 이전 자료 복원을 확인했습니다.",
+        exact: true,
+      })
+      .check();
+    await extractionReviewPost(page, () => restore.click());
+    const restored = await review.view(f.admin, sid);
+    assert.equal(restored.dataRevision, 3, "Restore must create a forward revision");
+    assert.deepEqual(restored.data, previous);
+    assert.deepEqual((await f.store.get(`review-data-history/${sid}/2`)).value, data);
+    assert.equal(restored.evaluations[0].dataRevision, 2);
+    assert.equal(restored.evaluations[0].retracted, true);
+    await teacherPage.reload();
+    await openReview(teacherUI, "합성학생가");
+    await teacherPage.getByText("평가·토론", { exact: true }).click();
+    await teacherPage
+      .getByText("철회된 자료에 근거한 평가입니다. 재검토가 필요합니다.", { exact: true })
+      .first()
+      .waitFor();
+    assert.deepEqual(admin.errors, []);
+    assert.deepEqual(teacherUI.errors, []);
+  },
+);
+
+test(
+  "record extraction integration: 2015 scale warnings and an edited value require fresh confirmation",
+  { timeout: 90000 },
+  async (t) => {
+    const f = await fixture();
+    const student = await f.register("합성학생가", "student", {
+      number: "30101",
+      grade: 3,
+      className: "1반",
+      year: 2026,
+    });
+    await f.service.attach(
+      f.admin.id,
+      crypto.randomUUID(),
+      student.student.id,
+      2026,
+      "TEST_ONLY_2015.pdf",
+      new Uint8Array(
+        await readFile(resolve(root, "tests/fixtures/record-extract/pdf/synthetic-2015.pdf")),
+      ),
+      "application/pdf",
+    );
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    await page.getByRole("button", { name: /합성학생가/ }).click();
+    await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+    await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click();
+    const panel = page.getByRole("region", { name: "학생부 추출 검토", exact: true });
+    await panel.getByRole("combobox", { name: "교육과정", exact: true }).selectOption("2015");
+    await panel.getByRole("button", { name: "PDF 읽기", exact: true }).click();
+    await panel.locator('[data-extract-field$="/rawScore"]').first().waitFor({ timeout: 30000 });
+    await confirmRecordExtraction(panel, { requiresWarnings: true });
+    const score = panel.locator('[data-extract-field$="/rawScore"]').first();
+    const path = await score.getAttribute("data-extract-field");
+    assert.equal(await score.inputValue(), "90");
+    await score.fill("91");
+    assert.equal(await panel.locator(`[data-extract-confirm="${path}"]`).isChecked(), false);
+    assert.equal(
+      await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+    );
+    assert.equal((await f.store.get("review-data/" + student.student.id)).revision, 0);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    assert.equal(await page.locator("[data-extract-field]").count(), 0);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "record extraction integration: perspective and student switches dispose drafts without external requests, storage or body logs",
+  { timeout: 120000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const other = await f.register("합성학생나", "student", {
+      number: "20102",
+      grade: 2,
+      className: "1반",
+      year: 2026,
+    });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    page.on("dialog", (dialog) => dialog.accept());
+    const { CANARIES } = await import("../fixtures/record-extract/corpus.mjs");
+    const { MATH_TEXT, SCIENCE_TEXT, INDIVIDUAL_TEXT, BEHAVIOR_TEXT } =
+      await import("../fixtures/record-extract/golden.mjs");
+    const protectedText = [
+      ...Object.values(CANARIES),
+      MATH_TEXT.split("\n")[0],
+      SCIENCE_TEXT,
+      INDIVIDUAL_TEXT,
+      BEHAVIOR_TEXT,
+      "합성학생가",
+    ];
+    let externalRequests = 0,
+      bodyLogs = 0;
+    page.on("console", (message) => {
+      if (protectedText.some((text) => message.text().includes(text))) {
+        bodyLogs++;
+      }
+    });
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (/^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL).origin) {
+        externalRequests++;
+        return route.abort();
+      }
+      return route.fallback();
+    });
+    page.on("websocket", (socket) => {
+      if (new URL(socket.url()).host !== new URL(baseURL).host) externalRequests++;
+    });
+    // Complete app hydration before measuring extraction operations. Otherwise
+    // the development-only React DevTools startup notice races this counter.
+    await page.getByRole("button", { name: /합성학생가/ }).click();
+    await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+    // Count operations only. Do not retain raw text, network bodies, storage
+    // values, metadata or source hashes in browser diagnostics.
+    await page.evaluate(() => {
+      const counts = {
+        storageWrites: 0,
+        indexedDBOpens: 0,
+        cacheOpens: 0,
+        consoleCalls: 0,
+        workerStarts: 0,
+        activeWorkers: 0,
+      };
+      window.__extractionPrivacyCounts = counts;
+      for (const method of ["log", "info", "warn", "error", "debug"]) {
+        const original = console[method];
+        console[method] = function (...args) {
+          counts.consoleCalls++;
+          return original.apply(this, args);
+        };
+      }
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (...args) {
+        counts.storageWrites++;
+        return setItem.apply(this, args);
+      };
+      const openDatabase = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (...args) {
+        counts.indexedDBOpens++;
+        return openDatabase.apply(this, args);
+      };
+      const openCache = CacheStorage.prototype.open;
+      CacheStorage.prototype.open = function (...args) {
+        counts.cacheOpens++;
+        return openCache.apply(this, args);
+      };
+      const OriginalWorker = window.Worker;
+      const terminated = new WeakSet();
+      window.Worker = class extends OriginalWorker {
+        constructor(...args) {
+          super(...args);
+          counts.workerStarts++;
+          counts.activeWorkers++;
+        }
+        terminate() {
+          if (!terminated.has(this)) {
+            terminated.add(this);
+            counts.activeWorkers--;
+          }
+          return super.terminate();
+        }
+      };
+    });
+    const panel = await openRecordExtraction(page, true);
+    await panel.locator('[data-extract-field$="/rawScore"]').first().fill("91");
+    assert.ok(
+      (await page.evaluate(() => window.__extractionPrivacyCounts.workerStarts)) > 0,
+      "Actual PDF.js worker must run",
+    );
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    t.after(() => release());
+    await page.route("**/api/trace/school?**", async (route) => {
+      if (new URL(route.request().url()).searchParams.get("perspective") === "student")
+        await pending;
+      return route.fallback();
+    });
+    await page.getByRole("combobox", { name: "화면 검토", exact: true }).selectOption("student");
+    assert.equal(
+      await page.getByRole("region", { name: "학생부 추출 검토", exact: true }).count(),
+      0,
+      "Hide before the scoped view resolves",
+    );
+    assert.equal(await page.locator("[data-extract-field]").count(), 0);
+    await page.waitForFunction(() => window.__extractionPrivacyCounts.activeWorkers === 0);
+    release();
+    await page.getByRole("heading", { name: "합성학생가의 연구 공간", exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "학생부 PDF", exact: true }).count(), 0);
+    await page.getByRole("combobox", { name: "화면 검토", exact: true }).selectOption("");
+    await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+    await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click();
+    assert.equal(
+      await page.locator("[data-extract-field]").count(),
+      0,
+      "Perspective switch cannot restore a draft",
+    );
+    await page.getByRole("button", { name: "추출 취소", exact: true }).click();
+    await page.getByRole("button", { name: "전체 목록", exact: true }).click();
+    await openRecordExtraction(page);
+    await page.getByRole("button", { name: "전체 목록", exact: true }).click();
+    await page.getByRole("button", { name: /합성학생나/ }).click();
+    assert.equal(await page.locator("[data-extract-field]").count(), 0);
+    await page.waitForFunction(() => window.__extractionPrivacyCounts.activeWorkers === 0);
+    await page.getByRole("button", { name: "전체 목록", exact: true }).click();
+    await page.getByRole("button", { name: /합성학생가/ }).click();
+    await page.getByRole("button", { name: "학생부 PDF", exact: true }).click();
+    await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click();
+    assert.equal(
+      await page.locator("[data-extract-field]").count(),
+      0,
+      "Student switch cannot restore a draft",
+    );
+    const counts = await page.evaluate(() => window.__extractionPrivacyCounts);
+    assert.equal(counts.storageWrites, 0);
+    assert.equal(counts.indexedDBOpens, 0);
+    assert.equal(counts.cacheOpens, 0);
+    assert.equal(counts.consoleCalls, 0, "Extraction must not log original text or metadata");
+    assert.equal(counts.activeWorkers, 0);
+    assert.equal(externalRequests, 0);
+    assert.equal(bodyLogs, 0);
+    for (const target of [student, other])
+      assert.equal((await f.store.get("review-data/" + target.student.id)).revision, 0);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "record extraction regression: cancellation while save SHA is pending prevents the POST",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmRecordExtraction(panel);
+    // Install only after PDF hashing and deterministic sample selection finish.
+    // Hold the next SHA boundary without replacing its real digest result.
+    // Instrument counts only, never retaining or returning request bodies.
+    await page.evaluate(() => {
+      const state = { entered: false, savePosts: 0 };
+      window.__extractionSaveRace = state;
+      let release, finish;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      const finished = new Promise((resolve) => {
+        finish = resolve;
+      });
+      const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = async function (...args) {
+        if (state.entered) return originalDigest(...args);
+        state.entered = true;
+        await gate;
+        try {
+          return await originalDigest(...args);
+        } finally {
+          finish();
+        }
+      };
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+        const method = init?.method || (input instanceof Request ? input.method : "GET");
+        if (url.pathname === "/api/trace/review" && method === "POST") state.savePosts++;
+        return originalFetch(input, init);
+      };
+      window.__releaseExtractionSaveSHA = async () => {
+        release();
+        await finished;
+        // Let the digest/hash/save promise continuations run before counting
+        // synchronous fetch attempts; no network-idle or arbitrary long sleep.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+    });
+    await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).click();
+    await page.waitForFunction(() => window.__extractionSaveRace.entered);
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    assert.equal(
+      await page.getByRole("region", { name: "학생부 추출 검토", exact: true }).count(),
+      0,
+    );
+    await page.evaluate(() => window.__releaseExtractionSaveSHA());
+    assert.equal(
+      await page.evaluate(() => window.__extractionSaveRace.savePosts),
+      0,
+      "A cancelled draft must not start saving when its pending digest completes",
+    );
+    assert.equal(
+      u.requests.filter(
+        (request) => request.path === "/api/trace/review" && request.method === "POST",
+      ).length,
+      0,
+    );
+    assert.equal((await f.store.get("review-data/" + student.student.id)).revision, 0);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "record extraction regression: corrected attendance grade can be reconfirmed and saved",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmRecordExtraction(panel);
+    const grade = panel.locator('[data-extract-field="attendance/1/grade"]');
+    assert.equal(await grade.inputValue(), "1");
+    await grade.fill("2");
+    await panel.locator('[data-extract-field="attendance/2/grade"]').waitFor();
+    assert.equal(
+      await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+    );
+    await panel
+      .getByRole("checkbox", { name: "대상 학생과 원문 신원 일치 확인", exact: true })
+      .uncheck();
+    await confirmRecordExtraction(panel);
+    await extractionReviewPost(page, () =>
+      panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).click(),
+    );
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { ATTENDANCE, GOLDEN } = await import("../fixtures/record-extract/golden.mjs");
+    const view = await new ReviewService(f.store, f.secret).view(f.admin, student.student.id);
+    assert.equal(view.dataRevision, 1);
+    assert.equal(view.data.format, "TRACE-review-data-v2");
+    assert.equal(view.data.attendance.length, 1);
+    assert.deepEqual(
+      Object.fromEntries(Object.keys(ATTENDANCE).map((key) => [key, view.data.attendance[0][key]])),
+      { ...ATTENDANCE, grade: 2 },
+    );
+    assert.equal(view.data.attendance[0].note, "");
+    assert.ok(view.data.attendance[0].sourceRef.length > 0);
+    for (const expected of GOLDEN[2022].grades) {
+      const row = view.data.grades.find((value) => value.subject === expected.subject);
+      assert.ok(row);
+      assert.deepEqual(
+        Object.fromEntries(Object.keys(expected).map((key) => [key, row[key]])),
+        expected,
+      );
+    }
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "record extraction regression: a late source page cannot overwrite the newly selected canvas",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const originalModule = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
+    await page.route("**/trace-pdfjs/6.3.289/pdf-render-race-original.mjs", (route) =>
+      route.fulfill({ status: 200, contentType: "text/javascript", body: originalModule }),
+    );
+    // Keep the real bundled PDF.js, worker, synthetic PDF and rendering pipeline.
+    // Only delay one getPage(2) after extraction finishes. The same-origin alias
+    // prevents this wrapper from importing itself; no production file is changed.
+    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: `
+export * from "./pdf-render-race-original.mjs";
+import * as actual from "./pdf-render-race-original.mjs";
+const race = { armed: false, held: false, completed: {}, renders: [] };
+window.__extractionRenderRace = race;
+let release, delivered;
+const gate = new Promise(resolve => { release = resolve; });
+const delivery = new Promise(resolve => { delivered = resolve; });
+race.release = async () => {
+  release();
+  await delivery;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await Promise.all(race.renders);
+  await new Promise(resolve => setTimeout(resolve, 0));
+};
+export function getDocument(...args) {
+  const loading = actual.getDocument(...args);
+  const ready = loading.promise.then(document => {
+    const getPage = document.getPage.bind(document);
+    const wrapped = new WeakSet();
+    document.getPage = async number => {
+      const held = race.armed && !race.held && number === 2;
+      if (held) { race.held = true; await gate; }
+      const page = await getPage(number);
+      if (!wrapped.has(page)) {
+        wrapped.add(page);
+        const render = page.render.bind(page);
+        page.render = (...renderArgs) => {
+          const task = render(...renderArgs);
+          race.renders.push(task.promise.then(() => {
+            race.completed[number] = (race.completed[number] || 0) + 1;
+          }, () => {}));
+          return task;
+        };
+      }
+      if (held) delivered();
+      return page;
+    };
+    return document;
+  });
+  return new Proxy(loading, {
+    get(target, key) {
+      if (key === "promise") return ready;
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+`,
+      }),
+    );
+    const panel = await openRecordExtraction(page);
+    await page.waitForFunction(() => window.__extractionRenderRace.completed[1] > 0);
+    await page.evaluate(() => {
+      window.__extractionRenderRace.armed = true;
+    });
+    await panel.getByRole("button", { name: "원문 2쪽 확인", exact: true }).first().click();
+    await page.waitForFunction(() => window.__extractionRenderRace.held);
+    await panel.getByRole("button", { name: "원문 3쪽 확인", exact: true }).first().click();
+    await page.waitForFunction(() => window.__extractionRenderRace.completed[3] > 0);
+    const canvas = panel.locator('canvas[aria-label="학생부 원문 3쪽"]');
+    assert.equal(await canvas.count(), 1);
+    await canvas.evaluate((element) => {
+      // Synthetic pixels stay inside this browser page; no screenshot, data URL,
+      // source text or PDF metadata is printed or returned to the test runner.
+      window.__extractionCanvasBeforeLatePage = element.toDataURL();
+    });
+    await page.evaluate(() => window.__extractionRenderRace.release());
+    assert.equal(await canvas.count(), 1);
+    assert.equal(
+      await canvas.evaluate(
+        (element) => element.toDataURL() === window.__extractionCanvasBeforeLatePage,
+      ),
+      true,
+      "A late page 2 result must not replace the canvas already labelled and rendered as page 3",
+    );
+    assert.equal(await panel.getByRole("alert").count(), 0);
+    assert.equal(
+      u.requests.filter(
+        (request) => request.path === "/api/trace/review" && request.method === "POST",
+      ).length,
+      0,
+    );
+    assert.equal((await f.store.get("review-data/" + student.student.id)).revision, 0);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+// Official Opus UI review: independent regressions, without changing earlier expectations.
+test(
+  "Opus UI regression: clearing an edited null field retains the extracted value state",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    const math = panel
+      .locator("fieldset")
+      .filter({ has: page.locator("legend").filter({ hasText: "가상 수학" }) });
+    const field = math.locator('[data-extract-field$="/stdDev"]');
+    assert.equal(await field.inputValue(), "");
+    const originalState = (
+      await math.locator('[data-extract-confirm$="/stdDev"]').locator("..").innerText()
+    ).match(/상태: ([a-z-]+)/)?.[1];
+    assert.ok(["not-calculated", "not-applicable"].includes(originalState));
+    await field.fill("12");
+    await field.fill("");
+    await confirmRecordExtraction(panel);
+    await extractionReviewPost(page, () =>
+      panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).click(),
+    );
+    const saved = await new ReviewService(f.store, f.secret).view(f.admin, student.student.id);
+    const row = saved.data.grades.find((item) => item.subject === "가상 수학");
+    assert.equal(row.stdDev, null);
+    assert.equal(
+      row.valueStates.stdDev,
+      originalState,
+      "Clearing a temporary correction must preserve the source-derived null state",
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: teacher tables and evidence show distinct null value states",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student, teacher } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const data = {
+      ...emptyReviewData(),
+      format: "TRACE-review-data-v2",
+      sourceLabel: "TEST ONLY 상태 표시",
+      sourceVersion: "opus-ui-states",
+      grades: [
+        {
+          id: "opus-ui-grade",
+          grade: 1,
+          semester: 1,
+          subject: "가상 상태 과목",
+          subjectGroup: "수학",
+          credits: 4,
+          scale: "rank5",
+          rank: null,
+          achievement: "",
+          rawScore: null,
+          major: false,
+          recommended: false,
+          core: false,
+          sourcePage: "1",
+          subjectMean: null,
+          stdDev: null,
+          enrollmentCount: null,
+          valueStates: {
+            rank: "not-applicable",
+            rawScore: "invalid",
+            subjectMean: "not-calculated",
+            stdDev: "missing",
+            enrollmentCount: "not-applicable",
+          },
+        },
+      ],
+      attendance: [
+        {
+          grade: 1,
+          schoolDays: 190,
+          illness: null,
+          unexcused: null,
+          other: null,
+          late: null,
+          early: 0,
+          missed: 0,
+          note: "",
+          valueStates: {
+            illness: "invalid",
+            unexcused: "not-calculated",
+            other: "not-applicable",
+            late: "missing",
+          },
+        },
+      ],
+    };
+    await new ReviewService(f.store, f.secret).write(
+      f.admin.id,
+      crypto.randomUUID(),
+      student.student.id,
+      "saveData",
+      { revision: 0, data },
+    );
+    const u = await ui(f, teacher.account),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    const gradeTable = page
+      .locator("table")
+      .filter({ has: page.locator("caption").filter({ hasText: "성적 원자료" }) });
+    const gradeRow = gradeTable.getByRole("row").filter({ hasText: "가상 상태 과목" });
+    await gradeRow.waitFor();
+    const readCells = async (table, row, columns) => {
+      const headers = await table.locator("thead th").allTextContents();
+      const cells = row.locator("th, td");
+      const result = {};
+      for (const column of columns) {
+        assert.ok(headers.includes(column), `Expected table column ${column}`);
+        result[column] = (await cells.nth(headers.indexOf(column)).innerText()).trim();
+      }
+      return result;
+    };
+    const grades = await readCells(gradeTable, gradeRow, [
+      "등급 / 성취도",
+      "원점수",
+      "과목평균",
+      "표준편차",
+      "수강자수",
+    ]);
+    const attendanceTable = page.getByRole("table", {
+      name: "학년별 출결 원자료 · 결석은 일수, 지각·조퇴·결과는 횟수",
+      exact: true,
+    });
+    const attendance = await readCells(attendanceTable, attendanceTable.locator("tbody tr"), [
+      "질병 결석",
+      "미인정 결석",
+      "기타 결석",
+      "지각",
+    ]);
+    await gradeRow.getByRole("button", { name: /근거 열기/ }).click();
+    const dialog = page.getByRole("dialog");
+    const details = dialog.getByRole("region", { name: "과목 성적 상세" });
+    // The labelled section is exposed as a region; inspect visible primary metadata,
+    // not the optional collapsed raw-value details.
+    await details.waitFor();
+    const evidence = {};
+    for (const label of ["석차 등급", "원점수", "과목평균", "표준편차", "수강자수"])
+      evidence[label] = (
+        await details
+          .locator("dl > div")
+          .filter({ has: page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }) })
+          .locator("dd")
+          .innerText()
+      ).trim();
+    assert.deepEqual(
+      { grades, attendance, evidence },
+      {
+        grades: {
+          "등급 / 성취도": "해당 없음",
+          원점수: "판독 불가",
+          과목평균: "미산출",
+          표준편차: "미기재",
+          수강자수: "해당 없음",
+        },
+        attendance: {
+          "질병 결석": "판독 불가",
+          "미인정 결석": "미산출",
+          "기타 결석": "해당 없음",
+          지각: "미기재",
+        },
+        evidence: {
+          "석차 등급": "해당 없음",
+          원점수: "판독 불가",
+          과목평균: "미산출",
+          표준편차: "미기재",
+          수강자수: "해당 없음",
+        },
+      },
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: disposing extraction releases the rendered source canvas",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await page.waitForFunction(() => {
+      const element = document.querySelector('[aria-label="학생부 추출 검토"] canvas');
+      return element && element.width > 300 && element.height > 150;
+    });
+    const canvas = await panel.locator("canvas").elementHandle();
+    assert.ok(await canvas.evaluate((element) => element.width * element.height > 0));
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    assert.equal(await panel.count(), 0);
+    assert.deepEqual(
+      await canvas.evaluate((element) => ({ width: element.width, height: element.height })),
+      { width: 0, height: 0 },
+      "Disposed source pixels must be explicitly released before garbage collection",
+    );
+    await canvas.dispose();
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: cancellation after a committed save cannot leave the portal at the old revision",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const review = new ReviewService(f.store, f.secret);
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmRecordExtraction(panel);
+    let markCommitted, release;
+    const committed = new Promise((resolve) => {
+      markCommitted = resolve;
+    });
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    t.after(() => release());
+    await page.route("**/api/trace/review", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const v = route.request().postDataJSON();
+      const result = await review.write(f.admin.id, v.requestId, v.studentId, v.action, v.input);
+      markCommitted();
+      await gate;
+      await route.fulfill({ status: 200, json: result });
+    });
+    const response = page.waitForResponse(
+      (result) =>
+        new URL(result.url()).pathname === "/api/trace/review" &&
+        result.request().method() === "POST",
+    );
+    await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).click();
+    await committed;
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 1);
+    const cancel = panel.getByRole("button", { name: "추출 취소", exact: true });
+    // Both disabling cancellation and completing a cancelled in-flight save are
+    // acceptable. The committed revision must reach the user without a manual reload.
+    if (await cancel.isEnabled()) await cancel.click();
+    const refreshed = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/trace/school" && request.method() === "GET",
+      { timeout: 10000 },
+    );
+    release();
+    assert.equal((await response).status(), 200);
+    await refreshed;
+    await page.getByRole("button", { name: "모의 서류평가", exact: true }).click();
+    await page.getByText("자료 v1", { exact: true }).waitFor({ timeout: 10000 });
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI regression: restore success remains visible after the new revision loads",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    for (const revision of [0, 1])
+      await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+        revision,
+        data: {
+          ...emptyReviewData(),
+          sourceLabel: "TEST ONLY 복원",
+          sourceVersion: `opus-ui-${revision + 1}`,
+        },
+      });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    await page.getByText("자료 v2", { exact: true }).waitFor();
+    await page.getByText("관리자 · 이전 자료 복원", { exact: true }).click();
+    await page.getByRole("combobox", { name: "복원할 자료 판본", exact: true }).selectOption("1");
+    await page
+      .getByRole("checkbox", {
+        name: "현재 판본 철회와 이전 자료 복원을 확인했습니다.",
+        exact: true,
+      })
+      .check();
+    await extractionReviewPost(page, () =>
+      page.getByRole("button", { name: "이전 자료 복원", exact: true }).click(),
+    );
+    await page.getByText("자료 v3", { exact: true }).waitFor();
+    const notice = page.getByRole("status").filter({
+      hasText:
+        "이전 자료를 새 판본으로 복원했습니다. 기존 평가·토론은 작성 당시 근거를 유지합니다.",
+    });
+    assert.equal(
+      await notice.count(),
+      1,
+      "Restoring must leave a success notice after reloading the committed revision",
+    );
+    assert.equal(await notice.isVisible(), true);
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 3);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+// Official r1 regressions. All records and PDF bytes are hand-authored fixtures.
+// This helper satisfies the existing gates without assuming that they suffice.
+async function confirmExistingExtractionGates(panel) {
+  for (const attribute of ["data-extract-confirm", "data-extract-warning", "data-extract-sample"]) {
+    const checks = panel.locator(`[${attribute}]`);
+    if (attribute !== "data-extract-warning") assert.ok(await checks.count());
+    for (const check of await checks.all()) await check.check();
+  }
+  await panel
+    .getByRole("checkbox", { name: "대상 학생과 원문 신원 일치 확인", exact: true })
+    .check();
+}
+
+function opusR1PriorGrade(id, grade) {
+  return {
+    id,
+    grade,
+    semester: 1,
+    subject: "TEST ONLY 이전 과목",
+    subjectGroup: "수학",
+    credits: 4,
+    scale: "rank5",
+    rank: 2,
+    achievement: "A",
+    rawScore: 70,
+    major: false,
+    recommended: false,
+    core: false,
+    sourcePage: "1",
+  };
+}
+
+test(
+  "Opus UI r1 regression: restore approval expires when refreshed current data changes",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    const write = (revision) =>
+      review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+        revision,
+        data: {
+          ...emptyReviewData(),
+          sourceLabel: "TEST ONLY",
+          sourceVersion: `r1-${revision + 1}`,
+        },
+      });
+    await write(0);
+    await write(1);
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    await page.getByText("자료 v2", { exact: true }).waitFor();
+    await page.getByText("관리자 · 이전 자료 복원", { exact: true }).click();
+    await page.getByRole("combobox", { name: "복원할 자료 판본", exact: true }).selectOption("1");
+    const confirmation = page.getByRole("checkbox", {
+      name: "현재 판본 철회와 이전 자료 복원을 확인했습니다.",
+      exact: true,
+    });
+    await confirmation.check();
+    assert.equal(
+      await page.getByRole("button", { name: "이전 자료 복원", exact: true }).isEnabled(),
+      true,
+    );
+    await write(2);
+    await page.getByRole("button", { name: "평가 자료 새로 불러오기", exact: true }).click();
+    await page.getByText("자료 v3", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "이전 자료 복원", exact: true }).isDisabled(),
+      true,
+      "Approval of withdrawal of v2 must not authorize withdrawal of the refreshed v3",
+    );
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 3);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    const refreshedTarget = page.getByRole("combobox", { name: "복원할 자료 판본", exact: true });
+    if (!(await refreshedTarget.isVisible()))
+      await page.getByText("관리자 · 이전 자료 복원", { exact: true }).click();
+    await refreshedTarget.selectOption("1");
+    await confirmation.check();
+    await extractionReviewPost(page, () =>
+      page.getByRole("button", { name: "이전 자료 복원", exact: true }).click(),
+    );
+    await page.getByText("자료 v4", { exact: true }).waitFor();
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 4);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI r1 regression: extracting a nonempty kind cannot silently remove its prior rows",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+      revision: 0,
+      data: {
+        ...emptyReviewData(),
+        format: "TRACE-review-data-v2",
+        sourceLabel: "TEST ONLY",
+        sourceVersion: "prior-r1",
+        grades: [opusR1PriorGrade("prior-year-two", 2), opusR1PriorGrade("prior-year-three", 3)],
+      },
+    });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmExistingExtractionGates(panel);
+    assert.equal(
+      await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+      "Candidate review does not acknowledge removal of the existing second/third-year rows",
+    );
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 1);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI r1 regression: excluding a retained attendance row cannot erase a document blocker",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const original = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
+    await page.route("**/trace-pdfjs/6.3.289/pdf-r1-attendance-original.mjs", (route) =>
+      route.fulfill({ status: 200, contentType: "text/javascript", body: original }),
+    );
+    // Keep PDF.js and the parser real. Duplicate the fixture's normal attendance
+    // line at the next baseline and change only its schoolDays from 190 to 0.
+    // The parser retains the first valid attendance/1 row and rejects the later
+    // inconsistent row with an independently emitted blocking attendance/1 issue.
+    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: `
+export * from "./pdf-r1-attendance-original.mjs";
+import * as actual from "./pdf-r1-attendance-original.mjs";
+export function getDocument(...args) {
+  const loading = actual.getDocument(...args);
+  const ready = loading.promise.then(document => {
+    const getPage = document.getPage.bind(document), wrapped = new WeakSet();
+    document.getPage = async number => {
+      const page = await getPage(number);
+      if (number === 1 && !wrapped.has(page)) {
+        wrapped.add(page);
+        const getTextContent = page.getTextContent.bind(page);
+        page.getTextContent = async (...textArgs) => {
+          const content = await getTextContent(...textArgs);
+          const anchor = content.items.find(item => item.str === "190");
+          if (!anchor) throw new Error("Synthetic attendance anchor missing");
+          const row = content.items.filter(item => item.transform && Math.abs(item.transform[5] - anchor.transform[5]) < 1);
+          if (row.filter(item => item.str.trim()).length !== 15) throw new Error("Synthetic attendance cell count changed");
+          const duplicate = row.map(item => ({ ...item, str: item === anchor ? "0" : item.str,
+            transform: item.transform.map((value, i) => i === 5 ? value - (page.view[3] - page.view[1]) * 25 / 1400 : value) }));
+          return { ...content, items: [...content.items, ...duplicate] };
+        };
+      }
+      return page;
+    };
+    return document;
+  });
+  return new Proxy(loading, { get(target, key) {
+    if (key === "promise") return ready;
+    const value = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+}`,
+      }),
+    );
+    const panel = await openRecordExtraction(page);
+    const blocker = panel
+      .getByRole("alert")
+      .filter({ hasText: "반영 중단: INCONSISTENT_TOTAL · attendance/1" });
+    assert.equal(
+      await blocker.count(),
+      1,
+      "The real parser must emit the matching blocker before exclusion",
+    );
+    const attendance = panel
+      .locator("fieldset")
+      .filter({ has: page.locator('[data-extract-field="attendance/1/schoolDays"]') });
+    assert.equal(
+      await attendance.count(),
+      1,
+      "The earlier valid row must also remain in the candidate",
+    );
+    await confirmExistingExtractionGates(panel);
+    assert.equal(
+      await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+      "The independently emitted blocker must be the remaining save gate before exclusion",
+    );
+    await attendance.getByRole("button", { name: "이 행 제외", exact: true }).click();
+    await confirmExistingExtractionGates(panel);
+    assert.deepEqual(
+      {
+        blockerRetained: (await blocker.count()) === 1,
+        saveBlocked: await panel
+          .getByRole("button", { name: "확인한 자료 반영", exact: true })
+          .isDisabled(),
+      },
+      { blockerRetained: true, saveBlocked: true },
+      "Exclusion must not convert a document with a blocker into a saveable partial extraction",
+    );
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI r1 regression: activity list and evidence preserve semester and credits value-state labels",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student, teacher } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const cases = [
+      {
+        id: "state-activity-one",
+        subject: "가상 상태 과목 하나",
+        semester: "invalid",
+        credits: "not-calculated",
+        semesterLabel: "판독 불가",
+        creditsLabel: "미산출",
+      },
+      {
+        id: "state-activity-two",
+        subject: "가상 상태 과목 둘",
+        semester: "missing",
+        credits: "not-applicable",
+        semesterLabel: "미기재",
+        creditsLabel: "해당 없음",
+      },
+    ];
+    await new ReviewService(f.store, f.secret).write(
+      f.admin.id,
+      crypto.randomUUID(),
+      student.student.id,
+      "saveData",
+      {
+        revision: 0,
+        data: {
+          ...emptyReviewData(),
+          format: "TRACE-review-data-v2",
+          sourceLabel: "TEST ONLY",
+          sourceVersion: "activity-states-r1",
+          activities: cases.map((row) => ({
+            id: row.id,
+            kind: "subject",
+            grade: 1,
+            semester: null,
+            area: "",
+            subject: row.subject,
+            subjectGroup: "수학",
+            credits: null,
+            text: "TEST ONLY 합성 관찰",
+            sourcePage: "1",
+            valueStates: { semester: row.semester, credits: row.credits },
+          })),
+        },
+      },
+    );
+    const u = await ui(f, teacher.account),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    await page.getByRole("tab", { name: "세특", exact: true }).click();
+    const observed = [],
+      expected = [];
+    for (const row of cases) {
+      const article = page
+        .locator(".review-activity")
+        .filter({ has: page.getByRole("heading", { name: row.subject, exact: true }) });
+      await article.waitFor();
+      const list = await article.locator(".review-section-heading span").innerText();
+      await article.getByRole("button", { name: /근거 열기/ }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog
+        .getByRole("heading", { name: row.subject + " 세부능력 및 특기사항", exact: true })
+        .waitFor();
+      const metadata = (label) =>
+        dialog
+          .locator("dl > div")
+          .filter({ has: page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }) })
+          .locator("dd");
+      observed.push({
+        listSemester: list.includes(row.semesterLabel),
+        listCredits: list.includes(row.creditsLabel),
+        drawerSemester: (await metadata("학년·학기").innerText()).includes(row.semesterLabel),
+        drawerCredits: (await metadata("이수 학점").innerText()).trim(),
+      });
+      expected.push({
+        listSemester: true,
+        listCredits: true,
+        drawerSemester: true,
+        drawerCredits: row.creditsLabel,
+      });
+      await dialog.getByRole("button", { name: "평가 근거 닫기", exact: true }).click();
+    }
+    assert.deepEqual(
+      observed,
+      expected,
+      "Both surfaces must distinguish each explicit non-value state",
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+// Frozen removal-consent flow: all prior labels, one consent per kind and invalidation.
+test(
+  "removal pretest UI: prior labels and every kind checkbox permit acknowledged replacement",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+      revision: 0,
+      data: {
+        ...emptyReviewData(),
+        format: "TRACE-review-data-v2",
+        sourceLabel: "TEST ONLY",
+        sourceVersion: "removal-positive",
+        grades: [opusR1PriorGrade("prior-two", 2), opusR1PriorGrade("prior-three", 3)],
+        attendance: [
+          {
+            grade: 2,
+            schoolDays: 190,
+            illness: 0,
+            unexcused: 0,
+            other: 0,
+            late: 0,
+            early: 0,
+            missed: 0,
+            note: "",
+          },
+        ],
+        activities: [
+          {
+            id: "prior-behavior",
+            kind: "behavior",
+            grade: 2,
+            semester: null,
+            area: "행동특성 및 종합의견",
+            subject: "",
+            subjectGroup: "",
+            credits: null,
+            text: "TEST ONLY 이전 관찰",
+            sourcePage: "1",
+            hours: null,
+          },
+        ],
+      },
+    });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmExistingExtractionGates(panel);
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    for (const [kind, label, count] of [
+      ["grades", "성적", 1],
+      ["attendance", "출결", 1],
+      ["activities", "활동", 1],
+    ]) {
+      const checks = panel.locator(`input[data-extract-removal-kind="${kind}"]`);
+      assert.equal(await checks.count(), count, `${kind} has one grouped removal consent`);
+      assert.equal(
+        await panel
+          .getByRole("checkbox", { name: new RegExp(`기존 ${label} 행 제외 확인`) })
+          .count(),
+        count,
+      );
+      for (const check of await checks.all()) {
+        const text = await check.locator("..").innerText();
+        assert.match(text, /[23]학년/, "Previous grade is visible in the confirmation label");
+        if (kind === "grades") {
+          assert.match(text, /2학년/);
+          assert.match(text, /3학년/);
+          assert.equal(
+            (text.match(/TEST ONLY 이전 과목/g) || []).length,
+            2,
+            "Both prior grade rows remain visible",
+          );
+        }
+        if (kind === "activities") assert.match(text, /행동특성 및 종합의견/);
+      }
+    }
+    const checks = panel.locator("input[data-extract-removal-kind]");
+    assert.equal(await checks.count(), 3, "Each affected kind requires exactly one checkbox");
+    assert.equal(await save.isDisabled(), true);
+    for (const check of (await checks.all()).slice(0, -1)) await check.check();
+    assert.equal(await save.isDisabled(), true, "One remaining kind still requires consent");
+    await checks.last().check();
+    assert.equal(await save.isEnabled(), true);
+    await extractionReviewPost(page, () => save.click());
+    const saved = await review.view(f.admin, student.student.id);
+    assert.equal(saved.dataRevision, 2);
+    assert.ok(saved.data.grades.every((row) => !row.id.startsWith("prior-")));
+    assert.ok(saved.data.attendance.every((row) => row.grade !== 2));
+    assert.ok(saved.data.activities.every((row) => row.id !== "prior-behavior"));
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "removal pretest UI: candidate semantic change expires the whole prior removal consent set",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+      revision: 0,
+      data: {
+        ...emptyReviewData(),
+        format: "TRACE-review-data-v2",
+        sourceLabel: "TEST ONLY",
+        sourceVersion: "removal-invalidation",
+        grades: [
+          { ...opusR1PriorGrade("prior-math", 1), subject: "가상 수학" },
+          opusR1PriorGrade("prior-two", 2),
+        ],
+      },
+    });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmExistingExtractionGates(panel);
+    const checks = panel.locator('input[data-extract-removal-kind="grades"]');
+    assert.equal(await checks.count(), 1, "Only the second-year prior row is initially removed");
+    assert.match(await checks.first().locator("..").innerText(), /TEST ONLY 이전 과목/);
+    assert.doesNotMatch(await checks.first().locator("..").innerText(), /가상 수학/);
+    await checks.first().check();
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isEnabled(), true);
+    const subject = panel.locator('[data-extract-field$="/subject"]');
+    let math;
+    for (const input of await subject.all())
+      if ((await input.inputValue()) === "가상 수학") {
+        math = input;
+        break;
+      }
+    assert.ok(math, "Synthetic math candidate exists before semantic mutation");
+    await math.fill("TEST ONLY 새 과목");
+    assert.equal(
+      await checks.count(),
+      1,
+      "Changing semantic identity keeps one grouped checkbox for the changed removal set",
+    );
+    const changedLabel = await checks.first().locator("..").innerText();
+    assert.match(changedLabel, /가상 수학/);
+    assert.match(changedLabel, /TEST ONLY 이전 과목/);
+    assert.match(changedLabel, /1학년/);
+    assert.match(changedLabel, /2학년/);
+    for (const check of await checks.all())
+      assert.equal(await check.isChecked(), false, "Consent binds the exact prior-removal set");
+    await confirmExistingExtractionGates(panel);
+    assert.equal(
+      await save.isDisabled(),
+      true,
+      "Reconfirming candidate fields cannot restore expired removal consent",
+    );
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 1);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    for (const check of await checks.all()) await check.check();
+    assert.equal(await save.isEnabled(), true);
+    await extractionReviewPost(page, () => save.click());
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 2);
+    assert.deepEqual(u.errors, []);
+  },
+);

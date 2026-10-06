@@ -2,6 +2,8 @@
 
 Google Sheets에서 내려받은 UTF-8 CSV 또는 같은 형식의 로컬 CSV를 읽습니다. Google 계정 연결이나 자동 동기화는 수행하지 않습니다. 성적과 비교자료를 실제 대학의 합격 점수나 판정으로 변환하지 않습니다.
 
+현재 CSV는 구현된 구조화 입력 경로입니다. PDF를 관리자 브라우저에서 추출하고 대조한 뒤 같은 평가 자료에 반영하는 기능은 [E단계 완성 계획](PDF_EXTRACTION_DELIVERY.md)에서 개발합니다. PDF 보관만으로 이 표가 채워지지는 않습니다. 기존 CSV와 과거 평가 판본의 호환성은 새 추출 기능의 완료 조건입니다.
+
 ## 준비와 가져오기
 
 1. `/templates/review-grades.csv`, `review-attendance.csv`, `review-activities.csv`, `review-benchmarks.csv` 중 해당 템플릿을 내려받습니다. 파일에는 UTF-8 BOM과 한국어 헤더만 있습니다.
