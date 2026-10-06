@@ -200,7 +200,11 @@ export function SchoolPortal({
   const pending = useRef<{ digest: string; id: string } | null>(null),
     inFlight = useRef(false);
   const load = useCallback(async () => {
-    if (!enabled || endedSession.current) return;
+    if (!enabled || endedSession.current) {
+      setLoadPending(false);
+      setLoadWaiting(false);
+      return;
+    }
     const attempt = ++loadNumber.current.value,
       q = new URLSearchParams({
         student: selection,
@@ -1384,10 +1388,10 @@ function LoginPanel({
               e.preventDefault();
               if (busy || loginRequest.current) return;
               const form = e.currentTarget;
-              const attempt = ++loginAttempt.current;
-              const controller = new AbortController();
-              loginRequest.current = controller;
               void run(async () => {
+                const attempt = ++loginAttempt.current;
+                const controller = new AbortController();
+                loginRequest.current = controller;
                 setLoginWaiting(false);
                 const waitingTimer = setTimeout(() => {
                   if (attempt === loginAttempt.current && !controller.signal.aborted)
