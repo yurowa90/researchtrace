@@ -4645,3 +4645,109 @@ test(
     await page.close();
   },
 );
+
+test(
+  "school portal connects reviewed GPT-6 feedback and resets results across students",
+  { timeout: 60000 },
+  async (t) => {
+    const f = await fixture(),
+      a = await f.register("AI가상학생가"),
+      b = await f.register("AI가상학생나");
+    await f.write(a, a, "plan", {
+      title: "가상 연구 가",
+      body: "AI가상학생가: 빛과 새싹의 관계를 관찰한다.",
+    });
+    await f.write(b, b, "plan", {
+      title: "가상 연구 나",
+      body: "물의 온도와 용해 속도를 비교한다.",
+    });
+    const u = await ui(f, f.admin),
+      page = u.page,
+      calls = [];
+    t.after(() => page.close());
+    let fail = false;
+    const { personalAI } = await import("../../lib/trace/ai.ts");
+    await page.route("**/api/trace/ai", async (route) => {
+      const value = route.request().postDataJSON();
+      calls.push(value);
+      try {
+        const result = await personalAI(value, async () =>
+          fail
+            ? new Response("provider-private-detail", { status: 429 })
+            : Response.json({
+                status: "completed",
+                output: [
+                  {
+                    type: "message",
+                    status: "completed",
+                    content: [{ type: "output_text", text: "통합 가상 피드백" }],
+                  },
+                ],
+              }),
+        );
+        await route.fulfill({ json: result });
+      } catch (e) {
+        await route.fulfill({ status: e.status, json: { error: e.message } });
+      }
+    });
+    async function prepare(name, title) {
+      await page.getByRole("button", { name: new RegExp(name) }).click();
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      await page.getByRole("checkbox", { name: "도움말에 포함", exact: true }).check();
+      await page
+        .getByRole("button", { name: "선택 기록으로 질문 문구 만들기", exact: true })
+        .click();
+      await page.getByText("개인 API 키가 있는 경우 직접 요청", { exact: true }).click();
+      await page.getByLabel("개인 API 키", { exact: true }).waitFor();
+    }
+    const agree = async () => {
+      await page.getByLabel("개인 API 키", { exact: true }).fill("synthetic-integration-key");
+      await page
+        .getByRole("checkbox", {
+          name: "내용을 검토했고 외부 AI로 전송하는 데 동의합니다.",
+          exact: true,
+        })
+        .check();
+    };
+    await prepare("AI가상학생가", "가상 연구 가");
+    await page.getByLabel("제공자", { exact: true }).selectOption("openai");
+    await agree();
+    await page.getByRole("button", { name: "검토한 문구 전송", exact: true }).click();
+    await page.getByText("통합 가상 피드백", { exact: true }).waitFor();
+    assert.equal(calls[0].model, "gpt-6-luna");
+    assert.equal(calls[0].prompt.includes("AI가상학생가"), false);
+    assert.ok(calls[0].prompt.includes("빛과 새싹"));
+    assert.equal(await page.getByLabel("개인 API 키", { exact: true }).inputValue(), "");
+    if (process.env.TRACE_UI_CAPTURE_DIR) {
+      await mkdir(process.env.TRACE_UI_CAPTURE_DIR, { recursive: true });
+      await page.screenshot({
+        path: resolve(process.env.TRACE_UI_CAPTURE_DIR, "optional-ai.png"),
+        fullPage: true,
+      });
+    }
+    fail = true;
+    await agree();
+    await page.getByRole("button", { name: "검토한 문구 전송", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "AI 사용 한도" }).waitFor();
+    assert.equal(await page.getByText("통합 가상 피드백", { exact: true }).count(), 0);
+    assert.equal(
+      (await page.locator("body").innerText()).includes("provider-private-detail"),
+      false,
+    );
+    await page.getByRole("button", { name: "전체 목록", exact: true }).click();
+    await prepare("AI가상학생나", "가상 연구 나");
+    assert.equal(await page.getByLabel("개인 API 키", { exact: true }).inputValue(), "");
+    assert.equal(
+      await page
+        .getByRole("checkbox", {
+          name: "내용을 검토했고 외부 AI로 전송하는 데 동의합니다.",
+          exact: true,
+        })
+        .isChecked(),
+      false,
+    );
+    assert.equal(await page.getByText("통합 가상 피드백", { exact: true }).count(), 0);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(u.errors, []);
+  },
+);
