@@ -17,7 +17,7 @@
 
 | 구분 | 실행·저장 구조 | 사용 범위 |
 |---|---|---|
-| 현재 학교 사이트 | Cloudflare Workers + Google OAuth + Apps Script + Google Sheets/Drive | `/school`, Worker `researchtrace-school`. 운영 배포의 마지막 확인 기록은 2026-09-21이며 [배포 기록](docs/CLOUDFLARE_START.md)을 참고한다. |
+| 현재 학교 사이트 | Cloudflare Workers + Google OAuth + Apps Script + Google Sheets/Drive | `/school`, Worker `researchtrace-school`. 2026-10-05 설치·배포와 한 학급 검증 범위는 [운영 기록](docs/CLASS_VALIDATION.md)을 참고한다. |
 | 별도 D1 후보 | Cloudflare Workers + D1 + 비공개 TRACE Drive | Worker `researchtrace-school-d1-preview`. 가상 자료로 개발·검증하며 실제 학교 자료의 전환은 보류 중이다. |
 | 레거시 Sites | Sites 인증 + 기존 D1/R2 및 Google 전환 계층 | 기존 관리자·교사·학생 분리 포털. 현재 학교 기능의 기본 개발 대상이 아니다. |
 
@@ -51,9 +51,9 @@ flowchart LR
 |---|---|
 | 공통 로그인·명부·학번 자동 입력·그룹 | 로컬 구현 및 기존 Google 학교 배포 기록이 있다. 사용자 로그인 성공도 확인했으나 장기 안정성과 전체 계정 검증을 뜻하지 않는다. |
 | 공동 서류평가·표·그래프·근거·기록 지도 | 학교 코드와 가상 자료 검사, 별도 교사 시험판 기록이 있다. 세부 범위는 [평가](docs/MOCK_DOCUMENT_REVIEW.md)·[기록 지도](docs/RECORD_MAP.md) 문서를 본다. |
-| 학생부 PDF 독립 탭 | 로컬 UI 및 관련 브라우저 검사 통과. 이 탭의 운영 배포 완료는 아직 확인되지 않았다. 기존 PDF 보관 API와 별개로 구분한다. |
-| 기존 Drive 학생부 자동 가져오기 | 백엔드·API·관리자 화면은 [PR #18](https://github.com/yurowa90/researchtrace/pull/18)·[PR #19](https://github.com/yurowa90/researchtrace/pull/19)·[PR #20](https://github.com/yurowa90/researchtrace/pull/20)으로 main에 병합했다. 3-3a는 탐색 충돌·연결 해제 후 복구 동선을 보완하고 독립 검토·로컬 검증을 마쳤다. 최종 CI·병합 상태는 로드맵과 항목 PR을 따른다. 실제 Google 검증·설치·배포는 미실행이다. [배포 후보 준비](docs/IMPORT_RELEASE_PREPARATION.md)와 [개발 인계](docs/DEVELOPMENT_HANDOFF.md)를 따른다. |
-| PDF 내용 자동 추출·성적/활동 자동 채우기 | 현재 제공하지 않는다. 파일 보관과 [구조화 시트 등록](docs/REVIEW_SHEETS.md)은 별개다. |
+| 학생부 PDF 독립 탭 | 운영 배포 후 관리자 화면의 등록 표시를 확인했다. 원문 다운로드 내용과 실계정 역할별 열람 검증은 남아 있다. |
+| 기존 Drive 학생부 자동 가져오기 | 백엔드·API·관리자 화면·복구 보완은 PR #18~#21로 병합·배포했다. 승인된 한 학급 25개 중 24개 연결을 재조회로 확인했고 테스트 명부 충돌 1개는 보류했다. 지연·간헐 응답 실패와 남은 검증은 [운영 기록](docs/CLASS_VALIDATION.md)을 따른다. |
+| PDF 내용 자동 추출·성적/활동 자동 채우기 | E-0~E-7 로컬 구현과 최종 전체 검사를 마쳤다. 공식 Opus 검토·실자료 검수·배포는 남아 있으며 원격 CI는 PR Checks에서 확인한다. 1MB 미만 글자층 PDF의 지원 서식만 다루며 OCR은 하지 않는다. [현재 상태와 완료 기준](docs/PDF_EXTRACTION_DELIVERY.md)을 따른다. |
 | 실제 자료 D1 이전 | 보류. 가상 자료 검증과 운영 전환을 구분한다. |
 
 완료 여부는 [개발 인계](docs/DEVELOPMENT_HANDOFF.md)를 먼저 확인하고, [완료 기준과 과거 검증 기록](docs/IMPLEMENTATION_ACCEPTANCE.md)을 대조한다. 과거 테스트 수치를 현재 작업본 전체의 통과 결과로 사용하지 않는다.

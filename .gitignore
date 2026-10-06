@@ -47,3 +47,5 @@ next-env.d.ts
 /.codex/
 /outputs/
 /work/
+# Pinned PDF.js browser assets are prepared from the lockfile at dev/build time.
+/public/trace-pdfjs/

@@ -1,0 +1,830 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Attachment, Student } from "@/lib/trace/model";
+import type { ReviewDataV2, ReviewView } from "@/lib/trace/review-model";
+import { parseStudentNumber } from "@/lib/trace/student-number";
+import {
+  browserRecordSession,
+  type BrowserRecordSession,
+} from "@/lib/trace/record-extract/browser";
+import {
+  extractionRows,
+  requiredExtractionFields,
+  requiredSampleRows,
+  warningConfirmationKeys,
+  extractionCandidateDigest,
+  removedExtractionRows,
+} from "@/lib/trace/record-extract/review";
+import { reviewDataSchema } from "@/lib/trace/record-extract/schemas";
+import type { ParseResult } from "@/lib/trace/record-extract/parse";
+import type { SourceRef } from "@/lib/trace/record-extract/types";
+import type { buildDiagnostics } from "@/lib/trace/record-extract/diagnostics";
+
+const kinds = ["grades", "attendance", "activities"] as const;
+const labels: Record<string, string> = {
+  grades: "교과 성적",
+  attendance: "출결",
+  activities: "활동 기록",
+  grade: "학년",
+  semester: "학기",
+  subject: "과목",
+  subjectGroup: "교과군",
+  credits: "학점·단위",
+  scale: "성적 체계",
+  rank: "석차등급",
+  achievement: "성취도",
+  rawScore: "원점수",
+  subjectMean: "과목평균",
+  stdDev: "표준편차",
+  enrollmentCount: "수강자수",
+  creditUnit: "단위 종류",
+  schoolYear: "학년도",
+  major: "주요교과",
+  recommended: "권장과목",
+  core: "핵심과목",
+  schoolDays: "수업일수",
+  illness: "질병",
+  unexcused: "미인정",
+  other: "기타",
+  late: "지각",
+  early: "조퇴",
+  missed: "결과",
+  absence: "결석",
+  note: "출결 메모",
+  kind: "기록 종류",
+  area: "활동 영역",
+  originalArea: "원문 영역",
+  hours: "이수시간",
+  text: "기록 내용",
+  byReason: "사유별 출결",
+  achievementDistribution: "성취도 분포",
+};
+const choices: Record<string, string[]> = {
+  scale: ["rank9", "rank5", "achievement"],
+  kind: ["creative", "subject", "individual", "behavior"],
+  creditUnit: ["", "unit", "credit"],
+};
+const choiceLabels: Record<string, string> = {
+  rank9: "9등급",
+  rank5: "5등급",
+  achievement: "성취도",
+  creative: "창체",
+  subject: "과목별 세특",
+  individual: "개인별 세특",
+  behavior: "행특",
+  unit: "단위",
+  credit: "학점",
+};
+const numeric = new Set([
+  "grade",
+  "semester",
+  "credits",
+  "rank",
+  "rawScore",
+  "subjectMean",
+  "stdDev",
+  "enrollmentCount",
+  "schoolYear",
+  "hours",
+  "schoolDays",
+  "illness",
+  "unexcused",
+  "other",
+  "late",
+  "early",
+  "missed",
+  "A",
+  "B",
+  "C",
+  "D",
+  "E",
+]);
+function objectRow(data: ReviewDataV2, key: string) {
+  return extractionRows(data).find((entry) => entry.key === key)?.row as unknown as Record<
+    string,
+    unknown
+  >;
+}
+function cell(data: ReviewDataV2, path: string) {
+  const [kind, id, ...parts] = path.split("/");
+  let value: unknown = objectRow(data, `${kind}/${id}`);
+  for (const part of parts) value = (value as Record<string, unknown>)[part];
+  return value;
+}
+type Props = {
+  student: Student;
+  file: Attachment;
+  viewerId: string;
+  directoryRevision: number;
+  studentRevision: number;
+  reload: () => Promise<void>;
+};
+type Candidate = ParseResult & {
+  diagnostics: ReturnType<typeof buildDiagnostics>;
+  current: ReviewView;
+};
+export function RecordExtraction(props: Props) {
+  const [open, setOpen] = useState(false);
+  return open ? (
+    <ExtractionPanel {...props} close={() => setOpen(false)} />
+  ) : (
+    <button type="button" className="trace-button" onClick={() => setOpen(true)}>
+      성적·활동 추출
+    </button>
+  );
+}
+function ExtractionPanel({
+  student,
+  file,
+  viewerId,
+  directoryRevision,
+  studentRevision,
+  reload,
+  close,
+}: Props & { close: () => void }) {
+  const [curriculum, setCurriculum] = useState<2015 | 2022>(2022);
+  const [candidate, setCandidate] = useState<Candidate | null>(null);
+  const [confirmed, setConfirmed] = useState<string[]>([]),
+    [warnings, setWarnings] = useState<string[]>([]),
+    [samples, setSamples] = useState<string[]>([]),
+    [excluded, setExcluded] = useState<string[]>([]),
+    [cleared, setCleared] = useState<string[]>([]);
+  const [removalApproval, setRemovalApproval] = useState<{
+    binding: string;
+    kinds: string[];
+  } | null>(null);
+  const [requiredSamples, setRequiredSamples] = useState<string[]>([]);
+  const [identity, setIdentity] = useState(false),
+    [busy, setBusy] = useState(false),
+    [saving, setSaving] = useState(false),
+    [error, setError] = useState("");
+  const [page, setPage] = useState(1),
+    [highlight, setHighlight] = useState<SourceRef | undefined>();
+  const canvas = useRef<HTMLCanvasElement>(null),
+    session = useRef<BrowserRecordSession | null>(null),
+    alive = useRef(true),
+    running = useRef(false),
+    postInFlight = useRef(false);
+  const originalRows = useRef(new Map<string, Record<string, unknown>>());
+  const setCanvas = useCallback((element: HTMLCanvasElement | null) => {
+    if (canvas.current && canvas.current !== element) {
+      canvas.current.width = 0;
+      canvas.current.height = 0;
+    }
+    canvas.current = element;
+  }, []);
+  const abort = useRef<AbortController | null>(null),
+    receipt = useRef<{ digest: string; id: string } | null>(null);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      abort.current?.abort();
+      void session.current?.destroy();
+      session.current = null;
+      originalRows.current.clear();
+      setCanvas(null);
+    };
+  }, [setCanvas]);
+  useEffect(() => {
+    let active = true;
+    if (candidate)
+      void requiredSampleRows(candidate.data)
+        .then((rows) => {
+          if (active) setRequiredSamples(rows);
+        })
+        .catch(() => {
+          if (active) setRequiredSamples([]);
+        });
+    return () => {
+      active = false;
+    };
+  }, [candidate]);
+  useEffect(() => {
+    if (!candidate || !session.current || !canvas.current) return;
+    let active = true;
+    void session.current.render(canvas.current, page, highlight).catch(() => {
+      if (active) setError("원문을 그리지 못했습니다. 추출을 취소한 뒤 다시 읽으세요.");
+    });
+    return () => {
+      active = false;
+    };
+  }, [candidate, page, highlight]);
+  const toggle = (
+    list: string[],
+    setter: (value: string[]) => void,
+    key: string,
+    checked: boolean,
+  ) => setter(checked ? [...new Set([...list, key])] : list.filter((item) => item !== key));
+  async function read() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    setCandidate(null);
+    setConfirmed([]);
+    setWarnings([]);
+    setSamples([]);
+    setRequiredSamples([]);
+    setExcluded([]);
+    setCleared([]);
+    setRemovalApproval(null);
+    setIdentity(false);
+    receipt.current = null;
+    originalRows.current.clear();
+    void session.current?.destroy();
+    const currentSession = browserRecordSession(student.id, file);
+    session.current = currentSession;
+    const controller = new AbortController();
+    abort.current = controller;
+    try {
+      const response = await fetch(
+        "/api/trace/review?" + new URLSearchParams({ student: student.id }),
+        { cache: "no-store", signal: controller.signal },
+      );
+      if (!response.ok) throw new Error("현재 자료와 관리자 권한을 확인하지 못했습니다.");
+      const current = (await response.json()) as ReviewView;
+      if (
+        current.viewer.id !== viewerId ||
+        current.viewer.role !== "admin" ||
+        current.student.id !== student.id ||
+        current.maintenance ||
+        current.readOnly ||
+        current.directoryRevision !== directoryRevision
+      )
+        throw new Error("학생·권한·명부 판본이 변경되었습니다. 학생 화면을 새로 불러오세요.");
+      const placement = parseStudentNumber(student.number);
+      if (!placement)
+        throw new Error("학생 학번에서 학급과 번호를 확인할 수 없습니다. 명부를 먼저 확인하세요.");
+      const result = await currentSession.read({
+        studentId: student.id,
+        attachmentId: file.id,
+        sha256: file.sha256,
+        extractorVersion: "TRACE-extract-1",
+        layoutVersion: "TRACE-nais-1",
+        curriculum,
+        expectedIdentity: { name: student.name, ...placement },
+      });
+      if (!alive.current) return;
+      result.data.sourceVersion = `${file.year}학년도 · TRACE-extract-1`;
+      result.data.courseBasis = current.data.courseBasis || result.data.courseBasis;
+      originalRows.current = new Map(
+        extractionRows(result.data).map(({ key, row }) => [
+          key,
+          structuredClone(row) as unknown as Record<string, unknown>,
+        ]),
+      );
+      setPage(1);
+      setHighlight(undefined);
+      setCandidate({ ...result, current });
+    } catch (problem) {
+      if (alive.current)
+        setError(
+          problem instanceof Error
+            ? problem.message
+            : "PDF를 읽지 못했습니다. CSV 양식을 이용하세요.",
+        );
+    } finally {
+      running.current = false;
+      if (alive.current) setBusy(false);
+    }
+  }
+  const fields = candidate ? requiredExtractionFields(candidate.data) : [];
+  const warningKeys = candidate ? warningConfirmationKeys(candidate) : [];
+  const clearKinds = candidate
+    ? kinds.filter(
+        (kind) => candidate.current.data[kind].length > 0 && !candidate.data[kind].length,
+      )
+    : [];
+  const removedRows = candidate
+    ? removedExtractionRows(candidate.current.data, candidate.data)
+    : [];
+  const removalKinds = kinds.filter((kind) =>
+    removedRows.some((key) => key.startsWith(kind + "/")),
+  );
+  const removalBinding = JSON.stringify({
+    baseDataRevision: candidate?.current.dataRevision,
+    removedRows,
+  });
+  const approvedRemovalKinds =
+    removalApproval?.binding === removalBinding ? removalApproval.kinds : [];
+  const removalLabels: Record<string, string> = {
+    grades: "성적",
+    attendance: "출결",
+    activities: "활동",
+  };
+  const validity = candidate ? reviewDataSchema.safeParse(candidate.data) : null;
+  const validationMessage =
+    validity && !validity.success
+      ? validity.error.issues
+          .map(
+            (issue) =>
+              `${issue.path.map((part) => labels[String(part)] || part).join(" / ")}: ${issue.message}`,
+          )
+          .join(" · ")
+      : "";
+  const reviewed =
+    !!candidate &&
+    candidate.identity === "matched" &&
+    identity &&
+    validity?.success &&
+    !candidate.issues.some((issue) => issue.severity === "blocking") &&
+    fields.length > 0 &&
+    fields.every((field) => confirmed.includes(field)) &&
+    warningKeys.every((key) => warnings.includes(key)) &&
+    requiredSamples.length > 0 &&
+    requiredSamples.every((key) => samples.includes(key)) &&
+    clearKinds.every((kind) => cleared.includes(kind)) &&
+    removalKinds.every((kind) => approvedRemovalKinds.includes(kind));
+  const extraction = candidate
+    ? {
+        directoryRevision,
+        studentRevision,
+        baseDataRevision: candidate.current.dataRevision,
+        attachmentId: file.id,
+        sha256: file.sha256,
+        extractorVersion: "TRACE-extract-1",
+        layoutVersion: "TRACE-nais-1",
+        candidateDigest: "x".repeat(43),
+        issues: candidate.issues,
+        review: {
+          identityConfirmed: true as const,
+          confirmedFields: confirmed,
+          acknowledgedWarnings: warnings,
+          sampledRows: samples,
+          excludedRows: excluded,
+          removedRows: removedRows.filter((key) =>
+            approvedRemovalKinds.includes(key.split("/")[0]),
+          ),
+        },
+      }
+    : null;
+  const approximateBytes =
+    candidate && extraction
+      ? new TextEncoder().encode(
+          JSON.stringify({
+            studentId: student.id,
+            requestId: "x".repeat(36),
+            action: "saveData",
+            input: {
+              revision: candidate.current.dataRevision,
+              data: candidate.data,
+              clearKinds,
+              extraction,
+            },
+          }),
+        ).byteLength
+      : 0;
+  function edit(path: string, value: unknown) {
+    if (!candidate) return;
+    const data = structuredClone(candidate.data);
+    const [kind, id, ...parts] = path.split("/");
+    const row = objectRow(data, `${kind}/${id}`);
+    let target = row;
+    for (const part of parts.slice(0, -1)) target = target[part] as Record<string, unknown>;
+    target[parts.at(-1)!] = value;
+    const states = row.valueStates as Record<string, string> | undefined;
+    const original = originalRows.current.get(`${kind}/${id}`);
+    if (states && parts.length === 1 && parts[0] in states) {
+      const field = parts[0];
+      const originalState = (original?.valueStates as Record<string, string> | undefined)?.[field];
+      states[field] =
+        value === null || value === ""
+          ? original &&
+            (original[field] === null || original[field] === "" || original[field] === undefined)
+            ? originalState || "missing"
+            : "missing"
+          : "value";
+    }
+    if (kind === "attendance" && parts[0] === "grade" && original) {
+      originalRows.current.delete(`${kind}/${id}`);
+      originalRows.current.set(`${kind}/${value}`, original);
+    }
+    setCandidate({ ...candidate, data });
+    const validFields = new Set(requiredExtractionFields(data));
+    setConfirmed((current) => current.filter((key) => key !== path && validFields.has(key)));
+    setSamples([]);
+    setRequiredSamples([]);
+    setWarnings([]);
+    setRemovalApproval(null);
+    receipt.current = null;
+  }
+  function exclude(key: string) {
+    if (!candidate) return;
+    const data = structuredClone(candidate.data);
+    const [kind, id] = key.split("/");
+    if (kind === "grades") data.grades = data.grades.filter((row) => row.id !== id);
+    else if (kind === "attendance")
+      data.attendance = data.attendance.filter((row) => String(row.grade) !== id);
+    else data.activities = data.activities.filter((row) => row.id !== id);
+    setCandidate({
+      ...candidate,
+      data,
+      issues: candidate.issues.filter(
+        (issue) =>
+          issue.severity === "blocking" ||
+          (issue.path !== key && !issue.path.startsWith(key + "/")),
+      ),
+    });
+    setExcluded([...excluded, key]);
+    setConfirmed(confirmed.filter((field) => !field.startsWith(key + "/")));
+    setWarnings([]);
+    setSamples([]);
+    setRequiredSamples([]);
+    setRemovalApproval(null);
+    receipt.current = null;
+  }
+  async function save() {
+    if (!reviewed || !candidate || !extraction || running.current || approximateBytes > 1_000_000)
+      return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const boundExtraction = {
+        ...extraction,
+        candidateDigest: await extractionCandidateDigest(candidate.data, extraction),
+      };
+      if (!alive.current || abort.current?.signal.aborted) return;
+      const payload = {
+        studentId: student.id,
+        action: "saveData",
+        input: {
+          revision: candidate.current.dataRevision,
+          data: candidate.data,
+          clearKinds,
+          extraction: boundExtraction,
+        },
+      };
+      const digest = JSON.stringify(payload);
+      if (receipt.current?.digest !== digest) receipt.current = { digest, id: crypto.randomUUID() };
+      const body = JSON.stringify({ ...payload, requestId: receipt.current.id });
+      if (new TextEncoder().encode(body).byteLength > 1_000_000)
+        throw new Error("확인 항목을 포함한 저장 내용이 1MB 상한을 넘습니다.");
+      if (!alive.current || abort.current?.signal.aborted) return;
+      postInFlight.current = true;
+      setSaving(true);
+      const response = await fetch("/api/trace/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        cache: "no-store",
+      });
+      const result = (await response.json()) as { saved?: boolean; error?: string };
+      if (!alive.current) return;
+      if (!response.ok || result.saved !== true) {
+        if ([401, 403, 404, 409].includes(response.status)) {
+          setConfirmed([]);
+          setIdentity(false);
+          setRemovalApproval(null);
+        }
+        throw new Error(
+          result.error || "반영 결과를 확인하지 못했습니다. 같은 내용으로 다시 반영할 수 있습니다.",
+        );
+      }
+      await session.current?.destroy();
+      session.current = null;
+      originalRows.current.clear();
+      setCandidate(null);
+      await reload();
+      if (alive.current) close();
+    } catch (problem) {
+      if (alive.current)
+        setError(problem instanceof Error ? problem.message : "반영하지 못했습니다.");
+    } finally {
+      postInFlight.current = false;
+      running.current = false;
+      if (alive.current) {
+        setBusy(false);
+        setSaving(false);
+      }
+    }
+  }
+  const source = (ref: SourceRef) => {
+    setPage(ref.page);
+    setHighlight(ref);
+  };
+  return (
+    <section role="region" aria-label="학생부 추출 검토" className="trace-card">
+      <h3>학생부 추출 검토</h3>
+      <p>
+        초안은 이 화면의 메모리에만 유지됩니다. 새로고침·학생 전환·취소 시 사라집니다. 원문 대조를
+        마친 자료만 교사 화면에 반영합니다.
+      </p>
+      <label className="trace-field">
+        교육과정
+        <select
+          aria-label="교육과정"
+          value={curriculum}
+          disabled={busy || !!candidate}
+          onChange={(e) => setCurriculum(Number(e.target.value) as 2015 | 2022)}
+        >
+          <option value="2015">2015 교육과정</option>
+          <option value="2022">2022 교육과정</option>
+        </select>
+      </label>
+      <button className="trace-button" type="button" disabled={busy} onClick={() => void read()}>
+        PDF 읽기
+      </button>{" "}
+      <button
+        className="trace-button"
+        type="button"
+        disabled={saving}
+        onClick={() => {
+          if (postInFlight.current) return;
+          alive.current = false;
+          abort.current?.abort();
+          void session.current?.destroy();
+          session.current = null;
+          close();
+        }}
+      >
+        추출 취소
+      </button>
+      {busy && <p role="status">PDF 처리 또는 반영 중…</p>}
+      {error && (
+        <p role="alert" className="trace-error">
+          {error}
+        </p>
+      )}
+      {candidate && (
+        <>
+          <p>
+            현재 자료 v{candidate.current.dataRevision} → 검토 초안 ·{" "}
+            {kinds
+              .map(
+                (kind) =>
+                  `${labels[kind]} ${candidate.current.data[kind].length}행 → ${candidate.data[kind].length}행`,
+              )
+              .join(" / ")}
+          </p>
+          <p>
+            원문 전체의 위치 확인은 아래 원문 버튼으로 이동합니다. 기존 자료와 같은 행도 모든 항목을
+            확인하세요.
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              aria-label="대상 학생과 원문 신원 일치 확인"
+              data-extract-identity="true"
+              checked={identity}
+              disabled={busy || candidate.identity !== "matched"}
+              onChange={(e) => setIdentity(e.target.checked)}
+            />{" "}
+            대상 학생과 원문 신원 일치 확인
+          </label>
+          <div className="trace-grid" style={{ alignItems: "start" }}>
+            <div
+              style={{
+                minWidth: 0,
+                position: "sticky",
+                top: 12,
+                maxHeight: "80vh",
+                overflow: "auto",
+              }}
+            >
+              <canvas
+                ref={setCanvas}
+                aria-label={`학생부 원문 ${page}쪽`}
+                style={{ width: "100%", height: "auto" }}
+              />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              {extractionRows(candidate.data).map(({ key, row }) => (
+                <fieldset key={key} disabled={busy} style={{ marginBottom: 16 }}>
+                  <legend>
+                    {labels[key.split("/")[0]]} · {row.grade}학년 ·{" "}
+                    {"subject" in row ? row.subject || ("area" in row ? row.area : "") : "출결"}
+                  </legend>
+                  <p>
+                    {row.sourceRef?.map((ref, index) => (
+                      <button key={index} type="button" onClick={() => source(ref)}>
+                        원문 {ref.page}쪽 확인
+                      </button>
+                    ))}{" "}
+                    <button type="button" onClick={() => exclude(key)}>
+                      이 행 제외
+                    </button>
+                  </p>
+                  {fields
+                    .filter((path) => path.startsWith(key + "/"))
+                    .map((path) => {
+                      const field = path.split("/").at(-1)!,
+                        value = cell(candidate.data, path),
+                        title = path
+                          .split("/")
+                          .slice(2)
+                          .map((part) => labels[part] || part)
+                          .join(" / ");
+                      return (
+                        <div key={path} style={{ marginBottom: 8 }}>
+                          <label className="trace-field">
+                            {title}
+                            {typeof value === "boolean" ? (
+                              <select
+                                data-extract-field={path}
+                                value={String(value)}
+                                onChange={(e) => edit(path, e.target.value === "true")}
+                              >
+                                <option value="false">포함하지 않음</option>
+                                <option value="true">포함</option>
+                              </select>
+                            ) : choices[field] ? (
+                              <select
+                                data-extract-field={path}
+                                value={value === null ? "" : String(value)}
+                                onChange={(e) => edit(path, e.target.value || null)}
+                              >
+                                {choices[field].map((choice) => (
+                                  <option key={choice} value={choice}>
+                                    {choiceLabels[choice] || "미기재"}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : field === "text" ? (
+                              <textarea
+                                rows={4}
+                                data-extract-field={path}
+                                value={String(value ?? "")}
+                                onChange={(e) => edit(path, e.target.value)}
+                              />
+                            ) : (
+                              <input
+                                data-extract-field={path}
+                                readOnly={field === "note" || field === "originalArea"}
+                                type={numeric.has(field) ? "number" : "text"}
+                                step="any"
+                                value={value === null ? "" : String(value)}
+                                placeholder="미기재"
+                                onChange={(e) =>
+                                  edit(
+                                    path,
+                                    numeric.has(field)
+                                      ? e.target.value === ""
+                                        ? null
+                                        : Number(e.target.value)
+                                      : e.target.value,
+                                  )
+                                }
+                              />
+                            )}
+                          </label>
+                          <label>
+                            <input
+                              type="checkbox"
+                              data-extract-confirm={path}
+                              checked={confirmed.includes(path)}
+                              onChange={(e) =>
+                                toggle(confirmed, setConfirmed, path, e.target.checked)
+                              }
+                            />{" "}
+                            {title} 원문 대조 확인
+                            {row.rawValues && field in row.rawValues
+                              ? ` · 원문 표기: ${(row.rawValues as Record<string, string>)[field]}`
+                              : ""}
+                            {row.valueStates && field in row.valueStates
+                              ? ` · 상태: ${(row.valueStates as Record<string, string>)[field]}`
+                              : ""}
+                          </label>
+                        </div>
+                      );
+                    })}
+                  {requiredSamples.includes(key) && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        data-extract-sample={key}
+                        checked={samples.includes(key)}
+                        onChange={(e) => toggle(samples, setSamples, key, e.target.checked)}
+                      />{" "}
+                      지정 표본 행의 학년·학기·과목·수치를 원문과 다시 대조했습니다.
+                    </label>
+                  )}
+                </fieldset>
+              ))}
+            </div>
+          </div>
+          {candidate.issues.map((issue, index) => {
+            const key = `${index}/${issue.code}/${issue.path}`;
+            return (
+              <p key={key} role={issue.severity === "blocking" ? "alert" : undefined}>
+                {issue.severity === "blocking" ? "반영 중단" : "확인 필요"}: {issue.code} ·{" "}
+                {issue.path}{" "}
+                {issue.sources.map((ref, i) => (
+                  <button key={i} type="button" onClick={() => source(ref)}>
+                    원문 {ref.page}쪽
+                  </button>
+                ))}
+                {issue.severity === "warning" && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-extract-warning={key}
+                      checked={warnings.includes(key)}
+                      disabled={busy}
+                      onChange={(e) => toggle(warnings, setWarnings, key, e.target.checked)}
+                    />{" "}
+                    경고와 누락 상태를 확인했습니다.
+                  </label>
+                )}
+              </p>
+            );
+          })}
+          {candidate.lossCodes.length > 0 && (
+            <p>보존 범위 안내: {candidate.lossCodes.join(", ")}</p>
+          )}
+          {excluded.length > 0 && <p>제외한 행: {excluded.join(", ")}</p>}
+          {removalKinds.map((kind) => (
+            <fieldset key={kind} disabled={busy}>
+              <legend>반영 시 제외되는 기존 {labels[kind]}</legend>
+              <label>
+                <input
+                  type="checkbox"
+                  data-extract-removal-kind={kind}
+                  checked={approvedRemovalKinds.includes(kind)}
+                  onChange={(e) =>
+                    setRemovalApproval({
+                      binding: removalBinding,
+                      kinds: e.target.checked
+                        ? [...new Set([...approvedRemovalKinds, kind])]
+                        : approvedRemovalKinds.filter((entry) => entry !== kind),
+                    })
+                  }
+                />{" "}
+                기존 {removalLabels[kind]} 행 제외 확인 ·{" "}
+                {extractionRows(candidate.current.data)
+                  .filter(({ key }) => key.startsWith(kind + "/") && removedRows.includes(key))
+                  .map(({ row }) =>
+                    [
+                      `${row.grade}학년`,
+                      "semester" in row && row.semester !== null ? `${row.semester}학기` : "",
+                      "subject" in row
+                        ? row.subject ||
+                          ("area" in row ? row.area : "") ||
+                          ("kind" in row ? choiceLabels[row.kind] : "")
+                        : "출결",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )
+                  .join(" / ")}
+              </label>
+            </fieldset>
+          ))}
+          {clearKinds.map((kind) => (
+            <p key={kind}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={cleared.includes(kind)}
+                  disabled={busy}
+                  onChange={(e) => toggle(cleared, setCleared, kind, e.target.checked)}
+                />{" "}
+                기존 {labels[kind]} {candidate.current.data[kind].length}행을 비우는 것을
+                확인했습니다.
+              </label>
+            </p>
+          ))}
+          {validationMessage && (
+            <p role="alert" className="trace-error">
+              입력값을 확인하세요: {validationMessage}
+            </p>
+          )}
+          <p>
+            확인 항목 {confirmed.length}/{fields.length} · 지정 표본 {samples.length}/
+            {requiredSamples.length} · 저장 요청 {approximateBytes.toLocaleString()} /
+            1,000,000바이트
+          </p>
+          {approximateBytes > 1_000_000 && (
+            <p role="alert">
+              확인 항목을 포함한 저장 요청이 1MB 상한을 넘습니다. 반영 범위를 줄이세요.
+            </p>
+          )}
+          <button
+            type="button"
+            className="trace-button"
+            disabled={busy || !reviewed || approximateBytes > 1_000_000}
+            onClick={() => void save()}
+          >
+            확인한 자료 반영
+          </button>
+          <details>
+            <summary>구조 진단</summary>
+            <p>코드와 건수만 포함합니다.</p>
+            <pre>{JSON.stringify(candidate.diagnostics, null, 2)}</pre>
+            <button
+              type="button"
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(JSON.stringify(candidate.diagnostics))
+                  .catch(() => setError("진단 복사를 허용하지 않았습니다."))
+              }
+            >
+              구조 진단 복사
+            </button>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
