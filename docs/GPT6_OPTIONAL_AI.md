@@ -46,4 +46,6 @@
 - 전체 검사 이후 추가한 늦은 오류/실제 학교 화면 통합 검사와 중복 전송 재검사 3건 PASS. 통합 검사에는 실제 `SchoolPortal`의 `run`/`post`, `SchoolService.prompt`, `personalAI`와 가상 제공자 응답이 포함된다. 실제 네트워크 제공자 호출과 운영 계정 인증은 포함하지 않는다. 대상 전환은 기존 화면의 전체 목록 동선을 거쳤다.
 - 새 테스트용 페이지의 JSX 문법, hydration 대기와 선택 요소의 접근성 이름을 보완한 뒤 성공했다. 이 실패를 기존 실패로 분류하지 않았다.
 - 가상 학교 화면을 렌더링한 스크린샷을 확인했다. 원본은 Git 제외 `work/gpt6-validation/optional-ai.png`에 있다.
-- 독립 구현 재검토와 최종 HEAD CI 결과는 이어서 기록한다. 실제 모델 평가·실자료·운영 배포는 미실행이다.
+- 공식 Claude Code 재검토(`claude-opus-5-5`, high, 새 세션, 도구/MCP 없음)는 PASS·차단 이슈 없음이다. 제공한 소스와 검사 보고의 정적 대조이며 실제 API 품질이나 출시 승인은 아니다. 비차단 사항은 부모 `run`이 요청을 받지 않는 짧은 경합에서 키/동의만 초기화될 가능성, 기존 Gemini 완료/보관 안내, 타입 정의 중복이다. 오류가 일반 예외인 테스트 route의 개선 권고도 남았다. 제품 동작은 최초 구현 검토 이후 동일하다.
+- 최종 트리의 전체 원격 검증은 [PR #24 Checks](https://github.com/yurowa90/researchtrace/pull/24/checks)가 기준이다. 로컬 전체 검사 이후 추가한 두 브라우저 검사까지 포함하며, 최종 HEAD와 결과는 PR 설명에 기록한다. 실제 모델 평가·실자료·운영 배포는 미실행이다.
+- [초안 PR #24](https://github.com/yurowa90/researchtrace/pull/24)는 실제 모델 비교 전까지 병합·출시하지 않는다. 검토 입력·응답·해시·인증 방식·사용량 증거는 Git 제외 `work/gpt6-validation/`에 보관한다.

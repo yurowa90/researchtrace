@@ -163,4 +163,4 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 
 | ID | 작업 | 승인 경계 | 상태 |
 |---|---|---|---|
-| AI-1 ★ | 개인키 OpenAI Luna/Sol 후보, 완료 상태·오류·동의/결과 초기화와 가상 평가 입력 | 유료 호출·실자료·배포 별도 | 구현·로컬 검증 진행. `codex/gpt6-optional-ai`, 독립 선 검토 및 실패 확인 완료. [범위·평가·검증](GPT6_OPTIONAL_AI.md) |
+| AI-1 ★ | 개인키 OpenAI Luna/Sol 후보, 완료 상태·오류·동의/결과 초기화와 가상 평가 입력 | 유료 호출·실자료·배포 별도 | 구현·로컬 검사·독립 재검토 PASS. [초안 PR #24](https://github.com/yurowa90/researchtrace/pull/24), 최종 CI는 PR Checks 기준. 실제 모델 평가 대기, 병합·배포 미실행. [범위·평가·검증](GPT6_OPTIONAL_AI.md) |

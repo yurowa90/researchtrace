@@ -70,7 +70,7 @@ before(
       ...process.env,
       NODE_ENV: "development",
       CHOKIDAR_USEPOLLING: "true",
-      // Match the existing school harness: select Vite polling on macOS and CI.
+      // Match the existing school harness: always select Vite polling for this test.
       // This is a local watcher switch, not a permission or sandbox bypass.
       CODEX_SANDBOX: "seatbelt",
       CLOUDFLARE_CF_FETCH_ENABLED: "false",
