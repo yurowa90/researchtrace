@@ -6706,7 +6706,11 @@ for (const timing of ["before preview", "after preview"])
       await x.sheet.getByRole("button", { name: "형식 검사와 미리보기", exact: true }).click();
       await x.sheet.getByRole("status").filter({ hasText: "형식 검사 완료: 1행" }).waitFor();
       await assertSheetDraftBlocks(x, timing);
-      assert.equal(await x.sheet.getByLabel("CSV 내용", { exact: true }).inputValue(), csv);
+      // textarea.value normalizes CRLF/CR to LF; compare all content in that DOM form.
+      assert.equal(
+        await x.sheet.getByLabel("CSV 내용", { exact: true }).inputValue(),
+        csv.replace(/\r\n?/g, "\n"),
+      );
       assert.equal(
         await x.sheet.getByRole("status").filter({ hasText: "형식 검사 완료: 1행" }).isVisible(),
         true,
