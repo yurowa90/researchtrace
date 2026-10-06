@@ -1171,7 +1171,7 @@ test(
         page = u.page;
       t.after(() => page.close());
       if (archived)
-        await page.getByRole("checkbox", { name: "졸업생 자료 포함", exact: true }).check();
+        await page.getByRole("checkbox", { name: "졸업·교체 보관 자료 포함", exact: true }).check();
       await page.getByRole("button", { name: /20301.*가상학생1|가상학생1.*20301/ }).click();
       await page
         .getByRole("navigation", { name: "학생 작업 공간", exact: true })
@@ -4995,3 +4995,57 @@ test(
     }
   },
 );
+
+for (const timing of ["before preview", "after preview"])
+  test(
+    `replacement UI blocks unsaved draft ${timing} before any mutation`,
+    { timeout: 60000 },
+    async () => {
+      const f = await fixture();
+      const old = await f.register("미저장가상명부", "student", { number: "20307" });
+      const calls = observeReplacements(f),
+        u = await ui(f, f.admin),
+        page = u.page;
+      page.on("dialog", (dialog) => dialog.dismiss());
+      try {
+        const panel = await replacementPanel(page, "미저장가상명부");
+        if (timing === "after preview") await replacementPreview(panel);
+        await page.getByLabel("제목", { exact: true }).fill("보존할 가상 초안");
+        const draft = page.locator("textarea[name=body]");
+        await draft.fill("교체하기 전에 처리해야 할 미저장 가상 내용");
+        const before = structuredClone(f.store.rows);
+        if (timing === "before preview") {
+          await panel.getByLabel("새 학생 이름", { exact: true }).fill("새가상명부");
+          await panel.getByRole("button", { name: "교체 미리보기", exact: true }).click();
+          assert.equal(
+            await panel.getByLabel("명부 교체 확인 문구", { exact: true }).count(),
+            0,
+            "An unsaved draft must block replacement preview",
+          );
+        } else {
+          const guard = page.getByRole("alert").filter({ hasText: /미저장|저장하지 않은|작성 중/ });
+          const settled = Promise.race([
+            guard.waitFor({ timeout: 3000 }),
+            replacementResponse(page),
+          ]);
+          await panel
+            .getByRole("button", { name: "이전 명부 보관 후 새 명부 만들기", exact: true })
+            .click();
+          await settled;
+          assert.equal(calls.length, 0, "The final dirty-draft guard must run before the POST");
+          assert.equal(await guard.isVisible(), true);
+        }
+        assert.equal(
+          calls.length,
+          0,
+          "An unsaved draft must stop the POST, not just cancel selection after commit",
+        );
+        assert.deepEqual(f.store.rows, before);
+        assert.equal((await f.service.directory()).value.students[0].id, old.student.id);
+        assert.equal(await draft.inputValue(), "교체하기 전에 처리해야 할 미저장 가상 내용");
+        assert.deepEqual(u.errors, []);
+      } finally {
+        await page.close();
+      }
+    },
+  );
