@@ -190,7 +190,26 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       return result;
     }
   }
-  const allLines = pages.flatMap((page) => linesForPage(page.page, page.items));
+  // Registered synthetic layouts support this body band only. This is not a
+  // universal NEIS margin claim. Unknown margin text is rejected before any
+  // identity/table/narrative assembly, and never retained in a candidate.
+  const allLines: TextLine[] = [];
+  for (const page of pages) {
+    for (const line of linesForPage(page.page, page.items)) {
+      const outsideBody = line.items.some((item) => item.y < 0.03 || item.y + item.height > 0.95);
+      if (outsideBody) {
+        const furniture = labelKey(lineText(line));
+        if (/^학교생활기록부(?:I|II)$/u.test(furniture) || /^(?:-\d+-|\d+\/\d+)$/u.test(furniture))
+          continue;
+        issue("UNSUPPORTED_CONTENT", "blocking", "document/page-margin");
+        return result;
+      }
+      allLines.push(line);
+    }
+  }
+  const firstBodyLine = new Map<number, TextLine>();
+  for (const line of allLines)
+    if (!firstBodyLine.has(line.page)) firstBodyLine.set(line.page, line);
   const sectionNumber = (line: TextLine) => {
     // Do not assemble excluded-region bodies merely to search for headings.
     if (!/^[1-9](?:\.|$)/u.test(line.items[0]?.text ?? "")) return null;
@@ -280,6 +299,8 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     "excluded" | "attendance" | "creative" | "grades" | "subject" | "individual" | "behavior" =
     "excluded";
   let grade = 0;
+  let lastGradeTableYear = 0;
+  let pendingYear: number | null = null;
   let tableKind: Table["kind"] = "main";
   let table: Table | null = null;
   let attendanceHeader: Column[] | null = null;
@@ -293,6 +314,13 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
   const allowedSections = new Set<number>();
   const newId = (kind: string) => `${kind}_${++rowId}`;
   const narrativeText = (raw: string) => raw.replace(/\r\n?/gu, "\n").trim();
+  const identityContent = () => {
+    result.data.grades = [];
+    result.data.attendance = [];
+    result.data.activities = [];
+    issue("UNSUPPORTED_CONTENT", "blocking", "document/identity-content");
+    return result;
+  };
   const appendNarrative = (line: TextLine, text: string) => {
     if (!narrative) {
       issue("CONTINUATION_AMBIGUOUS", "blocking");
@@ -374,13 +402,13 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     const score = /^(\d+)\s*\/\s*(\d+(?:\.\d+)?)(?:\s*\((\d+(?:\.\d+)?)\))?$/u.exec(scoreRaw);
     const notApplicable = { state: "not-applicable" as ValueState, value: null };
     const hasScore = active.columns.some((column) => column.key === "score");
-    const rawScore = hasScore ? parseNumericCell(score?.[1] ?? "", intRule(100)) : notApplicable;
-    const subjectMean = hasScore ? parseNumericCell(score?.[2] ?? "", decimalRule) : notApplicable;
+    let rawScore = hasScore ? parseNumericCell(score?.[1] ?? "", intRule(100)) : notApplicable;
+    let subjectMean = hasScore ? parseNumericCell(score?.[2] ?? "", decimalRule) : notApplicable;
     const hasStdDev =
       hasScore &&
       active.kind === "main" &&
       (context.curriculum === 2015 || remark.includes("복학"));
-    const stdDev = hasStdDev ? parseNumericCell(score?.[3] ?? "", decimalRule) : notApplicable;
+    let stdDev = hasStdDev ? parseNumericCell(score?.[3] ?? "", decimalRule) : notApplicable;
     if (scoreRaw && !score) {
       issue("NUMERIC_INVALID", "blocking", path, refs);
       return;
@@ -391,7 +419,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     const hasEnrollment =
       active.columns.some((column) => column.key === "enrollment") ||
       (context.curriculum === 2015 && ["main", "career"].includes(active.kind));
-    const enrollment = hasEnrollment
+    let enrollment = hasEnrollment
       ? parseNumericCell(enrollmentRaw, intRule(10000, 1))
       : notApplicable;
     const rankRaw = joined("rank");
@@ -407,6 +435,21 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     if (scale.state === "blocked" || !scale.scale) {
       issue("SCALE_CONFLICT", "blocking", path, refs);
       return;
+    }
+    // P/P in the registered 교양 row is a row-level absence contract. An
+    // achievement scale alone (e.g. 과탐실) does not establish this exception.
+    if (
+      active.kind === "main" &&
+      subjectGroup === "교양" &&
+      achievementRaw === "P" &&
+      rankRaw === "P" &&
+      !scoreRaw &&
+      !enrollmentRaw
+    ) {
+      rawScore = notApplicable;
+      subjectMean = notApplicable;
+      stdDev = notApplicable;
+      enrollment = notApplicable;
     }
     const rank =
       scale.scale === "achievement"
@@ -539,8 +582,56 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       return;
     }
     result.data.grades.push(row);
+    lastGradeTableYear = grade;
     active.accepted.push(row);
     if (scale.warning) issue("ROW_SCALE_EXCEPTION", "warning", path, refs);
+  };
+
+  const registeredGradeHeader = (line: TextLine, kind: Table["kind"]) => {
+    const rawColumns = headers(line);
+    const credit = rawColumns.find((column) => ["학점", "학점수", "단위수"].includes(column.key));
+    const aliases: Record<string, string> = {
+      학기: "semester",
+      교과: "group",
+      과목: "subject",
+      학점: "credits",
+      학점수: "credits",
+      단위수: "credits",
+      "원점수/과목평균": "score",
+      "원점수/과목평균(표준편차)": "score",
+      성취도: "achievement",
+      "성취도(수강자수)": "achievement",
+      이수여부: "achievement",
+      성취도별분포비율: "distribution",
+      석차등급: "rank",
+      수강자수: "enrollment",
+      비고: "remark",
+    };
+    const columns = rawColumns.map((column) => ({
+      ...column,
+      key: aliases[column.key] ?? "unknown",
+    }));
+    const common = ["semester", "group", "subject", "credits"];
+    const expectedColumns =
+      kind === "main"
+        ? [
+            ...common,
+            "score",
+            "achievement",
+            ...(context.curriculum === 2022 ? ["distribution", "rank", "enrollment"] : ["rank"]),
+            "remark",
+          ]
+        : kind === "career"
+          ? [...common, "score", "achievement", "distribution", "remark"]
+          : [...common, "achievement", "remark"];
+    const valid =
+      sameHeaders(columns, expectedColumns) &&
+      !!credit &&
+      (kind !== "main" ||
+        (context.curriculum === 2015
+          ? rawColumns.some((column) => column.key === "원점수/과목평균(표준편차)")
+          : rawColumns.some((column) => column.key === "원점수/과목평균")));
+    return { columns, credit, valid };
   };
 
   for (const line of allLines) {
@@ -559,6 +650,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       flushGrade();
       table = null;
       narrative = null;
+      pendingYear = null;
       const allowed = new Map([
         [6, "창의적체험활동상황"],
         [7, "교과학습발달상황"],
@@ -592,23 +684,47 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     // Without a verified margin template, stop rather than silently remove
     // a name that might actually be part of the original narrative.
     if (labelKey(lineText(line)).includes(labelKey(expected.name))) {
-      result.data.grades = [];
-      result.data.attendance = [];
-      result.data.activities = [];
-      issue("UNSUPPORTED_CONTENT", "blocking");
-      return result;
+      return identityContent();
     }
     const parts = fragments(line.items, 1);
     const firstKey = labelKey(parts[0]?.text ?? "");
-    if (
-      (region === "subject" || region === "individual") &&
-      (firstKey === "학기" || (region === "individual" && firstKey === "과목/세부능력및특기사항"))
-    ) {
+    const ownNarrativeHeader =
+      (region === "subject" && firstKey === "과목/세부능력및특기사항") ||
+      (region === "individual" && firstKey === "개인별세부능력및특기사항");
+    if (ownNarrativeHeader) {
+      if (firstBodyLine.get(line.page) !== line || fragments(line.items).length !== 1) {
+        issue("TABLE_UNRECOGNIZED", "blocking");
+        narrative = null;
+        region = "excluded";
+      }
+      pendingYear = null;
+      continue;
+    }
+    if ((region === "subject" || region === "individual") && firstKey === "학기") {
+      if (
+        pendingYear !== null &&
+        pendingYear > lastGradeTableYear &&
+        registeredGradeHeader(line, "main").valid
+      ) {
+        flushGrade();
+        table = null;
+        narrative = null;
+        grade = pendingYear;
+        tableKind = "main";
+        region = "grades";
+      } else {
+        issue("TABLE_UNRECOGNIZED", "blocking");
+        narrative = null;
+        region = "excluded";
+      }
+      pendingYear = null;
+      if (region === "excluded") continue;
+    } else if (region === "individual" && firstKey === "과목/세부능력및특기사항") {
       issue("TABLE_UNRECOGNIZED", "blocking");
       narrative = null;
       region = "excluded";
       continue;
-    }
+    } else pendingYear = null;
     if (region === "creative" && firstKey === "봉사활동실적") {
       excluded();
       region = "excluded";
@@ -628,6 +744,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       flushGrade();
       table = null;
       grade = Number(blockGrade[1]);
+      pendingYear = region === "subject" || region === "individual" ? grade : null;
       narrative = null;
       tableKind = "main";
       continue;
@@ -835,53 +952,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       }
       if (firstKey === "학기") {
         flushGrade();
-        const rawColumns = headers(line);
-        const credit = rawColumns.find((column) =>
-          ["학점", "학점수", "단위수"].includes(column.key),
-        );
-        const aliases: Record<string, string> = {
-          학기: "semester",
-          교과: "group",
-          과목: "subject",
-          학점: "credits",
-          학점수: "credits",
-          단위수: "credits",
-          "원점수/과목평균": "score",
-          "원점수/과목평균(표준편차)": "score",
-          성취도: "achievement",
-          "성취도(수강자수)": "achievement",
-          이수여부: "achievement",
-          성취도별분포비율: "distribution",
-          석차등급: "rank",
-          수강자수: "enrollment",
-          비고: "remark",
-        };
-        const columns = rawColumns.map((column) => ({
-          ...column,
-          key: aliases[column.key] ?? "unknown",
-        }));
-        const common = ["semester", "group", "subject", "credits"];
-        const expectedColumns =
-          tableKind === "main"
-            ? [
-                ...common,
-                "score",
-                "achievement",
-                ...(context.curriculum === 2022
-                  ? ["distribution", "rank", "enrollment"]
-                  : ["rank"]),
-                "remark",
-              ]
-            : tableKind === "career"
-              ? [...common, "score", "achievement", "distribution", "remark"]
-              : [...common, "achievement", "remark"];
-        const valid =
-          sameHeaders(columns, expectedColumns) &&
-          !!credit &&
-          (tableKind !== "main" ||
-            (context.curriculum === 2015
-              ? rawColumns.some((column) => column.key === "원점수/과목평균(표준편차)")
-              : rawColumns.some((column) => column.key === "원점수/과목평균")));
+        const { columns, credit, valid } = registeredGradeHeader(line, tableKind);
         table = {
           kind: tableKind,
           columns,
@@ -965,7 +1036,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
           valueStates: { semester: semester === null ? "missing" : "value" },
         });
       } else {
-        const atPageStart = line === allLines.find((candidate) => candidate.page === line.page);
+        const atPageStart = firstBodyLine.get(line.page) === line;
         const colonPrefix = normalized(raw).split(":", 1)[0];
         const narrativeLabel = colonPrefix === "분석";
         if (!narrative || (raw.includes(":") && (atPageStart || !narrativeLabel))) {
@@ -1010,6 +1081,8 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     }
   }
   flushGrade();
+  if (result.data.activities.some((row) => labelKey(row.text).includes(labelKey(expected.name))))
+    return identityContent();
   if (!allowedSections.size) issue("SECTION_NOT_FOUND", "blocking");
   else {
     const sections = [
