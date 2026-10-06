@@ -5751,3 +5751,501 @@ test(
     assert.deepEqual(u.errors, []);
   },
 );
+
+// Official r1 regressions. All records and PDF bytes are hand-authored fixtures.
+// This helper satisfies the existing gates without assuming that they suffice.
+async function confirmExistingExtractionGates(panel) {
+  for (const attribute of ["data-extract-confirm", "data-extract-warning", "data-extract-sample"]) {
+    const checks = panel.locator(`[${attribute}]`);
+    if (attribute !== "data-extract-warning") assert.ok(await checks.count());
+    for (const check of await checks.all()) await check.check();
+  }
+  await panel
+    .getByRole("checkbox", { name: "대상 학생과 원문 신원 일치 확인", exact: true })
+    .check();
+}
+
+function opusR1PriorGrade(id, grade) {
+  return {
+    id,
+    grade,
+    semester: 1,
+    subject: "TEST ONLY 이전 과목",
+    subjectGroup: "수학",
+    credits: 4,
+    scale: "rank5",
+    rank: 2,
+    achievement: "A",
+    rawScore: 70,
+    major: false,
+    recommended: false,
+    core: false,
+    sourcePage: "1",
+  };
+}
+
+test(
+  "Opus UI r1 regression: restore approval expires when refreshed current data changes",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    const write = (revision) =>
+      review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+        revision,
+        data: {
+          ...emptyReviewData(),
+          sourceLabel: "TEST ONLY",
+          sourceVersion: `r1-${revision + 1}`,
+        },
+      });
+    await write(0);
+    await write(1);
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    await page.getByText("자료 v2", { exact: true }).waitFor();
+    await page.getByText("관리자 · 이전 자료 복원", { exact: true }).click();
+    await page.getByRole("combobox", { name: "복원할 자료 판본", exact: true }).selectOption("1");
+    const confirmation = page.getByRole("checkbox", {
+      name: "현재 판본 철회와 이전 자료 복원을 확인했습니다.",
+      exact: true,
+    });
+    await confirmation.check();
+    assert.equal(
+      await page.getByRole("button", { name: "이전 자료 복원", exact: true }).isEnabled(),
+      true,
+    );
+    await write(2);
+    await page.getByRole("button", { name: "평가 자료 새로 불러오기", exact: true }).click();
+    await page.getByText("자료 v3", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "이전 자료 복원", exact: true }).isDisabled(),
+      true,
+      "Approval of withdrawal of v2 must not authorize withdrawal of the refreshed v3",
+    );
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 3);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    const refreshedTarget = page.getByRole("combobox", { name: "복원할 자료 판본", exact: true });
+    if (!(await refreshedTarget.isVisible()))
+      await page.getByText("관리자 · 이전 자료 복원", { exact: true }).click();
+    await refreshedTarget.selectOption("1");
+    await confirmation.check();
+    await extractionReviewPost(page, () =>
+      page.getByRole("button", { name: "이전 자료 복원", exact: true }).click(),
+    );
+    await page.getByText("자료 v4", { exact: true }).waitFor();
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 4);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI r1 regression: extracting a nonempty kind cannot silently remove its prior rows",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+      revision: 0,
+      data: {
+        ...emptyReviewData(),
+        format: "TRACE-review-data-v2",
+        sourceLabel: "TEST ONLY",
+        sourceVersion: "prior-r1",
+        grades: [opusR1PriorGrade("prior-year-two", 2), opusR1PriorGrade("prior-year-three", 3)],
+      },
+    });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmExistingExtractionGates(panel);
+    assert.equal(
+      await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+      "Candidate review does not acknowledge removal of the existing second/third-year rows",
+    );
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 1);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI r1 regression: excluding a retained attendance row cannot erase a document blocker",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const original = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
+    await page.route("**/trace-pdfjs/6.3.289/pdf-r1-attendance-original.mjs", (route) =>
+      route.fulfill({ status: 200, contentType: "text/javascript", body: original }),
+    );
+    // Keep PDF.js and the parser real. Duplicate the fixture's normal attendance
+    // line at the next baseline and change only its schoolDays from 190 to 0.
+    // The parser retains the first valid attendance/1 row and rejects the later
+    // inconsistent row with an independently emitted blocking attendance/1 issue.
+    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: `
+export * from "./pdf-r1-attendance-original.mjs";
+import * as actual from "./pdf-r1-attendance-original.mjs";
+export function getDocument(...args) {
+  const loading = actual.getDocument(...args);
+  const ready = loading.promise.then(document => {
+    const getPage = document.getPage.bind(document), wrapped = new WeakSet();
+    document.getPage = async number => {
+      const page = await getPage(number);
+      if (number === 1 && !wrapped.has(page)) {
+        wrapped.add(page);
+        const getTextContent = page.getTextContent.bind(page);
+        page.getTextContent = async (...textArgs) => {
+          const content = await getTextContent(...textArgs);
+          const anchor = content.items.find(item => item.str === "190");
+          if (!anchor) throw new Error("Synthetic attendance anchor missing");
+          const row = content.items.filter(item => item.transform && Math.abs(item.transform[5] - anchor.transform[5]) < 1);
+          if (row.filter(item => item.str.trim()).length !== 15) throw new Error("Synthetic attendance cell count changed");
+          const duplicate = row.map(item => ({ ...item, str: item === anchor ? "0" : item.str,
+            transform: item.transform.map((value, i) => i === 5 ? value - (page.view[3] - page.view[1]) * 25 / 1400 : value) }));
+          return { ...content, items: [...content.items, ...duplicate] };
+        };
+      }
+      return page;
+    };
+    return document;
+  });
+  return new Proxy(loading, { get(target, key) {
+    if (key === "promise") return ready;
+    const value = Reflect.get(target, key, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+}`,
+      }),
+    );
+    const panel = await openRecordExtraction(page);
+    const blocker = panel
+      .getByRole("alert")
+      .filter({ hasText: "반영 중단: INCONSISTENT_TOTAL · attendance/1" });
+    assert.equal(
+      await blocker.count(),
+      1,
+      "The real parser must emit the matching blocker before exclusion",
+    );
+    const attendance = panel
+      .locator("fieldset")
+      .filter({ has: page.locator('[data-extract-field="attendance/1/schoolDays"]') });
+    assert.equal(
+      await attendance.count(),
+      1,
+      "The earlier valid row must also remain in the candidate",
+    );
+    await confirmExistingExtractionGates(panel);
+    assert.equal(
+      await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+      "The independently emitted blocker must be the remaining save gate before exclusion",
+    );
+    await attendance.getByRole("button", { name: "이 행 제외", exact: true }).click();
+    await confirmExistingExtractionGates(panel);
+    assert.deepEqual(
+      {
+        blockerRetained: (await blocker.count()) === 1,
+        saveBlocked: await panel
+          .getByRole("button", { name: "확인한 자료 반영", exact: true })
+          .isDisabled(),
+      },
+      { blockerRetained: true, saveBlocked: true },
+      "Exclusion must not convert a document with a blocker into a saveable partial extraction",
+    );
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "Opus UI r1 regression: activity list and evidence preserve semester and credits value-state labels",
+  { timeout: 60000 },
+  async (t) => {
+    const { f, student, teacher } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const cases = [
+      {
+        id: "state-activity-one",
+        subject: "가상 상태 과목 하나",
+        semester: "invalid",
+        credits: "not-calculated",
+        semesterLabel: "판독 불가",
+        creditsLabel: "미산출",
+      },
+      {
+        id: "state-activity-two",
+        subject: "가상 상태 과목 둘",
+        semester: "missing",
+        credits: "not-applicable",
+        semesterLabel: "미기재",
+        creditsLabel: "해당 없음",
+      },
+    ];
+    await new ReviewService(f.store, f.secret).write(
+      f.admin.id,
+      crypto.randomUUID(),
+      student.student.id,
+      "saveData",
+      {
+        revision: 0,
+        data: {
+          ...emptyReviewData(),
+          format: "TRACE-review-data-v2",
+          sourceLabel: "TEST ONLY",
+          sourceVersion: "activity-states-r1",
+          activities: cases.map((row) => ({
+            id: row.id,
+            kind: "subject",
+            grade: 1,
+            semester: null,
+            area: "",
+            subject: row.subject,
+            subjectGroup: "수학",
+            credits: null,
+            text: "TEST ONLY 합성 관찰",
+            sourcePage: "1",
+            valueStates: { semester: row.semester, credits: row.credits },
+          })),
+        },
+      },
+    );
+    const u = await ui(f, teacher.account),
+      page = u.page;
+    t.after(() => page.close());
+    await openReview(u, "합성학생가");
+    await page.getByRole("tab", { name: "세특", exact: true }).click();
+    const observed = [],
+      expected = [];
+    for (const row of cases) {
+      const article = page
+        .locator(".review-activity")
+        .filter({ has: page.getByRole("heading", { name: row.subject, exact: true }) });
+      await article.waitFor();
+      const list = await article.locator(".review-section-heading span").innerText();
+      await article.getByRole("button", { name: /근거 열기/ }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog
+        .getByRole("heading", { name: row.subject + " 세부능력 및 특기사항", exact: true })
+        .waitFor();
+      const metadata = (label) =>
+        dialog
+          .locator("dl > div")
+          .filter({ has: page.locator("dt").filter({ hasText: new RegExp(`^${label}$`) }) })
+          .locator("dd");
+      observed.push({
+        listSemester: list.includes(row.semesterLabel),
+        listCredits: list.includes(row.creditsLabel),
+        drawerSemester: (await metadata("학년·학기").innerText()).includes(row.semesterLabel),
+        drawerCredits: (await metadata("이수 학점").innerText()).trim(),
+      });
+      expected.push({
+        listSemester: true,
+        listCredits: true,
+        drawerSemester: true,
+        drawerCredits: row.creditsLabel,
+      });
+      await dialog.getByRole("button", { name: "평가 근거 닫기", exact: true }).click();
+    }
+    assert.deepEqual(
+      observed,
+      expected,
+      "Both surfaces must distinguish each explicit non-value state",
+    );
+    assert.deepEqual(u.errors, []);
+  },
+);
+// Frozen removal-consent flow: all prior labels, one consent per kind and invalidation.
+test(
+  "removal pretest UI: prior labels and every kind checkbox permit acknowledged replacement",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+      revision: 0,
+      data: {
+        ...emptyReviewData(),
+        format: "TRACE-review-data-v2",
+        sourceLabel: "TEST ONLY",
+        sourceVersion: "removal-positive",
+        grades: [opusR1PriorGrade("prior-two", 2), opusR1PriorGrade("prior-three", 3)],
+        attendance: [
+          {
+            grade: 2,
+            schoolDays: 190,
+            illness: 0,
+            unexcused: 0,
+            other: 0,
+            late: 0,
+            early: 0,
+            missed: 0,
+            note: "",
+          },
+        ],
+        activities: [
+          {
+            id: "prior-behavior",
+            kind: "behavior",
+            grade: 2,
+            semester: null,
+            area: "행동특성 및 종합의견",
+            subject: "",
+            subjectGroup: "",
+            credits: null,
+            text: "TEST ONLY 이전 관찰",
+            sourcePage: "1",
+            hours: null,
+          },
+        ],
+      },
+    });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmExistingExtractionGates(panel);
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    for (const [kind, label, count] of [
+      ["grades", "성적", 1],
+      ["attendance", "출결", 1],
+      ["activities", "활동", 1],
+    ]) {
+      const checks = panel.locator(`input[data-extract-removal-kind="${kind}"]`);
+      assert.equal(await checks.count(), count, `${kind} has one grouped removal consent`);
+      assert.equal(
+        await panel
+          .getByRole("checkbox", { name: new RegExp(`기존 ${label} 행 제외 확인`) })
+          .count(),
+        count,
+      );
+      for (const check of await checks.all()) {
+        const text = await check.locator("..").innerText();
+        assert.match(text, /[23]학년/, "Previous grade is visible in the confirmation label");
+        if (kind === "grades") {
+          assert.match(text, /2학년/);
+          assert.match(text, /3학년/);
+          assert.equal(
+            (text.match(/TEST ONLY 이전 과목/g) || []).length,
+            2,
+            "Both prior grade rows remain visible",
+          );
+        }
+        if (kind === "activities") assert.match(text, /행동특성 및 종합의견/);
+      }
+    }
+    const checks = panel.locator("input[data-extract-removal-kind]");
+    assert.equal(await checks.count(), 3, "Each affected kind requires exactly one checkbox");
+    assert.equal(await save.isDisabled(), true);
+    for (const check of (await checks.all()).slice(0, -1)) await check.check();
+    assert.equal(await save.isDisabled(), true, "One remaining kind still requires consent");
+    await checks.last().check();
+    assert.equal(await save.isEnabled(), true);
+    await extractionReviewPost(page, () => save.click());
+    const saved = await review.view(f.admin, student.student.id);
+    assert.equal(saved.dataRevision, 2);
+    assert.ok(saved.data.grades.every((row) => !row.id.startsWith("prior-")));
+    assert.ok(saved.data.attendance.every((row) => row.grade !== 2));
+    assert.ok(saved.data.activities.every((row) => row.id !== "prior-behavior"));
+    assert.deepEqual(u.errors, []);
+  },
+);
+
+test(
+  "removal pretest UI: candidate semantic change expires the whole prior removal consent set",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const { emptyReviewData } = await import("../../lib/trace/review-model.ts");
+    const review = new ReviewService(f.store, f.secret);
+    await review.write(f.admin.id, crypto.randomUUID(), student.student.id, "saveData", {
+      revision: 0,
+      data: {
+        ...emptyReviewData(),
+        format: "TRACE-review-data-v2",
+        sourceLabel: "TEST ONLY",
+        sourceVersion: "removal-invalidation",
+        grades: [
+          { ...opusR1PriorGrade("prior-math", 1), subject: "가상 수학" },
+          opusR1PriorGrade("prior-two", 2),
+        ],
+      },
+    });
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(() => page.close());
+    const panel = await openRecordExtraction(page);
+    await confirmExistingExtractionGates(panel);
+    const checks = panel.locator('input[data-extract-removal-kind="grades"]');
+    assert.equal(await checks.count(), 1, "Only the second-year prior row is initially removed");
+    assert.match(await checks.first().locator("..").innerText(), /TEST ONLY 이전 과목/);
+    assert.doesNotMatch(await checks.first().locator("..").innerText(), /가상 수학/);
+    await checks.first().check();
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isEnabled(), true);
+    const subject = panel.locator('[data-extract-field$="/subject"]');
+    let math;
+    for (const input of await subject.all())
+      if ((await input.inputValue()) === "가상 수학") {
+        math = input;
+        break;
+      }
+    assert.ok(math, "Synthetic math candidate exists before semantic mutation");
+    await math.fill("TEST ONLY 새 과목");
+    assert.equal(
+      await checks.count(),
+      1,
+      "Changing semantic identity keeps one grouped checkbox for the changed removal set",
+    );
+    const changedLabel = await checks.first().locator("..").innerText();
+    assert.match(changedLabel, /가상 수학/);
+    assert.match(changedLabel, /TEST ONLY 이전 과목/);
+    assert.match(changedLabel, /1학년/);
+    assert.match(changedLabel, /2학년/);
+    for (const check of await checks.all())
+      assert.equal(await check.isChecked(), false, "Consent binds the exact prior-removal set");
+    await confirmExistingExtractionGates(panel);
+    assert.equal(
+      await save.isDisabled(),
+      true,
+      "Reconfirming candidate fields cannot restore expired removal consent",
+    );
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 1);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    for (const check of await checks.all()) await check.check();
+    assert.equal(await save.isEnabled(), true);
+    await extractionReviewPost(page, () => save.click());
+    assert.equal((await review.view(f.admin, student.student.id)).dataRevision, 2);
+    assert.deepEqual(u.errors, []);
+  },
+);
