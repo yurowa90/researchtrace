@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { losesExtendedFields } from "@/lib/trace/record-extract/review";
 import type { ReviewView } from "@/lib/trace/review-model";
 import {
   parseReviewSheet,
@@ -83,9 +84,13 @@ function template(kind: ReviewSheetKind) {
 export function ReviewSheetImport({
   view,
   reload,
+  onDirty,
+  disabled = false,
 }: {
   view: ReviewView;
   reload: () => Promise<void>;
+  onDirty?: (dirty: boolean) => void;
+  disabled?: boolean;
 }) {
   const [kind, setKind] = useState<ReviewSheetKind>("grades"),
     [text, setText] = useState("");
@@ -108,7 +113,10 @@ export function ReviewSheetImport({
     [error, setError] = useState(""),
     [status, setStatus] = useState(""),
     [confirmed, setConfirmed] = useState(false),
-    [busy, setBusy] = useState(false);
+    [lossConfirmed, setLossConfirmed] = useState(false),
+    [busy, setBusy] = useState(false),
+    [reading, setReading] = useState(false);
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const fileRead = useRef(0),
     request = useRef<{ digest: string; id: string } | null>(null),
     saving = useRef(false);
@@ -120,20 +128,55 @@ export function ReviewSheetImport({
         ? preview.benchmarkRevision !== view.benchmarkRevision
         : preview.dataRevision !== view.dataRevision)),
   );
+  const dirty = Boolean(
+    text ||
+    preview ||
+    reading ||
+    busy ||
+    (sourceLabelDraft !== null && sourceLabelDraft !== view.data.sourceLabel) ||
+    (sourceVersionDraft !== null && sourceVersionDraft !== view.data.sourceVersion) ||
+    (courseBasisDraft !== null && courseBasisDraft !== view.data.courseBasis),
+  );
+  const locked = disabled || busy;
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [onDirty, dirty]);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
   if (view.viewer.role !== "admin" || view.readOnly) return null;
   function reset() {
     setPreview(null);
     setConfirmed(false);
+    setLossConfirmed(false);
     setError("");
     setStatus("");
     request.current = null;
   }
+  function discard() {
+    fileRead.current++;
+    setReading(false);
+    setText("");
+    setSourceLabel(null);
+    setSourceVersion(null);
+    setCourseBasis(null);
+    if (fileInput.current) fileInput.current.value = "";
+    reset();
+  }
+  const extendedLoss =
+    !!preview &&
+    kind !== "benchmarks" &&
+    losesExtendedFields(preview.dataSnapshot, {
+      ...preview.dataSnapshot,
+      [kind]: preview.rows,
+    } as ReviewView["data"]);
   async function save() {
     if (
+      locked ||
+      reading ||
       saving.current ||
       !preview ||
       !preview.rows.length ||
       !confirmed ||
+      (extendedLoss && !lossConfirmed) ||
       stale ||
       view.maintenance
     )
@@ -151,6 +194,7 @@ export function ReviewSheetImport({
             ? { revision: preview.benchmarkRevision, rows: preview.rows }
             : {
                 revision: preview.dataRevision,
+                ...(extendedLoss ? { allowExtendedFieldLoss: true } : {}),
                 data: {
                   ...preview.dataSnapshot,
                   [kind]: preview.rows,
@@ -180,13 +224,7 @@ export function ReviewSheetImport({
       });
       const result = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(result.error || "시트 자료를 반영하지 못했습니다.");
-      request.current = null;
-      setPreview(null);
-      setConfirmed(false);
-      setText("");
-      setSourceLabel(null);
-      setSourceVersion(null);
-      setCourseBasis(null);
+      discard();
       setStatus("자료를 반영했습니다. 기존 평가는 작성 당시 자료 버전을 유지합니다.");
       await reload();
     } catch (e) {
@@ -220,10 +258,11 @@ export function ReviewSheetImport({
         가져올 시트 종류
         <select
           aria-label="가져올 시트 종류"
-          disabled={busy}
+          disabled={locked}
           value={kind}
           onChange={(e) => {
             fileRead.current++;
+            setReading(false);
             setKind(e.target.value as ReviewSheetKind);
             setText("");
             reset();
@@ -241,7 +280,7 @@ export function ReviewSheetImport({
           <label className="trace-field">
             자료 출처
             <input
-              disabled={busy}
+              disabled={locked}
               value={sourceLabel}
               maxLength={200}
               onChange={(e) => {
@@ -254,7 +293,7 @@ export function ReviewSheetImport({
           <label className="trace-field">
             자료 버전
             <input
-              disabled={busy}
+              disabled={locked}
               value={sourceVersion}
               maxLength={100}
               onChange={(e) => {
@@ -267,7 +306,7 @@ export function ReviewSheetImport({
           <label className="trace-field">
             주요·권장·핵심과목 분류 기준
             <input
-              disabled={busy}
+              disabled={locked}
               value={courseBasis}
               maxLength={300}
               onChange={(e) => {
@@ -289,22 +328,27 @@ export function ReviewSheetImport({
         <input
           type="file"
           accept=".csv,text/csv"
-          disabled={busy}
+          ref={fileInput}
+          disabled={locked}
           onChange={async (e) => {
             const file = e.target.files?.[0],
               attempt = ++fileRead.current;
             reset();
             setText("");
+            setReading(false);
             if (!file) return;
             if (file.size > 1024 * 1024) {
               setError("1MB 이하 CSV 파일을 선택하세요.");
               return;
             }
+            setReading(true);
             try {
               const contents = await file.text();
               if (attempt === fileRead.current) setText(contents);
             } catch {
               if (attempt === fileRead.current) setError("CSV 파일을 읽지 못했습니다.");
+            } finally {
+              if (attempt === fileRead.current) setReading(false);
             }
           }}
         />
@@ -315,9 +359,10 @@ export function ReviewSheetImport({
           aria-label="CSV 내용"
           rows={5}
           value={text}
-          disabled={busy}
+          disabled={locked}
           onChange={(e) => {
             fileRead.current++;
+            setReading(false);
             setText(e.target.value);
             reset();
           }}
@@ -327,7 +372,7 @@ export function ReviewSheetImport({
       <button
         type="button"
         className="trace-button"
-        disabled={busy || !text.trim()}
+        disabled={locked || reading || !text.trim()}
         onClick={() => {
           reset();
           try {
@@ -345,6 +390,9 @@ export function ReviewSheetImport({
         }}
       >
         형식 검사와 미리보기
+      </button>
+      <button type="button" className="trace-button" disabled={locked || !dirty} onClick={discard}>
+        시트 입력 취소
       </button>
       {preview && (
         <div>
@@ -407,10 +455,25 @@ export function ReviewSheetImport({
               </tbody>
             </table>
           </div>
+          {extendedLoss && (
+            <p className="trace-error">
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label="확장 정보 손실 확인"
+                  checked={lossConfirmed}
+                  disabled={locked || stale}
+                  onChange={(e) => setLossConfirmed(e.target.checked)}
+                />{" "}
+                이 CSV로 교체하면 원문 출처·과목평균·표준편차·수강자수·사유별 출결·활동시간 등의
+                확장 정보가 사라지는 것을 확인했습니다.
+              </label>
+            </p>
+          )}
           <label>
             <input
               type="checkbox"
-              disabled={busy || stale}
+              disabled={locked || stale}
               checked={confirmed && !stale}
               onChange={(e) => setConfirmed(e.target.checked)}
             />{" "}
@@ -420,7 +483,15 @@ export function ReviewSheetImport({
             <button
               type="button"
               className="trace-button"
-              disabled={busy || stale || !confirmed || !preview.rows.length || view.maintenance}
+              disabled={
+                locked ||
+                reading ||
+                stale ||
+                !confirmed ||
+                (extendedLoss && !lossConfirmed) ||
+                !preview.rows.length ||
+                view.maintenance
+              }
               onClick={() => void save()}
             >
               {busy ? "반영 중…" : "검토한 시트 반영"}

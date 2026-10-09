@@ -10,7 +10,13 @@ import {
   publicStudent,
   assignedTeachers,
 } from "./access";
-import { aliasIndex, planRegistration } from "./student-roster";
+import {
+  aliasIndex,
+  planRegistration,
+  normalizeStudentName,
+  replacementRelations,
+} from "./student-roster";
+import { checkDirectory } from "./directory-check";
 import { parseStudentNumber } from "./student-number";
 import { studentAccountId } from "./account-id";
 import { formatLoginId } from "./login-id";
@@ -86,6 +92,25 @@ function normalizeStudentNumber(input: unknown, existingNumber?: string): unknow
     throw new TraceError("학번은 학년 1~3, 학급과 번호는 각각 01~99인 5자리 숫자로 입력하세요.");
   // Existing nonstandard numbers retain their explicitly supplied school fields.
   return parsed ? { ...value, grade: parsed.grade, className: parsed.className } : input;
+}
+// Protect only aliases reserved by replacement relations. Ordinary legacy
+// graduation behaviour is outside this operation's scope.
+function requireReplacementAliasAvailable(
+  directory: Directory,
+  archive: Student[],
+  year: number,
+  number: string,
+  ownerId?: string,
+) {
+  const alias = `${year}/${number}`;
+  const relations = replacementRelations(directory, archive);
+  if (
+    relations.invalid.has(alias) ||
+    [...relations.valid.values()].some(
+      (relation) => relation.alias === alias && relation.newStudentId !== ownerId,
+    )
+  )
+    throw new TraceError("재사용할 수 없는 학번입니다.", 409, "ALIAS_RETIRED");
 }
 function automaticClass(student: Pick<Student, "year" | "number">) {
   const parsed = parseStudentNumber(student.number)!;
@@ -268,7 +293,10 @@ export class SchoolService {
     const requestBody = JSON.stringify({ action, input });
     // A keyed digest prevents short personal passwords from being guessed from stored receipts.
     const digest =
-      customPassword || action === "registerStudents" || action === "issueStudentKeys"
+      customPassword ||
+      action === "registerStudents" ||
+      action === "issueStudentKeys" ||
+      action === "replaceLegacyTestStudent"
         ? await mac(this.secret, "account-request/" + actorId, requestBody)
         : await hash(requestBody);
     const receipt = await this.store.get<{
@@ -614,6 +642,9 @@ export class SchoolService {
         )
       )
         throw new TraceError("이미 등록된 학번입니다.");
+      const archive =
+        v.role === "student" ? await this.store.get<Student[]>("archive-index") : null;
+      if (archive) requireReplacementAliasAvailable(d.value, archive.value || [], v.year, v.number);
       const id = await mac(this.secret, "account-id", v.email),
         key = randomKey(),
         sid = crypto.randomUUID();
@@ -635,9 +666,10 @@ export class SchoolService {
         ),
       };
       d.value.members.push(memberOf(account));
-      const changes = [
+      const changes: Change[] = [
         { key: "account/" + id, revision: 0, value: account },
         { key: d.key, revision: d.revision, value: d.value },
+        ...(archive ? [{ key: archive.key, revision: archive.revision }] : []),
       ];
       if (v.role === "student") {
         d.value.students.push({
@@ -726,7 +758,7 @@ export class SchoolService {
           (s) => s.id === row.value!.studentId && s.accountId === row.value!.id,
         )
       )
-        throw new TraceError("졸업생 계정은 다시 활성화할 수 없습니다.");
+        throw new TraceError("보관된 이전 명부의 계정은 변경할 수 없습니다.");
       if (row.value.role === "admin")
         throw new TraceError(
           "관리자 계정은 일반 계정 관리에서 변경할 수 없습니다. 관리자 인계 또는 복구 절차를 이용하세요.",
@@ -764,6 +796,183 @@ export class SchoolService {
         ],
         result,
         v.personalPassword !== undefined ? row.value : undefined,
+      );
+      return result;
+    }
+    if (action === "replaceLegacyTestStudent") {
+      const v = z
+        .object({
+          studentId: idSchema,
+          accountId: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+          directoryRevision: z.number().int().nonnegative(),
+          year: z.number().int().min(2000).max(2100),
+          number: z.string().max(10),
+          name: z
+            .string()
+            .max(200)
+            .transform(normalizeStudentName)
+            .refine((name) => name !== null),
+          reason: z.literal("legacy-test-roster"),
+          confirmed: z.literal(true),
+        })
+        .strict()
+        .parse(input);
+      if (v.directoryRevision !== d.revision) throw new Conflict();
+      const invalidTarget = () =>
+        new TraceError(
+          "현재 활성 이메일 테스트 명부와 계정 연결을 다시 확인하세요.",
+          409,
+          "REPLACE_TARGET_INVALID",
+        );
+      const archive = await this.store.get<Student[]>("archive-index");
+      const old = d.value.students.find((s) => s.id === v.studentId);
+      if (
+        !old ||
+        old.status !== "active" ||
+        old.replacement ||
+        old.graduatedAt !== undefined ||
+        old.accountId !== v.accountId ||
+        old.year !== v.year ||
+        old.number !== v.number ||
+        !parseStudentNumber(old.number) ||
+        (archive.value || []).some((s) => s.id === old.id)
+      )
+        throw invalidTarget();
+      try {
+        if (checkDirectory(d.value, archive.value || []).length) throw invalidTarget();
+      } catch {
+        throw invalidTarget();
+      }
+      const account = await this.store.get<Account>("account/" + v.accountId);
+      const linked = d.value.members.filter((m) => m.id === v.accountId);
+      if (
+        !account.value ||
+        account.value.id !== v.accountId ||
+        !account.value.active ||
+        account.value.role !== "student" ||
+        account.value.studentId !== old.id ||
+        typeof account.value.email !== "string" ||
+        !z.string().email().safeParse(account.value.email).success ||
+        account.value.id !== (await mac(this.secret, "account-id", account.value.email)) ||
+        !Number.isSafeInteger(account.value.credentialVersion) ||
+        account.value.credentialVersion < 1 ||
+        linked.length !== 1 ||
+        Object.entries(memberOf(account.value)).some(
+          ([key, value]) => linked[0][key as keyof (typeof linked)[0]] !== value,
+        ) ||
+        account.value.name !== old.name ||
+        account.value.allStudents !== false ||
+        aliasIndex(
+          { students: d.value.students.filter((s) => s.id !== old.id) },
+          archive.value || [],
+        ).has(`${old.year}/${old.number}`)
+      )
+        throw invalidTarget();
+      const [doc, oldArchive, ...reviews] = await this.store.getMany([
+        "student/" + old.id,
+        "archive/" + old.id,
+        "review-data/" + old.id,
+        "review-board/" + old.id,
+        "review-map/" + old.id,
+      ]);
+      if (oldArchive.revision !== 0 || oldArchive.value !== null) throw invalidTarget();
+      const current = doc.value as StudentDocument | null;
+      if (
+        (current !== null &&
+          (!Array.isArray(current.entries) ||
+            !Array.isArray(current.files) ||
+            current.entries.length !== 0 ||
+            current.files.length !== 0)) ||
+        reviews.some((row) => row.value !== null)
+      )
+        throw new TraceError(
+          "현재 기록·파일·검토 자료가 있습니다. 별도 검토 후 진행하세요.",
+          409,
+          "RECORDS_REQUIRE_REVIEW",
+        );
+      const at = new Date().toISOString();
+      const newStudentId = crypto.randomUUID();
+      const placement = parseStudentNumber(old.number)!;
+      const fresh: Student = {
+        id: newStudentId,
+        name: v.name!,
+        year: old.year,
+        number: old.number,
+        grade: placement.grade,
+        className: placement.className,
+        accountId: null,
+        status: "active",
+      };
+      if ([...d.value.students, ...(archive.value || [])].some((s) => s.id === newStudentId))
+        throw invalidTarget();
+      const preserved: Student = {
+        ...old,
+        status: "graduated",
+        enrollments: [
+          ...(old.enrollments || []),
+          {
+            year: old.year,
+            number: old.number,
+            grade: old.grade,
+            className: old.className,
+            status: "replaced",
+            at,
+          },
+        ],
+        replacement: {
+          kind: "legacy-test-roster",
+          newStudentId,
+          year: old.year,
+          number: old.number,
+          requestId,
+          at,
+        },
+      };
+      d.value.students = [...d.value.students.filter((s) => s.id !== old.id), fresh];
+      d.value.members = d.value.members.filter((m) => m.id !== v.accountId);
+      d.value.groups.forEach((g) => {
+        g.students = g.students.filter((id) => id !== old.id);
+      });
+      joinAutomaticClass(d.value, fresh);
+      const archived = [...(archive.value || []), preserved];
+      if (checkDirectory(d.value, archived).length) throw invalidTarget();
+      const result = { saved: true, oldStudentId: old.id, newStudentId };
+      await commit(
+        [
+          { key: d.key, revision: d.revision, value: d.value },
+          { key: archive.key, revision: archive.revision, value: archived },
+          {
+            key: account.key,
+            revision: account.revision,
+            value: {
+              ...account.value,
+              active: false,
+              credentialVersion: account.value.credentialVersion + 1,
+            },
+          },
+          doc.revision > 0
+            ? { key: doc.key, revision: doc.revision, value: null }
+            : { key: doc.key, revision: 0 },
+          { key: oldArchive.key, revision: 0, value: current || emptyStudent() },
+          { key: "student/" + newStudentId, revision: 0 },
+          ...reviews.map((row) => ({ key: row.key, revision: row.revision })),
+          {
+            key: "audit/" + old.id + "/" + requestId,
+            revision: 0,
+            value: {
+              actorId: actor.id,
+              action,
+              oldStudentId: old.id,
+              newStudentId,
+              oldAccountId: v.accountId,
+              year: old.year,
+              number: old.number,
+              directoryRevision: d.revision,
+              at,
+            },
+          },
+        ],
+        result,
       );
       return result;
     }
@@ -931,6 +1140,7 @@ export class SchoolService {
           d.value.students.some((x) => x.id !== s.id && x.number === v.number && x.year === v.year)
         )
           throw new TraceError("이미 등록된 학번입니다.");
+        requireReplacementAliasAvailable(d.value, archive.value || [], v.year, v.number, s.id);
       }
       const doc = await this.store.get<StudentDocument>(studentKey(s));
       Object.assign(s, {
@@ -1008,7 +1218,7 @@ export class SchoolService {
           { key: "archive/" + s.id, revision: 0, value: doc.value || emptyStudent() },
         );
       }
-      if (!v.graduate && idStudent) changes.push({ key: archive.key, revision: archive.revision });
+      if (!v.graduate) changes.push({ key: archive.key, revision: archive.revision });
       const fields = ["name", "number", "grade", "year", "className", "status"] as const;
       const changedFields = Object.fromEntries(
         fields

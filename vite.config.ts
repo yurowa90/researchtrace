@@ -4,6 +4,7 @@ import hostingConfig from "./.openai/hosting.json";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
 import { sites } from "./build/sites-vite-plugin";
 import { fileURLToPath } from "node:url";
+import { preparePdfjsAssets } from "./scripts/prepare-pdfjs-assets.mjs";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID = "00000000-0000-4000-8000-000000000000";
 
@@ -36,6 +37,7 @@ const localBindingConfig = {
 };
 
 export default defineConfig(async ({ command, mode }) => {
+  await preparePdfjsAssets(fileURLToPath(new URL("./", import.meta.url)));
   const school = process.env.TRACE_BUILD_TARGET === "school";
   const schoolD1 = school && process.env.TRACE_BUILD_STORAGE === "d1";
   const localDemo =

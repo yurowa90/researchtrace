@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { KeySlips, openKeySlips } from "./key-slips";
+import { LegacyStudentReplacement } from "./legacy-student-replacement";
 import { StudentRegisterPanel } from "./student-register-panel";
 import { StudentDriveImport, StudentFileActions, StudentFileDetach } from "./student-drive-import";
 import { OptionalAI } from "./optional-ai";
 import { PilotFeedback } from "./pilot-feedback";
+import { RecordExtraction } from "./record-extraction";
 import { DocumentReview } from "./document-review";
 import { ReviewSheetImport } from "./review-sheet-import";
 import { RosterPanel, download } from "./roster-panel";
@@ -19,6 +21,7 @@ import "./school-login.css";
 import type { Citation } from "@/lib/trace/library";
 import { isKeyIssued } from "@/lib/trace/model";
 import { formatLoginId, normalizeLoginId } from "@/lib/trace/login-id";
+import { requestJson } from "@/lib/trace/client-request";
 import type {
   Member,
   Student,
@@ -38,6 +41,7 @@ type View = {
   groups: Group[];
   references: Reference[];
   directoryRevision: number;
+  revision?: number;
   maintenance: boolean;
   backupId?: string;
   student?: Student;
@@ -191,13 +195,20 @@ export function SchoolPortal({
   const [referenceDraft, setReferenceDraft] = useState<Citation[]>([]);
   const [logoutResult, setLogoutResult] = useState<LogoutResult | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
+  const [loadWaiting, setLoadWaiting] = useState(false);
+  const [loadPending, setLoadPending] = useState(false);
+  const loadRequest = useRef<AbortController | null>(null);
   const endedSession = useRef(false);
   const dirty = useRef(false),
     loadNumber = useRef({ value: 0 });
   const pending = useRef<{ digest: string; id: string } | null>(null),
     inFlight = useRef(false);
   const load = useCallback(async () => {
-    if (!enabled || endedSession.current) return;
+    if (!enabled || endedSession.current) {
+      setLoadPending(false);
+      setLoadWaiting(false);
+      return;
+    }
     const attempt = ++loadNumber.current.value,
       q = new URLSearchParams({
         student: selection,
@@ -205,14 +216,28 @@ export function SchoolPortal({
         perspective,
         page: String(page),
       });
+    loadRequest.current?.abort();
+    const controller = new AbortController();
+    loadRequest.current = controller;
+    setLoadWaiting(false);
+    const waitingTimer = setTimeout(() => {
+      if (attempt === loadNumber.current.value && !controller.signal.aborted) setLoadWaiting(true);
+    }, 8000);
+    setLoadPending(true);
     setError("");
     try {
-      const data = await api<View>("/api/trace/school?" + q);
-      if (attempt !== loadNumber.current.value || endedSession.current) return;
+      const data = await requestJson<View>(
+        "/api/trace/school?" + q,
+        { signal: controller.signal },
+        { timeoutMs: 45000 },
+      );
+      if (attempt !== loadNumber.current.value || controller.signal.aborted || endedSession.current)
+        return;
       setView(data);
       setLogin(false);
     } catch (e) {
-      if (attempt !== loadNumber.current.value || endedSession.current) return;
+      if (attempt !== loadNumber.current.value || controller.signal.aborted || endedSession.current)
+        return;
       if ((e as { status?: number }).status === 401) {
         setView(null);
         setLogin(true);
@@ -220,6 +245,13 @@ export function SchoolPortal({
         setIssued(null);
         setPrompt("");
       } else setError((e as Error).message);
+    } finally {
+      clearTimeout(waitingTimer);
+      if (attempt === loadNumber.current.value) {
+        loadRequest.current = null;
+        setLoadWaiting(false);
+        setLoadPending(false);
+      }
     }
   }, [enabled, selection, archive, perspective, page]);
   useEffect(() => {
@@ -231,6 +263,7 @@ export function SchoolPortal({
     return () => {
       active = false;
       counter.value++;
+      loadRequest.current?.abort();
     };
   }, [load]);
   useEffect(() => {
@@ -294,6 +327,9 @@ export function SchoolPortal({
       // Outstanding reads must not restore the previous user's view afterward.
       endedSession.current = true;
       loadNumber.current.value++;
+      loadRequest.current?.abort();
+      setLoadWaiting(false);
+      setLoadPending(false);
       dirty.current = false;
       pending.current = null;
       setLogoutPending(true);
@@ -438,7 +474,11 @@ export function SchoolPortal({
             <p role="status">
               {error
                 ? "접속 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요."
-                : "접속 상태를 확인하고 있습니다."}
+                : loadWaiting
+                  ? "접속 상태 확인이 평소보다 오래 걸리고 있습니다. 잠시 기다려 주세요."
+                  : loadPending
+                    ? "접속 상태를 확인하고 있습니다."
+                    : "접속 상태 확인을 준비하고 있습니다."}
             </p>
             {error && <Button onClick={() => void load()}>접속 상태 다시 확인</Button>}
           </section>
@@ -483,7 +523,7 @@ export function SchoolPortal({
                       if (select("")) setArchive(e.target.checked);
                     }}
                   />{" "}
-                  졸업생 자료 포함
+                  졸업·교체 보관 자료 포함
                 </label>
                 {
                   <label>
@@ -548,7 +588,9 @@ export function SchoolPortal({
                         <span>
                           {s.number} · {s.grade}학년 {s.className}
                         </span>
-                        {s.status === "graduated" && <small>졸업 자료</small>}
+                        {s.status === "graduated" && (
+                          <small>{s.replacement ? "교체 보관된 이전 명부" : "졸업 자료"}</small>
+                        )}
                         {!isKeyIssued(s) && <small>인증키 미발급 · 로그인 불가</small>}
                       </button>
                     ))}
@@ -657,8 +699,8 @@ export function SchoolPortal({
                       </p>
                     )}
                     <p>
-                      PDF를 등록해도 성적·출결·창체·세특이 자동 분석되지는 않습니다. 모의 서류평가에
-                      사용할 자료는 별도 시트 양식으로 등록하세요.
+                      관리자는 PDF 글자층에서 성적·출결·활동 초안을 읽고 원문 대조 후 반영할 수
+                      있습니다. 읽기 어려운 PDF는 시트 양식으로 등록하세요.
                     </p>
                     <h3>등록된 PDF ({view.document?.files.length || 0})</h3>
                     <StudentFileActions
@@ -675,6 +717,29 @@ export function SchoolPortal({
                             >
                               {f.year}학년도 · {f.name} ({(f.bytes / 1024 / 1024).toFixed(1)}MB)
                             </a>
+                            {admin &&
+                              !preview &&
+                              !pilot &&
+                              !readonly &&
+                              !view.maintenance &&
+                              typeof view.revision === "number" && (
+                                <RecordExtraction
+                                  key={[
+                                    view.viewer.id,
+                                    view.student!.id,
+                                    f.id,
+                                    f.sha256,
+                                    view.directoryRevision,
+                                    view.revision,
+                                  ].join(":")}
+                                  student={view.student!}
+                                  file={f}
+                                  viewerId={view.viewer.id}
+                                  directoryRevision={view.directoryRevision}
+                                  studentRevision={view.revision}
+                                  reload={load}
+                                />
+                              )}
                             {admin && !preview && !pilot && (
                               <StudentFileDetach
                                 studentId={view.student!.id}
@@ -721,7 +786,7 @@ export function SchoolPortal({
                       studentId={view.student.id}
                       viewerId={view.viewer.id}
                       archive={archive}
-                      disabled={!!readonly}
+                      disabled={!!readonly || busy}
                       onDirty={(v) => {
                         dirty.current = v;
                       }}
@@ -913,6 +978,19 @@ export function SchoolPortal({
                     run={run}
                     save={save}
                     onGraduate={() => select("")}
+                    canReplace={() => {
+                      if (!dirty.current) return true;
+                      setError(
+                        "저장하지 않은 입력이 있습니다. 먼저 저장하거나 취소한 뒤 명부 교체를 진행하세요.",
+                      );
+                      return false;
+                    }}
+                    onReplaced={(id) => {
+                      select(id);
+                      setMessage(
+                        "이전 명부를 보관하고 새 명부를 만들었습니다. PDF 연결은 학생부 가져오기에서 별도로 진행하세요.",
+                      );
+                    }}
                   />
                 )}
               </>
@@ -1097,7 +1175,21 @@ function LoginPanel({
     [setup, setSetup] = useState(false),
     [loginError, setLoginError] = useState("");
   const staffCard = useRef<HTMLElement>(null);
+  const keyInput = useRef<HTMLInputElement>(null);
+  const loginAttempt = useRef(0);
+  const loginRequest = useRef<AbortController | null>(null);
+  const [loginWaiting, setLoginWaiting] = useState(false);
   const EntryLayout = studentLogin ? "div" : "section";
+  useEffect(() => {
+    if (verifiedRole) keyInput.current?.focus();
+  }, [verifiedRole]);
+  useEffect(
+    () => () => {
+      loginAttempt.current++;
+      loginRequest.current?.abort();
+    },
+    [],
+  );
   useEffect(() => {
     const query = new URLSearchParams(window.location.search),
       v = query.get("verify");
@@ -1318,6 +1410,7 @@ function LoginPanel({
             className="trace-button trace-google-button"
             href="/api/trace/auth/start?role=auto"
             aria-disabled={busy}
+            aria-describedby={busy ? "trace-google-busy-help" : undefined}
             onClick={(event) => {
               if (busy) event.preventDefault();
             }}
@@ -1327,6 +1420,11 @@ function LoginPanel({
             </span>
             1. Google 계정 확인
           </a>
+          {busy && (
+            <p className="trace-login-guidance" id="trace-google-busy-help">
+              로그인 확인 중에는 Google 계정 확인을 시작할 수 없습니다.
+            </p>
+          )}
           <p className="trace-login-account-note">
             {studentLogin
               ? "교사·관리자는 등록된 Google 계정으로 확인합니다."
@@ -1336,12 +1434,34 @@ function LoginPanel({
             aria-label="인증키 로그인"
             onSubmit={(e) => {
               e.preventDefault();
+              if (busy || loginRequest.current) return;
               const form = e.currentTarget;
               void run(async () => {
-                if (!verifiedRole) throw new Error("‘1. Google 계정 확인’을 먼저 완료해 주세요.");
+                const attempt = ++loginAttempt.current;
+                const controller = new AbortController();
+                loginRequest.current = controller;
+                setLoginWaiting(false);
+                const waitingTimer = setTimeout(() => {
+                  if (attempt === loginAttempt.current && !controller.signal.aborted)
+                    setLoginWaiting(true);
+                }, 8000);
                 try {
-                  await post("/api/trace/auth/finish", Object.fromEntries(new FormData(form)));
+                  if (!verifiedRole) throw new Error("‘1. Google 계정 확인’을 먼저 완료해 주세요.");
+                  await requestJson(
+                    "/api/trace/auth/finish",
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+                      signal: controller.signal,
+                    },
+                    { timeoutMs: 45000 },
+                  );
+                  if (attempt !== loginAttempt.current || controller.signal.aborted) return;
+                  form.reset();
+                  await onLogin();
                 } catch (error) {
+                  if (attempt !== loginAttempt.current || controller.signal.aborted) return;
                   if (
                     error instanceof Error &&
                     "code" in error &&
@@ -1351,9 +1471,13 @@ function LoginPanel({
                     window.history.replaceState(null, "", "/school");
                   }
                   throw error;
+                } finally {
+                  clearTimeout(waitingTimer);
+                  if (attempt === loginAttempt.current) {
+                    loginRequest.current = null;
+                    setLoginWaiting(false);
+                  }
                 }
-                form.reset();
-                await onLogin();
               });
             }}
           >
@@ -1362,15 +1486,8 @@ function LoginPanel({
               <strong>인증키 입력</strong>
             </div>
             {!verifiedRole && (
-              <p className="trace-login-pending" role="status">
+              <p className="trace-login-guidance" id="trace-login-verify-help" role="status">
                 먼저 Google 계정을 확인해 주세요. 돌아오면 아래에서 로그인을 이어갈 수 있습니다.
-              </p>
-            )}
-            {verifiedRole && (
-              <p className="trace-login-pending">
-                {studentVerification
-                  ? "등록한 학생 정보와 인증키를 입력해 주세요."
-                  : "인증키를 입력해 주세요."}
               </p>
             )}
             {studentVerification && (
@@ -1391,13 +1508,18 @@ function LoginPanel({
             )}
             <Field label="인증키">
               <input
-                disabled={busy}
+                ref={keyInput}
+                readOnly={busy}
                 type="password"
                 name="key"
                 required
                 autoComplete="current-password"
                 placeholder="인증키"
-                aria-describedby="trace-login-key-help"
+                aria-describedby={
+                  verifiedRole
+                    ? "trace-login-key-help"
+                    : "trace-login-key-help trace-login-verify-help"
+                }
               />
             </Field>
             <p className="trace-login-help" id="trace-login-key-help">
@@ -1406,6 +1528,11 @@ function LoginPanel({
             <Button className="trace-login-submit" disabled={busy || !verifiedRole} type="submit">
               {busy ? "확인 중…" : "로그인"}
             </Button>
+            {loginWaiting && (
+              <p className="trace-login-guidance" role="status">
+                로그인 확인이 평소보다 오래 걸리고 있습니다. 잠시 기다려 주세요.
+              </p>
+            )}
           </form>
           <p className="trace-login-private">
             학생 자료를 다루는 공간입니다.
@@ -1956,7 +2083,13 @@ function StudentAdmin({
   run,
   save,
   onGraduate,
-}: AdminProps & { onGraduate: () => void }) {
+  onReplaced,
+  canReplace,
+}: AdminProps & {
+  onGraduate: () => void;
+  onReplaced: (id: string) => void;
+  canReplace: () => boolean;
+}) {
   const s = view.student!;
   const idStudent =
     !isKeyIssued(s) || view.members.find((m) => m.id === s.accountId)?.email === null;
@@ -2090,6 +2223,17 @@ function StudentAdmin({
         </Field>
         <Button disabled={busy || view.maintenance || (!placement && !legacy)}>학적 저장</Button>
       </form>
+      <LegacyStudentReplacement
+        student={s}
+        member={view.members.find((m) => m.id === s.accountId)}
+        directoryRevision={view.directoryRevision}
+        visibleEntries={view.document?.entries.length ?? 0}
+        visibleFiles={view.document?.files.length ?? 0}
+        disabled={busy || view.maintenance}
+        run={run}
+        onReplaced={onReplaced}
+        canReplace={canReplace}
+      />
       {isKeyIssued(s) && s.status === "active" && (
         <div>
           <label>

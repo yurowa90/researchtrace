@@ -15,6 +15,7 @@ import {
   fetchGoogleResponse,
   GoogleResponseError,
   type GoogleResponsePhase,
+  type GoogleResponseReason,
 } from "./google-response";
 class TemporaryStorageError extends TraceError {}
 class OversizeStorageError extends TraceError {}
@@ -54,6 +55,15 @@ const loggedBridgeCodes = new Set([
   "FORBIDDEN",
   "GOOGLE_ERROR",
 ]);
+const loggedTransportReasons = new Set<GoogleResponseReason>([
+  "endpoint",
+  "status",
+  "location",
+  "loop",
+  "hop_limit",
+  "network",
+  "aborted",
+]);
 function reportFailure(
   operation: string,
   category: FailureCategory,
@@ -64,6 +74,8 @@ function reportFailure(
   code: unknown,
   phase: GoogleResponsePhase,
   redirectHops: number,
+  transportReason: GoogleResponseReason | null,
+  transportElapsedMs: number | null,
 ) {
   let finalHost: "script" | "content" | "other" | "unknown" = "unknown",
     finalPath: "exec" | "echo" | "other" | "unknown" = "unknown";
@@ -100,6 +112,8 @@ function reportFailure(
       redirected: redirectHops > 0 || response?.redirected === true,
       phase,
       redirectHops,
+      transportReason,
+      transportElapsedMs,
     }),
   );
 }
@@ -185,6 +199,8 @@ export class GoogleStore implements Store {
         bridgeCode: unknown = null;
       let phase: GoogleResponsePhase = "initial",
         redirectHops = 0;
+      let transportReason: GoogleResponseReason | null = null,
+        transportElapsedMs: number | null = null;
       try {
         // Fresh signing does not alter a commit's immutable ID or changes.
         // Both attempts share one total timeout, including response bodies.
@@ -206,6 +222,7 @@ export class GoogleStore implements Store {
         if (envelope.length > 32 * 1024 * 1024)
           throw new OversizeStorageError("요청을 더 작은 단위로 나누어 주세요.", 413);
         let text: string;
+        const transportStarted = Date.now();
         try {
           category = "transport";
           attempts++;
@@ -218,6 +235,9 @@ export class GoogleStore implements Store {
         } catch (error) {
           if (error instanceof TraceError) throw error;
           if (error instanceof GoogleResponseError) {
+            transportReason = loggedTransportReasons.has(error.reason) ? error.reason : null;
+            transportElapsedMs =
+              Number.isInteger(error.elapsedMs) && error.elapsedMs >= 0 ? error.elapsedMs : null;
             phase = error.phase;
             redirectHops = error.redirectHops;
             status = error.status;
@@ -225,6 +245,9 @@ export class GoogleStore implements Store {
               category = "format";
               throw requestFailed();
             }
+          } else {
+            transportReason = signal.aborted ? "aborted" : "network";
+            transportElapsedMs = Math.max(0, Math.round(Date.now() - transportStarted));
           }
           if (response && !response.ok && !retryableHttpStatus(response.status, phase)) {
             category = "http";
@@ -296,6 +319,8 @@ export class GoogleStore implements Store {
           bridgeCode,
           phase,
           redirectHops,
+          transportReason,
+          transportElapsedMs,
         );
         throw error;
       }

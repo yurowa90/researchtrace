@@ -1,4 +1,5 @@
 "use client";
+import { emptyValueLabel } from "@/lib/trace/record-extract/value-label";
 
 import {
   cloneElement,
@@ -25,6 +26,7 @@ import {
   type ReviewRating,
   type ReviewView,
 } from "@/lib/trace/review-model";
+import { ReviewRestore } from "./review-restore";
 import { RecordMap } from "./record-map";
 import { EvidenceDrawer } from "./review-evidence";
 import "./document-review.css";
@@ -36,18 +38,25 @@ type Props = {
   viewerId: string;
   archive?: boolean;
   disabled?: boolean;
-  DataManagement?: ComponentType<{ view: ReviewView; reload: () => Promise<void> }>;
+  DataManagement?: ComponentType<{
+    view: ReviewView;
+    reload: () => Promise<void>;
+    onDirty?: (dirty: boolean) => void;
+    disabled?: boolean;
+  }>;
   onDirty?: (dirty: boolean) => void;
 };
 type Draft = Pick<
   MockEvaluation,
   "status" | "dataRevision" | "ratings" | "summary" | "questions" | "nextSteps"
 > & { id?: string };
-type Tab = "overview" | "creative" | "subject" | "map" | "evaluation";
+type Tab = "overview" | "creative" | "subject" | "individual" | "behavior" | "map" | "evaluation";
 const tabs: { id: Tab; label: string }[] = [
   { id: "overview", label: "종합현황" },
   { id: "creative", label: "창체" },
   { id: "subject", label: "세특" },
+  { id: "individual", label: "개인별 세특" },
+  { id: "behavior", label: "행특" },
   { id: "map", label: "기록 지도" },
   { id: "evaluation", label: "평가·토론" },
 ];
@@ -163,7 +172,8 @@ function ReviewWorkspace({
   const [view, setView] = useState<ReviewView | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [mapVisited, setMapVisited] = useState(false),
-    [mapDirty, setMapDirty] = useState(false);
+    [mapDirty, setMapDirty] = useState(false),
+    [sheetDirty, setSheetDirty] = useState(false);
   const [evidence, setEvidence] = useState<{ revision: number; id: string } | null>(null);
   const openEvidence = useCallback(
     (revision: number, id: string) => setEvidence({ revision, id }),
@@ -193,7 +203,7 @@ function ReviewWorkspace({
     saving = useRef(false);
   const receipt = useRef<{ signature: string; id: string } | null>(null);
   const prefix = useId();
-  const unsaved = dirty || mapDirty || Boolean(commentBody.trim());
+  const unsaved = dirty || mapDirty || sheetDirty || Boolean(commentBody.trim());
   const load = useCallback(
     async (rebase = false) => {
       controller.current?.abort();
@@ -539,6 +549,23 @@ function ReviewWorkspace({
                 disabled={locked || oldDraft}
               />
             </div>
+            {(["individual", "behavior"] as const).map((kind) => (
+              <div
+                key={kind}
+                role="tabpanel"
+                id={`${prefix}-${kind}`}
+                aria-labelledby={`${prefix}-${kind}-tab`}
+                hidden={tab !== kind}
+              >
+                <Activities
+                  kind={kind}
+                  view={view}
+                  selected={selected}
+                  toggle={toggleEvidence}
+                  disabled={locked || oldDraft}
+                />
+              </div>
+            ))}
             <div
               role="tabpanel"
               id={`${prefix}-map`}
@@ -580,6 +607,7 @@ function ReviewWorkspace({
                           .filter((e) => e.authorId === view.viewer.id)
                           .map((e) => (
                             <option value={e.id} key={e.id}>
+                              {e.retracted ? "철회 근거 · " : ""}
                               {e.status === "shared" ? "공유" : "초안"} · 자료 v{e.dataRevision} ·{" "}
                               {when(e.updatedAt)}
                             </option>
@@ -590,6 +618,11 @@ function ReviewWorkspace({
                       새 평가 작성
                     </button>
                   </div>
+                  {view.evaluations.find((entry) => entry.id === draft.id)?.retracted && (
+                    <p className="review-alert">
+                      철회된 자료에 근거한 평가입니다. 재검토가 필요합니다.
+                    </p>
+                  )}
                   {oldDraft && (
                     <p className="review-alert">
                       이 평가는 이전 자료 v{draft.dataRevision}를 바탕으로 작성되었습니다. 원래
@@ -806,6 +839,11 @@ function ReviewWorkspace({
                                 {reviewCriteria.find((r) => r.id === c.criterionId)?.label ||
                                   "평가 전반"}
                               </p>
+                              {evaluation?.retracted && (
+                                <p className="review-alert">
+                                  철회된 자료에 근거한 평가의 토론입니다. 재검토가 필요합니다.
+                                </p>
+                              )}
                               <p className="review-prose">{c.body}</p>
                             </article>
                           );
@@ -820,8 +858,14 @@ function ReviewWorkspace({
               </section>
             </div>
             {view.viewer.role === "admin" && !view.readOnly && DataManagement && (
-              <DataManagement view={view} reload={reload} />
+              <DataManagement
+                view={view}
+                reload={reload}
+                onDirty={setSheetDirty}
+                disabled={locked}
+              />
             )}
+            <ReviewRestore key={view.student.id} view={view} reload={reload} />
             {evidence && (
               <EvidenceDrawer
                 key={`${evidence.revision}/${evidence.id}`}
@@ -911,7 +955,9 @@ function Activities({
       row.kind === kind &&
       (!gradeFilter || String(row.grade) === gradeFilter) &&
       (!textFilter ||
-        `${row.area} ${row.subject} ${row.subjectGroup} ${row.text}`.includes(textFilter)),
+        `${row.area} ${row.originalArea || ""} ${row.subject} ${row.subjectGroup} ${row.text}`.includes(
+          textFilter,
+        )),
   );
   const groups = new Map<string, ReviewActivity[]>();
   for (const row of rows) {
@@ -927,9 +973,19 @@ function Activities({
   }
   return (
     <section className="review-card">
-      <h3>{kind === "creative" ? "창의적 체험활동" : "세부능력 및 특기사항"}</h3>
+      <h3>
+        {kind === "creative"
+          ? "창의적 체험활동"
+          : kind === "individual"
+            ? "개인별 세부능력 및 특기사항"
+            : kind === "behavior"
+              ? "행동특성 및 종합의견"
+              : "세부능력 및 특기사항"}
+      </h3>
       <div className="review-filter-row">
-        <Field label={`${kind === "creative" ? "창체" : "세특"} 묶음 기준`}>
+        <Field
+          label={`${kind === "creative" ? "창체" : kind === "individual" ? "개인별 세특" : kind === "behavior" ? "행특" : "세특"} 묶음 기준`}
+        >
           <select value={group} onChange={(event) => setGroup(event.target.value)}>
             <option value="grade">학년별</option>
             {kind === "creative" ? (
@@ -942,7 +998,9 @@ function Activities({
             )}
           </select>
         </Field>
-        <Field label={`${kind === "creative" ? "창체" : "세특"} 학년`}>
+        <Field
+          label={`${kind === "creative" ? "창체" : kind === "individual" ? "개인별 세특" : kind === "behavior" ? "행특" : "세특"} 학년`}
+        >
           <select value={gradeFilter} onChange={(event) => setGradeFilter(event.target.value)}>
             <option value="">모든 학년</option>
             {[1, 2, 3].map((grade) => (
@@ -952,7 +1010,9 @@ function Activities({
             ))}
           </select>
         </Field>
-        <Field label={`${kind === "creative" ? "창체" : "세특"} 내용 검색`}>
+        <Field
+          label={`${kind === "creative" ? "창체" : kind === "individual" ? "개인별 세특" : kind === "behavior" ? "행특" : "세특"} 내용 검색`}
+        >
           <input
             value={textFilter}
             onChange={(event) => setTextFilter(event.target.value)}
@@ -975,15 +1035,41 @@ function Activities({
             {entries.map((row) => (
               <article className="review-activity" key={row.id}>
                 <div className="review-section-heading">
-                  <h5>{row.subject || row.area}</h5>
+                  <h5>
+                    {row.subject ||
+                      row.area ||
+                      (kind === "behavior"
+                        ? "행동특성 및 종합의견"
+                        : "개인별 세부능력 및 특기사항")}
+                  </h5>
                   <span>
-                    {row.grade}학년{row.semester ? ` ${row.semester}학기` : ""}
-                    {row.credits !== null ? ` · ${row.credits}학점` : ""}
+                    {row.grade}학년 ·{" "}
+                    {row.semester === null
+                      ? emptyValueLabel(row, "semester", "학기 구분 없음")
+                      : `${row.semester}학기`}{" "}
+                    ·{" "}
+                    {row.credits === null
+                      ? `학점·단위: ${emptyValueLabel(row, "credits", "미입력")}`
+                      : `${row.credits}학점`}
                   </span>
                 </div>
-                <p className="review-source">{row.subjectGroup || row.area}</p>
+                <p className="review-source">
+                  {row.subjectGroup || row.area}
+                  {row.originalArea ? ` · 원문 영역: ${row.originalArea}` : ""}
+                  {row.hours !== undefined
+                    ? ` · 이수시간: ${row.hours ?? emptyValueLabel(row, "hours")}`
+                    : ""}
+                </p>
                 <p className="review-prose">{row.text}</p>
-                <Source view={view} page={row.sourcePage} />
+                <Source
+                  view={view}
+                  page={
+                    row.sourceRef
+                      ?.map((source) => source.page)
+                      .filter((page, i, all) => all.indexOf(page) === i)
+                      .join(", ") || row.sourcePage
+                  }
+                />
                 <EvidenceLabel id={row.id} view={view} />
                 <EvidenceButton
                   id={row.id}
@@ -1011,16 +1097,33 @@ function Overview({
   disabled: boolean;
 }) {
   const [scope, setScope] = useState<GradeScope>("all"),
-    [scale, setScale] = useState<"rank9" | "rank5">("rank9");
+    [chosenScale, setScale] = useState<"rank9" | "rank5" | null>(null);
+  const availableScales = view.data.grades
+    .filter((row) => row.scale !== "achievement")
+    .map((row) => row.scale as "rank9" | "rank5");
+  const scale =
+    chosenScale && availableScales.includes(chosenScale)
+      ? chosenScale
+      : availableScales[0] || "rank9";
   const rows = view.data.grades.filter((row) => scope === "all" || row[scope]);
+  const averageExclusion = (row: GradeRow) =>
+    row.scale !== scale
+      ? "선택한 척도와 다름"
+      : row.rank === null
+        ? "등급 미기재"
+        : row.credits <= 0 ||
+            row.creditUnit === null ||
+            (row.valueStates?.credits !== undefined && row.valueStates.credits !== "value")
+          ? "학점·단위 미확인"
+          : row.valueStates?.rank !== undefined && row.valueStates.rank !== "value"
+            ? "등급 상태 미확인"
+            : "";
   const points = semesterLabels.map((_, index) => {
     const subjects = rows.filter(
       (row) =>
         row.grade === Math.floor(index / 2) + 1 &&
         row.semester === (index % 2) + 1 &&
-        row.scale === scale &&
-        row.rank !== null &&
-        row.credits > 0,
+        !averageExclusion(row),
     );
     const credits = subjects.reduce((sum, row) => sum + row.credits, 0);
     return {
@@ -1126,7 +1229,13 @@ function Overview({
                   <th>체계</th>
                   <th>등급 / 성취도</th>
                   <th>원점수</th>
+                  <th>과목평균</th>
+                  <th>표준편차</th>
+                  <th>수강자수</th>
+                  <th>성취도 분포</th>
+                  <th>학년도</th>
                   <th>원문 쪽수</th>
+                  <th>평균 산정</th>
                   <th>평가 연결</th>
                 </tr>
               </thead>
@@ -1141,7 +1250,14 @@ function Overview({
                       <br />
                       <strong>{row.subject}</strong>
                     </td>
-                    <td>{row.credits}</td>
+                    <td>
+                      {row.credits}{" "}
+                      {row.creditUnit === "unit"
+                        ? "단위"
+                        : row.creditUnit === "credit"
+                          ? "학점"
+                          : ""}
+                    </td>
                     <td>
                       {row.scale === "achievement"
                         ? "성취도"
@@ -1151,11 +1267,33 @@ function Overview({
                     </td>
                     <td>
                       {row.scale === "achievement"
-                        ? row.achievement || "미기재"
-                        : (row.rank ?? "미기재")}
+                        ? row.achievement || emptyValueLabel(row, "achievement", "미기재")
+                        : (row.rank ?? emptyValueLabel(row, "rank", "미기재"))}
                     </td>
-                    <td>{row.rawScore ?? "미기재"}</td>
-                    <td>{row.sourcePage || "미입력"}</td>
+                    <td>{row.rawScore ?? emptyValueLabel(row, "rawScore", "미기재")}</td>
+                    <td>{row.subjectMean ?? emptyValueLabel(row, "subjectMean", "미기재")}</td>
+                    <td>{row.stdDev ?? emptyValueLabel(row, "stdDev", "미산출")}</td>
+                    <td>
+                      {row.enrollmentCount ?? emptyValueLabel(row, "enrollmentCount", "미기재")}
+                    </td>
+                    <td>
+                      {row.achievementDistribution
+                        ? Object.entries(row.achievementDistribution)
+                            .map(([level, value]) => `${level}: ${value}%`)
+                            .join(" · ")
+                        : emptyValueLabel(row, "achievementDistribution")}
+                    </td>
+                    <td>{row.schoolYear ?? "미기재"}</td>
+                    <td>
+                      {row.sourceRef
+                        ?.map((source) => source.page)
+                        .filter((page, i, all) => all.indexOf(page) === i)
+                        .join(", ") ||
+                        row.sourcePage ||
+                        "미입력"}
+                      <EvidenceLabel id={row.id} view={view} />
+                    </td>
+                    <td>{averageExclusion(row) ? `제외 · ${averageExclusion(row)}` : "포함"}</td>
                     <td>
                       <EvidenceButton
                         id={row.id}
@@ -1200,13 +1338,13 @@ function Overview({
                 {view.data.attendance.map((row) => (
                   <tr key={row.grade}>
                     <th>{row.grade}학년</th>
-                    <td>{row.schoolDays ?? "미기재"}</td>
-                    <td>{row.illness}</td>
-                    <td>{row.unexcused}</td>
-                    <td>{row.other}</td>
-                    <td>{row.late}</td>
-                    <td>{row.early}</td>
-                    <td>{row.missed}</td>
+                    <td>{row.schoolDays ?? emptyValueLabel(row, "schoolDays", "미기재")}</td>
+                    <td>{row.illness ?? emptyValueLabel(row, "illness", "미기재")}</td>
+                    <td>{row.unexcused ?? emptyValueLabel(row, "unexcused", "미기재")}</td>
+                    <td>{row.other ?? emptyValueLabel(row, "other", "미기재")}</td>
+                    <td>{row.late ?? emptyValueLabel(row, "late", "미기재")}</td>
+                    <td>{row.early ?? emptyValueLabel(row, "early", "미기재")}</td>
+                    <td>{row.missed ?? emptyValueLabel(row, "missed", "미기재")}</td>
                     <td className="review-prose">{row.note || "—"}</td>
                   </tr>
                 ))}
@@ -1214,6 +1352,41 @@ function Overview({
             </table>
           </div>
         )}
+        {view.data.attendance
+          .filter((row) => row.byReason)
+          .map((row) => (
+            <div className="review-table-wrap" key={row.grade}>
+              <table>
+                <caption>
+                  {row.grade}학년 사유별 출결 · 원문{" "}
+                  {row.sourceRef
+                    ?.map((ref) => ref.page)
+                    .filter((page, i, all) => all.indexOf(page) === i)
+                    .join(", ") || "쪽수 미기재"}
+                </caption>
+                <thead>
+                  <tr>
+                    <th>항목</th>
+                    <th>질병</th>
+                    <th>미인정</th>
+                    <th>기타</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(["absence", "late", "early", "missed"] as const).map((kind) => (
+                    <tr key={kind}>
+                      <th>
+                        {{ absence: "결석", late: "지각", early: "조퇴", missed: "결과" }[kind]}
+                      </th>
+                      <td>{row.byReason![kind].illness ?? "미기재"}</td>
+                      <td>{row.byReason![kind].unexcused ?? "미기재"}</td>
+                      <td>{row.byReason![kind].other ?? "미기재"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
       </section>
     </>
   );
@@ -1552,7 +1725,10 @@ function Benchmarks({
 function EvaluationComparison({ view }: { view: ReviewView }) {
   const shared = view.evaluations.filter((e) => e.status === "shared");
   const eligible = shared.filter(
-    (e) => e.dataRevision === view.dataRevision && e.templateVersion === reviewTemplateVersion,
+    (e) =>
+      !e.retracted &&
+      e.dataRevision === view.dataRevision &&
+      e.templateVersion === reviewTemplateVersion,
   );
   return (
     <section className="review-card">
@@ -1610,15 +1786,22 @@ function EvaluationComparison({ view }: { view: ReviewView }) {
           </table>
         </div>
       )}
+      {shared.some((evaluation) => evaluation.retracted) && (
+        <p className="review-alert">철회된 자료에 근거한 평가입니다. 재검토가 필요합니다.</p>
+      )}
       <div className="review-shared-list">
         {shared.map((e) => (
           <details key={e.id}>
             <summary>
               {e.authorName} · 자료 v{e.dataRevision} · {when(e.updatedAt)}
+              {e.retracted ? " · 철회 근거 · 재검토 필요" : ""}
               {e.dataRevision !== view.dataRevision || e.templateVersion !== reviewTemplateVersion
                 ? " · 비교 제외 (이전 자료 또는 기준)"
                 : " · 공유 평가"}
             </summary>
+            {e.retracted && (
+              <p className="review-alert">철회된 자료에 근거한 평가입니다. 재검토가 필요합니다.</p>
+            )}
             {e.ratings.map((r) => (
               <div key={r.criterionId}>
                 <h4>

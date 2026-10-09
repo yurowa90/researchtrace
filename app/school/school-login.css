@@ -272,7 +272,7 @@
 }
 .trace-google-button[aria-disabled="true"] {
   opacity: 0.5;
-  cursor: wait;
+  cursor: not-allowed;
 }
 .trace-login-account-note {
   font-size: 10px;
@@ -281,15 +281,11 @@
   text-align: center;
   margin: 8px 0 22px !important;
 }
-.trace-login-pending {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #f5f8f5;
+.trace-login-guidance {
   color: #6b7e71;
   font-size: 11px;
   line-height: 1.75;
   margin: 0 0 13px !important;
-  border: 1px solid #e6ede7;
 }
 .trace-login .trace-field {
   margin: 12px 0;

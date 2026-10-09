@@ -57,8 +57,12 @@ async function setup() {
   const review = new ReviewService(f.store, f.secret),
     evidence = new EvidenceService(f.store),
     sid = student.student.id;
-  const save = (revision, value = data()) =>
-    review.write(f.admin.id, randomUUID(), sid, "saveData", { revision, data: value });
+  const save = (revision, value = data(), confirmations = {}) =>
+    review.write(f.admin.id, randomUUID(), sid, "saveData", {
+      revision,
+      data: value,
+      ...confirmations,
+    });
   await save(0);
   return { ...f, student, other, teacher, review, evidence, sid, save };
 }
@@ -98,7 +102,7 @@ test("historical evidence never resolves the same row ID against the current ver
   assert.equal(historical.currentRevision, 2);
   assert.equal(current.row.text, "현재 가상 기록");
   assert.equal(current.sourceVersion, "v2");
-  await f.save(2, { ...data("v3"), activities: [] });
+  await f.save(2, { ...data("v3"), activities: [] }, { clearKinds: ["activities"] });
   assert.equal(
     (await f.evidence.view(f.teacher.account, f.sid, 1, "activity-a")).row.text,
     historical.row.text,
