@@ -15,9 +15,14 @@ const readFailures = {
   integrity: "PDF 판본을 확인하지 못했습니다. 브라우저와 파일 연결을 확인하세요. [PDF_INTEGRITY]",
   module:
     "PDF 처리 모듈을 불러오지 못했습니다. 사이트 파일 연결과 브라우저를 확인하세요. [PDF_MODULE]",
-  open: "PDF 파일을 해석하지 못했습니다. 암호·파일 손상을 확인하거나 CSV 양식을 이용하세요. [PDF_OPEN]",
-  text: "PDF 글자층을 읽는 중 실패했습니다. 스캔본·지원하지 않는 서식은 CSV 양식으로 입력하세요. [PDF_TEXT]",
+  open: "PDF 문서를 여는 중 실패했습니다. 파일 연결과 PDF 처리 모듈을 확인하거나 CSV 양식을 이용하세요. [PDF_OPEN]",
+  text: "PDF 글자층을 읽는 중 실패했습니다. PDF 처리 모듈과 글자층을 확인하거나 CSV 양식을 이용하세요. [PDF_TEXT]",
   parse: "PDF 구조를 분석하지 못했습니다. CSV 양식으로 입력하세요. [PDF_PARSE]",
+};
+const stoppedReads = {
+  cancel: "추출 작업이 취소되었습니다. 추출을 다시 시작하세요. [PDF_CANCELLED]",
+  timeout: "PDF 읽기 제한 시간을 넘었습니다. 잠시 뒤 추출을 다시 시작하세요. [PDF_TIMEOUT]",
+  password: "암호가 필요한 PDF는 자동 추출하지 않습니다. CSV 양식을 이용하세요. [PDF_PASSWORD]",
 };
 export type BrowserRecordSession = {
   read(
@@ -34,13 +39,15 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
   let rendering: RenderTask | undefined;
   let renderGeneration = 0;
   let disposed = false;
+  let stopReason: keyof typeof stoppedReads | undefined;
   let readStarted = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const check = () => {
     if (disposed || controller.signal.aborted)
       throw new BrowserRecordError("추출 작업이 취소되거나 제한 시간을 넘었습니다.");
   };
-  async function destroy() {
+  async function destroy(reason: keyof typeof stoppedReads = "cancel") {
+    if (!disposed) stopReason = reason;
     disposed = true;
     renderGeneration++;
     controller.abort();
@@ -60,7 +67,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
         );
       readStarted = true;
       let stage: keyof typeof readFailures = "fetch";
-      timer = setTimeout(() => void destroy(), 60_000);
+      timer = setTimeout(() => void destroy("timeout"), 60_000);
       try {
         if (
           !Number.isSafeInteger(file.bytes) ||
@@ -137,7 +144,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
         };
         stage = "open";
         task = pdfjs.getDocument(options);
-        task.onPassword = () => void destroy();
+        task.onPassword = () => void destroy("password");
         document = await task.promise;
         check();
         if (document.numPages > 40)
@@ -203,8 +210,11 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
         clearTimeout(timer);
         return { ...result, diagnostics };
       } catch (problem) {
-        const message =
-          problem instanceof BrowserRecordError ? problem.message : readFailures[stage];
+        const message = stopReason
+          ? stoppedReads[stopReason]
+          : problem instanceof BrowserRecordError
+            ? problem.message
+            : readFailures[stage];
         await destroy();
         throw new BrowserRecordError(message);
       }

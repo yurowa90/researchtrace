@@ -92,6 +92,56 @@ test("disposed PDF sessions never reopen a file request", async (t) => {
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test("PDF integrity exceptions expose only their fixed stage code", async (t) => {
+  const { context, file } = fixture();
+  const bytes = new TextEncoder().encode("%PDF-TEST_ONLY");
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(bytes, {
+        headers: { "Content-Type": "application/pdf" },
+      }),
+  );
+  t.mock.method(crypto.subtle, "digest", async () => {
+    throw new Error("TEST_ONLY_PRIVATE_HASH_ERROR");
+  });
+  const session = browserRecordSession(context.studentId, { ...file, bytes: bytes.length });
+  await assert.rejects(session.read(context), (error) => {
+    assert.deepEqual(error.message.match(/PDF_[A-Z]+/g), ["PDF_INTEGRITY"]);
+    assert.equal(error.message.includes("TEST_ONLY_PRIVATE_HASH_ERROR"), false);
+    return true;
+  });
+});
+
+for (const timedOut of [false, true]) {
+  test(`PDF ${timedOut ? "timeout" : "cancellation"} takes precedence over transport failure`, async (t) => {
+    const { context, file } = fixture();
+    if (timedOut) t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.mock.method(
+      globalThis,
+      "fetch",
+      (_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("TEST_ONLY_PRIVATE_ABORT")), {
+            once: true,
+          });
+        }),
+    );
+    const session = browserRecordSession(context.studentId, file);
+    const rejected = assert.rejects(session.read(context), (error) => {
+      assert.deepEqual(error.message.match(/PDF_[A-Z]+/g), [
+        timedOut ? "PDF_TIMEOUT" : "PDF_CANCELLED",
+      ]);
+      assert.equal(error.message.includes("TEST_ONLY_PRIVATE_ABORT"), false);
+      return true;
+    });
+    if (timedOut) t.mock.timers.tick(60_000);
+    else await session.destroy();
+    await rejected;
+  });
+}
+
 test("PDF client stops an oversized stream and cancels the reader", async (t) => {
   const { context, file } = fixture();
   let cancelled = false;
