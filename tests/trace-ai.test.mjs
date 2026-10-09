@@ -26,16 +26,26 @@ function mock(response) {
   };
   return { calls, fetcher };
 }
-async function safeFailure(response, status) {
+async function safeFailure(response, status, provider = "openai") {
+  const model = provider === "openai" ? "gpt-6-luna" : "synthetic-gemini";
   const { calls, fetcher } = mock(response);
-  await assert.rejects(personalAI(input(), fetcher), (error) => {
+  await assert.rejects(personalAI(input(model, provider), fetcher), (error) => {
     assert.equal(error.status, status);
     for (const value of [key, prompt, "private-provider-detail"])
       assert.equal(error.message.includes(value), false);
     return true;
   });
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].body.model, "gpt-6-luna");
+  if (provider === "openai") assert.equal(calls[0].body.model, model);
+  else {
+    assert.equal(
+      calls[0].url,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    );
+    assert.equal(calls[0].init.headers.Authorization, undefined);
+    assert.equal(calls[0].init.headers["x-goog-api-key"], key);
+    assert.deepEqual(calls[0].body.contents, [{ role: "user", parts: [{ text: prompt }] }]);
+  }
 }
 
 test("GPT-6 presets explicitly use low effort and a bounded output budget", async () => {
@@ -126,20 +136,34 @@ test("reasoning content is not exposed and complete text blocks retain order", a
   assert.deepEqual(await personalAI(input(), fetcher), { answer: "질문\n개선\n확인" });
 });
 test("upstream errors are classified without retry or leaking provider bodies", async () => {
-  for (const [upstream, expected] of [
-    [400, 400],
-    [401, 400],
-    [403, 400],
-    [429, 429],
-    [500, 502],
-    [503, 502],
-    [302, 400],
-    [307, 400],
+  for (const provider of ["openai", "gemini"])
+    for (const [upstream, expected] of [
+      [400, 400],
+      [401, 400],
+      [403, 400],
+      [429, 429],
+      [500, 502],
+      [503, 502],
+      [302, 400],
+      [307, 400],
+    ])
+      await safeFailure(
+        () => new Response(key + prompt + "private-provider-detail", { status: upstream }),
+        expected,
+        provider,
+      );
+});
+test("Gemini invalid JSON is rejected without reflecting private details or retrying", async () => {
+  await safeFailure(() => new Response(key + prompt + "private-provider-detail"), 502, "gemini");
+});
+test("Gemini absent and whitespace-only output are safe failures, never empty successes", async () => {
+  for (const response of [
+    {},
+    { candidates: [] },
+    { candidates: [{ content: { parts: [] } }] },
+    { candidates: [{ content: { parts: [{ text: "  \n" }] } }] },
   ])
-    await safeFailure(
-      () => new Response(key + prompt + "private-provider-detail", { status: upstream }),
-      expected,
-    );
+    await safeFailure(response, 502, "gemini");
 });
 test("invalid, oversized, or broken response bodies have safe errors", async () => {
   for (const response of [

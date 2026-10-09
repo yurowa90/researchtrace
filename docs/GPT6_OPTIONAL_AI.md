@@ -52,8 +52,37 @@
 
 ## 2026-10-09 main 통합 기록
 
-- 기준은 AI 브랜치 `f6304e7`와 동결 main `d479522`다. rebase·강제 push 없이 로컬 일반 merge로 로그인·PDF 추출·명부 교체와 통합한다. 날짜별 운영 증거와 실제 모델 평가 대기 상태를 보존했다.
+- 기준은 AI 브랜치 `f6304e7`와 동결 main `d479522`다. rebase·강제 push 없이 로컬 일반 merge `a150f65`로 로그인·PDF 추출·명부 교체와 통합했다. 날짜별 운영 증거와 실제 모델 평가 대기 상태를 보존했다.
 - 충돌 파일은 `docs/DEVELOPMENT_HANDOFF.md`와 `tests/browser/school.test.mjs` 두 건이다. main의 학교 브라우저 테스트 본문을 그대로 유지하고 기존 AI 통합 사례를 함께 남겼다. 선택형 AI 컴포넌트·서버 가드·전용 테스트는 `f6304e7`과 동일하다.
 - Node 24.19.0 / pnpm 11.25.0에서 frozen-lockfile 설치, 관련 서버 289/289와 선택형 AI 브라우저 6/6이 통과했다. 학교 대상 검사 30건 중 1건은 checkout의 생성 PDF.js 파일 부재로 실패했으며, 기존 `prepare-pdfjs-assets.mjs` 실행 후 해당 사례 1/1 재검사 PASS다. 제품 코드나 의존성 선언을 추가로 변경하지 않았다.
 - 이름 필터가 전용 UI 테스트와 일치하지 않아 준비 서버만 남긴 첫 검사 실행은 중단했다. 전용 UI 파일을 전체 실행하고 학교 대상 검사를 분리해 위 결과를 얻었다. 이 중단·산출물 준비 전 실패를 통과 기록에서 숨기지 않는다.
-- 통합 커밋에서 새로 실행하는 `pnpm check:release`의 결과와 HEAD는 총괄 인계 보고서에 기록한다. 이전 CI·Opus 검토는 10월 6일 증거이며 새 통합 HEAD의 원격 CI·독립 검토를 대신하지 않는다. 이번 작업에서는 모델·실자료·운영 API를 호출하거나 push·배포하지 않았다.
+- 고정 merge HEAD `a150f65`에서 새로 실행한 `fnm exec --using=.node-version pnpm check:release`는 exit 0이다. 서버 1511/1511·브라우저 117/117, lint·format·typecheck·레거시/Google/D1 빌드·Google/D1 산출물 검사 모두 PASS다. 초기 PDF.js 산출물 부재 사례도 전체 검사에서 PASS다. 이는 `a150f65`의 로컬 결과이며 아래 후속 HEAD의 전체 원격 CI와 구분한다.
+- 총괄이 제공한 공식 Claude Opus 5.5 high 최종 통합 검토(`a150f65` vs `d479522`)는 **소스 PASS**, 차단 결함 없음이다. 최종 통합 메시지의 실제 모델 ID는 `claude-opus-5-5`다. 검토 당시 전체 release는 진행 중이었으며 검토자의 판정은 소스에 한정된다. 이전 10월 6일 검토·CI와 별도이며 실제 API 품질·운영 배포 승인을 뜻하지 않는다.
+
+## 2026-10-09 비차단 검증 보완
+
+- 공식 Opus의 LOW 두 건을 수용해 Gemini의 429·5xx·깨진 JSON·빈 출력 검사와 실제 학교 포털의 429·502·503 오류 검사, 실제 AI route의 상태 전달 검사를 보강했다. 제품 소스·의존성·운영 설정은 변경하지 않았다.
+- 학교 포털 검사는 실제 `run`/`post`/`api`와 `personalAI`에 가상 제공자 응답을 연결한다. 매 실패 전에 성공 답변을 표시하고 실패 뒤 이전 답변·키·동의 초기화, 로그인 유지, HTTP 상태·안전한 오류 문구와 가상 시간 90초 동안 요청 1건만 발생함을 단언한다. 실제 route의 인증·상태 전달은 별도 서버 검사에서 signed GoogleStore 가상 harness와 함께 확인한다. 브라우저의 intercepted 응답을 실제 route 왕복이라고 부르지 않는다.
+- INFO 두 건은 전체 파일로 확인했다. `portal.tsx`의 `field`는 자료 등록·명부·그룹·학적 폼에서 계속 사용되고, `school.test.mjs`에는 `mkdir`/`resolve` import가 있다. 확인 과정에서 제품 변경은 필요하지 않았다.
+- 새 검사 명령·정확한 건수는 아래 기록과 총괄 인계 보고서를 따른다. `a150f65`의 전체 release를 불필요하게 반복하지 않으며, 최종 후속 HEAD 전체 원격 CI는 총괄의 push 후 대기·확인한다. 실제 모델 평가 전까지 PR #24 draft를 유지한다.
+
+다음은 이번 후속 트리에서 새로 실행한 결과다. Node 24.19.0 / pnpm 11.25.0을 사용했으며 브라우저 검사는 순차 실행했다.
+
+| 정확한 실행 명령 | 결과 |
+|---|---|
+| `fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-ai.test.mjs tests/trace-ai-routes.test.mjs tests/trace-school.test.mjs` | exit 0, 42/42 PASS(AI 12·route 6·기존 학교 24) |
+| `fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='school portal connects reviewed GPT-6' tests/browser/school.test.mjs` | exit 0, 학교 통합 1/1 PASS, 429·502·503 각 상태의 실패·자동 재시도 없음 |
+| `fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/optional-ai.test.mjs` | exit 0, 전용 UI 6/6 PASS |
+| `fnm exec --using=.node-version pnpm lint` | exit 0 |
+| `fnm exec --using=.node-version pnpm format:check` | exit 0 |
+| `fnm exec --using=.node-version pnpm typecheck` | exit 0 |
+
+새 후속 트리에서 전체 release·빌드는 다시 실행하지 않았다. 위 대상 검사와 `a150f65`의 전체 로컬 PASS, 후속 최종 HEAD의 원격 CI를 각각 구분한다. 원격 push·CI 확인은 총괄 담당이며 이 기록 시점에는 대기 중이다.
+
+### 운영 검증과 모델 평가의 구분
+
+총괄 조정 결론은 공식 Opus 최종 통합 검토에서 원문과 일치하는 것으로 대조됐다. 이번 승인된 실자료 범위는 지정 한 학급 25건이며 다른 학년·교육과정(2015/2022)·서식은 E-8 전체 완료 판정에서 미검증으로 남긴다. 범위를 자동 확대하거나 학년별 표본 요구를 대체했다고 기록하지 않는다. 미지원 서식은 CSV/수기 입력을 안내하고 내용 없는 진단으로 가상 회귀를 준비한다.
+
+첫 저장을 빈 상태로 되돌릴 수 없는 것은 알려진 한계이며 새 승인 관문이 아니다. 각 학생의 기존 판본 유무를 확인하고 실제 오류가 있으면 교사 제공을 보류한 뒤 원문 대조 후 새 판본으로 정정한다. 자동 삭제·빈 판본 생성·학교 전체 복원은 대안으로 쓰지 않는다. 새 판본 정정은 이전 판본의 철회 표시를 남기지 않는다는 한계를 E-9 되돌리기 계획에 기록한다.
+
+다음 운영 순서는 1건 원문-추출-검수-반영-재조회 왕복 후 같은 범위의 나머지 건, 실제 역할별 허용/거부, 허용된 코드·수치로 Google 간헐 응답과 같은 작업 재개 검증이다. 이 후속 로컬 작업에서 실행한 것이 아니며 원문값·식별자를 일반 협업 보고서에 싣지 않는다. 가상 40건의 유료 모델 품질·비용 평가는 별도 AI-1 트랙이고 운영 자료 검수나 교사 제공 판정과 묶지 않는다.
