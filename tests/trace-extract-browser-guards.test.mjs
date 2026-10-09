@@ -28,9 +28,44 @@ test("PDF client shows only fixed errors even when a transport error contains Ko
   await assert.rejects(session.read(context), (error) => {
     assert.equal(error.message.includes(canary), false);
     assert.ok(error.message.includes("CSV"));
+    assert.ok(error.message.includes("PDF_FETCH"));
     return true;
   });
   await session.destroy();
+});
+
+test("PDF module loading failure is distinct from an unreadable document and leaks no exception", async (t) => {
+  const { context, file } = fixture();
+  const bytes = new TextEncoder().encode("%PDF-TEST_ONLY");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const sha256 = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(bytes, {
+        headers: { "Content-Type": "application/pdf" },
+      }),
+  );
+  const priorWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      get location() {
+        throw new Error("TEST_ONLY_PRIVATE_MODULE_EXCEPTION");
+      },
+    },
+  });
+  t.after(() => {
+    if (priorWindow) Object.defineProperty(globalThis, "window", priorWindow);
+    else delete globalThis.window;
+  });
+  const session = browserRecordSession(context.studentId, { ...file, bytes: bytes.length, sha256 });
+  await assert.rejects(session.read(context), (error) => {
+    assert.ok(error.message.includes("PDF_MODULE"));
+    assert.equal(error.message.includes("TEST_ONLY_PRIVATE_MODULE_EXCEPTION"), false);
+    return true;
+  });
 });
 
 test("PDF client rejects zero-sized or oversized metadata without starting a request", async (t) => {
@@ -56,6 +91,56 @@ test("disposed PDF sessions never reopen a file request", async (t) => {
   await assert.rejects(session.read(context));
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test("PDF integrity exceptions expose only their fixed stage code", async (t) => {
+  const { context, file } = fixture();
+  const bytes = new TextEncoder().encode("%PDF-TEST_ONLY");
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(bytes, {
+        headers: { "Content-Type": "application/pdf" },
+      }),
+  );
+  t.mock.method(crypto.subtle, "digest", async () => {
+    throw new Error("TEST_ONLY_PRIVATE_HASH_ERROR");
+  });
+  const session = browserRecordSession(context.studentId, { ...file, bytes: bytes.length });
+  await assert.rejects(session.read(context), (error) => {
+    assert.deepEqual(error.message.match(/PDF_[A-Z]+/g), ["PDF_INTEGRITY"]);
+    assert.equal(error.message.includes("TEST_ONLY_PRIVATE_HASH_ERROR"), false);
+    return true;
+  });
+});
+
+for (const timedOut of [false, true]) {
+  test(`PDF ${timedOut ? "timeout" : "cancellation"} takes precedence over transport failure`, async (t) => {
+    const { context, file } = fixture();
+    if (timedOut) t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.mock.method(
+      globalThis,
+      "fetch",
+      (_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(new Error("TEST_ONLY_PRIVATE_ABORT")), {
+            once: true,
+          });
+        }),
+    );
+    const session = browserRecordSession(context.studentId, file);
+    const rejected = assert.rejects(session.read(context), (error) => {
+      assert.deepEqual(error.message.match(/PDF_[A-Z]+/g), [
+        timedOut ? "PDF_TIMEOUT" : "PDF_CANCELLED",
+      ]);
+      assert.equal(error.message.includes("TEST_ONLY_PRIVATE_ABORT"), false);
+      return true;
+    });
+    if (timedOut) t.mock.timers.tick(60_000);
+    else await session.destroy();
+    await rejected;
+  });
+}
 
 test("PDF client stops an oversized stream and cancels the reader", async (t) => {
   const { context, file } = fixture();

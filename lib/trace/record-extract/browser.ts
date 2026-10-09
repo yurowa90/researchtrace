@@ -9,6 +9,21 @@ const assets = "/trace-pdfjs/6.3.289/";
 const fallback =
   "PDF 글자층을 읽지 못했습니다. 암호·스캔본·지원하지 않는 서식은 CSV 양식으로 입력하세요.";
 class BrowserRecordError extends Error {}
+const readFailures = {
+  fetch:
+    "PDF를 가져오는 중 연결이 끊겼습니다. 잠시 뒤 추출을 다시 시작하거나 CSV 양식을 이용하세요. [PDF_FETCH]",
+  integrity: "PDF 판본을 확인하지 못했습니다. 브라우저와 파일 연결을 확인하세요. [PDF_INTEGRITY]",
+  module:
+    "PDF 처리 모듈을 불러오지 못했습니다. 사이트 파일 연결과 브라우저를 확인하세요. [PDF_MODULE]",
+  open: "PDF 문서를 여는 중 실패했습니다. 파일 연결과 PDF 처리 모듈을 확인하거나 CSV 양식을 이용하세요. [PDF_OPEN]",
+  text: "PDF 글자층을 읽는 중 실패했습니다. PDF 처리 모듈과 글자층을 확인하거나 CSV 양식을 이용하세요. [PDF_TEXT]",
+  parse: "PDF 구조를 분석하지 못했습니다. CSV 양식으로 입력하세요. [PDF_PARSE]",
+};
+const stoppedReads = {
+  cancel: "추출 작업이 취소되었습니다. 추출을 다시 시작하세요. [PDF_CANCELLED]",
+  timeout: "PDF 읽기 제한 시간을 넘었습니다. 잠시 뒤 추출을 다시 시작하세요. [PDF_TIMEOUT]",
+  password: "암호가 필요한 PDF는 자동 추출하지 않습니다. CSV 양식을 이용하세요. [PDF_PASSWORD]",
+};
 export type BrowserRecordSession = {
   read(
     context: ParseContext,
@@ -24,13 +39,15 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
   let rendering: RenderTask | undefined;
   let renderGeneration = 0;
   let disposed = false;
+  let stopReason: keyof typeof stoppedReads | undefined;
   let readStarted = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const check = () => {
     if (disposed || controller.signal.aborted)
       throw new BrowserRecordError("추출 작업이 취소되거나 제한 시간을 넘었습니다.");
   };
-  async function destroy() {
+  async function destroy(reason: keyof typeof stoppedReads = "cancel") {
+    if (!disposed) stopReason = reason;
     disposed = true;
     renderGeneration++;
     controller.abort();
@@ -49,7 +66,8 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           "PDF 읽기는 세션당 한 번만 가능합니다. 추출을 다시 시작하세요.",
         );
       readStarted = true;
-      timer = setTimeout(() => void destroy(), 60_000);
+      let stage: keyof typeof readFailures = "fetch";
+      timer = setTimeout(() => void destroy("timeout"), 60_000);
       try {
         if (
           !Number.isSafeInteger(file.bytes) ||
@@ -100,11 +118,13 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           throw new BrowserRecordError(
             "연결된 PDF의 크기나 형식이 변경되었습니다. 목록을 새로 불러오세요.",
           );
+        stage = "integrity";
         const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
         const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
         if (file.sha256 !== base64url(digest) && file.sha256 !== hex)
           throw new BrowserRecordError("연결된 PDF 판본이 변경되었습니다. 목록을 새로 불러오세요.");
         check();
+        stage = "module";
         const moduleUrl = new URL(assets + "pdf.mjs", window.location.origin).href;
         const pdfjs = (await import(/* @vite-ignore */ moduleUrl)) as typeof import("pdfjs-dist");
         check();
@@ -122,12 +142,14 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           wasmUrl: assets + "wasm/",
           iccUrl: assets + "iccs/",
         };
+        stage = "open";
         task = pdfjs.getDocument(options);
-        task.onPassword = () => void destroy();
+        task.onPassword = () => void destroy("password");
         document = await task.promise;
         check();
         if (document.numPages > 40)
           throw new BrowserRecordError("추출은 최대 40쪽까지 지원합니다. CSV 양식을 이용하세요.");
+        stage = "text";
         const pages: TextPage[] = [];
         let itemCount = 0;
         const imageOperators = new Set([
@@ -180,6 +202,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
             }),
           });
         }
+        stage = "parse";
         const result = parseRecord(pages, context);
         const diagnostics = buildDiagnostics(pages, result);
         pages.length = 0;
@@ -187,7 +210,11 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
         clearTimeout(timer);
         return { ...result, diagnostics };
       } catch (problem) {
-        const message = problem instanceof BrowserRecordError ? problem.message : fallback;
+        const message = stopReason
+          ? stoppedReads[stopReason]
+          : problem instanceof BrowserRecordError
+            ? problem.message
+            : readFailures[stage];
         await destroy();
         throw new BrowserRecordError(message);
       }
