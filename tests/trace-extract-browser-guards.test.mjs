@@ -28,9 +28,44 @@ test("PDF client shows only fixed errors even when a transport error contains Ko
   await assert.rejects(session.read(context), (error) => {
     assert.equal(error.message.includes(canary), false);
     assert.ok(error.message.includes("CSV"));
+    assert.ok(error.message.includes("PDF_FETCH"));
     return true;
   });
   await session.destroy();
+});
+
+test("PDF module loading failure is distinct from an unreadable document and leaks no exception", async (t) => {
+  const { context, file } = fixture();
+  const bytes = new TextEncoder().encode("%PDF-TEST_ONLY");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const sha256 = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(bytes, {
+        headers: { "Content-Type": "application/pdf" },
+      }),
+  );
+  const priorWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      get location() {
+        throw new Error("TEST_ONLY_PRIVATE_MODULE_EXCEPTION");
+      },
+    },
+  });
+  t.after(() => {
+    if (priorWindow) Object.defineProperty(globalThis, "window", priorWindow);
+    else delete globalThis.window;
+  });
+  const session = browserRecordSession(context.studentId, { ...file, bytes: bytes.length, sha256 });
+  await assert.rejects(session.read(context), (error) => {
+    assert.ok(error.message.includes("PDF_MODULE"));
+    assert.equal(error.message.includes("TEST_ONLY_PRIVATE_MODULE_EXCEPTION"), false);
+    return true;
+  });
 });
 
 test("PDF client rejects zero-sized or oversized metadata without starting a request", async (t) => {
