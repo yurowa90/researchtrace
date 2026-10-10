@@ -82,6 +82,9 @@ export type Directory = {
   backupId?: string;
 };
 export type Entry = {
+  feedbackPublication?: "draft" | "published" | "withdrawn";
+  feedbackPublishedAt?: string;
+  feedbackPolicyVersion?: 2;
   references?: { id: string; number: number }[];
   id: string;
   kind: EntryKind;

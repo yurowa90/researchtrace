@@ -46,6 +46,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const recordSchema = z
   .object({
     references: z.array(citationSchema).max(10).optional(),
+    feedbackPublication: z.enum(["draft", "published", "withdrawn"]).optional(),
     id: idSchema.optional(),
     studentId: idSchema,
     revision: z.number().int().nonnegative(),
@@ -145,6 +146,23 @@ const summarize = (entry: Entry) => {
   void body;
   return summary;
 };
+function studentEntry(entry: Entry): Entry {
+  if (entry.kind !== "feedback") return entry;
+  const at = entry.feedbackPublishedAt || entry.updatedAt;
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    title: entry.title,
+    body: entry.body,
+    authorName: entry.authorName,
+    authorId: "",
+    sharedWith: [],
+    year: entry.year,
+    revision: 1,
+    createdAt: at,
+    updatedAt: at,
+  };
+}
 export class SchoolService {
   store: Store;
   secret: string;
@@ -182,6 +200,14 @@ export class SchoolService {
     archive = false,
     directory?: Versioned<Directory>,
   ) {
+    const account = await this.store.get<Account>("account/" + actor.id);
+    if (!account.value?.active)
+      throw new TraceError(
+        studentId ? "자료를 찾을 수 없습니다." : "로그인이 필요합니다.",
+        studentId ? 404 : 401,
+      );
+    if (account.value.credentialVersion !== actor.credentialVersion) throw new Conflict();
+    actor = account.value;
     const d = await this.scopedDirectory(actor, archive, directory);
     // An administrator reviewing a student sees only that student's projection.
     let viewer = actor;
@@ -197,13 +223,17 @@ export class SchoolService {
       viewer = teacher.value;
     }
     const readOnly = viewer !== actor;
-    if (!studentId)
+    if (!studentId) {
+      const fresh = await this.store.getMany([account.key, "directory"]);
+      if (fresh[0].revision !== account.revision || fresh[1].revision !== d.revision)
+        throw new Conflict();
       return {
         viewer: memberOf(actor),
         ...publicDirectory(viewer, d.value),
-        directoryRevision: d.revision,
+        directoryRevision: viewer.role === "student" ? 0 : d.revision,
         readOnly,
       };
+    }
     const student = requireStudent(viewer, studentId, d.value);
     const doc = await this.store.get<StudentDocument>(studentKey(student));
     const data = doc.value || emptyStudent();
@@ -221,17 +251,22 @@ export class SchoolService {
         e.id !== summary.id ||
         e.revision !== summary.revision ||
         e.kind !== summary.kind ||
+        e.feedbackPublication !== summary.feedbackPublication ||
+        e.feedbackPolicyVersion !== summary.feedbackPolicyVersion ||
         !canReadEntry(viewer, e, student, d.value)
       )
         throw new Conflict();
-      return e;
+      return viewer.role === "student" ? studentEntry(e) : e;
     });
+    const guards = [account, d, doc],
+      fresh = await this.store.getMany(guards.map((row) => row.key));
+    if (fresh.some((row, i) => row.revision !== guards[i].revision)) throw new Conflict();
     return {
       viewer: memberOf(actor),
       ...publicDirectory(viewer, d.value),
-      directoryRevision: d.revision,
+      directoryRevision: viewer.role === "student" ? 0 : d.revision,
       student: publicStudent(viewer, student),
-      revision: doc.revision,
+      revision: viewer.role === "student" ? 0 : doc.revision,
       document: {
         entries,
         files:
@@ -248,7 +283,7 @@ export class SchoolService {
       page: Math.floor(offset / 30),
       hasNext: visible.length > offset + 30,
       shareTargets:
-        actor.role === "student"
+        viewer.role === "student"
           ? []
           : d.value.members
               .filter((m) => assignedTeachers(student, d.value).includes(m.id))
@@ -560,6 +595,10 @@ export class SchoolService {
         throw new TraceError("본인이 작성한 기록만 수정할 수 있습니다.", 403);
       if (!v.id && prior) throw new Conflict();
       if (v.revision !== (prior?.revision || 0)) throw new Conflict();
+      if (v.kind !== "feedback" && v.feedbackPublication !== undefined)
+        throw new TraceError("피드백에만 공개 상태를 지정할 수 있습니다.");
+      if (prior && v.kind === "feedback" && v.feedbackPublication === undefined)
+        throw new TraceError("피드백의 공개 상태를 선택하세요.");
       if (v.kind !== "counseling" && v.sharedWith.length)
         throw new TraceError("상담 기록만 공유 대상을 지정합니다.");
       if (v.sharedWith.some((id) => !assignedTeachers(student, d.value).includes(id)))
@@ -576,6 +615,15 @@ export class SchoolService {
         id: prior?.id || requestId,
         kind: v.kind,
         title: v.title,
+        ...(v.kind === "feedback"
+          ? {
+              feedbackPublication: v.feedbackPublication || "draft",
+              feedbackPolicyVersion: 2 as const,
+            }
+          : {}),
+        ...(v.kind === "feedback" && v.feedbackPublication === "published"
+          ? { feedbackPublishedAt: now }
+          : {}),
         body: v.body,
         authorId: actor.id,
         authorName: actor.name,
@@ -1363,18 +1411,97 @@ export class SchoolService {
     if (fresh.some((row, i) => row.revision !== guards[i].revision)) throw new Conflict();
     return { file, bytes };
   }
-  async prompt(actor: Account, studentId: string, entryIds: string[]) {
-    const d = await this.directory(),
-      s = requireStudent(actor, studentId, d.value),
+  async portfolio(actor: Account, studentId: string) {
+    const a = await this.actor(actor.id),
+      d = await this.directory(),
+      s = requireStudent(a.value, studentId, d.value);
+    if (a.value.credentialVersion !== actor.credentialVersion) throw new Conflict();
+    if (!isKeyIssued(s))
+      throw new TraceError("인증키 발급 후 포트폴리오를 확인할 수 있습니다.", 409);
+    const viewer: Account = { ...a.value, id: s.accountId, role: "student", studentId: s.id },
       doc = await this.store.get<StudentDocument>(studentKey(s));
+    const selected = (doc.value?.entries || []).filter(
+      (e) =>
+        ["plan", "activity", "reflection", "question", "feedback"].includes(e.kind) &&
+        (e.kind === "feedback" || e.authorId === s.accountId) &&
+        canReadEntry(viewer, e, s, d.value),
+    );
+    if (selected.length > 300)
+      throw new TraceError("포트폴리오는 한 번에 300건까지 출력할 수 있습니다.", 413);
+    const rows = await this.store.getMany(selected.map((e) => entryKey(s.id, e.id)));
+    const entries = rows
+      .map((row, i) => {
+        const e = row.value as Entry | null,
+          summary = selected[i];
+        if (
+          !e ||
+          e.id !== summary.id ||
+          e.kind !== summary.kind ||
+          e.revision !== summary.revision ||
+          e.feedbackPublication !== summary.feedbackPublication ||
+          e.feedbackPolicyVersion !== summary.feedbackPolicyVersion ||
+          !canReadEntry(viewer, e, s, d.value)
+        )
+          throw new Conflict();
+        const visible = studentEntry(e);
+        return {
+          id: visible.id,
+          kind: visible.kind,
+          title: visible.title,
+          body: visible.body,
+          year: visible.year,
+          revision: visible.revision,
+          createdAt: visible.createdAt,
+          updatedAt: visible.updatedAt,
+          authorName: visible.authorName,
+        };
+      })
+      .sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id));
+    const guards = [a, d, doc],
+      fresh = await this.store.getMany(guards.map((row) => row.key));
+    if (fresh.some((row, i) => row.revision !== guards[i].revision)) throw new Conflict();
+    const student = { name: s.name, number: s.number, year: s.year };
+    return {
+      student,
+      entries,
+      generatedAt: new Date().toISOString(),
+      sourceVersion: await hash(JSON.stringify({ student, entries })),
+    };
+  }
+  async prompt(actor: Account, studentId: string, entryIds: string[]) {
+    const a = await this.store.get<Account>("account/" + actor.id),
+      d = await this.directory(),
+      currentActor = a.value || { ...actor, active: false },
+      s = requireStudent(currentActor, studentId, d.value),
+      doc = await this.store.get<StudentDocument>(studentKey(s));
+    if (currentActor.credentialVersion !== actor.credentialVersion) throw new Conflict();
     const selected =
       doc.value?.entries.filter(
         (e) =>
-          entryIds.includes(e.id) && e.kind !== "counseling" && canReadEntry(actor, e, s, d.value),
+          entryIds.includes(e.id) &&
+          e.kind !== "counseling" &&
+          canReadEntry(currentActor, e, s, d.value),
       ) || [];
-    const entries = (await this.store.getMany(selected.map((e) => entryKey(s.id, e.id))))
-      .map((r) => r.value as Entry)
-      .filter(Boolean);
+    const entries = (await this.store.getMany(selected.map((e) => entryKey(s.id, e.id)))).map(
+      (r, i) => {
+        const e = r.value as Entry | null,
+          summary = selected[i];
+        if (
+          !e ||
+          e.id !== summary.id ||
+          e.revision !== summary.revision ||
+          e.kind !== summary.kind ||
+          e.feedbackPublication !== summary.feedbackPublication ||
+          e.feedbackPolicyVersion !== summary.feedbackPolicyVersion ||
+          !canReadEntry(currentActor, e, s, d.value)
+        )
+          throw new Conflict();
+        return e;
+      },
+    );
+    const guards = [a, d, doc],
+      fresh = await this.store.getMany(guards.map((row) => row.key));
+    if (fresh.some((row, i) => row.revision !== guards[i].revision)) throw new Conflict();
     if (!entries.length) throw new TraceError("공유할 연구 기록을 선택하세요.");
     // Names and contact details in free text need explicit user review too.
     let body = entries.map((e) => e.kind + ": " + e.title + "\n" + e.body).join("\n\n");
@@ -1394,20 +1521,30 @@ export class SchoolService {
     );
   }
   async history(actor: Account, studentId: string, entryId: string, revision: number) {
-    const d = await this.scopedDirectory(actor, actor.role === "admin"),
-      s = requireStudent(actor, studentId, d.value),
+    const a = await this.store.get<Account>("account/" + actor.id),
+      currentActor = a.value || { ...actor, active: false },
+      d = await this.scopedDirectory(currentActor, currentActor.role === "admin"),
+      s = requireStudent(currentActor, studentId, d.value),
       doc = await this.store.get<StudentDocument>(studentKey(s)),
       current = doc.value?.entries.find((e) => e.id === entryId);
     if (
       !current ||
-      !canReadEntry(actor, current, s, d.value) ||
+      !canReadEntry(currentActor, current, s, d.value) ||
+      (currentActor.role === "student" && current.kind === "feedback") ||
       revision < 1 ||
       revision >= current.revision
     )
       throw new TraceError("자료를 찾을 수 없습니다.", 404);
     const old = await this.store.get<Entry>(`history/${s.id}/${entryId}/${revision}`);
-    if (!old.value || !canReadEntry(actor, old.value, s, d.value))
+    if (!old.value || !canReadEntry(currentActor, old.value, s, d.value))
       throw new TraceError("자료를 찾을 수 없습니다.", 404);
+    const guards = [a, d, doc],
+      fresh = await this.store.getMany(guards.map((row) => row.key));
+    if (
+      fresh.some((row, i) => row.revision !== guards[i].revision) ||
+      currentActor.credentialVersion !== actor.credentialVersion
+    )
+      throw new Conflict();
     return old.value;
   }
 }

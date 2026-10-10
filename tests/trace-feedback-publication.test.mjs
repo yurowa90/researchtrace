@@ -172,8 +172,14 @@ test("legacy visibility has no deployment date gap but new-policy missing state 
       for (const e of row.value?.entries || []) if (e.id === f.id) fn(e);
     }
   };
-  alter((e) => { delete e.feedbackPublication; delete e.feedbackPolicyVersion; e.createdAt = "2026-12-01T00:00:00Z"; });
+  alter((e) => {
+    delete e.feedbackPublication;
+    delete e.feedbackPolicyVersion;
+    e.createdAt = "2026-12-01T00:00:00Z";
+  });
   assert.equal((await f.view(f.s)).document.entries.length, 1);
-  alter((e) => { e.feedbackPolicyVersion = 2; });
+  alter((e) => {
+    e.feedbackPolicyVersion = 2;
+  });
   assert.deepEqual((await f.view(f.s)).document.entries, []);
 });

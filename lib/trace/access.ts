@@ -34,6 +34,8 @@ export function assignedTeachers(student: Student, d: Directory) {
 }
 export function canReadEntry(actor: Account, entry: EntrySummary, student: Student, d: Directory) {
   if (!canReadStudent(actor, student, d)) return false;
+  if (entry.kind === "feedback" && !isPublishedFeedback(entry))
+    return actor.role === "admin" || (actor.role === "teacher" && entry.authorId === actor.id);
   if (actor.role === "student" && (entry.kind === "grades" || entry.kind === "analysis"))
     return false;
   if (entry.kind !== "counseling") return true;
@@ -41,6 +43,15 @@ export function canReadEntry(actor: Account, entry: EntrySummary, student: Stude
     actor.role === "admin" ||
     (actor.role === "teacher" &&
       (entry.authorId === actor.id || entry.sharedWith.includes(actor.id)))
+  );
+}
+// Old servers wrote neither field. New feedback always carries policy version 2.
+export function isPublishedFeedback(entry: EntrySummary) {
+  return (
+    entry.feedbackPublication === "published" ||
+    (entry.feedbackPublication === undefined &&
+      entry.feedbackPolicyVersion === undefined &&
+      Number.isFinite(Date.parse(entry.createdAt)))
   );
 }
 export function requireAdmin(actor: Account) {
@@ -75,12 +86,14 @@ export function publicDirectory(actor: Account, d: Directory) {
     backupId: actor.role === "admin" ? d.backupId : undefined,
     students: students.map((student) => publicStudent(actor, student)),
     members:
-      actor.role === "admin"
-        ? d.members
-        : d.members
-            .filter((m) => m.role === "teacher" && m.active)
-            .map((m) => ({ id: m.id, name: m.name, role: m.role })),
-    groups: d.groups
+      actor.role === "student"
+        ? []
+        : actor.role === "admin"
+          ? d.members
+          : d.members
+              .filter((m) => m.role === "teacher" && m.active)
+              .map((m) => ({ id: m.id, name: m.name, role: m.role })),
+    groups: (actor.role === "student" ? [] : d.groups)
       .filter(
         (g) =>
           actor.role === "admin" ||

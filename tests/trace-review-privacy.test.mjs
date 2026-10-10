@@ -10,7 +10,10 @@ test("student and student preview cannot discover raw PDFs or teacher-only analy
   const privateText = "SYNTHETIC_TEACHER_ONLY_REVIEW";
   await f.write(f.admin, s, "analysis", { body: privateText });
   await f.write(f.admin, s, "grades", { body: "SYNTHETIC_PRIVATE_GRADES" });
-  await f.write(t, s, "feedback", { body: "학생에게 공개한 합성 피드백" });
+  await f.write(t, s, "feedback", {
+    body: "학생에게 공개한 합성 피드백",
+    feedbackPublication: "published",
+  });
   let full = await f.service.view(f.admin, s.student.id),
     analysis = full.document.entries.find((e) => e.kind === "analysis");
   await f.write(f.admin, s, "analysis", {

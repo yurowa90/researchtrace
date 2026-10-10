@@ -141,7 +141,7 @@ test("private counseling is separate from feedback; sharing is read-only and ass
   const group = await f.group([t, u], [s]);
   const id = crypto.randomUUID();
   await f.write(t, s, "counseling", { sharedWith: [u.account.id] }, id);
-  await f.write(t, s, "feedback");
+  await f.write(t, s, "feedback", { feedbackPublication: "published" });
   assert.equal((await f.service.view(s.account, s.student.id)).document.entries.length, 1);
   assert.equal((await f.service.view(all.account, s.student.id)).document.entries.length, 1);
   assert.equal((await f.service.view(u.account, s.student.id)).document.entries.length, 2);
@@ -250,7 +250,7 @@ test("administrator student/teacher previews apply projected scopes without chan
     t = await f.register("t", "teacher");
   await f.group([t], [s]);
   await f.write(f.admin, s, "counseling");
-  await f.write(t, s, "feedback");
+  await f.write(t, s, "feedback", { feedbackPublication: "published" });
   const v = await f.service.view(f.admin, s.student.id, "student");
   assert.equal(v.viewer.id, f.admin.id);
   assert.equal(v.readOnly, true);

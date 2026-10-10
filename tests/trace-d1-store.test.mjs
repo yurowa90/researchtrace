@@ -398,7 +398,7 @@ test("SchoolAuth and SchoolService run on D1 with isolated counseling, history a
   await assert.rejects(() => f.service.view(actor, other.student.id), denied(404));
   const id = crypto.randomUUID();
   await f.write(teacher, student, "counseling", {}, id);
-  await f.write(teacher, student, "feedback");
+  await f.write(teacher, student, "feedback", { feedbackPublication: "published" });
   assert.equal(
     (await f.service.view(student.account, student.student.id)).document.entries.length,
     1,

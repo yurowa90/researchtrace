@@ -101,7 +101,7 @@ async function setup(t, { pdfBytes = 0, library = false } = {}) {
     teacher,
     student,
     "feedback",
-    { body: "synthetic feedback body never plaintext on Drive" },
+    { body: "synthetic feedback body never plaintext on Drive", feedbackPublication: "withdrawn" },
     entryId,
   );
   let pdf, pdfId;
@@ -269,6 +269,10 @@ test("D1 backup encrypts metadata and a 15MB PDF, restoring only from encrypted 
     (await candidate.get("entry/" + f.student.student.id + "/" + f.entryId)).value.body,
     "synthetic feedback body never plaintext on Drive",
   );
+  const restoredFeedback = (await candidate.get("entry/" + f.student.student.id + "/" + f.entryId))
+    .value;
+  assert.equal(restoredFeedback.feedbackPublication, "withdrawn");
+  assert.equal(restoredFeedback.feedbackPolicyVersion, 2);
   assert.ok(f.drive.calls.every((c) => c.scope === "backups"));
   assert.equal((await candidate.scan({ prefix: "account/" })).rows.length, 0);
   assert.equal((await candidate.scan({ prefix: "session/" })).rows.length, 0);

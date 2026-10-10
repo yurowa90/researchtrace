@@ -61,6 +61,11 @@ before(
       `import { SchoolPortal } from '../school/portal'; export default function Page(){return <SchoolPortal enabled studentLogin/>;}`,
     );
     await writeFile(resolve(directory, ".dev.vars"), "TRACE_AUTH_MODE=google\n", { mode: 0o600 });
+    await mkdir(resolve(directory, "app/portfolio-grade-check"), { recursive: true });
+    await writeFile(
+      resolve(directory, "app/portfolio-grade-check/page.tsx"),
+      `import { StudentPortfolio } from '../school/student-portfolio'; export default function Page(){return <StudentPortfolio data={{student:{name:'가상학생',number:'10101',year:2026},entries:Array.from({length:40},(_,i)=>({id:'synthetic-'+i,kind:'activity' as const,title:'합성 인쇄 기록 '+i,body:'가상 활동 과정을 기록합니다. '.repeat(20),year:2026,revision:1,createdAt:'2026-10-10T00:00:00Z',updatedAt:'2026-10-10T00:00:00Z',authorName:'가상학생'})),generatedAt:'2026-10-10T00:00:00Z',sourceVersion:'synthetic-v1'}} syntheticGrades={{synthetic:true,semesters:[{label:'1학년 1학기',overall:3.2},{label:'1학년 2학기',overall:2.8},{label:'2학년 1학기',overall:2.4}]}}/>;}`,
+    );
     const listener = createServer();
     listener.listen(0, "127.0.0.1");
     await once(listener, "listening");
@@ -141,6 +146,8 @@ async function ui(f, actor, path = "") {
           const v = request.postDataJSON();
           data = await f.service.write(actor.id, v.requestId, v.action, v.input);
         }
+      } else if (u.pathname === "/api/trace/portfolio") {
+        data = await f.service.portfolio(actor, u.searchParams.get("student"));
       } else if (u.pathname === "/api/trace/student-files") {
         const body =
           request.method() === "POST" ? request.postDataJSON() : Object.fromEntries(u.searchParams);
@@ -7128,5 +7135,150 @@ test(
     for (let n = 0; n < 100 && gets < 2; n++)
       await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(gets, 2);
+  },
+);
+
+test(
+  "portfolio round trip: student records, teacher draft and publication, student revision, print and withdrawal",
+  { timeout: 90000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상포트폴리오학생"),
+      t = await f.register("가상포트폴리오교사", "teacher");
+    await f.group([t], [s]);
+    const student = await ui(f, s.account),
+      page = student.page;
+    await page
+      .getByRole("button", { name: /가상포트폴리오학생/ })
+      .click({ timeout: 15000 })
+      .catch(async (error) => {
+        await page.screenshot({
+          path: resolve(root, "work/p1-review/portfolio-failure.png"),
+          fullPage: true,
+        });
+        await writeFile(
+          resolve(root, "work/p1-review/portfolio-failure.txt"),
+          await page.locator("body").innerText(),
+        );
+        throw error;
+      });
+    for (const [kind, title, body] of [
+      ["plan", "가상 탐구 계획", "온도 조건을 비교한다."],
+      ["activity", "가상 탐구 활동", "반복 측정 결과를 기록한다."],
+      ["reflection", "가상 탐구 성찰", "대조군을 추가할 필요가 있다."],
+    ]) {
+      await page.locator("form.trace-card select").first().selectOption(kind);
+      await page.getByLabel("제목", { exact: true }).fill(title);
+      await page.locator("textarea[name=body]").fill(body);
+      await page.getByRole("button", { name: "저장", exact: true }).click();
+      await page
+        .locator(".trace-student-portfolio")
+        .getByRole("heading", { name: title, exact: true })
+        .waitFor();
+    }
+    const teacher = await ui(f, t.account),
+      tp = teacher.page;
+    await tp.getByRole("button", { name: /가상포트폴리오학생/ }).click();
+    await tp.locator("form.trace-card select").first().selectOption("feedback");
+    await tp.getByLabel("제목", { exact: true }).fill("가상 교사 의견");
+    await tp.locator("textarea[name=body]").fill("대조군을 계획에 명시하세요.");
+    await tp.getByRole("button", { name: "저장", exact: true }).click();
+    await tp.getByRole("heading", { name: "가상 교사 의견", exact: true }).waitFor();
+    assert.equal((await f.service.portfolio(s.account, s.student.id)).entries.length, 3);
+    await tp.getByRole("button", { name: "수정", exact: true }).click();
+    await tp.locator("form.trace-card select").last().selectOption("published");
+    await tp.getByRole("button", { name: "저장", exact: true }).click();
+    await page.reload();
+    await page
+      .getByRole("button", { name: /가상포트폴리오학생/ })
+      .click({ timeout: 15000 })
+      .catch(async (error) => {
+        await page.screenshot({
+          path: resolve(root, "work/p1-review/portfolio-failure.png"),
+          fullPage: true,
+        });
+        await writeFile(
+          resolve(root, "work/p1-review/portfolio-failure.txt"),
+          await page.locator("body").innerText(),
+        );
+        throw error;
+      });
+    await page
+      .locator(".trace-student-portfolio")
+      .getByRole("heading", { name: "가상 교사 의견", exact: true })
+      .waitFor();
+    const activity = page
+      .locator("article.trace-entry")
+      .filter({ has: page.getByRole("heading", { name: "가상 탐구 활동", exact: true }) })
+      .filter({ has: page.getByRole("button", { name: "수정", exact: true }) });
+    await activity.getByRole("button", { name: "수정", exact: true }).click();
+    await page.locator("textarea[name=body]").fill("대조군을 포함해 반복 측정했다.");
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await page
+      .locator(".trace-student-portfolio")
+      .getByText("대조군을 포함해 반복 측정했다.", { exact: true })
+      .waitFor();
+    await page.evaluate(() => {
+      window.__printCalled = false;
+      window.print = () => {
+        window.__printCalled = true;
+      };
+    });
+    await page.getByRole("button", { name: "포트폴리오 인쇄", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.__printCalled), true);
+    await mkdir(resolve(root, "work/p1-review"), { recursive: true });
+    await page
+      .locator(".trace-student-portfolio")
+      .screenshot({ path: resolve(root, "work/p1-review/portfolio-browser.png") });
+    await tp.getByRole("button", { name: "수정", exact: true }).click();
+    await tp.locator("form.trace-card select").last().selectOption("withdrawn");
+    await tp.getByRole("button", { name: "저장", exact: true }).click();
+    await page.reload();
+    await page
+      .getByRole("button", { name: /가상포트폴리오학생/ })
+      .click({ timeout: 15000 })
+      .catch(async (error) => {
+        await page.screenshot({
+          path: resolve(root, "work/p1-review/portfolio-failure.png"),
+          fullPage: true,
+        });
+        await writeFile(
+          resolve(root, "work/p1-review/portfolio-failure.txt"),
+          await page.locator("body").innerText(),
+        );
+        throw error;
+      });
+    await page.getByRole("heading", { name: "내 포트폴리오", exact: true }).waitFor();
+    assert.equal(
+      (await page.locator(".trace-student-portfolio").innerText()).includes("가상 교사 의견"),
+      false,
+    );
+    assert.deepEqual(student.errors, []);
+    assert.deepEqual(teacher.errors, []);
+    await page.close();
+    await tp.close();
+  },
+);
+
+test(
+  "portfolio frozen synthetic grades render a labelled graph and table without a student grade API",
+  { timeout: 60000 },
+  async () => {
+    const page = await browser.newPage();
+    const api = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/trace")) api.push(request.url());
+    });
+    await page.goto(baseURL + "/portfolio-grade-check");
+    await page.getByRole("heading", { name: /가상 성적/ }).waitFor();
+    assert.match(await page.locator("body").innerText(), /실제 학생 성적 아님/);
+    assert.match(await page.locator("table").innerText(), /3.2/);
+    assert.equal(await page.locator("svg").count(), 1);
+    assert.deepEqual(api, []);
+    await page.screenshot({
+      path: resolve(root, "work/p1-review/synthetic-grade-browser.png"),
+      fullPage: true,
+    });
+    await page.close();
   },
 );
