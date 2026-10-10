@@ -80,3 +80,79 @@ test("prompt rejects a summary and body publication mismatch", async () => {
     (e) => e.status === 409,
   );
 });
+
+test("portfolio uses the same public projection for student, assigned teacher and administrator", async () => {
+  const f = await setup();
+  await f.write(f.s, f.s, "reflection");
+  await f.write(f.t, f.s, "feedback", {}, f.id);
+  const withoutTime = (value) => {
+    const data = { ...value };
+    delete data.generatedAt;
+    return data;
+  };
+  const expected = withoutTime(await f.service.portfolio(f.s.account, f.s.student.id));
+  for (const who of [f.t.account, f.other.account, f.admin])
+    assert.deepEqual(withoutTime(await f.service.portfolio(who, f.s.student.id)), expected);
+  const outsider = await f.register("portfolio-outsider", "teacher");
+  await assert.rejects(
+    () => f.service.portfolio(outsider.account, f.s.student.id),
+    (e) => e.status === 404,
+  );
+});
+
+test("portfolio read racing with withdrawal fails without returning the withdrawn body", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", { feedbackPublication: "published" }, f.id);
+  f.store.beforeMany = () => f.edit(1, "withdrawn");
+  await assert.rejects(
+    () => f.service.portfolio(f.s.account, f.s.student.id),
+    (e) => e.status === 409,
+  );
+});
+
+test("another teacher cannot publish an author's draft and stale publication cannot overwrite it", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", {}, f.id);
+  await assert.rejects(
+    () =>
+      f.write(f.other, f.s, "feedback", {
+        id: f.id,
+        revision: 1,
+        feedbackPublication: "published",
+      }),
+    (e) => e.status === 403,
+  );
+  await assert.rejects(
+    () => f.edit(0, "published"),
+    (e) => e.status === 409,
+  );
+  assert.deepEqual((await f.view(f.s)).document.entries, []);
+});
+
+test("history cannot return a published version after withdrawal during the read", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", { feedbackPublication: "published" }, f.id);
+  await f.edit(1, "published");
+  const get = f.store.get.bind(f.store);
+  let armed = true;
+  f.store.get = async (key) => {
+    const row = await get(key);
+    if (armed && key === `history/${f.s.student.id}/${f.id}/1`) {
+      armed = false;
+      await f.edit(2, "withdrawn");
+    }
+    return row;
+  };
+  await assert.rejects(() => f.service.history(f.s.account, f.s.student.id, f.id, 1), (e) => e.status === 409 || e.status === 404);
+});
+
+test("view rejects a teacher whose assignment is revoked while bodies are read", async () => {
+  const f = await setup();
+  await f.write(f.s, f.s, "activity");
+  f.store.beforeMany = async () => {
+    const directory = await f.service.directory();
+    const group = directory.value.groups.find((g) => g.students.includes(f.s.student.id));
+    await f.group([f.other], [f.s], group.id);
+  };
+  await assert.rejects(() => f.view(f.t), (e) => e.status === 409 || e.status === 404);
+});
