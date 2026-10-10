@@ -144,7 +144,7 @@ test("history cannot return a published version after withdrawal during the read
     return row;
   };
   await assert.rejects(
-    () => f.service.history(f.s.account, f.s.student.id, f.id, 1),
+    () => f.service.history(f.other.account, f.s.student.id, f.id, 1),
     (e) => e.status === 409 || e.status === 404,
   );
 });

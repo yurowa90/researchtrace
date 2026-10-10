@@ -1428,7 +1428,13 @@ export class SchoolService {
     );
     if (selected.length > 300)
       throw new TraceError("포트폴리오는 한 번에 300건까지 출력할 수 있습니다.", 413);
-    const rows = await this.store.getMany(selected.map((e) => entryKey(s.id, e.id)));
+    const rows: Versioned[] = [];
+    for (let offset = 0; offset < selected.length; offset += 100)
+      rows.push(
+        ...(await this.store.getMany(
+          selected.slice(offset, offset + 100).map((e) => entryKey(s.id, e.id)),
+        )),
+      );
     const entries = rows
       .map((row, i) => {
         const e = row.value as Entry | null,
