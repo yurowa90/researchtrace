@@ -103,11 +103,16 @@ test("portfolio uses the same public projection for student, assigned teacher an
 test("portfolio read racing with withdrawal fails without returning the withdrawn body", async () => {
   const f = await setup();
   await f.write(f.t, f.s, "feedback", { feedbackPublication: "published" }, f.id);
-  f.store.beforeMany = () => f.edit(1, "withdrawn");
+  let withdrew = false;
+  f.store.beforeMany = async () => {
+    await f.edit(1, "withdrawn");
+    withdrew = true;
+  };
   await assert.rejects(
     () => f.service.portfolio(f.s.account, f.s.student.id),
     (e) => e.status === 409,
   );
+  assert.equal(withdrew, true);
 });
 
 test("another teacher cannot publish an author's draft and stale publication cannot overwrite it", async () => {
@@ -145,8 +150,53 @@ test("history cannot return a published version after withdrawal during the read
   };
   await assert.rejects(
     () => f.service.history(f.other.account, f.s.student.id, f.id, 1),
-    (e) => e.status === 409 || e.status === 404,
+    (e) => e.status === 409,
   );
+  assert.equal(armed, false);
+});
+
+test("withdrawn feedback history is inaccessible to another assigned teacher", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", { feedbackPublication: "published" }, f.id);
+  await f.edit(1, "withdrawn");
+  await assert.rejects(
+    () => f.service.history(f.other.account, f.s.student.id, f.id, 1),
+    (e) => e.status === 404,
+  );
+});
+
+test("administrator cannot edit another teacher's feedback", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", {}, f.id);
+  await assert.rejects(
+    () =>
+      f.write(f.admin, f.s, "feedback", {
+        id: f.id,
+        revision: 1,
+        feedbackPublication: "published",
+      }),
+    (e) => e.status === 403,
+  );
+  assert.equal((await f.view(f.t)).document.entries[0].revision, 1);
+});
+
+test("repeated publication never exposes internal feedback metadata to the student", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", {}, f.id);
+  await f.edit(1, "published");
+  await f.edit(2, "published");
+  const visible = (await f.view(f.s)).document.entries[0];
+  assert.equal(visible.revision, 1);
+  assert.equal(visible.authorId, "");
+  assert.deepEqual(visible.sharedWith, []);
+  for (const key of [
+    "feedbackPublishedAt",
+    "feedbackPublication",
+    "feedbackPolicyVersion",
+    "references",
+  ])
+    assert.equal(Object.hasOwn(visible, key), false, key);
+  assert.equal((await f.view(f.t)).document.entries[0].revision, 3);
 });
 
 test("view rejects a teacher whose assignment is revoked while bodies are read", async () => {
