@@ -183,3 +183,14 @@ test("legacy visibility has no deployment date gap but new-policy missing state 
   });
   assert.deepEqual((await f.view(f.s)).document.entries, []);
 });
+
+test("portfolio supports 101 public records with the real store's 100-key read limit", async () => {
+  const f = await setup();
+  for (let i = 0; i < 101; i++) await f.write(f.s, f.s, "activity");
+  const getMany = f.store.getMany.bind(f.store);
+  f.store.getMany = async (keys) => {
+    assert.ok(keys.length <= 100, "store read exceeded 100 keys");
+    return getMany(keys);
+  };
+  assert.equal((await f.service.portfolio(f.s.account, f.s.student.id)).entries.length, 101);
+});
