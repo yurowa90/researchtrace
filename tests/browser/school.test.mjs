@@ -3148,6 +3148,8 @@ test(
       .fill("모집요강을 읽고 관련 탐구 질문을 정한다.");
     await student.page.getByRole("button", { name: "저장", exact: true }).click();
     await student.page
+      .locator("section.trace-card")
+      .filter({ has: student.page.getByRole("heading", { name: "기록과 피드백", exact: true }) })
       .getByRole("heading", { name: "학과별 평가 기준 비교", exact: true })
       .waitFor();
     const entries = (await f.service.view(s.account, s.student.id)).document.entries;
