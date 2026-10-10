@@ -66,3 +66,17 @@ test("portfolio includes all public pages and excludes private teacher material"
   assert.ok(out.sourceVersion);
   assert.ok(Number.isFinite(Date.parse(out.generatedAt)));
 });
+
+test("prompt rejects a summary and body publication mismatch", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", {}, f.id);
+  for (const row of f.store.rows.values()) {
+    if (row.value?.id === f.id) row.value.feedbackPublication = "draft";
+    for (const entry of row.value?.entries || [])
+      if (entry.id === f.id) entry.feedbackPublication = "published";
+  }
+  await assert.rejects(
+    () => f.service.prompt(f.s.account, f.s.student.id, [f.id]),
+    (e) => e.status === 409,
+  );
+});
