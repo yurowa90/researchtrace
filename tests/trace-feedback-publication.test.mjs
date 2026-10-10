@@ -143,7 +143,10 @@ test("history cannot return a published version after withdrawal during the read
     }
     return row;
   };
-  await assert.rejects(() => f.service.history(f.s.account, f.s.student.id, f.id, 1), (e) => e.status === 409 || e.status === 404);
+  await assert.rejects(
+    () => f.service.history(f.s.account, f.s.student.id, f.id, 1),
+    (e) => e.status === 409 || e.status === 404,
+  );
 });
 
 test("view rejects a teacher whose assignment is revoked while bodies are read", async () => {
@@ -154,5 +157,23 @@ test("view rejects a teacher whose assignment is revoked while bodies are read",
     const group = directory.value.groups.find((g) => g.students.includes(f.s.student.id));
     await f.group([f.other], [f.s], group.id);
   };
-  await assert.rejects(() => f.view(f.t), (e) => e.status === 409 || e.status === 404);
+  await assert.rejects(
+    () => f.view(f.t),
+    (e) => e.status === 409 || e.status === 404,
+  );
+});
+
+test("legacy visibility has no deployment date gap but new-policy missing state fails closed", async () => {
+  const f = await setup();
+  await f.write(f.t, f.s, "feedback", {}, f.id);
+  const alter = (fn) => {
+    for (const row of f.store.rows.values()) {
+      if (row.value?.id === f.id) fn(row.value);
+      for (const e of row.value?.entries || []) if (e.id === f.id) fn(e);
+    }
+  };
+  alter((e) => { delete e.feedbackPublication; delete e.feedbackPolicyVersion; e.createdAt = "2026-12-01T00:00:00Z"; });
+  assert.equal((await f.view(f.s)).document.entries.length, 1);
+  alter((e) => { e.feedbackPolicyVersion = 2; });
+  assert.deepEqual((await f.view(f.s)).document.entries, []);
 });
