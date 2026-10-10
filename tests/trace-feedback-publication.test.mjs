@@ -194,3 +194,16 @@ test("portfolio supports 101 public records with the real store's 100-key read l
   };
   assert.equal((await f.service.portfolio(f.s.account, f.s.student.id)).entries.length, 101);
 });
+
+test("portfolio includes exactly 300 public records and refuses 301 without partial output", async () => {
+  const f = await setup();
+  for (let i = 0; i < 300; i++) await f.write(f.s, f.s, "activity");
+  assert.equal((await f.service.portfolio(f.s.account, f.s.student.id)).entries.length, 300);
+  await f.write(f.t, f.s, "feedback", {}, f.id);
+  assert.equal((await f.service.portfolio(f.s.account, f.s.student.id)).entries.length, 300);
+  await f.write(f.s, f.s, "reflection");
+  await assert.rejects(
+    () => f.service.portfolio(f.s.account, f.s.student.id),
+    (e) => e.status === 413 && /300/.test(e.message) && !e.entries,
+  );
+});

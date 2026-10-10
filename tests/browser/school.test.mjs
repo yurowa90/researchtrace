@@ -1748,7 +1748,11 @@ test(
     await page.getByRole("alert").waitFor();
     assert.equal(await body.inputValue(), "온도를 달리해 발아율을 비교한다.");
     await page.getByRole("button", { name: "저장", exact: true }).click();
-    await page.getByRole("heading", { name: "온도와 발아의 관계", exact: true }).waitFor();
+    await page
+      .locator("section.trace-card")
+      .filter({ has: page.getByRole("heading", { name: "기록과 피드백", exact: true }) })
+      .getByRole("heading", { name: "온도와 발아의 관계", exact: true })
+      .waitFor();
     assert.equal(await body.inputValue(), "");
     await page.getByRole("button", { name: "수정", exact: true }).click();
     await body.fill("대조군을 추가한다.");
@@ -7279,6 +7283,29 @@ test(
       path: resolve(root, "work/p1-review/synthetic-grade-browser.png"),
       fullPage: true,
     });
+    await page.close();
+  },
+);
+
+test(
+  "portfolio limit response explains 300 records and does not offer an ineffective retry",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상한도학생"),
+      u = await ui(f, s.account),
+      page = u.page;
+    await page.route("**/api/trace/portfolio?*", (route) =>
+      route.fulfill({ status: 413, json: { error: "포트폴리오는 300건까지 출력할 수 있습니다." } }),
+    );
+    await page.getByRole("button", { name: /가상한도학생/ }).click();
+    const alert = page.getByRole("alert").filter({ hasText: "300건" });
+    await alert.waitFor();
+    assert.equal(
+      await alert.locator("..").getByRole("button", { name: "다시 불러오기", exact: true }).count(),
+      0,
+    );
+    assert.deepEqual(u.errors, []);
     await page.close();
   },
 );

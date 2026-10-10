@@ -87,12 +87,14 @@ export function StudentPortfolioPanel({
     retry: number;
     data?: StudentPortfolioData;
     error?: string;
+    retryable?: boolean;
   } | null>(null);
   const generation = useRef(0);
   useEffect(() => {
     const controller = new AbortController(),
       current = ++generation.current;
     void (async () => {
+      let retryable = true;
       try {
         if (!studentId) throw new Error("학생을 선택해 주세요.");
         const response = await fetch(
@@ -102,7 +104,19 @@ export function StudentPortfolioPanel({
             cache: "no-store",
           },
         );
-        if (!response.ok) throw new Error("포트폴리오 자료를 불러오지 못했습니다.");
+        if (!response.ok) {
+          if (response.status === 413) {
+            retryable = false;
+            throw new Error(
+              "공개 기록이 300건을 초과했습니다. 관리자에게 출력 범위 조정을 문의하세요. 일부 기록만 출력하지는 않았습니다.",
+            );
+          }
+          if (response.status === 409)
+            throw new Error(
+              "자료가 변경되었거나 인증키 발급 전입니다. 새로 불러온 뒤에도 계속되면 관리자에게 문의하세요.",
+            );
+          throw new Error("포트폴리오 자료를 불러오지 못했습니다.");
+        }
         const data = portfolioData(await response.json());
         if (!controller.signal.aborted && current === generation.current)
           setResult({ scope, retry, data });
@@ -111,6 +125,7 @@ export function StudentPortfolioPanel({
           setResult({
             scope,
             retry,
+            retryable,
             error:
               error instanceof Error ? error.message : "포트폴리오 자료를 불러오지 못했습니다.",
           });
@@ -125,9 +140,11 @@ export function StudentPortfolioPanel({
     return (
       <section className="trace-card">
         <p role="alert">{visible.error}</p>
-        <button type="button" onClick={() => setRetry((value) => value + 1)}>
-          다시 불러오기
-        </button>
+        {visible.retryable !== false && (
+          <button type="button" onClick={() => setRetry((value) => value + 1)}>
+            다시 불러오기
+          </button>
+        )}
       </section>
     );
   return (
@@ -242,6 +259,7 @@ export function StudentPortfolio({
     >
       <style>{`
         @media print {
+          html, body { height: auto !important; overflow: visible !important; }
           body *:not(:has(.trace-student-portfolio)):not(.trace-student-portfolio):not(.trace-student-portfolio *) { display: none !important; }
           body *:has(.trace-student-portfolio) { display: block !important; position: static !important; transform: none !important; overflow: visible !important; height: auto !important; min-height: 0 !important; width: auto !important; margin: 0 !important; padding: 0 !important; }
           .trace-student-portfolio { position: static; width: auto; margin: 0; border: 0; }
