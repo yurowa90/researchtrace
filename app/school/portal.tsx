@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { KeySlips, openKeySlips } from "./key-slips";
+import { StudentPortfolioPanel } from "./student-portfolio";
 import { LegacyStudentReplacement } from "./legacy-student-replacement";
 import { StudentRegisterPanel } from "./student-register-panel";
 import { StudentDriveImport, StudentFileActions, StudentFileDetach } from "./student-drive-import";
@@ -913,6 +914,14 @@ export function SchoolPortal({
                         </Button>
                       </div>
                     </section>
+                    {student && view.student && (
+                      <StudentPortfolioPanel
+                        studentId={view.student.id}
+                        refreshToken={(view.document?.entries || [])
+                          .map((e) => e.id + ":" + e.revision + ":" + e.updatedAt)
+                          .join("|")}
+                      />
+                    )}
                     {!preview && (
                       <section className="trace-card">
                         <h2>AI 도움말 · 선택 사항</h2>
@@ -1564,6 +1573,9 @@ function EntryForm({
 }) {
   const [kind, setKind] = useState<EntryKind>(entry?.kind || allowed[0]),
     [shared, setShared] = useState(entry?.sharedWith || []);
+  const [publication, setPublication] = useState<Entry["feedbackPublication"]>(
+    entry?.feedbackPublication || (entry?.kind === "feedback" ? "published" : "draft"),
+  );
   return (
     <form
       className="trace-card"
@@ -1577,6 +1589,7 @@ function EntryForm({
           studentId: student.id,
           revision: entry?.revision || 0,
           kind,
+          ...(kind === "feedback" ? { feedbackPublication: publication } : {}),
           title: field(f, "title"),
           body: field(f, "body"),
           year: Number(field(f, "year")),
@@ -1628,6 +1641,22 @@ function EntryForm({
             maxLength={180}
           />
         </Field>
+        {kind === "feedback" && (
+          <Field label="학생 공개 상태">
+            <select
+              value={publication}
+              onChange={(e) => setPublication(e.target.value as Entry["feedbackPublication"])}
+            >
+              <option value="draft">초안 · 작성자와 관리자만 확인</option>
+              <option value="published">학생에게 게시</option>
+              <option value="withdrawn">게시 철회 · 학생에게 숨김</option>
+            </select>
+            <p>
+              공개 상태를 선택한 뒤 저장하세요. 게시한 내용은 학생과 현재 담당 교사가 볼 수
+              있습니다. 이미 출력한 파일은 철회되지 않습니다.
+            </p>
+          </Field>
+        )}
         <Field
           label={
             kind === "reflection"

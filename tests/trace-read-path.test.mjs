@@ -69,7 +69,7 @@ async function routeContext(run) {
   }
 }
 
-test("school lists need only two bridge calls and keep role-specific projections", async () => {
+test("school lists recheck account and directory after role-specific projection", async () => {
   await routeContext(async ({ f, calls, read }) => {
     const first = await f.register("read-first"),
       second = await f.register("read-second"),
@@ -89,7 +89,7 @@ test("school lists need only two bridge calls and keep role-specific projections
       assert.deepEqual(body.students.map((s) => s.id).sort(), ids.sort());
       assert.deepEqual(
         calls.map((c) => c.operation),
-        ["trace.get", "trace.getMany"],
+        ["trace.get", "trace.getMany", "trace.get", "trace.getMany"],
       );
       assert.equal(calls.filter((c) => c.data.key === "directory").length, 0);
       const serialized = JSON.stringify(body);
@@ -102,7 +102,7 @@ test("school lists need only two bridge calls and keep role-specific projections
     assert.deepEqual((await emptyDetail.json()).document.entries, []);
     assert.deepEqual(
       calls.map((c) => c.operation),
-      ["trace.get", "trace.getMany", "trace.get"],
+      ["trace.get", "trace.getMany", "trace.get", "trace.get", "trace.getMany"],
     );
     assert.ok(!calls.some((c) => c.operation === "trace.getMany" && c.data.keys.length === 0));
   });
@@ -124,7 +124,7 @@ test("every school request observes assignment withdrawal and refuses archives b
     assert.equal((await read(token, "?student=" + student.student.id)).status, 404);
     assert.deepEqual(
       calls.map((c) => c.operation),
-      ["trace.get", "trace.getMany"],
+      ["trace.get", "trace.getMany", "trace.get"],
     );
     assert.equal((await read(token, "?archive=true")).status, 403);
     assert.ok(
