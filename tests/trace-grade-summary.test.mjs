@@ -95,3 +95,42 @@ test("P2 decimal half-up formatter and empty denominator", () => {
       (e) => e.status === 400,
     );
 });
+
+test("P2 cumulative uses weights rather than mean of semester means", () => {
+  const x = summarizeGrades([
+    row(),
+    row({ id: "b", semester: 2, rank: 4, credits: 1 }),
+    row({
+      id: "p",
+      grade: 3,
+      semester: 2,
+      scale: "achievement",
+      rank: null,
+      achievement: "P",
+      credits: 2,
+    }),
+  ]);
+  assert.equal(x.cumulative.numerator, 10);
+  assert.equal(x.cumulative.denominator, 4);
+  assert.equal(x.cumulative.totalCredits, 6);
+  assert.equal(x.cumulative.display, "2.50");
+  assert.equal(summarizeGrades([]).cumulative.average, null);
+});
+test("P2 exact display handles safe integer rounding and missing states", () => {
+  assert.equal(formatGradeAverage(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER), "1.00");
+  for (const state of ["missing", "not-calculated", "not-applicable", "invalid"]) {
+    assert.equal(
+      summarizeGrades([row({ valueStates: { rank: state } })]).cumulative.denominator,
+      0,
+    );
+    assert.equal(
+      summarizeGrades([row({ valueStates: { credits: state } })]).cumulative.totalCredits,
+      0,
+    );
+  }
+  for (const credits of [NaN, Infinity, -1])
+    assert.throws(
+      () => summarizeGrades([row({ credits })]),
+      (e) => e.status === 400,
+    );
+});
