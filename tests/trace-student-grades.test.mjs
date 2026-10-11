@@ -21,8 +21,8 @@ const row = (o = {}) => ({
   rawValues: { rank: "PRIVATE_RAW_VALUE" },
   ...o,
 });
-async function setup() {
-  const f = await fixture(),
+async function setup(store) {
+  const f = await fixture(store),
     student = await f.register("가상 학생"),
     teacher = await f.register("가상 교사", "teacher");
   await f.group([teacher], [student]);
@@ -215,4 +215,122 @@ test("P2 publish commit race rejects all publication and audit writes", async ()
     [...f.store.rows.keys()].filter((k) => k.startsWith("audit/student-grade/")).length,
     0,
   );
+});
+
+test("P2 real graduation removes access and existence for former student and assigned teacher", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const d = await f.service.directory(),
+    s = d.value.students.find((x) => x.id === f.sid);
+  await f.service.write(f.admin.id, crypto.randomUUID(), "student", {
+    id: s.id,
+    revision: d.revision,
+    name: s.name,
+    number: s.number,
+    grade: s.grade,
+    year: s.year,
+    className: s.className,
+    graduate: true,
+  });
+  for (const actor of [f.student.account, f.teacher.account]) {
+    await assert.rejects(
+      () => f.grades.view(actor, f.sid),
+      (e) => [401, 404].includes(e.status),
+    );
+    await assert.rejects(
+      () =>
+        f.grades.write(actor, f.sid, crypto.randomUUID(), {
+          action: "report",
+          publicationVersion: "x".repeat(43),
+          message: "가상",
+        }),
+      (e) => [401, 404].includes(e.status),
+    );
+  }
+});
+test("P2 source retraction hides publication and denies new publish without partial write", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [
+      { key: `audit/review-retraction/${f.sid}/1`, revision: 0, value: { reason: "가상철회" } },
+    ],
+  });
+  assert.equal((await f.grades.view(f.student.account, f.sid)).publication, null);
+  const id = crypto.randomUUID();
+  await assert.rejects(
+    () => f.grades.write(f.admin, f.sid, id, { ...publish, publicationRevision: 1 }),
+    status(409),
+  );
+  assert.equal((await f.store.get("receipt/student-grade/" + id)).value, null);
+  assert.equal((await f.store.get("audit/student-grade/" + id)).value, null);
+});
+test("P2 stale publication revision cannot replace or withdraw newer publication", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const before = await f.grades.view(f.student.account, f.sid);
+  for (const input of [publish, { action: "retract", publicationRevision: 0 }])
+    await assert.rejects(
+      () => f.grades.write(f.admin, f.sid, crypto.randomUUID(), input),
+      status(409),
+    );
+  assert.deepEqual(await f.grades.view(f.student.account, f.sid), before);
+});
+test("P2 reassigned student identity cannot inherit the prior student's publication", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const d = await f.store.get("directory");
+  d.value.students.find((s) => s.id === f.sid).accountId = "other-account";
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [{ key: d.key, revision: d.revision, value: d.value }],
+  });
+  await assert.rejects(() => f.grades.view(f.student.account, f.sid), status(404));
+});
+test("P2 original-source retraction during GET rejects stale grades", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  f.store.beforeMany = () =>
+    f.store.commit({
+      id: crypto.randomUUID(),
+      changes: [
+        { key: `audit/review-retraction/${f.sid}/1`, revision: 0, value: { reason: "가상철회" } },
+      ],
+    });
+  await assert.rejects(() => f.grades.view(f.student.account, f.sid), status(409));
+});
+
+test("P2 D1 transaction publication and directory CAS preserve atomicity", async () => {
+  const { d1Fixture } = await import("./trace-d1-fixture.mjs");
+  const { db, store } = d1Fixture({ after() {} }),
+    f = await setup(store);
+  try {
+    await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+    assert.equal(
+      (await f.grades.view(f.student.account, f.sid)).publication.summary.cumulative.display,
+      "2.50",
+    );
+    const id = crypto.randomUUID();
+    db.beforeBatch = async () => {
+      const d = await store.get("directory");
+      await store.commit({
+        id: crypto.randomUUID(),
+        changes: [{ key: d.key, revision: d.revision, value: d.value }],
+      });
+    };
+    await assert.rejects(
+      () => f.grades.write(f.admin, f.sid, id, { action: "retract", publicationRevision: 1 }),
+      status(409),
+    );
+    assert.equal((await store.get("student-grade-publication/" + f.sid)).value.state, "published");
+    assert.equal((await store.get("receipt/student-grade/" + id)).value, null);
+    await f.grades.write(f.admin, f.sid, crypto.randomUUID(), {
+      action: "retract",
+      publicationRevision: 1,
+    });
+    assert.equal((await f.grades.view(f.student.account, f.sid)).publication, null);
+  } finally {
+    db.sql.close();
+  }
 });

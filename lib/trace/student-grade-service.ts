@@ -30,7 +30,7 @@ const inputSchema = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
-function projection(rows: GradeRow[]) {
+export function projectStudentGrades(rows: GradeRow[]) {
   return rows.map((r) => ({
     grade: r.grade,
     semester: r.semester,
@@ -47,7 +47,7 @@ function projection(rows: GradeRow[]) {
     core: r.core,
   }));
 }
-type PublicRow = ReturnType<typeof projection>[number];
+type PublicRow = ReturnType<typeof projectStudentGrades>[number];
 type Publication = {
   format: "TRACE-student-grade-publication-v1";
   state: "published" | "withdrawn";
@@ -100,17 +100,19 @@ export class StudentGradeService {
       typeof v.fingerprint === "string" &&
       data.value
     ) {
-      const retracted = await this.store.get(
+      const retracted = await this.store.get<{ gradeProjectionUnchanged?: boolean }>(
         "audit/review-retraction/" + studentId + "/" + v.sourceDataRevision,
       );
       guards.push(retracted);
-      const fingerprint = await hash(JSON.stringify(projection(data.value.grades)));
+      const fingerprint = await hash(JSON.stringify(projectStudentGrades(data.value.grades)));
       if (
-        !retracted.value &&
+        (!retracted.value || retracted.value.gradeProjectionUnchanged === true) &&
         fingerprint === v.fingerprint &&
         (await hash(JSON.stringify(v.rows))) === v.fingerprint
       ) {
-        const clean = projection(v.rows.map((r, i) => ({ ...r, id: String(i), sourcePage: "" }))),
+        const clean = projectStudentGrades(
+            v.rows.map((r, i) => ({ ...r, id: String(i), sourcePage: "" })),
+          ),
           summary = summarizeGrades(clean.map((r, i) => ({ ...r, id: String(i), sourcePage: "" })));
         publication = {
           publishedAt: v.publishedAt,
@@ -135,7 +137,7 @@ export class StudentGradeService {
     requireAdmin(s.actor);
     const data = await this.store.get<ReviewData>("review-data/" + studentId),
       p = await this.store.get<Publication>(publicationKey(studentId));
-    const rows = data.value ? projection(data.value.grades) : [];
+    const rows = data.value ? projectStudentGrades(data.value.grades) : [];
     const preview = rows.length
       ? summarizeGrades(rows.map((r, i) => ({ ...r, id: String(i), sourcePage: "" })))
       : null;
@@ -189,7 +191,7 @@ export class StudentGradeService {
         );
       guards.push(data, retracted);
       if (data.revision !== v.dataRevision || !data.value || retracted.value) throw new Conflict();
-      const rows = projection(data.value.grades);
+      const rows = projectStudentGrades(data.value.grades);
       if (!rows.length) throw new TraceError("발행할 성적이 없습니다.", 400);
       summarizeGrades(rows.map((r, i) => ({ ...r, id: String(i), sourcePage: "" })));
       value = {

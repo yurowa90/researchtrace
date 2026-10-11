@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { projectStudentGrades } from "./student-grade-service";
 import { requireAdmin, requireStudent } from "./access";
 import { mac } from "./crypto";
 import { reviewDataSchema, extractionSaveSchema } from "./record-extract/schemas";
@@ -460,6 +461,7 @@ export class ReviewService {
           revision: 0,
           value: row.value,
         });
+      await this.withdrawChangedGrades(sid, row.value?.grades || [], saved.grades, changes);
       changes.push({ key: row.key, revision: row.revision, value: saved });
     } else if (request.action === "restoreData") {
       const current = await this.store.get<ReviewData>("review-data/" + sid);
@@ -480,7 +482,14 @@ export class ReviewService {
         { key: historical.key, revision: historical.revision },
         { key: retracted.key, revision: retracted.revision },
       );
+      const gradeProjectionUnchanged = await this.withdrawChangedGrades(
+        sid,
+        current.value.grades,
+        parsed.data.grades,
+        changes,
+      );
       const retraction: ReviewRetraction = {
+        gradeProjectionUnchanged,
         retracted: true,
         at: new Date().toISOString(),
         revision: current.revision,
@@ -590,5 +599,27 @@ export class ReviewService {
       ],
     });
     return result;
+  }
+  private async withdrawChangedGrades(
+    sid: string,
+    before: ReviewData["grades"],
+    after: ReviewData["grades"],
+    changes: Change[],
+  ) {
+    const unchanged =
+      JSON.stringify(projectStudentGrades(before)) === JSON.stringify(projectStudentGrades(after));
+    if (!unchanged) {
+      const publication = await this.store.get<{ state: string }>(
+        "student-grade-publication/" + sid,
+      );
+      changes.push({
+        key: publication.key,
+        revision: publication.revision,
+        ...(publication.value?.state === "published"
+          ? { value: { ...publication.value, state: "withdrawn" } }
+          : {}),
+      });
+    }
+    return unchanged;
   }
 }

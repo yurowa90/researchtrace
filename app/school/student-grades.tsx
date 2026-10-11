@@ -79,6 +79,21 @@ export function StudentGradeDisplay({ publication }: { publication: Publication 
   const label = (grade: number, semester: number) => `${grade}학년 ${semester}학기`;
   return (
     <div className="trace-grade-display">
+      <style>{`
+        .trace-grade-display table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .9rem; }
+        .trace-grade-display th, .trace-grade-display td { padding: .5rem .6rem; border-bottom: 1px solid #d2d9dc; text-align: left; vertical-align: top; }
+        .trace-grade-display thead th { background: #edf5f4; }
+        .trace-grade-display caption { text-align: left; font-weight: 600; padding: .5rem 0; }
+        .trace-grade-display figure { margin: 1rem 0; }
+        @media print {
+          .trace-grade-display table { font-size: 9pt; width: 100%; table-layout: fixed; }
+          .trace-grade-display th, .trace-grade-display td { padding: 4pt; overflow-wrap: anywhere; }
+          .trace-grade-display thead { display: table-header-group; }
+          .trace-grade-display tr { break-inside: avoid; }
+          .trace-grade-display > div { overflow: visible !important; }
+          .trace-grade-display svg { max-height: 190pt; }
+        }
+      `}</style>
       <p>공개 시각: {publication.publishedAt}</p>
       <p>
         석차등급에 이수 학점을 곱한 가중평균입니다. 성취평가·P/F·등급 미기재 및 학점 미확인 과목은
