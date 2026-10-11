@@ -386,6 +386,12 @@ function GradePanel({
           )}
         </>
       )}
+      {retryRequest?.input.action === "report" && !data && (
+        <label className="portfolio-controls">
+          성적 오류제보
+          <textarea aria-label="성적 오류제보" value={message} readOnly disabled />
+        </label>
+      )}
       <div className="portfolio-controls">
         <button type="button" disabled={busy} onClick={reload}>
           성적 새로 불러오기

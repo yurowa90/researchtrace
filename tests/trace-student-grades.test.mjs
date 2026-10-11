@@ -356,3 +356,28 @@ test("P2 D1 transaction publication and directory CAS preserve atomicity", async
     db.sql.close();
   }
 });
+
+test("P2 real account key reissue preserves grade identity while rejecting the old actor", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const before = await f.grades.view(f.student.account, f.sid);
+  await f.service.write(f.admin.id, crypto.randomUUID(), "account", {
+    id: f.student.account.id,
+    reissue: true,
+  });
+  await assert.rejects(() => f.grades.view(f.student.account, f.sid), status(401));
+  const fresh = (await f.service.actor(f.student.account.id)).value;
+  assert.equal(fresh.studentId, f.sid);
+  assert.deepEqual(await f.grades.view(fresh, f.sid), before);
+});
+test("P2 inactive directory membership denies grade reads despite an active account", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const d = await f.store.get("directory");
+  d.value.members.find((m) => m.id === f.student.account.id).active = false;
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [{ key: d.key, revision: d.revision, value: d.value }],
+  });
+  await assert.rejects(() => f.grades.view(f.student.account, f.sid), status(401));
+});
