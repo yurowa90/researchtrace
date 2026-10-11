@@ -4012,11 +4012,23 @@ test(
     const wiki = page.getByRole("region", { name: "기록 근거 위키" });
     await wiki.getByRole("button", { name: "위키 항목 조건 비교 실험", exact: true }).click();
     assert.match(await wiki.innerText(), /기록에 실험 조건 비교가 나타남/);
+    await wiki
+      .getByRole("region", { name: "선택 항목 주변 연결" })
+      .getByRole("button", { name: /탐구 질문: 후속 질문 검토/ })
+      .focus();
+    await page.keyboard.press("Enter");
+    assert.match(await wiki.innerText(), /다른 활동에서 질문을 구체화한 것으로 해석함/);
+    await wiki.getByRole("button", { name: "위키 항목 조건 비교 실험", exact: true }).click();
+
     assert.match(await wiki.innerText(), /나가는 연결/);
     const neighborhood = wiki.getByRole("region", { name: "선택 항목 주변 연결" });
     await neighborhood.waitFor();
     assert.equal(await neighborhood.locator(".map-graph-node").count(), 2);
     assert.equal(await neighborhood.locator(".map-graph-edge").count(), 1);
+    assert.equal(await neighborhood.locator(".map-graph-edge").getAttribute("role"), "img");
+    assert.equal(await neighborhood.locator(".map-graph-edge").getAttribute("tabindex"), null);
+    await neighborhood.locator(".map-graph-edge").click();
+    assert.match(await wiki.innerText(), /기록에 실험 조건 비교가 나타남/);
     assert.equal(
       await wiki
         .getByRole("heading", { name: "나가는 연결", exact: true })
@@ -4068,6 +4080,13 @@ test(
       0,
     );
     await wiki.getByRole("button", { name: "연결 항목 조건 비교 실험", exact: true }).click();
+    await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("1");
+    assert.equal(await neighborhood.locator(".map-graph-node").count(), 1);
+    assert.equal(await neighborhood.locator(".map-graph-edge").count(), 0);
+    await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("2");
+    assert.equal(await neighborhood.count(), 0);
+    assert.doesNotMatch(await wiki.innerText(), /기록에 실험 조건 비교가 나타남/);
+    await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("");
     await page.getByRole("button", { name: "연결 지도", exact: true }).click();
     await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("1");
     assert.equal(await page.locator(".map-graph-node").count(), 1);

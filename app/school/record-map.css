@@ -699,3 +699,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.map-graph-edge[role="img"] {
+  cursor: default;
+}
