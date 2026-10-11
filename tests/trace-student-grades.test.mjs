@@ -19,6 +19,10 @@ const row = (o = {}) => ({
   core: false,
   sourcePage: "PRIVATE_SOURCE",
   rawValues: { rank: "PRIVATE_RAW_VALUE" },
+  subjectMean: 77,
+  stdDev: 13,
+  enrollmentCount: 999,
+  achievementDistribution: { A: 80 },
   ...o,
 });
 async function setup(store) {
@@ -57,6 +61,24 @@ test("P2 administrator publishes only allowed student grades and retracts to ide
   await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
   const result = await f.grades.view(f.student.account, f.sid);
   assert.equal(result.publication.rows.length, 2);
+  assert.deepEqual(
+    Object.keys(result.publication.rows[0]).sort(),
+    [
+      "grade",
+      "semester",
+      "subject",
+      "subjectGroup",
+      "credits",
+      "creditUnit",
+      "scale",
+      "rank",
+      "achievement",
+      "rawScore",
+      "major",
+      "recommended",
+      "core",
+    ].sort(),
+  );
   assert.equal(JSON.stringify(result).includes("PRIVATE_"), false);
   assert.deepEqual(
     Object.keys(result.publication).sort(),
