@@ -34,3 +34,5 @@ flowchart LR
 ## 현재 개발 검증
 
 순수 경계 검사 1/1, 타입 검사, 샌드박스 밖 로컬 실제 Playwright 지도 회귀 2/2가 통과했다. 390px 위키 렌더를 직접 확인했으며 그림은 내부 스크롤을 제공하고 페이지 넘침은 없었다. Astra 최초 감사의 클릭 처리·미정의 변수 지적을 보완했고 재검토에서 추가 차단 결함은 발견되지 않았다. 전체 릴리스·최종 HEAD CI·공식 Opus 검토는 남아 있다.
+
+제품 `18ba9e4`의 샌드박스 밖 로컬 전체 `pnpm check:release` exit 0: 서버1568/1568·브라우저119/119·lint·format·typecheck·3종 빌드·산출물 검사 통과. [초안 PR #34](https://github.com/yurowa90/researchtrace/pull/34)는 P3 기준이다. 최종 HEAD 원격 CI와 공식 Opus 검토는 대기 중이며 병합·배포하지 않았다.
