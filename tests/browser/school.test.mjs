@@ -4013,6 +4013,10 @@ test(
     await wiki.getByRole("button", { name: "위키 항목 조건 비교 실험", exact: true }).click();
     assert.match(await wiki.innerText(), /기록에 실험 조건 비교가 나타남/);
     assert.match(await wiki.innerText(), /나가는 연결/);
+    const neighborhood = wiki.getByRole("region", { name: "선택 항목 주변 연결" });
+    await neighborhood.waitFor();
+    assert.equal(await neighborhood.locator(".map-graph-node").count(), 2);
+    assert.equal(await neighborhood.locator(".map-graph-edge").count(), 1);
     assert.equal(
       await wiki
         .getByRole("heading", { name: "나가는 연결", exact: true })
