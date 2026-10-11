@@ -54,6 +54,7 @@ export function summarizeGrades(rows: GradeRow[], scope: GradeScope = "all") {
     const included =
       knownCredits &&
       r.scale !== "achievement" &&
+      r.achievement !== "P" &&
       r.rank !== null &&
       (r.valueStates?.rank === undefined || r.valueStates.rank === "value");
     return { row: r, credits, knownCredits, included };
