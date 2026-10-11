@@ -31,7 +31,7 @@ type Props = {
   onDirty?: (dirty: boolean) => void;
   onEvidence: (dataRevision: number, id: string) => void;
 };
-type Mode = "map" | "flow" | "scene" | "competency";
+type Mode = "map" | "flow" | "scene" | "competency" | "wiki";
 type Selection = { kind: "node" | "edge"; id: string } | null;
 type Evidence = { id: string; label: string };
 const modes: { id: Mode; label: string }[] = [
@@ -39,6 +39,7 @@ const modes: { id: Mode; label: string }[] = [
   { id: "flow", label: "성장 흐름" },
   { id: "scene", label: "탐구 장면" },
   { id: "competency", label: "역량 구조" },
+  { id: "wiki", label: "근거 위키" },
 ];
 const nodeTypes = Object.entries(mapNodeTypes) as [MapNode["type"], string][];
 const stages = Object.entries(mapStages) as [NonNullable<MapNode["stage"]>, string][];
@@ -726,6 +727,15 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
                     표시되며 화살표는 교사가 입력한 관계 방향입니다.
                   </p>
                 </>
+              ) : mode === "wiki" ? (
+                <EvidenceWiki
+                  nodes={visibleNodes}
+                  edges={visibleEdges}
+                  selection={selected}
+                  select={setSelected}
+                  revision={draft.dataRevision}
+                  open={onEvidence}
+                />
               ) : mode === "flow" ? (
                 <div className="map-timeline">
                   {[1, 2, 3, null].map((grade) => (
@@ -1295,6 +1305,97 @@ function MapList({
       ))}
       {!edges.length && <p className="map-muted">연결 기록이 없습니다.</p>}
     </div>
+  );
+}
+function EvidenceWiki({
+  nodes,
+  edges,
+  selection,
+  select,
+  revision,
+  open,
+}: {
+  nodes: MapNode[];
+  edges: MapEdge[];
+  selection: Selection;
+  select: (selection: Selection) => void;
+  revision: number;
+  open: Props["onEvidence"];
+}) {
+  const node = selection?.kind === "node" ? nodes.find((n) => n.id === selection.id) : null;
+  return (
+    <section className="map-wiki" aria-label="기록 근거 위키">
+      <p className="map-muted">
+        교사가 작성한 해석과 연결입니다. 자동 사실 판정이나 입시 점수가 아닙니다. 검색·학년 필터에
+        보이는 항목과 연결만 표시합니다.
+      </p>
+      <nav aria-label="위키 항목 목록">
+        {nodes.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            aria-pressed={node?.id === item.id}
+            aria-label={`위키 항목 ${item.label || "이름 미입력"}`}
+            onClick={() => select({ kind: "node", id: item.id })}
+          >
+            {item.label || "이름 미입력"}
+          </button>
+        ))}
+      </nav>
+      {node ? (
+        <article>
+          <h4>{node.label || "이름 미입력"}</h4>
+          <p>
+            {mapNodeTypes[node.type]} · {node.grade ? `${node.grade}학년` : "시점 미지정"}
+            {node.semester ? ` ${node.semester}학기` : ""}
+          </p>
+          <Badge status={node.reviewStatus} />
+          <h5>교사 해석 · 관찰</h5>
+          <p className="map-wiki-body">{node.note || "해석 미입력"}</p>
+          <h5>원문 근거 · v{revision}</h5>
+          <EvidenceButtons ids={node.evidenceIds} revision={revision} open={open} />
+          {(["out", "in"] as const).map((direction) => {
+            const related = edges.filter((e) =>
+              direction === "out" ? e.source === node.id : e.target === node.id,
+            );
+            return (
+              <section key={direction}>
+                <h5>{direction === "out" ? "나가는 연결" : "들어오는 연결"}</h5>
+                {related.length ? (
+                  related.map((edge) => {
+                    const other = nodes.find(
+                      (n) => n.id === (direction === "out" ? edge.target : edge.source),
+                    );
+                    return (
+                      <article
+                        key={edge.id}
+                        className={edge.reviewStatus === "excluded" ? "map-excluded" : ""}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`연결 항목 ${other?.label || "이름 미입력"}`}
+                          onClick={() => select({ kind: "node", id: other!.id })}
+                        >
+                          {other?.label || "이름 미입력"}
+                        </button>
+                        <p>{mapRelations[edge.relation]}</p>
+                        <Badge status={edge.reviewStatus} />
+                        <p className="map-wiki-body">{edge.rationale || "연결 이유 미입력"}</p>
+                        <EvidenceButtons ids={edge.evidenceIds} revision={revision} open={open} />
+                      </article>
+                    );
+                  })
+                ) : (
+                  <p className="map-muted">연결 기록이 없습니다.</p>
+                )}
+              </section>
+            );
+          })}
+        </article>
+      ) : (
+        <Empty>위키 항목을 선택하면 해석·원문 근거·연결 방향을 함께 읽을 수 있습니다.</Empty>
+      )}
+    </section>
   );
 }
 function MapGraph({
