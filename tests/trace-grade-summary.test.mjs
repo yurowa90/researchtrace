@@ -134,3 +134,36 @@ test("P2 exact display handles safe integer rounding and missing states", () => 
       (e) => e.status === 400,
     );
 });
+
+for (const scale of ["rank5", "rank9"]) {
+  test(`P2 explicit P stays outside weighted average even with numeric ${scale} rank`, async () => {
+    const { reviewDataSchema } = await import("../lib/trace/record-extract/schemas.ts");
+    const parsed = reviewDataSchema.parse({
+      format: "TRACE-review-data-v2",
+      sourceLabel: "TEST ONLY 합성 자료",
+      sourceVersion: "synthetic-pass-v1",
+      courseBasis: "가상 교육과정",
+      grades: [
+        row({ scale, rank: 2, credits: 3 }),
+        row({
+          id: "pass-course",
+          subject: "가상 이수 과목",
+          scale,
+          rank: 1,
+          achievement: "P",
+          credits: 2,
+        }),
+      ],
+      attendance: [],
+      activities: [],
+    });
+    const result = summarizeGrades(parsed.grades);
+    for (const point of [s11(result), result.cumulative]) {
+      assert.equal(point.numerator, 6);
+      assert.equal(point.denominator, 3);
+      assert.equal(point.display, "2.00");
+      assert.equal(point.totalCredits, 5);
+      assert.equal(point.excludedCount, 1);
+    }
+  });
+}
