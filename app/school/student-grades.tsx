@@ -373,7 +373,7 @@ function GradePanel({
       )}
       <div className="portfolio-controls">
         <button type="button" disabled={busy} onClick={reload}>
-          새로 불러오기
+          성적 새로 불러오기
         </button>
         {retryRequest && (
           <button
