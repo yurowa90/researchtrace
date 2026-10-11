@@ -4008,6 +4008,15 @@ test(
     assert.equal(saved.nodes.length, 2);
     assert.equal(saved.edges.length, 1);
     assert.equal(saved.status, "shared");
+    await page.getByRole("button", { name: "근거 위키", exact: true }).click();
+    const wiki = page.getByRole("region", { name: "기록 근거 위키" });
+    await wiki.getByRole("button", { name: "위키 항목 조건 비교 실험", exact: true }).click();
+    assert.match(await wiki.innerText(), /기록에 실험 조건 비교가 나타남/);
+    assert.match(await wiki.innerText(), /나가는 연결/);
+    await wiki.getByRole("button", { name: "연결 항목 후속 질문 검토", exact: true }).click();
+    assert.match(await wiki.innerText(), /다른 활동에서 질문을 구체화한 것으로 해석함/);
+    assert.match(await wiki.innerText(), /들어오는 연결/);
+    await page.getByRole("button", { name: "연결 지도", exact: true }).click();
     await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("1");
     assert.equal(await page.locator(".map-graph-node").count(), 1);
     await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("");
