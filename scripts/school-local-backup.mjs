@@ -290,7 +290,7 @@ async function verifyV2(index, read, options) {
             record.key === "archive-index" ||
             record.key === "review-benchmarks" ||
             record.key === "pilot-feedback" ||
-            /^(student|archive|entry|history|audit|library|library-version|review-data|review-board|review-data-history|review-map|review-map-history)\/[A-Za-z0-9_/-]+$/.test(
+            /^(student|archive|entry|history|audit|library|library-version|review-data|review-board|review-data-history|review-map|review-map-history|student-grade-publication)\/[A-Za-z0-9_/-]+$/.test(
               record.key,
             )
           ) ||

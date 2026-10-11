@@ -109,3 +109,110 @@ test("P2 withdrawal during public read rejects stale payload", async () => {
   await assert.rejects(() => f.grades.view(f.student.account, f.sid), status(409));
   assert.equal(fired, true);
 });
+
+test("P2 private source changes do not change student projection; grade changes hide publication", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const before = await f.grades.view(f.student.account, f.sid);
+  const data = await f.store.get(f.key);
+  const changed = structuredClone(data.value);
+  changed.sourceLabel = "PRIVATE_CHANGED";
+  changed.activities = [{ text: "PRIVATE_EVALUATION" }];
+  changed.grades[0].sourcePage = "PRIVATE_NEW_SOURCE";
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [{ key: f.key, revision: data.revision, value: changed }],
+  });
+  assert.deepEqual(await f.grades.view(f.student.account, f.sid), before);
+  const now = await f.store.get(f.key);
+  changed.grades[0].rank = 3;
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [{ key: f.key, revision: now.revision, value: changed }],
+  });
+  assert.equal((await f.grades.view(f.student.account, f.sid)).publication, null);
+});
+test("P2 publication receipt replay cannot resurrect withdrawn grades and mismatched input is rejected", async () => {
+  const f = await setup(),
+    id = crypto.randomUUID();
+  await f.grades.write(f.admin, f.sid, id, publish);
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), {
+    action: "retract",
+    publicationRevision: 1,
+  });
+  await f.grades.write(f.admin, f.sid, id, publish);
+  assert.equal((await f.grades.view(f.student.account, f.sid)).publication, null);
+  await assert.rejects(
+    () => f.grades.write(f.admin, f.sid, id, { ...publish, publicationRevision: 2 }),
+    status(409),
+  );
+});
+test("P2 assigned teacher can report without exposing reports or private store revisions", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const before = await f.grades.view(f.student.account, f.sid);
+  await f.grades.write(f.teacher.account, f.sid, crypto.randomUUID(), {
+    action: "report",
+    publicationVersion: before.publication.version,
+    message: "PRIVATE_REPORT",
+  });
+  assert.deepEqual(await f.grades.view(f.student.account, f.sid), before);
+  await assert.rejects(() => f.grades.manage(f.teacher.account, f.sid), status(403));
+  await assert.rejects(
+    () =>
+      f.grades.write(f.student.account, f.sid, crypto.randomUUID(), {
+        action: "report",
+        publicationVersion: before.publication.version,
+        message: "가상",
+      }),
+    status(403),
+  );
+});
+test("P2 current credential and assignments are rechecked", async () => {
+  const f = await setup();
+  await f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish);
+  const a = await f.store.get("account/" + f.student.account.id);
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [
+      {
+        key: a.key,
+        revision: a.revision,
+        value: { ...a.value, credentialVersion: a.value.credentialVersion + 1 },
+      },
+    ],
+  });
+  await assert.rejects(() => f.grades.view(f.student.account, f.sid), status(401));
+  const d = await f.store.get("directory");
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [{ key: d.key, revision: d.revision, value: { ...d.value, groups: [] } }],
+  });
+  await assert.rejects(() => f.grades.view(f.teacher.account, f.sid), status(404));
+});
+test("P2 publish commit race rejects all publication and audit writes", async () => {
+  const f = await setup(),
+    commit = f.store.commit.bind(f.store);
+  let fired = false;
+  f.store.commit = async (request) => {
+    if (!fired && request.id.startsWith("student-grade-")) {
+      fired = true;
+      const data = await f.store.get(f.key);
+      await commit({
+        id: crypto.randomUUID(),
+        changes: [{ key: data.key, revision: data.revision, value: data.value }],
+      });
+    }
+    return commit(request);
+  };
+  await assert.rejects(
+    () => f.grades.write(f.admin, f.sid, crypto.randomUUID(), publish),
+    status(409),
+  );
+  assert.equal(fired, true);
+  assert.equal((await f.store.get("student-grade-publication/" + f.sid)).value, null);
+  assert.equal(
+    [...f.store.rows.keys()].filter((k) => k.startsWith("audit/student-grade/")).length,
+    0,
+  );
+});

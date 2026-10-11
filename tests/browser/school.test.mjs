@@ -148,6 +148,18 @@ async function ui(f, actor, path = "") {
         }
       } else if (u.pathname === "/api/trace/portfolio") {
         data = await f.service.portfolio(actor, u.searchParams.get("student"));
+      } else if (u.pathname === "/api/trace/student-grades") {
+        const { StudentGradeService } = await import("../../lib/trace/student-grade-service.ts");
+        const grades = new StudentGradeService(f.store);
+        if (request.method() === "GET")
+          data =
+            u.searchParams.get("manage") === "true"
+              ? await grades.manage(actor, u.searchParams.get("student"))
+              : await grades.view(actor, u.searchParams.get("student"));
+        else {
+          const v = request.postDataJSON();
+          data = await grades.write(actor, v.studentId, v.requestId, v.input);
+        }
       } else if (u.pathname === "/api/trace/student-files") {
         const body =
           request.method() === "POST" ? request.postDataJSON() : Object.fromEntries(u.searchParams);
@@ -7231,7 +7243,7 @@ test(
       };
     });
     await page.getByRole("button", { name: "포트폴리오 인쇄", exact: true }).click();
-    assert.equal(await page.evaluate(() => window.__printCalled), true);
+    await page.waitForFunction(() => window.__printCalled === true);
     await mkdir(resolve(root, "work/p1-review"), { recursive: true });
     await page
       .locator(".trace-student-portfolio")
@@ -7309,5 +7321,94 @@ test(
     );
     assert.deepEqual(u.errors, []);
     await page.close();
+  },
+);
+
+test(
+  "P2 grades: administrator publishes weighted grades and student sees identical portfolio projection",
+  { timeout: 90000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상성적학생");
+    await f.store.commit({
+      id: crypto.randomUUID(),
+      changes: [
+        {
+          key: "review-data/" + s.student.id,
+          revision: 0,
+          value: {
+            format: "TRACE-review-data-v1",
+            sourceLabel: "PRIVATE_SOURCE",
+            sourceVersion: "v1",
+            courseBasis: "가상",
+            attendance: [],
+            activities: [],
+            grades: [2, 4].map((rank, i) => ({
+              id: "g" + i,
+              grade: 1,
+              semester: 1,
+              subject: "가상수학" + i,
+              subjectGroup: "수학",
+              credits: i ? 1 : 3,
+              creditUnit: "credit",
+              scale: "rank5",
+              rank,
+              achievement: "A",
+              rawScore: 90,
+              major: true,
+              recommended: false,
+              core: false,
+              sourcePage: "PRIVATE_SOURCE",
+            })),
+          },
+        },
+      ],
+    });
+    const admin = await ui(f, f.admin);
+    await admin.page.getByRole("button", { name: /가상성적학생/ }).click();
+    await admin.page.getByRole("checkbox", { name: /과목별 성적과 제외 과목/ }).check();
+    await admin.page.getByRole("button", { name: "검수한 성적 발행", exact: true }).click();
+    await admin.page.getByRole("button", { name: "성적 공개 철회", exact: true }).waitFor();
+    const student = await ui(f, s.account),
+      page = student.page;
+    await page.getByRole("button", { name: /가상성적학생/ }).click();
+    await page
+      .locator(".trace-student-portfolio")
+      .getByText("2.50", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal((await page.locator("body").innerText()).includes("PRIVATE_SOURCE"), false);
+    assert.equal(
+      await page.getByRole("button", { name: "검수한 성적 발행", exact: true }).count(),
+      0,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      true,
+    );
+    assert.deepEqual(student.errors, []);
+    await admin.page.getByRole("button", { name: "성적 공개 철회", exact: true }).click();
+    await admin.page.getByText("현재 공개된 성적이 없습니다.", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      window.__printCalled = false;
+      window.print = () => {
+        window.__printCalled = true;
+      };
+    });
+    await page.getByRole("button", { name: "포트폴리오 인쇄", exact: true }).click();
+    await page
+      .getByText(
+        "공개 자료가 변경되었습니다. 갱신된 내용을 검토한 뒤 인쇄 버튼을 다시 눌러 주세요.",
+        { exact: true },
+      )
+      .waitFor();
+    assert.equal(await page.evaluate(() => window.__printCalled), false);
+    await page.reload();
+    await page.getByRole("button", { name: /가상성적학생/ }).click();
+    await page
+      .locator(".trace-student-portfolio")
+      .getByText("성적 자료는 아직 공개되지 않았습니다.", { exact: true })
+      .waitFor();
   },
 );

@@ -65,7 +65,7 @@ function traceBackup(config,input){
       if(count){
         const cells=traceSheet(config,source.name).getRange(job.next,1,count,3).getValues();
         const records=[];let size=0,consumed=0;
-        for(const r of cells){if(r[0]==='directory'||r[0]==='archive-index'||r[0]==='review-benchmarks'||/^(student|archive|entry|history|audit|library|library-version|review-data|review-board|review-data-history|review-map|review-map-history)\//.test(r[0])){const value=traceDecode(config,r[2]),bytes=JSON.stringify(value).length;if(consumed&&size+bytes>512000)break;size+=bytes;records.push({key:r[0],revision:Number(r[1]),value:value});}consumed++;}count=consumed;
+        for(const r of cells){if(r[0]==='directory'||r[0]==='archive-index'||r[0]==='review-benchmarks'||/^(student|archive|entry|history|audit|library|library-version|review-data|review-board|review-data-history|review-map|review-map-history|student-grade-publication)\//.test(r[0])){const value=traceDecode(config,r[2]),bytes=JSON.stringify(value).length;if(consumed&&size+bytes>512000)break;size+=bytes;records.push({key:r[0],revision:Number(r[1]),value:value});}consumed++;}count=consumed;
         const blobs=[];
         records.forEach(r=>{if(r.key==='directory'&&r.value){delete r.value.backupId;r.value.maintenance=true;}if(/^(student|archive)\//.test(r.key)&&r.value)(r.value.files||[]).forEach(f=>blobs.push({id:f.blobId,sha256:f.sha256,bytes:f.bytes}));});
         records.forEach(r=>{if(r.key.indexOf('library-version/')===0&&r.value?.file){const f=r.value.file;blobs.push({id:f.blobId,sha256:f.sha256,bytes:f.bytes,kind:'library'});}});
@@ -137,7 +137,7 @@ function traceBackupRehearse(config,row){
     const data=traceBackupData(config,job,part);
     if(drill.status==='metadata'){
       const sheet=book.getSheetByName('records');
-      data.records.forEach(r=>{if(!/^(directory|archive-index|review-benchmarks)$/.test(r.key)&&!/^(student|archive|entry|history|audit|library|library-version|review-data|review-board|review-data-history|review-map|review-map-history)\//.test(r.key))fail('INVALID_STATE');});
+      data.records.forEach(r=>{if(!/^(directory|archive-index|review-benchmarks)$/.test(r.key)&&!/^(student|archive|entry|history|audit|library|library-version|review-data|review-board|review-data-history|review-map|review-map-history|student-grade-publication)\//.test(r.key))fail('INVALID_STATE');});
       if(data.records.length){
         const values=data.records.map(r=>{const text=JSON.stringify(r.value);if(text.length<=30000)return[r.key,r.revision,text];const f=traceBackupFile(folder,'record-'+traceHashText(r.key)+'.json',text);return[r.key,r.revision,'@blob:'+f.id];});
         if(drill.recordRow+values.length-1>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),drill.recordRow+values.length-1-sheet.getMaxRows());

@@ -1,3 +1,4 @@
+import { StudentGradeService } from "./student-grade-service";
 import { citationSchema, requireCitations } from "./library";
 import { z } from "zod";
 import { mac, randomKey, hash, encrypt, decrypt } from "./crypto";
@@ -1463,7 +1464,15 @@ export class SchoolService {
         };
       })
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt) || x.id.localeCompare(y.id));
-    const guards = [a, d, doc],
+    const gradePublication = await this.store.get<{ sourceDataRevision?: number }>(
+        "student-grade-publication/" + s.id,
+      ),
+      gradeData = await this.store.get("review-data/" + s.id),
+      gradeRetraction = await this.store.get(
+        "audit/review-retraction/" + s.id + "/" + gradePublication.value?.sourceDataRevision,
+      ),
+      gradeView = await new StudentGradeService(this.store).view(actor, s.id);
+    const guards = [a, d, doc, gradePublication, gradeData, gradeRetraction],
       fresh = await this.store.getMany(guards.map((row) => row.key));
     if (fresh.some((row, i) => row.revision !== guards[i].revision)) throw new Conflict();
     const student = { name: s.name, number: s.number, year: s.year };
@@ -1471,7 +1480,10 @@ export class SchoolService {
       student,
       entries,
       generatedAt: new Date().toISOString(),
-      sourceVersion: await hash(JSON.stringify({ student, entries })),
+      grades: gradeView.publication,
+      sourceVersion: await hash(
+        JSON.stringify({ student, entries, grades: gradeView.publication }),
+      ),
     };
   }
   async prompt(actor: Account, studentId: string, entryIds: string[]) {
