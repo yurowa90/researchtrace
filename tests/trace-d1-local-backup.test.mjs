@@ -267,6 +267,77 @@ test("local encrypted verification preserves map interpretations and prior board
     );
 });
 
+for (const state of ["published", "withdrawn"]) {
+  test(`local encrypted verification accepts ${state} student grade snapshot`, async (t) => {
+    const f = await setup(t, {
+      changeFrame(frame) {
+        if (frame.kind === "records")
+          frame.records.push({
+            key: "student-grade-publication/synthetic_student",
+            revision: state === "published" ? 1 : 2,
+            value: {
+              format: "TRACE-student-grade-publication-v1",
+              state,
+              sourceDataRevision: 7,
+              fingerprint: "SYNTHETIC_GRADE_SOURCE_FINGERPRINT",
+              publishedAt: "2026-01-01T00:00:00.000Z",
+              publishedBy: "synthetic_admin",
+              rows: [
+                {
+                  grade: 1,
+                  semester: 1,
+                  subject: "SYNTHETIC_GRADE_SNAPSHOT_SUBJECT",
+                  subjectGroup: "수학",
+                  credits: 0.5,
+                  creditUnit: "credit",
+                  scale: "rank5",
+                  rank: null,
+                  achievement: "A",
+                  rawScore: 0,
+                  major: true,
+                  recommended: false,
+                  core: false,
+                },
+              ],
+            },
+          });
+        if (frame.kind === "manifest") frame.totalRows++;
+      },
+    });
+    const result = await downloadBackup({ ...f.config, driveKey });
+    assert.equal(result.rows, 3);
+    assert.equal(result.plaintextVerified, true);
+    assert.equal(result.chainVerified, true);
+    assert.equal(result.restoreVerified, false);
+    const offline = await verifyLocal(f.directory, f.key, { driveKey });
+    assert.equal(offline.rows, 3);
+    assert.equal(offline.plaintextVerified, true);
+    assert.equal(offline.chainVerified, true);
+    for (const filename of await readdir(f.directory))
+      assert.equal(
+        (await readFile(join(f.directory, filename))).includes(
+          Buffer.from("SYNTHETIC_GRADE_SNAPSHOT_SUBJECT"),
+        ),
+        false,
+      );
+  });
+}
+
+for (const key of [
+  "student-grade-publication-other/synthetic_student",
+  "receipt/student-grade/synthetic_admin/synthetic_request",
+]) {
+  test(`local encrypted verification rejects grade metadata outside publication namespace: ${key}`, async (t) => {
+    const f = await setup(t, {
+      changeFrame(frame) {
+        if (frame.kind === "records") frame.records.push({ key, revision: 1, value: {} });
+        if (frame.kind === "manifest") frame.totalRows++;
+      },
+    });
+    await assert.rejects(() => downloadBackup({ ...f.config, driveKey }));
+  });
+}
+
 test("local encrypted verification rejects unrelated map key names", async (t) => {
   const f = await setup(t, {
     changeFrame(frame) {

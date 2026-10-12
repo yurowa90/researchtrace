@@ -148,6 +148,18 @@ async function ui(f, actor, path = "") {
         }
       } else if (u.pathname === "/api/trace/portfolio") {
         data = await f.service.portfolio(actor, u.searchParams.get("student"));
+      } else if (u.pathname === "/api/trace/student-grades") {
+        const { StudentGradeService } = await import("../../lib/trace/student-grade-service.ts");
+        const grades = new StudentGradeService(f.store);
+        if (request.method() === "GET")
+          data =
+            u.searchParams.get("manage") === "true"
+              ? await grades.manage(actor, u.searchParams.get("student"))
+              : await grades.view(actor, u.searchParams.get("student"));
+        else {
+          const v = request.postDataJSON();
+          data = await grades.write(actor, v.studentId, v.requestId, v.input);
+        }
       } else if (u.pathname === "/api/trace/student-files") {
         const body =
           request.method() === "POST" ? request.postDataJSON() : Object.fromEntries(u.searchParams);
@@ -7231,7 +7243,7 @@ test(
       };
     });
     await page.getByRole("button", { name: "포트폴리오 인쇄", exact: true }).click();
-    assert.equal(await page.evaluate(() => window.__printCalled), true);
+    await page.waitForFunction(() => window.__printCalled === true);
     await mkdir(resolve(root, "work/p1-review"), { recursive: true });
     await page
       .locator(".trace-student-portfolio")
@@ -7309,5 +7321,450 @@ test(
     );
     assert.deepEqual(u.errors, []);
     await page.close();
+  },
+);
+
+test(
+  "P2 grades: administrator publishes weighted grades and student sees identical portfolio projection",
+  { timeout: 90000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상성적학생");
+    await f.store.commit({
+      id: crypto.randomUUID(),
+      changes: [
+        {
+          key: "review-data/" + s.student.id,
+          revision: 0,
+          value: {
+            format: "TRACE-review-data-v1",
+            sourceLabel: "PRIVATE_SOURCE",
+            sourceVersion: "v1",
+            courseBasis: "가상",
+            attendance: [],
+            activities: [],
+            grades: [2, 4].map((rank, i) => ({
+              id: "g" + i,
+              grade: 1,
+              semester: 1,
+              subject: "가상수학" + i,
+              subjectGroup: "수학",
+              credits: i ? 1 : 3,
+              creditUnit: "credit",
+              scale: "rank5",
+              rank,
+              achievement: "A",
+              rawScore: 90,
+              major: true,
+              recommended: false,
+              core: false,
+              sourcePage: "PRIVATE_SOURCE",
+            })),
+          },
+        },
+      ],
+    });
+    const admin = await ui(f, f.admin);
+    await admin.page.getByRole("button", { name: /가상성적학생/ }).click();
+    await admin.page.getByRole("checkbox", { name: /과목별 성적과 제외 과목/ }).check();
+    await admin.page.getByRole("button", { name: "검수한 성적 발행", exact: true }).click();
+    await admin.page.getByRole("button", { name: "성적 공개 철회", exact: true }).waitFor();
+    const student = await ui(f, s.account),
+      page = student.page;
+    await page.getByRole("button", { name: /가상성적학생/ }).click();
+    await page
+      .locator(".trace-student-portfolio")
+      .getByText("2.50", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal((await page.locator("body").innerText()).includes("PRIVATE_SOURCE"), false);
+    assert.equal(
+      await page.getByRole("button", { name: "검수한 성적 발행", exact: true }).count(),
+      0,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      true,
+    );
+    assert.deepEqual(student.errors, []);
+    const portfolio = page.locator(".trace-student-portfolio");
+    assert.match(await portfolio.locator("svg > title").textContent(), /성적/);
+    assert.match(await portfolio.locator("svg").textContent(), /2\.50/);
+    await mkdir(resolve(root, "work/p2-review"), { recursive: true });
+    await portfolio.screenshot({ path: resolve(root, "work/p2-review/grades-browser.png") });
+    await page.emulateMedia({ media: "print" });
+    const pdfBytes = await page.pdf({ format: "A4", printBackground: true });
+    await writeFile(resolve(root, "work/p2-review/grades-portfolio.pdf"), pdfBytes);
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loading = getDocument({ data: new Uint8Array(pdfBytes), useSystemFonts: true });
+    const pdf = await loading.promise;
+    let printed = "";
+    for (let i = 1; i <= pdf.numPages; i++)
+      printed += (await (await pdf.getPage(i)).getTextContent()).items.map((x) => x.str).join(" ");
+    assert.match(printed, /2\.50/);
+    assert.equal(printed.includes("PRIVATE_SOURCE"), false);
+    await loading.destroy();
+    await page.emulateMedia({ media: "screen" });
+    for (const status of [401, 403, 409, 503]) {
+      await page.evaluate(() => {
+        window.__printCalled = false;
+        window.print = () => {
+          window.__printCalled = true;
+        };
+      });
+      await page.route(
+        "**/api/trace/portfolio?*",
+        (route) => route.fulfill({ status, json: { error: "가상 실패" } }),
+        { times: 1 },
+      );
+      await page.getByRole("button", { name: "포트폴리오 인쇄", exact: true }).click();
+      await page
+        .getByRole("alert")
+        .filter({ hasText: "인쇄 전 공개 자료를 확인하지 못했습니다." })
+        .waitFor();
+      assert.equal(await page.locator(".trace-student-portfolio").count(), 0);
+      assert.equal(await page.evaluate(() => window.__printCalled), false);
+      await page.getByRole("button", { name: "다시 불러오기", exact: true }).click();
+      await page
+        .locator(".trace-student-portfolio")
+        .getByText("2.50", { exact: true })
+        .first()
+        .waitFor();
+    }
+    await admin.page.getByRole("button", { name: "성적 공개 철회", exact: true }).click();
+    await admin.page.getByText("현재 공개된 성적이 없습니다.", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      window.__printCalled = false;
+      window.print = () => {
+        window.__printCalled = true;
+      };
+    });
+    await page.getByRole("button", { name: "포트폴리오 인쇄", exact: true }).click();
+    await page
+      .getByText(
+        "공개 자료가 변경되었습니다. 갱신된 내용을 검토한 뒤 인쇄 버튼을 다시 눌러 주세요.",
+        { exact: true },
+      )
+      .waitFor();
+    assert.equal(await page.evaluate(() => window.__printCalled), false);
+    await page.reload();
+    await page.getByRole("button", { name: /가상성적학생/ }).click();
+    await page
+      .locator(".trace-student-portfolio")
+      .getByText("성적 자료는 아직 공개되지 않았습니다.", { exact: true })
+      .waitFor();
+  },
+);
+
+async function seedP2PublishedGrade(f, student, subject) {
+  const { StudentGradeService } = await import("../../lib/trace/student-grade-service.ts");
+  const key = "review-data/" + student.student.id;
+  const prior = await f.store.get(key);
+  await f.store.commit({
+    id: crypto.randomUUID(),
+    changes: [
+      {
+        key,
+        revision: prior.revision,
+        value: {
+          format: "TRACE-review-data-v1",
+          sourceLabel: "SYNTHETIC_ONLY",
+          sourceVersion: "synthetic-v1",
+          courseBasis: "가상",
+          attendance: [],
+          activities: [],
+          grades: [
+            {
+              id: "synthetic-grade",
+              grade: 1,
+              semester: 1,
+              subject,
+              subjectGroup: "수학",
+              credits: 3,
+              creditUnit: "credit",
+              scale: "rank5",
+              rank: 2,
+              achievement: "A",
+              rawScore: 90,
+              major: false,
+              recommended: false,
+              core: false,
+              sourcePage: "SYNTHETIC_ONLY",
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const grades = new StudentGradeService(f.store);
+  const managed = await grades.manage(f.admin, student.student.id);
+  await grades.write(f.admin, student.student.id, crypto.randomUUID(), {
+    action: "publish",
+    confirmed: true,
+    dataRevision: managed.dataRevision,
+    publicationRevision: managed.publicationRevision,
+  });
+  return grades;
+}
+function p2Deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+for (const heldKind of ["public", "manage"]) {
+  test(
+    `P2 grades race: late ${heldKind} A response cannot restore A after selecting B`,
+    { timeout: 60000 },
+    async () => {
+      const f = await fixture();
+      const a = await f.register("가상지연학생A", "student", { number: "10101" });
+      const b = await f.register("가상지연학생B", "student", { number: "10102" });
+      const grades = await seedP2PublishedGrade(f, a, "지연A전용과목");
+      await seedP2PublishedGrade(f, b, "현재B전용과목");
+      const u = await ui(f, f.admin),
+        page = u.page;
+      const captured = p2Deferred(),
+        release = p2Deferred(),
+        delivered = p2Deferred();
+      await page.route("**/api/trace/student-grades?*", async (route) => {
+        const url = new URL(route.request().url());
+        if (
+          url.searchParams.get("student") !== a.student.id ||
+          (url.searchParams.get("manage") === "true") !== (heldKind === "manage")
+        )
+          return route.fallback();
+        const data =
+          heldKind === "manage"
+            ? await grades.manage(f.admin, a.student.id)
+            : await grades.view(f.admin, a.student.id);
+        captured.resolve();
+        await release.promise;
+        try {
+          await route.fulfill({ status: 200, json: data });
+        } catch {
+          /* Selected scope already canceled this HTTP request. */
+        }
+        delivered.resolve();
+      });
+      try {
+        await page.getByRole("button", { name: /가상지연학생A/ }).click();
+        await captured.promise;
+        await page.getByRole("button", { name: "전체 목록", exact: true }).click();
+        await page.getByRole("button", { name: /가상지연학생B/ }).click();
+        const panel = page.locator(".trace-student-grades");
+        await panel
+          .getByRole("rowheader", { name: "현재B전용과목", exact: true })
+          .first()
+          .waitFor();
+        release.resolve();
+        await delivered.promise;
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        );
+        assert.equal(await panel.getByText("지연A전용과목", { exact: true }).count(), 0);
+        assert.ok((await panel.innerText()).includes("현재B전용과목"));
+        assert.equal(
+          await panel.getByRole("checkbox", { name: /과목별 성적과 제외 과목/ }).isChecked(),
+          false,
+        );
+        assert.deepEqual(u.errors, []);
+      } finally {
+        release.resolve();
+        await page.close();
+      }
+    },
+  );
+}
+
+test(
+  "P2 portfolio race: held print verification is discarded after record refresh",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상인쇄지연학생");
+    await seedP2PublishedGrade(f, s, "인쇄지연과목");
+    const u = await ui(f, s.account),
+      page = u.page;
+    await page.getByRole("button", { name: /가상인쇄지연학생/ }).click();
+    await page.getByRole("heading", { name: "내 포트폴리오", exact: true }).waitFor();
+    await page.evaluate(() => {
+      window.__p2PrintCount = 0;
+      window.print = () => {
+        window.__p2PrintCount++;
+      };
+    });
+    const captured = p2Deferred(),
+      release = p2Deferred(),
+      delivered = p2Deferred();
+    let held = false;
+    await page.route("**/api/trace/portfolio?*", async (route) => {
+      if (held) return route.fallback();
+      held = true;
+      const data = await f.service.portfolio(s.account, s.student.id);
+      captured.resolve();
+      await release.promise;
+      try {
+        await route.fulfill({ status: 200, json: data });
+      } catch {
+        /* Refresh canceled the old verification. */
+      }
+      delivered.resolve();
+    });
+    try {
+      await page.getByRole("button", { name: "포트폴리오 인쇄", exact: true }).click();
+      await captured.promise;
+      await f.write(s, s, "activity", { title: "새판본기록", body: "가상 갱신 자료" });
+      await page.getByRole("button", { name: "새로 불러오기", exact: true }).click();
+      await page
+        .locator(".trace-student-portfolio")
+        .getByRole("heading", { name: "새판본기록", exact: true })
+        .waitFor();
+      release.resolve();
+      await delivered.promise;
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      assert.equal(await page.evaluate(() => window.__p2PrintCount), 0);
+      assert.ok(
+        (await page.locator(".trace-student-portfolio").innerText()).includes("새판본기록"),
+      );
+      assert.deepEqual(u.errors, []);
+    } finally {
+      release.resolve();
+      await page.close();
+    }
+  },
+);
+
+test(
+  "P2 teacher report retries immutable committed request after 503 and student never requests manage",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상제보학생"),
+      t = await f.register("가상제보교사", "teacher");
+    await f.group([t], [s]);
+    const grades = await seedP2PublishedGrade(f, s, "제보검사과목");
+    const teacher = await ui(f, t.account),
+      page = teacher.page;
+    await page.getByRole("button", { name: /가상제보학생/ }).click();
+    await page.getByLabel("성적 오류제보", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "검수한 성적 발행", exact: true }).count(),
+      0,
+    );
+    assert.equal(
+      await page.getByRole("button", { name: "성적 공개 철회", exact: true }).count(),
+      0,
+    );
+    const posted = [];
+    await page.route("**/api/trace/student-grades", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON();
+      posted.push(body);
+      const result = await grades.write(t.account, body.studentId, body.requestId, body.input);
+      await route.fulfill(
+        posted.length === 1
+          ? { status: 503, json: { error: "가상 응답 유실" } }
+          : { status: 200, json: result },
+      );
+    });
+    await page
+      .getByLabel("성적 오류제보", { exact: true })
+      .fill("가상 과목의 학점을 확인해 주세요.");
+    await page.getByRole("button", { name: "오류제보 보내기", exact: true }).click();
+    await page.getByRole("button", { name: "같은 요청 재시도", exact: true }).waitFor();
+    assert.equal(
+      await page.getByLabel("성적 오류제보", { exact: true }).inputValue(),
+      "가상 과목의 학점을 확인해 주세요.",
+    );
+    assert.equal(await page.getByLabel("성적 오류제보", { exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "같은 요청 재시도", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "오류제보를 접수했습니다." }).waitFor();
+    assert.equal(posted.length, 2);
+    assert.deepEqual(posted[1], posted[0]);
+    const managed = await grades.manage(f.admin, s.student.id);
+    assert.equal(managed.reports.length, 1);
+    assert.equal(managed.reports[0].message, posted[0].input.message);
+    const student = await ui(f, s.account),
+      sp = student.page,
+      studentGradeRequests = [];
+    sp.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/trace/student-grades")
+        studentGradeRequests.push({ method: request.method(), url: request.url() });
+    });
+    await sp.getByRole("button", { name: /가상제보학생/ }).click();
+    await sp
+      .locator(".trace-student-grades")
+      .getByRole("rowheader", { name: "제보검사과목", exact: true })
+      .waitFor();
+    assert.ok(studentGradeRequests.length > 0);
+    assert.ok(
+      studentGradeRequests.every(
+        (request) =>
+          request.method === "GET" && new URL(request.url).searchParams.get("manage") !== "true",
+      ),
+    );
+    assert.equal(await sp.getByLabel("성적 오류제보", { exact: true }).count(), 0);
+    assert.equal(
+      await sp.getByRole("button", { name: "검수한 성적 발행", exact: true }).count(),
+      0,
+    );
+    assert.deepEqual(teacher.errors, []);
+    assert.deepEqual(student.errors, []);
+    await page.close();
+    await sp.close();
+  },
+);
+
+test(
+  "P2 graph preserves missing semesters without joining across gaps",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("가상결측학생"),
+      grades = await seedP2PublishedGrade(f, s, "가상첫학기과목");
+    const source = await f.store.get("review-data/" + s.student.id);
+    source.value.grades.push({
+      ...source.value.grades[0],
+      id: "g-later",
+      grade: 2,
+      rank: 3,
+      subject: "가상다음학년과목",
+    });
+    await f.store.commit({
+      id: crypto.randomUUID(),
+      changes: [{ key: source.key, revision: source.revision, value: source.value }],
+    });
+    await grades.write(f.admin, s.student.id, crypto.randomUUID(), {
+      action: "publish",
+      dataRevision: source.revision + 1,
+      publicationRevision: 1,
+      confirmed: true,
+    });
+    const u = await ui(f, s.account),
+      page = u.page;
+    try {
+      await page.getByRole("button", { name: /가상결측학생/ }).click();
+      const panel = page.locator(".trace-student-grades");
+      await panel.getByRole("rowheader", { name: "가상다음학년과목", exact: true }).waitFor();
+      assert.equal(await panel.locator('svg line[stroke="#126a70"]').count(), 0);
+      assert.equal(await panel.locator("svg circle").count(), 2);
+      const view = await grades.view(s.account, s.student.id);
+      const titles = await panel.locator("svg circle title").allTextContents();
+      for (const point of view.publication.summary.semesters) {
+        const label = `${point.grade}학년 ${point.semester}학기`;
+        const tr = panel.getByRole("rowheader", { name: label, exact: true }).locator("..");
+        assert.match(await tr.innerText(), new RegExp(point.display.replace(".", "\\.")));
+        if (point.average !== null) assert.ok(titles.includes(`${label}: ${point.display}`));
+      }
+      assert.deepEqual(u.errors, []);
+    } finally {
+      await page.close();
+    }
   },
 );

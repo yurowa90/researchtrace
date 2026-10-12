@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { StudentGradeDisplay, parseStudentGradePublication } from "./student-grades";
 
 export type StudentPortfolioData = {
+  grades?: ReturnType<typeof parseStudentGradePublication>;
   student: { name: string; number: string; year: number };
   entries: Array<{
     id: string;
@@ -46,6 +48,7 @@ function portfolioData(value: unknown): StudentPortfolioData {
     student = object(root.student);
   if (!Array.isArray(root.entries)) throw new Error("자료 형식을 확인할 수 없습니다.");
   return {
+    grades: parseStudentGradePublication(root.grades ?? null),
     student: {
       name: text(student.name),
       number: text(student.number),
@@ -80,6 +83,22 @@ export function StudentPortfolioPanel({
   studentId: string;
   refreshToken: string;
 }) {
+  return (
+    <LiveStudentPortfolioPanel
+      key={JSON.stringify([studentId, refreshToken])}
+      studentId={studentId}
+      refreshToken={refreshToken}
+    />
+  );
+}
+
+function LiveStudentPortfolioPanel({
+  studentId,
+  refreshToken,
+}: {
+  studentId: string;
+  refreshToken: string;
+}) {
   const scope = JSON.stringify([studentId, refreshToken]);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{
@@ -88,8 +107,11 @@ export function StudentPortfolioPanel({
     data?: StudentPortfolioData;
     error?: string;
     retryable?: boolean;
+    notice?: string;
   } | null>(null);
   const generation = useRef(0);
+  const printController = useRef<AbortController | null>(null);
+  const [printBusy, setPrintBusy] = useState(false);
   useEffect(() => {
     const controller = new AbortController(),
       current = ++generation.current;
@@ -132,10 +154,71 @@ export function StudentPortfolioPanel({
         }
       }
     })();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      printController.current?.abort();
+    };
   }, [studentId, scope, retry]);
   const visible = result?.scope === scope && result.retry === retry ? result : null;
-  if (visible?.data) return <StudentPortfolio key={scope} data={visible.data} />;
+  async function verifyAndPrint() {
+    if (!visible?.data || printController.current) return;
+    const controller = new AbortController();
+    printController.current = controller;
+    const current = generation.current;
+    const prior = visible.data;
+    setPrintBusy(true);
+    try {
+      const response = await fetch(
+        `/api/trace/portfolio?${new URLSearchParams({ student: studentId })}`,
+        { cache: "no-store", signal: controller.signal },
+      );
+      if (!response.ok)
+        throw new Error(
+          response.status === 413
+            ? "공개 기록이 300건을 초과하여 인쇄할 수 없습니다. 관리자에게 문의하세요."
+            : "인쇄 전 공개 자료를 확인하지 못했습니다. 다시 불러오세요.",
+        );
+      const fresh = portfolioData(await response.json());
+      if (controller.signal.aborted || current !== generation.current) return;
+      if (
+        fresh.sourceVersion !== prior.sourceVersion ||
+        fresh.grades?.version !== prior.grades?.version
+      ) {
+        setResult({
+          scope,
+          retry,
+          data: fresh,
+          notice:
+            "공개 자료가 변경되었습니다. 갱신된 내용을 검토한 뒤 인쇄 버튼을 다시 눌러 주세요.",
+        });
+        return;
+      }
+      window.print();
+    } catch (error) {
+      if (!controller.signal.aborted && current === generation.current)
+        setResult({
+          scope,
+          retry,
+          error:
+            error instanceof Error
+              ? error.message
+              : "인쇄 전 자료 확인에 실패했습니다. 다시 불러오세요.",
+        });
+    } finally {
+      if (!controller.signal.aborted && current === generation.current) setPrintBusy(false);
+      if (printController.current === controller) printController.current = null;
+    }
+  }
+  if (visible?.data)
+    return (
+      <StudentPortfolio
+        key={scope}
+        data={visible.data}
+        onPrint={() => void verifyAndPrint()}
+        printBusy={printBusy}
+        printNotice={visible.notice}
+      />
+    );
   if (visible?.error)
     return (
       <section className="trace-card">
@@ -241,9 +324,15 @@ function SyntheticGrades({ grades }: { grades: SyntheticPortfolioGrades }) {
 export function StudentPortfolio({
   data,
   syntheticGrades,
+  onPrint,
+  printBusy = false,
+  printNotice,
 }: {
   data: StudentPortfolioData;
   syntheticGrades?: SyntheticPortfolioGrades;
+  onPrint?: () => void;
+  printBusy?: boolean;
+  printNotice?: string;
 }) {
   const [year, setYear] = useState("");
   const [kind, setKind] = useState("");
@@ -256,6 +345,7 @@ export function StudentPortfolio({
     <section
       className="trace-card trace-student-portfolio"
       aria-labelledby="student-portfolio-title"
+      aria-busy={printBusy}
     >
       <style>{`
         @media print {
@@ -281,6 +371,8 @@ export function StudentPortfolio({
       </p>
       {syntheticGrades?.synthetic === true ? (
         <SyntheticGrades grades={syntheticGrades} />
+      ) : data.grades ? (
+        <StudentGradeDisplay publication={data.grades} />
       ) : (
         <p>성적 자료는 아직 공개되지 않았습니다.</p>
       )}
@@ -288,6 +380,7 @@ export function StudentPortfolio({
         <label>
           학년도{" "}
           <select
+            disabled={printBusy}
             aria-label="포트폴리오 학년도"
             value={year}
             onChange={(event) => setYear(event.target.value)}
@@ -303,6 +396,7 @@ export function StudentPortfolio({
         <label>
           기록 종류{" "}
           <select
+            disabled={printBusy}
             aria-label="포트폴리오 기록 종류"
             value={kind}
             onChange={(event) => setKind(event.target.value)}
@@ -315,10 +409,20 @@ export function StudentPortfolio({
             ))}
           </select>
         </label>
-        <button type="button" onClick={() => window.print()}>
+        <button type="button" disabled={printBusy} onClick={onPrint ?? (() => window.print())}>
           포트폴리오 인쇄
         </button>
       </div>
+      {printBusy && (
+        <p className="portfolio-controls" role="status">
+          인쇄 전 공개 자료를 확인하는 중입니다.
+        </p>
+      )}
+      {printNotice && (
+        <p className="portfolio-controls" role="status">
+          {printNotice}
+        </p>
+      )}
       <p className="portfolio-controls">
         현재 선택한 기록을 인쇄합니다. 인쇄 창에서 미리보기와 저장 위치를 확인하세요.
       </p>

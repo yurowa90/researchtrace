@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { KeySlips, openKeySlips } from "./key-slips";
+import { StudentGradePanel } from "./student-grades";
 import { StudentPortfolioPanel } from "./student-portfolio";
 import { LegacyStudentReplacement } from "./legacy-student-replacement";
 import { StudentRegisterPanel } from "./student-register-panel";
@@ -665,6 +666,13 @@ export function SchoolPortal({
                       </Button>
                     )}
                   </nav>
+                )}
+                {view.student && studentTab === "research" && (
+                  <StudentGradePanel
+                    studentId={view.student.id}
+                    role={preview ? "student" : admin ? "admin" : student ? "student" : "teacher"}
+                    refreshToken={String(view.revision)}
+                  />
                 )}
                 {studentTab === "files" && canViewFiles ? (
                   <section className="trace-card" aria-labelledby="trace-student-files-title">
