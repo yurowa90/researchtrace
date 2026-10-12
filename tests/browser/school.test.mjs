@@ -4080,6 +4080,18 @@ test(
       0,
     );
     await wiki.getByRole("button", { name: "연결 항목 조건 비교 실험", exact: true }).click();
+    await page.getByLabel("지도 검토 상태 필터", { exact: true }).selectOption("unreviewed");
+    assert.equal(await neighborhood.count(), 0);
+    assert.equal(await wiki.getByRole("button", { name: /^위키 항목 / }).count(), 0);
+    await page.getByLabel("지도 검토 상태 필터", { exact: true }).selectOption("confirmed");
+    assert.equal(await wiki.getByRole("button", { name: /^위키 항목 / }).count(), 2);
+    await page.getByLabel("지도 근거 연결 필터", { exact: true }).selectOption("missing");
+    assert.equal(await wiki.getByRole("button", { name: /^위키 항목 / }).count(), 0);
+    await page.getByLabel("지도 근거 연결 필터", { exact: true }).selectOption("linked");
+    assert.equal(await wiki.getByRole("button", { name: /^위키 항목 / }).count(), 2);
+    await page.getByLabel("지도 검토 상태 필터", { exact: true }).selectOption("");
+    await page.getByLabel("지도 근거 연결 필터", { exact: true }).selectOption("");
+
     await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("1");
     assert.equal(await neighborhood.locator(".map-graph-node").count(), 1);
     assert.equal(await neighborhood.locator(".map-graph-edge").count(), 0);
