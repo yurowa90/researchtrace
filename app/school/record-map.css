@@ -703,3 +703,16 @@
 .map-graph-edge[role="img"] {
   cursor: default;
 }
+
+.map-perspectives,
+.map-perspectives article,
+.map-perspective-column {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.map-perspectives article {
+  border: 1px solid var(--map-line);
+  padding: 12px;
+  border-radius: 12px;
+  margin: 12px 0;
+}

@@ -4162,9 +4162,25 @@ test(
     );
 
     await other
-      .locator(".map-compare-grid")
+      .locator(".map-compare-column")
       .getByText("과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음", { exact: true })
       .waitFor();
+    await perspectives.getByRole("button", { name: "근거 subject1 v1", exact: true }).click();
+    await other
+      .getByRole("dialog")
+      .getByText("조건을 바꾼 실험의 결과를 비교했다.", { exact: true })
+      .waitFor();
+    await other.keyboard.press("Escape");
+    await other.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await perspectives.screenshot({ path: resolve(root, "work/p5-perspectives-mobile.png") });
+    await other.setViewportSize({ width: 1360, height: 1100 });
+    await other.getByLabel("비교할 지도 2", { exact: true }).selectOption("");
+    assert.doesNotMatch(
+      await perspectives.innerText(),
+      /과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음/,
+    );
+    assert.match(await perspectives.innerText(), /지도 두 개를 선택/);
     await page.reload();
     await openReview(u, "지도검토학생");
     await page.getByRole("tab", { name: "기록 지도", exact: true }).click();
