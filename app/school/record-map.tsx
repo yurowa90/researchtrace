@@ -24,6 +24,7 @@ import {
 } from "@/lib/trace/record-map-model";
 import type { ReviewView } from "@/lib/trace/review-model";
 import { mapNeighborhood } from "@/lib/trace/record-map-neighborhood";
+import { evidencePerspectives } from "@/lib/trace/evidence-perspectives";
 import "./record-map.css";
 
 type Props = {
@@ -1087,6 +1088,12 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
                 </Field>
               ))}
             </div>
+            <EvidencePerspectiveComparison
+              layers={compare
+                .map((id) => board.layers.find((layer) => layer.id === id))
+                .filter((layer): layer is MapLayer => Boolean(layer))}
+              open={onEvidence}
+            />
             <div className="map-compare-grid">
               {compare
                 .map((id) => board.layers.find((layer) => layer.id === id))
@@ -1603,5 +1610,62 @@ function LayerComparison({ layer, open }: { layer: MapLayer; open: Props["onEvid
       ))}
       {!layer.nodes.length && <Empty>작성된 항목이 없습니다.</Empty>}
     </article>
+  );
+}
+
+function EvidencePerspectiveComparison({
+  layers,
+  open,
+}: {
+  layers: MapLayer[];
+  open: Props["onEvidence"];
+}) {
+  const rows = evidencePerspectives(layers);
+  const message =
+    layers.length < 2
+      ? "비교할 지도 두 개를 선택하세요."
+      : layers[0].dataRevision !== layers[1].dataRevision
+        ? "서로 다른 자료 판본이므로 같은 근거로 묶어 비교할 수 없습니다."
+        : "두 지도에 함께 연결된 근거가 없습니다.";
+  return (
+    <section className="map-perspectives" aria-label="같은 근거의 교사 관점 비교">
+      <h5>같은 근거의 교사 관점 비교</h5>
+      <p className="map-muted">
+        같은 판본의 근거에 연결된 항목 해석을 지도별로 보여줍니다. 자동 합의·정답 판정이 아니며,
+        관계 이유는 아래 지도별 목록에서 확인하세요.
+      </p>
+      {!rows.length ? (
+        <Empty>{message}</Empty>
+      ) : (
+        rows.map((row) => (
+          <article key={JSON.stringify([row.revision, row.evidenceId])}>
+            <h5>
+              근거 {row.evidenceId} · 자료 v{row.revision}
+            </h5>
+            <EvidenceButtons ids={[row.evidenceId]} revision={row.revision} open={open} />
+            <div className="map-compare-grid">
+              {row.perspectives.map((perspective) => (
+                <section key={perspective.layerId} className="map-perspective-column">
+                  <h5>
+                    {perspective.authorName} · {perspective.title}
+                  </h5>
+                  {perspective.nodes.map((node) => (
+                    <section
+                      key={node.id}
+                      className={node.reviewStatus === "excluded" ? "map-excluded" : ""}
+                    >
+                      <strong>{node.label || "이름 미입력"}</strong>
+                      <span className="map-node-kind">{mapNodeTypes[node.type]}</span>
+                      <Badge status={node.reviewStatus} />
+                      <p className="map-wiki-body">{node.note || "해석 미입력"}</p>
+                    </section>
+                  ))}
+                </section>
+              ))}
+            </div>
+          </article>
+        ))
+      )}
+    </section>
   );
 }
