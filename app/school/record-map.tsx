@@ -25,6 +25,7 @@ import {
 import type { ReviewView } from "@/lib/trace/review-model";
 import { mapNeighborhood } from "@/lib/trace/record-map-neighborhood";
 import { evidencePerspectives } from "@/lib/trace/evidence-perspectives";
+import { filterMapNodes } from "@/lib/trace/map-review-filters";
 import "./record-map.css";
 
 type Props = {
@@ -149,7 +150,9 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
     [selected, setSelected] = useState<Selection>(null),
     [query, setQuery] = useState(""),
     [typeFilter, setTypeFilter] = useState(""),
-    [gradeFilter, setGradeFilter] = useState("");
+    [gradeFilter, setGradeFilter] = useState(""),
+    [statusFilter, setStatusFilter] = useState(""),
+    [evidenceFilter, setEvidenceFilter] = useState("");
   const [zoom, setZoom] = useState(1),
     [showList, setShowList] = useState(false),
     [compare, setCompare] = useState<string[]>([]);
@@ -189,6 +192,8 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
     setCommentNode("");
     setCompare([]);
     setSelected(null);
+    setStatusFilter("");
+    setEvidenceFilter("");
     receipt.current = null;
   }, []);
   const load = useCallback(
@@ -483,15 +488,13 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
     );
     setSelected(null);
   };
-  const search = query.trim().toLocaleLowerCase();
-  const visibleNodes =
-    draft?.nodes.filter(
-      (node) =>
-        (!typeFilter || node.type === typeFilter) &&
-        (!gradeFilter ||
-          (gradeFilter === "unset" ? node.grade === null : node.grade === Number(gradeFilter))) &&
-        (!search || `${node.label} ${node.note}`.toLocaleLowerCase().includes(search)),
-    ) || [];
+  const visibleNodes = filterMapNodes(draft?.nodes || [], {
+    query,
+    type: typeFilter,
+    grade: gradeFilter,
+    status: statusFilter,
+    evidence: evidenceFilter,
+  });
   const visibleIds = new Set(visibleNodes.map((node) => node.id)),
     visibleEdges =
       draft?.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target)) ||
@@ -665,6 +668,35 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
                   </option>
                 ))}
                 <option value="unset">시점 미지정 · 여러 학년</option>
+              </select>
+            </Field>
+            <Field label="지도 검토 상태 필터">
+              <select
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setSelected(null);
+                }}
+              >
+                <option value="">모든 검토 상태</option>
+                {Object.entries(mapReviewStates).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="지도 근거 연결 필터">
+              <select
+                value={evidenceFilter}
+                onChange={(event) => {
+                  setEvidenceFilter(event.target.value);
+                  setSelected(null);
+                }}
+              >
+                <option value="">모든 근거 연결 상태</option>
+                <option value="linked">근거 연결 있음</option>
+                <option value="missing">근거 연결 없음</option>
               </select>
             </Field>
             <button type="button" disabled={locked} onClick={addNode}>
@@ -1058,6 +1090,7 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
           <section className="map-comparison">
             <h4>교사 관점 비교</h4>
             <p className="map-muted">
+              위 필터는 현재 지도 보기에 적용됩니다. 비교는 선택한 저장 지도 전체를 표시합니다.
               저장된 지도 두 개를 골라 이유와 근거를 나란히 비교합니다.{" "}
               {view.viewer.role === "admin"
                 ? "관리자는 다른 교사의 비공개 초안도 열람할 수 있습니다."
