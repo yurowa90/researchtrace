@@ -4149,6 +4149,18 @@ test(
     await other.getByLabel("비교할 지도 1", { exact: true }).selectOption(views[0].id);
     await other.getByLabel("비교할 지도 2", { exact: true }).selectOption(views[1].id);
     assert.equal(await other.locator(".map-compare-column").count(), 2);
+    const perspectives = other.getByRole("region", { name: "같은 근거의 교사 관점 비교" });
+    await perspectives.waitFor();
+    assert.match(
+      await perspectives.innerText(),
+      /과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음/,
+    );
+    assert.match(await perspectives.innerText(), /기록에 실험 조건 비교가 나타남/);
+    assert.equal(
+      await perspectives.getByRole("button", { name: "근거 subject1 v1", exact: true }).count(),
+      1,
+    );
+
     await other
       .locator(".map-compare-grid")
       .getByText("과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음", { exact: true })
