@@ -23,6 +23,7 @@ import {
   type MapView,
 } from "@/lib/trace/record-map-model";
 import type { ReviewView } from "@/lib/trace/review-model";
+import { mapNeighborhood } from "@/lib/trace/record-map-neighborhood";
 import "./record-map.css";
 
 type Props = {
@@ -1323,6 +1324,8 @@ function EvidenceWiki({
   open: Props["onEvidence"];
 }) {
   const node = selection?.kind === "node" ? nodes.find((n) => n.id === selection.id) : null;
+  const prefix = useId();
+  const neighborhood = mapNeighborhood(nodes, edges, node?.id || null);
   return (
     <section className="map-wiki" aria-label="기록 근거 위키">
       <p className="map-muted">
@@ -1350,6 +1353,23 @@ function EvidenceWiki({
             {node.semester ? ` ${node.semester}학기` : ""}
           </p>
           <Badge status={node.reviewStatus} />
+          <section aria-label="선택 항목 주변 연결">
+            <h5>주변 연결 그림</h5>
+            <p className="map-muted">
+              선택 항목에 직접 연결된 항목만 표시합니다. 화살표는 교사가 작성한 연결 방향이며,
+              항목을 누르면 해당 문서로 이동합니다. 관계 설명과 검토 상태는 아래 목록에서
+              확인하세요.
+            </p>
+            <MapGraph
+              nodes={neighborhood.nodes}
+              edges={neighborhood.edges}
+              selection={selection}
+              select={select}
+              zoom={1}
+              prefix={prefix}
+              selectableEdges={false}
+            />
+          </section>
           <h5>교사 해석 · 관찰</h5>
           <p className="map-wiki-body">{node.note || "해석 미입력"}</p>
           <h5>원문 근거 · v{revision}</h5>
@@ -1405,6 +1425,7 @@ function MapGraph({
   select,
   zoom,
   prefix,
+  selectableEdges = true,
 }: {
   nodes: MapNode[];
   edges: MapEdge[];
@@ -1412,6 +1433,7 @@ function MapGraph({
   select: (selection: Selection) => void;
   zoom: number;
   prefix: string;
+  selectableEdges?: boolean;
 }) {
   const kinds = nodeTypes.filter(([kind]) => nodes.some((node) => node.type === kind));
   const width = Math.max(620, kinds.length * 175 + 30),
@@ -1430,7 +1452,11 @@ function MapGraph({
     <div
       className="map-canvas"
       tabIndex={0}
-      aria-label="기록 연결 그림. 항목과 관계를 키보드로 선택할 수 있으며 목록 보기도 제공합니다."
+      aria-label={
+        selectableEdges
+          ? "기록 연결 그림. 항목과 관계를 키보드로 선택할 수 있으며 목록 보기도 제공합니다."
+          : "주변 연결 그림. 항목을 키보드로 선택할 수 있습니다. 관계 설명은 아래 목록에서 확인하세요."
+      }
     >
       <svg
         viewBox={`0 0 ${width} ${height}`}
@@ -1472,14 +1498,16 @@ function MapGraph({
           return (
             <g
               key={edge.id}
-              role="button"
-              tabIndex={0}
-              aria-label={label}
-              aria-pressed={selection?.kind === "edge" && selection.id === edge.id}
+              role={selectableEdges ? "button" : "img"}
+              tabIndex={selectableEdges ? 0 : undefined}
+              aria-label={`${label}${edge.reviewStatus === "excluded" ? " · 제외" : ""}`}
+              aria-pressed={
+                selectableEdges ? selection?.kind === "edge" && selection.id === edge.id : undefined
+              }
               className={`map-graph-edge ${edge.reviewStatus === "excluded" ? "map-excluded" : ""}`}
-              onClick={() => select({ kind: "edge", id: edge.id })}
+              onClick={selectableEdges ? () => select({ kind: "edge", id: edge.id }) : undefined}
               onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
+                if (selectableEdges && (event.key === "Enter" || event.key === " ")) {
                   event.preventDefault();
                   select({ kind: "edge", id: edge.id });
                 }
