@@ -4080,9 +4080,18 @@ test(
       0,
     );
     await wiki.getByRole("button", { name: "연결 항목 조건 비교 실험", exact: true }).click();
+    const filterWrites = [];
+    const collectFilterWrite = (request) => {
+      if (request.method() === "POST") filterWrites.push(request.url());
+    };
+    page.on("request", collectFilterWrite);
     await page.getByLabel("지도 검토 상태 필터", { exact: true }).selectOption("unreviewed");
     assert.equal(await neighborhood.count(), 0);
     assert.equal(await wiki.getByRole("button", { name: /^위키 항목 / }).count(), 0);
+    assert.equal(
+      await page.locator(".map-detail").getByLabel("항목 이름", { exact: true }).count(),
+      0,
+    );
     await page.getByLabel("지도 검토 상태 필터", { exact: true }).selectOption("confirmed");
     assert.equal(await wiki.getByRole("button", { name: /^위키 항목 / }).count(), 2);
     await page.getByLabel("지도 근거 연결 필터", { exact: true }).selectOption("missing");
@@ -4091,6 +4100,17 @@ test(
     assert.equal(await wiki.getByRole("button", { name: /^위키 항목 / }).count(), 2);
     await page.getByLabel("지도 검토 상태 필터", { exact: true }).selectOption("");
     await page.getByLabel("지도 근거 연결 필터", { exact: true }).selectOption("");
+    assert.deepEqual(filterWrites, []);
+    page.off("request", collectFilterWrite);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page
+      .locator(".map-toolbar")
+      .filter({ has: page.getByLabel("지도 검토 상태 필터", { exact: true }) })
+      .screenshot({ path: resolve(root, "work/p6-filters-mobile.png") });
+    await page.setViewportSize({ width: 1360, height: 1100 });
+
+    await wiki.getByRole("button", { name: "위키 항목 조건 비교 실험", exact: true }).click();
 
     await page.getByLabel("지도 학년 필터", { exact: true }).selectOption("1");
     assert.equal(await neighborhood.locator(".map-graph-node").count(), 1);
@@ -4177,6 +4197,12 @@ test(
       .locator(".map-compare-column")
       .getByText("과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음", { exact: true })
       .waitFor();
+    await other.getByLabel("지도 검토 상태 필터", { exact: true }).selectOption("unreviewed");
+    assert.match(
+      await perspectives.innerText(),
+      /과정 설명보다 통제 변인 근거를 더 살펴볼 필요가 있음/,
+    );
+    assert.match(await perspectives.innerText(), /기록에 실험 조건 비교가 나타남/);
     await perspectives.getByRole("button", { name: "근거 subject1 v1", exact: true }).click();
     await other
       .getByRole("dialog")
