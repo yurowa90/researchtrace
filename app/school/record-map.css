@@ -676,3 +676,26 @@
   border-radius: 10px;
   margin: 10px 0;
 }
+
+.map-wiki nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.map-wiki article {
+  border: 1px solid var(--map-line);
+  padding: 16px;
+  border-radius: 12px;
+  margin: 10px 0;
+  min-width: 0;
+}
+.map-wiki-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.map-wiki button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
