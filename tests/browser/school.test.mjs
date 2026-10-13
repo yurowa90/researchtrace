@@ -5524,7 +5524,8 @@ test(
     await teacherPage.getByLabel("성적 체계", { exact: true }).waitFor();
     assert.equal(await teacherPage.getByLabel("성적 체계", { exact: true }).inputValue(), "rank5");
     await teacherPage.locator('svg[role="img"]').first().waitFor();
-    await teacherPage.getByRole("cell", { name: "2.43", exact: true }).waitFor();
+    await teacherPage.locator(".review-card").filter({ has: teacherPage.getByRole("heading", { name: "학업 기초 · 6학기 추이", exact: true }) }).getByRole("cell", { name: "2.43", exact: true }).waitFor();
+    await teacherPage.locator(".course-analysis").getByRole("cell", { name: "2.43", exact: true }).waitFor();
     await captureExtractionLayouts(
       teacherPage,
       teacherPage.locator('svg[role="img"]').first(),
