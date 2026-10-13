@@ -3506,21 +3506,24 @@ test(
     const u = await ui(f, t.account),
       page = u.page;
     await openReview(u, "시각화학생");
+    const legacy = page
+      .locator(".review-card")
+      .filter({ has: page.getByRole("heading", { name: "학업 기초 · 6학기 추이", exact: true }) });
     await page.getByText("가상 대학 수학과 기준", { exact: false }).first().waitFor();
     await page.getByLabel("성적 체계", { exact: true }).selectOption("rank5");
-    await page.locator('svg[role="img"]').first().waitFor();
-    assert.equal(await page.locator('svg[role="img"]').count(), 1);
-    assert.equal(await page.getByRole("cell", { name: "2.67", exact: true }).count(), 1);
+    await legacy.locator('svg[role="img"]').first().waitFor();
+    assert.equal(await legacy.locator('svg[role="img"]').count(), 1);
+    assert.equal(await legacy.getByRole("cell", { name: "2.67", exact: true }).count(), 1);
     await page.getByLabel("비교 대학", { exact: true }).selectOption("가상 대학");
     await page.getByLabel("비교 학과", { exact: true }).selectOption("수학과");
     await page.getByLabel("비교 전형", { exact: true }).selectOption("가상 전형");
     assert.equal(await page.locator(".review-dataset-list article").count(), 3);
     for (const checkbox of await page.locator(".review-dataset-list input[type=checkbox]").all())
       await checkbox.check();
-    assert.equal(await page.locator('svg[role="img"]').count(), 2);
-    assert.equal(await page.locator('svg[role="img"]').nth(1).locator("circle").count(), 5);
+    assert.equal(await legacy.locator('svg[role="img"]').count(), 2);
+    assert.equal(await legacy.locator('svg[role="img"]').nth(1).locator("circle").count(), 5);
     await page.getByLabel("교과 범위", { exact: true }).selectOption("core");
-    assert.equal(await page.getByRole("cell", { name: "2.67", exact: true }).count(), 0);
+    assert.equal(await legacy.getByRole("cell", { name: "2.67", exact: true }).count(), 0);
     await page.getByLabel("교과 범위", { exact: true }).selectOption("all");
     assert.equal(
       await page.getByText("관리자 · 시트 양식과 자료 가져오기", { exact: true }).count(),
@@ -7912,5 +7915,130 @@ test(
     } finally {
       await page.close();
     }
+  },
+);
+
+test(
+  "P7 course analysis filters, direct selection and CSV share sourced values",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("교과분석가상학생"),
+      t = await f.register("교과분석가상교사", "teacher");
+    await f.group([t], [s]);
+    const { service, data } = await syntheticReview(f, s);
+    const u = await ui(f, t.account),
+      page = u.page;
+    await openReview(u, "교과분석가상학생");
+    const panel = page.locator(".course-analysis");
+    await panel.getByRole("heading", { name: "교과 이수·성취 분석", exact: true }).waitFor();
+    await panel.getByLabel("분석 성적 체계", { exact: true }).selectOption("rank5");
+    await panel.getByLabel("관련 교과군 예시", { exact: true }).selectOption("engineering");
+    await panel.getByRole("checkbox", { name: "국어", exact: true }).check();
+    assert.equal(
+      await panel.getByLabel("관련 교과군 예시", { exact: true }).inputValue(),
+      "custom",
+    );
+    await panel.getByLabel("관련 교과군 예시", { exact: true }).selectOption("custom");
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "국어", exact: true }).isChecked(),
+      true,
+    );
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "수학", exact: true }).isChecked(),
+      true,
+    );
+    await panel.getByLabel("분석 평균 방식", { exact: true }).selectOption("simple");
+    await panel.getByLabel("분석 학년 범위", { exact: true }).selectOption("1");
+    const downloadPending = page.waitForEvent("download");
+    await panel.getByRole("button", { name: "분석 CSV 내보내기", exact: true }).click();
+    const download = await downloadPending,
+      chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    const csv = Buffer.concat(chunks).toString("utf8");
+    assert.ok(csv.includes('"평균 방식","simple"'));
+    assert.ok(csv.includes('"1-1","3","3"'));
+    assert.ok(csv.includes('"3-2","",""'));
+    assert.ok(csv.includes("math1"));
+    assert.ok(csv.includes('"출처","합성 학생부"'));
+    assert.ok(csv.includes('"원자료 판본","v1"'));
+    assert.equal(await panel.locator(".course-trend [tabindex]").count(), 0);
+    await page.screenshot({
+      path: resolve(root, "work/p7-course-analysis-desktop.png"),
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      true,
+    );
+    await panel.screenshot({ path: resolve(root, "work/p7-course-analysis-mobile.png") });
+    await page.setViewportSize({ width: 1360, height: 1100 });
+    await panel.getByLabel("분석 학년 범위", { exact: true }).selectOption("3");
+    await panel.getByLabel("추이 이수 단위", { exact: true }).selectOption("unit");
+    data.sourceVersion = "v2";
+    data.grades[0].subjectGroup = "과학";
+    await service.write(f.admin.id, crypto.randomUUID(), s.student.id, "saveData", {
+      revision: 1,
+      data,
+    });
+    await page.getByRole("button", { name: "평가 자료 새로 불러오기", exact: true }).click();
+    await panel.getByRole("checkbox", { name: "과학", exact: true }).waitFor();
+    assert.equal(await panel.getByLabel("분석 학년 범위", { exact: true }).inputValue(), "all");
+    assert.equal(await panel.getByLabel("추이 이수 단위", { exact: true }).inputValue(), "credit");
+    assert.equal(
+      await panel.getByRole("checkbox", { name: "국어", exact: true }).isChecked(),
+      false,
+    );
+    assert.equal(
+      await panel.getByLabel("분석 평균 방식", { exact: true }).inputValue(),
+      "weighted",
+    );
+    assert.deepEqual(u.errors, []);
+    await page.close();
+  },
+);
+
+test(
+  "P7 teacher averages exclude numeric P placeholders without changing completed credits",
+  { timeout: 60000 },
+  async () => {
+    const f = await fixture(),
+      s = await f.register("이수검증가상학생"),
+      t = await f.register("이수검증가상교사", "teacher");
+    await f.group([t], [s]);
+    const { service, data } = await syntheticReview(f, s);
+    data.grades.push({
+      ...data.grades[0],
+      id: "pass-extra",
+      subject: "가상 P과목",
+      credits: 10,
+      rank: 1,
+      achievement: "P",
+    });
+    await service.write(f.admin.id, crypto.randomUUID(), s.student.id, "saveData", {
+      revision: 1,
+      data,
+    });
+    const u = await ui(f, t.account),
+      page = u.page;
+    await openReview(u, "이수검증가상학생");
+    const legacy = page
+      .locator(".review-card")
+      .filter({ has: page.getByRole("heading", { name: "학업 기초 · 6학기 추이", exact: true }) });
+    await page.getByLabel("성적 체계", { exact: true }).selectOption("rank5");
+    assert.equal(await legacy.getByRole("cell", { name: "2.67", exact: true }).count(), 1);
+    const panel = page.locator(".course-analysis");
+    await panel.getByLabel("분석 성적 체계", { exact: true }).selectOption("rank5");
+    const downloadPending = page.waitForEvent("download");
+    await panel.getByRole("button", { name: "분석 CSV 내보내기", exact: true }).click();
+    const download = await downloadPending,
+      chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    const csv = Buffer.concat(chunks).toString("utf8");
+    assert.ok(csv.includes('"credit","20"'));
+    assert.ok(csv.includes("성취도·P 과목"));
+    assert.deepEqual(u.errors, []);
+    await page.close();
   },
 );

@@ -28,6 +28,7 @@ import {
 } from "@/lib/trace/review-model";
 import { ReviewRestore } from "./review-restore";
 import { RecordMap } from "./record-map";
+import { CourseAnalysis } from "./course-analysis";
 import { EvidenceDrawer } from "./review-evidence";
 import "./document-review.css";
 
@@ -1107,17 +1108,19 @@ function Overview({
       : availableScales[0] || "rank9";
   const rows = view.data.grades.filter((row) => scope === "all" || row[scope]);
   const averageExclusion = (row: GradeRow) =>
-    row.scale !== scale
-      ? "선택한 척도와 다름"
-      : row.rank === null
-        ? "등급 미기재"
-        : row.credits <= 0 ||
-            row.creditUnit === null ||
-            (row.valueStates?.credits !== undefined && row.valueStates.credits !== "value")
-          ? "학점·단위 미확인"
-          : row.valueStates?.rank !== undefined && row.valueStates.rank !== "value"
-            ? "등급 상태 미확인"
-            : "";
+    row.achievement.trim().toUpperCase() === "P"
+      ? "P 과목"
+      : row.scale !== scale
+        ? "선택한 척도와 다름"
+        : row.rank === null
+          ? "등급 미기재"
+          : row.credits <= 0 ||
+              row.creditUnit === null ||
+              (row.valueStates?.credits !== undefined && row.valueStates.credits !== "value")
+            ? "학점·단위 미확인"
+            : row.valueStates?.rank !== undefined && row.valueStates.rank !== "value"
+              ? "등급 상태 미확인"
+              : "";
   const points = semesterLabels.map((_, index) => {
     const subjects = rows.filter(
       (row) =>
@@ -1136,6 +1139,16 @@ function Overview({
   });
   return (
     <>
+      <CourseAnalysis
+        key={`${view.student.id}:${view.dataRevision}`}
+        rows={view.data.grades}
+        metadata={{
+          sourceLabel: view.data.sourceLabel,
+          sourceVersion: view.data.sourceVersion,
+          dataRevision: view.dataRevision,
+          courseBasis: view.data.courseBasis,
+        }}
+      />
       <section className="review-card">
         <h3>학업 기초 · 6학기 추이</h3>
         <p className="review-source">
