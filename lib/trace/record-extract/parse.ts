@@ -210,23 +210,67 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
   const firstBodyLine = new Map<number, TextLine>();
   for (const line of allLines)
     if (!firstBodyLine.has(line.page)) firstBodyLine.set(line.page, line);
+  const sectionTitles = new Map([
+    [1, ["인적학적사항"]],
+    [2, ["출결상황"]],
+    [3, ["수상경력"]],
+    [4, ["자격증및인증취득상황", "자격증취득및국가직무능력표준이수상황"]],
+    [5, ["학교폭력조치상황관리"]],
+    [6, ["창의적체험활동상황"]],
+    [7, ["교과학습발달상황"]],
+    [8, ["독서활동상황"]],
+    [9, ["행동특성및종합의견"]],
+  ]);
+  const registeredHeadings = [...sectionTitles].flatMap(([n, titles]) =>
+    titles.map((title) => `${n}.${title}`),
+  );
   const sectionNumber = (line: TextLine) => {
     // Do not assemble excluded-region bodies merely to search for headings.
     if (!/^[1-9](?:\.|$)/u.test(line.items[0]?.text ?? "")) return null;
-    const cells = fragments(line.items);
-    // Some PDF writers draw the number and title as separate text runs.
-    // Only a standalone numbered heading is joined, never arbitrary table cells.
-    const heading =
-      cells.length === 1
-        ? cells[0].text
-        : cells.length === 2 && /^[1-9]\.$/u.test(normalized(cells[0].text))
-          ? cells[0].text + cells[1].text
-          : "";
-    const match = /^([1-9])\.(.+)$/u.exec(labelKey(heading));
-    // Dates and numeric prose (3.1운동, 4.19, 1.5배) are not section headings.
-    if (match && /^\d/u.test(match[2])) return null;
+    let heading = "";
+    let pieces = 0;
+    let previous: TextItem | null = null;
+    for (const item of line.items) {
+      const gap = previous ? item.x - (previous.x + previous.width) : Infinity;
+      // Contiguous glyphs are one fragment, as in fragments(), preserving the
+      // registered codepoint-split layouts without joining arbitrary prose.
+      if (!previous || gap < -1e-6 || gap > 1e-6 || Math.abs(item.y - previous.y) > 1e-8) pieces++;
+      if (pieces > 6 || item.text.length > 120) return null;
+      const candidate = labelKey(heading + item.text);
+      if (
+        candidate.length > 40 ||
+        !registeredHeadings.some((registered) => registered.startsWith(candidate))
+      )
+        return null;
+      heading = candidate;
+      previous = item;
+    }
+    if (!registeredHeadings.includes(heading)) return null;
+    const match = /^([1-9])\.(.+)$/u.exec(heading);
     return match ? { n: Number(match[1]), title: match[2] } : null;
   };
+  const unknownNumberedHeading = (line: TextLine) => {
+    // Preserve rejection of unregistered numbered labels without assembling
+    // their titles or excluded bodies. A numeric suffix is date/number prose.
+    const first = line.items[0]?.text ?? "";
+    const prefix = /^[1-9]\.\s*/u.exec(first);
+    if (!prefix) return false;
+    const suffix = first.slice(prefix[0].length) || line.items[1]?.text || "";
+    return !!suffix.trim() && !/^\s*\d/u.test(suffix);
+  };
+  const requiredSections = [1, 2, 6, 7, 9];
+  const seenSections = new Set<number>();
+  let lastRequiredSection = 0;
+  for (const line of allLines) {
+    const section = sectionNumber(line);
+    if (!section || !requiredSections.includes(section.n)) continue;
+    if (seenSections.has(section.n) || section.n < lastRequiredSection)
+      issue("SECTION_NOT_FOUND", "blocking", `sections/${section.n}`, source([line]));
+    seenSections.add(section.n);
+    lastRequiredSection = Math.max(lastRequiredSection, section.n);
+  }
+  for (const section of requiredSections)
+    if (!seenSections.has(section)) issue("SECTION_NOT_FOUND", "blocking", `sections/${section}`);
   const identitySections = allLines.filter((line) => {
     const section = sectionNumber(line);
     return section?.n === 1 && section.title === "인적학적사항";
@@ -646,6 +690,16 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       lastPage = line.page;
     }
     const section = sectionNumber(line);
+    if (!section && unknownNumberedHeading(line)) {
+      flushGrade();
+      table = null;
+      narrative = null;
+      pendingYear = null;
+      region = "excluded";
+      excluded();
+      issue("TABLE_UNRECOGNIZED", "blocking", "document", source([line]));
+      continue;
+    }
     if (section) {
       flushGrade();
       table = null;
@@ -798,7 +852,10 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
           }));
         continue;
       }
-      if (!attendanceHeader || !attendanceReasonColumns) continue;
+      if (!attendanceHeader || !attendanceReasonColumns) {
+        issue("TABLE_UNRECOGNIZED", "blocking", "sections/2", source([line]));
+        continue;
+      }
       const cols = [
         ...attendanceHeader.slice(0, 2),
         ...attendanceReasonColumns,
@@ -1003,18 +1060,21 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
     }
     if (region === "subject") {
       const raw = lineText(line);
+      // These single-codepoint colon variants are unambiguous delimiters;
+      // normalize only the matching view, retaining the original body text.
+      const subjectText = normalized(raw).replace(/[\uFF1A\u2236\uFE55]/gu, ":");
       const subjects = [
         ...new Set(
           result.data.grades.filter((row) => row.grade === grade).map((row) => row.subject),
         ),
       ].sort((a, b) => b.length - a.length);
-      const marker = /^\(?([12])학기\)?\s*/u.exec(normalized(raw));
-      const withoutSemester = marker ? normalized(raw).slice(marker[0].length) : normalized(raw);
+      const marker = /^\(?([12])학기\)?\s*/u.exec(subjectText);
+      const withoutSemester = marker ? subjectText.slice(marker[0].length) : subjectText;
       const subject = subjects.find(
         (name) => withoutSemester.startsWith(`${name}:`) || withoutSemester.startsWith(`${name} :`),
       );
       if (subject) {
-        const colon = raw.indexOf(":");
+        const colon = raw.search(/[:\uFF1A\u2236\uFE55]/u);
         const semester = marker ? Number(marker[1]) : null;
         const matched = result.data.grades.filter(
           (row) =>
@@ -1037,14 +1097,15 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
         });
       } else {
         const atPageStart = firstBodyLine.get(line.page) === line;
-        const colonPrefix = normalized(raw).split(":", 1)[0];
+        const colonPrefix = subjectText.split(":", 1)[0];
+        const hasColon = subjectText.includes(":");
         const narrativeLabel = colonPrefix === "분석";
-        if (!narrative || (raw.includes(":") && (atPageStart || !narrativeLabel))) {
+        if (!narrative || (hasColon && (atPageStart || !narrativeLabel))) {
           issue("CONTINUATION_AMBIGUOUS", "blocking");
           narrative = null;
           continue;
         }
-        if (raw.includes(":"))
+        if (hasColon)
           issue(
             "CONTINUATION_AMBIGUOUS",
             "warning",
