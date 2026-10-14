@@ -156,3 +156,21 @@ test("P8 native unregistered layout and arbitrary margin text remain blocked", (
   ruledText(other.pages[0], CANARIES.address, 0.1, 0.975, 0.3, 0.008);
   assert.equal(blocking(run(other)), true);
 });
+
+test("P8 registered footer joins fragmented date and page-counter slots", () => {
+ const fixture=ruledRecordFixture();
+ for(const page of fixture.pages){
+ page.items=page.items.filter(i=>i.text!=="2026년 1월 1일"&&i.text!==`${page.page} / ${fixture.pages.length}`);
+ ruledText(page,"2026년",.3,.933,.055);
+ ruledText(page,"1월",.38,.933,.026);
+ ruledText(page,"1일",.42,.933,.026);
+ ruledText(page,String(page.page),.5,.933,.01);
+ ruledText(page,"/",.514,.933,.007);
+ ruledText(page,String(fixture.pages.length),.525,.933,.018);
+ }
+ const result=run(fixture);
+ assert.equal(blocking(result),false);
+ assert.equal(result.identity,"matched");
+ assert.equal(result.data.grades.length,4);
+ assert.equal(JSON.stringify(result).includes("2026년"),false);
+});
