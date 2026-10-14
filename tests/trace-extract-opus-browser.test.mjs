@@ -1,7 +1,7 @@
 // TEST ONLY. A hand-authored PDF has both selectable text and a raster XObject.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { browserRecordSession } from "../lib/trace/record-extract/browser.ts";
@@ -87,6 +87,20 @@ test("PDF adapter rejects a real PDF.js image operator even when the PDF also ha
   });
   try {
     await assert.rejects(session.read(context), /이미지가 포함된 PDF.*CSV/u);
+    const require = createRequire(import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs"));
+    const { createCanvas } = require("@napi-rs/canvas");
+    const previousDocument = globalThis.document;
+    globalThis.document = { createElement: () => createCanvas(200, 200) };
+    const structured = browserRecordSession(context.studentId, {
+      id: context.attachmentId, sha256: context.sha256, bytes: bytes.length,
+      contentType: "application/pdf", year: 2026, name: "TEST_ONLY_mixed.pdf",
+    });
+    try {
+      const result = await structured.read({...context,layoutVersion:"TRACE-auto-2",extractorVersion:"TRACE-extract-2"});
+      assert.ok(result.issues.some(issue=>issue.severity==="blocking"));
+      assert.equal(result.data.grades.length,0);
+    } finally { await structured.destroy(); globalThis.document = previousDocument; }
+
   } finally {
     await session.destroy();
   }
