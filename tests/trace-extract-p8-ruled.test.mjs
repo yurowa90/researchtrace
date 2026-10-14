@@ -178,25 +178,57 @@ test("P8 registered footer joins fragmented date and page-counter slots", () => 
 });
 
 test("P8 enrollment corner cell accepts only the registered category/year header", () => {
- const fixture=ruledRecordFixture();
- const header=fixture.pages[0].items.find(i=>i.text==="학년"&&i.y<.12);
- header.text="구분 학년";
- const result=run(fixture);
- assert.equal(blocking(result),false);
- assert.equal(result.identity,"matched");
+  const fixture = ruledRecordFixture();
+  const header = fixture.pages[0].items.find((i) => i.text === "학년" && i.y < 0.12);
+  header.text = "구분 학년";
+  const result = run(fixture);
+  assert.equal(blocking(result), false);
+  assert.equal(result.identity, "matched");
 });
 
 test("P8 student-information row verifies inline name without retaining private siblings", () => {
- const fixture=ruledRecordFixture(), page=fixture.pages[0];
- page.structure.rules=page.structure.rules.filter(r=>!(r.x0===r.x1&&[.45,.55].includes(r.x0)&&Math.min(r.y0,r.y1)>=.235&&Math.max(r.y0,r.y1)<=.275));
- const label=page.items.find(i=>i.text==="성명"&&i.y<.3);label.text="학생정보";label.width=.09;
- const name=page.items.find(i=>i.text===fixture.context.expectedIdentity.name&&i.y<.3);name.x=.23;name.width=.15;
- const sex=page.items.find(i=>i.text==="성별");sex.x=.4;sex.width=.06;
- const privateValue=page.items.find(i=>i.text===CANARIES.identifier);privateValue.x=.5;privateValue.width=.2;
- ruledText(page,"성명 :",.16,name.y,.06);
+  const fixture = ruledRecordFixture(),
+    page = fixture.pages[0];
+  page.structure.rules = page.structure.rules.filter(
+    (r) =>
+      !(
+        r.x0 === r.x1 &&
+        [0.45, 0.55].includes(r.x0) &&
+        Math.min(r.y0, r.y1) >= 0.235 &&
+        Math.max(r.y0, r.y1) <= 0.275
+      ),
+  );
+  const label = page.items.find((i) => i.text === "성명" && i.y < 0.3);
+  label.text = "학생정보";
+  label.width = 0.09;
+  const name = page.items.find(
+    (i) => i.text === fixture.context.expectedIdentity.name && i.y < 0.3,
+  );
+  name.x = 0.23;
+  name.width = 0.15;
+  const sex = page.items.find((i) => i.text === "성별");
+  sex.x = 0.4;
+  sex.width = 0.06;
+  const privateValue = page.items.find((i) => i.text === CANARIES.identifier);
+  privateValue.x = 0.5;
+  privateValue.width = 0.2;
+  ruledText(page, "성명 :", 0.16, name.y, 0.06);
+  const result = run(fixture);
+  assert.equal(blocking(result), false);
+  assert.equal(result.identity, "matched");
+  assert.equal(JSON.stringify(result).includes(CANARIES.identifier), false);
+  assert.equal(JSON.stringify(result).includes(fixture.context.expectedIdentity.name), false);
+});
+
+test("P8 creative headers validate a merged parent row above leaf columns", () => {
+ const fixture=ruledRecordFixture(),p=fixture.pages[0];
+ p.structure.rules=p.structure.rules.filter(r=>!(Math.min(r.y0,r.y1)>=.625&&Math.max(r.y0,r.y1)<=.66));
+ const rect=(x0,y0,x1,y1)=>p.structure.rules.push({x0,y0,x1,y1:y0},{x0:x1,y0,x1,y1},{x0,y0:y1,x1,y1},{x0,y0,x1:x0,y1});
+ rect(.04,.625,.11,.66);rect(.11,.625,.96,.6425);
+ [[.11,.29],[.29,.35],[.35,.96]].forEach(([x0,x1])=>rect(x0,.6425,x1,.66));
+ for(const i of p.items.filter(i=>i.y>.625&&i.y<.66&&["영역","시간","특기사항"].includes(i.text))){i.y=.646;i.height=.01;}
+ ruledText(p,"창의적 체험활동상황",.4,.628,.25,.01);
  const result=run(fixture);
  assert.equal(blocking(result),false);
- assert.equal(result.identity,"matched");
- assert.equal(JSON.stringify(result).includes(CANARIES.identifier),false);
- assert.equal(JSON.stringify(result).includes(fixture.context.expectedIdentity.name),false);
+ assert.equal(result.data.activities.filter(a=>a.kind==="creative").length,3);
 });
