@@ -9,6 +9,7 @@ import {
   reconcileCellTextItems,
 } from "./read-adapter";
 import { collectPageStructure, type PageStructure } from "./pdf-structure";
+import { collectTextLayouts } from "./pdf-text-layout";
 import { closedCells } from "./ruled-layout";
 import { buildDiagnostics } from "./diagnostics";
 import type { SourceRef } from "./types";
@@ -165,7 +166,8 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
         const pages: TextPage[] = [];
         let itemCount = 0;
         let paintedCharacters = 0;
-        const paintedPages: TextPage["items"][] = [];
+        const layoutPages: TextPage["items"][] = [];
+        let nativeLayout = false;
         const imageOperators = new Set([
           pdfjs.OPS.paintImageXObject,
           pdfjs.OPS.paintInlineImageXObject,
@@ -253,7 +255,6 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
               throw new BrowserRecordError(
                 "PDF 문자와 그리기 경계의 일치를 확인하지 못했습니다. [PDF_TEXT_COVERAGE]",
               );
-            paintedPages.push(painted);
           }
           pages.push({
             page: number,
@@ -278,6 +279,20 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
               ];
             }),
           });
+          if (number === 1)
+            nativeLayout =
+              selectExtractionContext(pages, context).layoutVersion === "TRACE-neis-ruled-1";
+          if (nativeLayout && captured && structure) {
+            layoutPages.push(
+              collectTextLayouts(
+                captured,
+                { width: viewport.width, height: viewport.height, transform: viewport.transform },
+                pdfjs.OPS,
+                (id) => page.commonObjs.get(id),
+                structure.textPaints ?? [],
+              ),
+            );
+          }
         }
         stage = "parse";
         const selected = selectExtractionContext(pages, context);
@@ -287,7 +302,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
             const cells = closedCells(page.page, page.structure!.rules, page.items);
             if (!cells)
               throw new BrowserRecordError("PDF 표 경계를 확인하지 못했습니다. [PDF_PARSE]");
-            page.items = reconcileCellTextItems(page.items, paintedPages[i], cells);
+            page.items = reconcileCellTextItems(page.items, layoutPages[i], cells);
           }
         }
         const result = parseRecord(pages, selected);

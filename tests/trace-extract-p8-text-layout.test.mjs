@@ -239,10 +239,11 @@ test("P8 broad paint proofs do not replace independently calculated layout bound
 });
 
 test("P8 text replay preserves NFD source codepoints through cell reconciliation", async () => {
- const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- const nfd="가".normalize("NFD"), items=run([show([glyph(nfd,1000)])]);
- assert.equal(items[0].text,nfd);
- const original=[{text:nfd,x:.1,y:.19,width:.01,height:.01}];
- const cells=[{page:1,x0:.09,y0:.18,x1:.12,y1:.21,items:[]}];
- assert.deepEqual(reconcileCellTextItems(original,items,cells),original);
+  const { reconcileCellTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  const nfd = "가".normalize("NFD"),
+    items = run([show([glyph(nfd, 1000)])]);
+  assert.equal(items[0].text, nfd);
+  const original = [{ text: nfd, x: 0.1, y: 0.19, width: 0.01, height: 0.01 }];
+  const cells = [{ page: 1, x0: 0.09, y0: 0.18, x1: 0.12, y1: 0.21, items: [] }];
+  assert.deepEqual(reconcileCellTextItems(original, items, cells), original);
 });
