@@ -1,0 +1,58 @@
+// P8 integration pretests contain synthetic operator data and identities only.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  snapshotPdfOperators,
+  selectExtractionContext,
+} from "../lib/trace/record-extract/read-adapter.ts";
+import { ruledRecordFixture } from "./fixtures/record-extract/ruled-corpus.mjs";
+import { recordFixture } from "./fixtures/record-extract/corpus.mjs";
+
+test("P8 operator snapshot survives PDF renderer Path2D cache replacement", () => {
+  const path = new Float32Array([0, 30, 1000, 1, 900, 1000]);
+  const bounds = new Float32Array([30, 1000, 900, 1000]);
+  const original = { fnArray: [12], argsArray: [[20, [path], bounds]] };
+  const snapshot = snapshotPdfOperators(original, 12);
+  original.argsArray[0][1][0] = { rendererCache: true };
+  bounds[0] = 0;
+  path[1] = 0;
+  assert.deepEqual(Array.from(snapshot.argsArray[0][1][0]), [0, 30, 1000, 1, 900, 1000]);
+  assert.deepEqual(Array.from(snapshot.argsArray[0][2]), [30, 1000, 900, 1000]);
+});
+
+test("P8 auto selection chooses ruled profile without changing source identity or hash", () => {
+  const fixture = ruledRecordFixture();
+  fixture.context.layoutVersion = "TRACE-auto-2";
+  const original = structuredClone(fixture.context);
+  const selected = selectExtractionContext(fixture.pages, fixture.context);
+  assert.equal(selected.layoutVersion, "TRACE-neis-ruled-1");
+  assert.equal(selected.extractorVersion, "TRACE-extract-2");
+  assert.equal(selected.sha256, fixture.context.sha256);
+  assert.deepEqual(selected.expectedIdentity, fixture.context.expectedIdentity);
+  assert.deepEqual(fixture.context, original);
+});
+
+test("P8 recognized native format is not downgraded when another page footer mismatches", () => {
+  const fixture = ruledRecordFixture();
+  fixture.context.layoutVersion = "TRACE-auto-2";
+  fixture.pages[1].items.find((i) => i.text === "합성학생가").text = "합성학생나";
+  assert.equal(
+    selectExtractionContext(fixture.pages, fixture.context).layoutVersion,
+    "TRACE-neis-ruled-1",
+  );
+});
+
+test("P8 auto selection retains strict canonical parsing for unruled legacy fixtures", () => {
+  const fixture = recordFixture();
+  fixture.context.layoutVersion = "TRACE-auto-2";
+  assert.equal(
+    selectExtractionContext(fixture.pages, fixture.context).layoutVersion,
+    "TRACE-nais-2",
+  );
+});
+
+test("P8 explicit legacy profile is not silently granted a native exception", () => {
+  const fixture = recordFixture();
+  fixture.context.layoutVersion = "TRACE-nais-1";
+  assert.deepEqual(selectExtractionContext(fixture.pages, fixture.context), fixture.context);
+});
