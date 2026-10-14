@@ -19,6 +19,11 @@ const OPS = {
   stroke: 20,
   fill: 22,
   endPath: 28,
+  clip: 29,
+  eoClip: 30,
+  setGState: 31,
+  beginText: 32,
+  endText: 33,
 };
 const viewport = { page: 1, width: 1000, height: 1400, transform: [1, 0, 0, -1, 0, 1400] };
 const list = (...rows) => ({
@@ -116,4 +121,62 @@ test("P8 malformed transform is reported and never emitted as trusted geometry",
   );
   assert.equal(result.images[0].kind, "unresolved");
   assert.ok(result.hazards.length > 0);
+});
+
+test("P8 pinned PDF runtime null arguments preserve graphics stack", () => {
+  const result = collect(
+    list(
+      [OPS.save, null],
+      [OPS.beginText, null],
+      [OPS.endText, null],
+      [OPS.transform, [100, 0, 0, 60, 800, 1270]],
+      [OPS.paintImageXObject, ["synthetic-image", 1, 1]],
+      [OPS.restore, null],
+    ),
+  );
+  assert.equal(result.images[0].kind, "image");
+  assert.equal(result.hazards.length, 0);
+});
+
+test("P8 verified rectangular pending clip preserves fully contained photo", () => {
+  const path = new Float32Array([0, 700, 1200, 1, 950, 1200, 1, 950, 1380, 1, 700, 1380, 4]);
+  const result = collect(
+    list(
+      [OPS.save, null],
+      [OPS.clip, null],
+      [OPS.constructPath, [OPS.endPath, [path], [700, 1200, 950, 1380]]],
+      [OPS.transform, [100, 0, 0, 60, 800, 1270]],
+      [OPS.paintImageXObject, ["synthetic-image", 1, 1]],
+      [OPS.restore, null],
+    ),
+  );
+  assert.equal(result.images[0].kind, "image");
+  assert.equal(result.hazards.length, 0);
+});
+
+test("P8 photo partially outside a verified clip remains unresolved", () => {
+  const path = new Float32Array([0, 820, 1200, 1, 950, 1200, 1, 950, 1380, 1, 820, 1380, 4]);
+  const result = collect(
+    list(
+      [OPS.save, null],
+      [OPS.clip, null],
+      [OPS.constructPath, [OPS.endPath, [path], [820, 1200, 950, 1380]]],
+      [OPS.transform, [100, 0, 0, 60, 800, 1270]],
+      [OPS.paintImageXObject, ["synthetic-image", 1, 1]],
+      [OPS.restore, null],
+    ),
+  );
+  assert.equal(result.images[0].kind, "unresolved");
+});
+
+test("P8 zero stroke opacity cannot fabricate a visible table boundary", () => {
+  const path = new Float32Array([0, 30, 1000, 1, 900, 1000]);
+  const result = collect(
+    list(
+      [OPS.setGState, [[["CA", 0]]]],
+      [OPS.constructPath, [OPS.stroke, [path], [30, 1000, 900, 1000]]],
+    ),
+  );
+  assert.equal(result.rules.length, 0);
+  assert.equal(result.hazards.length, 0);
 });
