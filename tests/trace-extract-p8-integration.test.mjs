@@ -65,3 +65,12 @@ test("P8 public parser dispatches the explicitly registered ruled profile", asyn
   assert.equal(result.data.grades.length, 4);
   assert.ok(!result.issues.some((i) => i.severity === "blocking"));
 });
+
+test("P8 snapshot bounds the total copied geometry across operators", () => {
+ const path=new Float32Array(600000);
+ assert.throws(()=>snapshotPdfOperators({fnArray:[12,12],argsArray:[[20,[path],[0,0,1,1]],[20,[path],[0,0,1,1]]]},12),/PDF_GEOMETRY_LIMIT/);
+});
+test("P8 pinned empty-path sentinel is preserved without broad null acceptance", () => {
+ assert.deepEqual(snapshotPdfOperators({fnArray:[12],argsArray:[[28,[null],null]]},12).argsArray,[[28,[null],null]]);
+ assert.throws(()=>snapshotPdfOperators({fnArray:[12],argsArray:[[20,[null],[0,0,1,1]]]},12));
+});
