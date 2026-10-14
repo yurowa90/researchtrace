@@ -1,6 +1,7 @@
 import type { AttendanceRow, GradeRow, ReviewActivity, ReviewDataV2 } from "../review-model";
 import type { ExtractionIssue, ExtractionIssueCode, SourceRef, ValueState } from "./types";
 import { parseNumericCell, resolveRowScale } from "./contracts";
+import { validateRegisteredProfile } from "./registered-profile";
 import {
   boundingBox,
   fragments,
@@ -11,6 +12,7 @@ import {
   validGeometry,
 } from "./layout";
 import type { TextItem, TextLine } from "./layout";
+import type { ImageBox, PageRule } from "./pdf-structure";
 
 export type { TextItem } from "./layout";
 export type TextPage = {
@@ -18,6 +20,8 @@ export type TextPage = {
   width: number;
   height: number;
   hasImages: boolean;
+  images?: readonly ImageBox[];
+  rules?: readonly PageRule[];
   items: readonly TextItem[];
 };
 export type ParseContext = {
@@ -183,19 +187,20 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       issue("IMAGE_ONLY", "blocking");
       return result;
     }
-    // Until image locations are verified, selectable text cannot prove that
-    // every allowed table and narrative is present on a mixed-content page.
-    if (page.hasImages) {
-      issue("UNSUPPORTED_CONTENT", "blocking");
-      return result;
-    }
+  }
+  const pageLines = pages.map((page) => linesForPage(page.page, page.items));
+  const profile = validateRegisteredProfile(pages, context, pageLines);
+  if (!profile.valid) {
+    issue("UNSUPPORTED_CONTENT", "blocking", profile.path);
+    return result;
   }
   // Registered synthetic layouts support this body band only. This is not a
   // universal NEIS margin claim. Unknown margin text is rejected before any
   // identity/table/narrative assembly, and never retained in a candidate.
   const allLines: TextLine[] = [];
-  for (const page of pages) {
-    for (const line of linesForPage(page.page, page.items)) {
+  for (const lines of pageLines) {
+    for (const line of lines) {
+      if (profile.ignoredFooters.has(line)) continue;
       const outsideBody = line.items.some((item) => item.y < 0.03 || item.y + item.height > 0.95);
       if (outsideBody) {
         const furniture = labelKey(lineText(line));
@@ -697,7 +702,7 @@ export function parseRecord(pages: readonly TextPage[], context: ParseContext): 
       pendingYear = null;
       region = "excluded";
       excluded();
-      issue("TABLE_UNRECOGNIZED", "blocking", "document", source([line]));
+      issue("TABLE_UNRECOGNIZED", "blocking");
       continue;
     }
     if (section) {
