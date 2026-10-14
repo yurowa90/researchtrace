@@ -8,13 +8,13 @@ import { browserRecordSession } from "../lib/trace/record-extract/browser.ts";
 import { hash } from "../lib/trace/crypto.ts";
 import { recordFixture } from "./fixtures/record-extract/corpus.mjs";
 
-function mixedPdf() {
+function mixedPdf(width = 200, height = 200) {
   const content =
     "q 20 0 0 20 0 0 cm /Im0 Do Q\n" + "BT /F1 12 Tf 20 40 Td (TEST ONLY selectable text) Tj ET";
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources " +
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources ` +
       "<< /Font << /F1 6 0 R >> /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB " +
@@ -65,7 +65,10 @@ test("PDF adapter rejects a real PDF.js image operator even when the PDF also ha
     },
   });
   const previousWindow = globalThis.window;
-  globalThis.window = { location: { origin } };
+  globalThis.window = {
+    location: { origin },
+    requestAnimationFrame: (callback) => setTimeout(callback, 0),
+  };
   t.after(() => {
     globalThis.window = previousWindow;
     hook.deregister();
@@ -92,15 +95,35 @@ test("PDF adapter rejects a real PDF.js image operator even when the PDF also ha
     const previousDocument = globalThis.document;
     globalThis.document = { createElement: () => createCanvas(200, 200) };
     const structured = browserRecordSession(context.studentId, {
-      id: context.attachmentId, sha256: context.sha256, bytes: bytes.length,
-      contentType: "application/pdf", year: 2026, name: "TEST_ONLY_mixed.pdf",
+      id: context.attachmentId,
+      sha256: context.sha256,
+      bytes: bytes.length,
+      contentType: "application/pdf",
+      year: 2026,
+      name: "TEST_ONLY_mixed.pdf",
     });
     try {
-      const result = await structured.read({...context,layoutVersion:"TRACE-auto-2",extractorVersion:"TRACE-extract-2"});
-      assert.ok(result.issues.some(issue=>issue.severity==="blocking"));
-      assert.equal(result.data.grades.length,0);
-    } finally { await structured.destroy(); globalThis.document = previousDocument; }
+      const result = await structured.read({
+        ...context,
+        layoutVersion: "TRACE-auto-2",
+        extractorVersion: "TRACE-extract-2",
+      });
+      assert.ok(result.issues.some((issue) => issue.severity === "blocking"));
+      assert.equal(result.data.grades.length, 0);
+    } finally {
+      await structured.destroy();
+      globalThis.document = previousDocument;
+    }
 
+    const hugeBytes = mixedPdf(100000,100000), hugeHash = await hash(hugeBytes);
+    t.mock.method(globalThis,"fetch",async()=>new Response(hugeBytes.slice(),{headers:{"Content-Type":"application/pdf"}}));
+    let allocations=0;
+    globalThis.document={createElement:()=>{allocations++;throw new Error("Unexpected raster allocation");}};
+    const huge = browserRecordSession(context.studentId,{id:context.attachmentId,sha256:hugeHash,bytes:hugeBytes.length,contentType:"application/pdf",year:2026,name:"TEST_ONLY_large_media_box.pdf"});
+    try {
+      await assert.rejects(huge.read({...context,layoutVersion:"TRACE-auto-2"}),/PDF_RASTER_LIMIT/);
+      assert.equal(allocations,0);
+    } finally { await huge.destroy();globalThis.document=previousDocument; }
   } finally {
     await session.destroy();
   }
