@@ -67,24 +67,91 @@ test("P8 public parser dispatches the explicitly registered ruled profile", asyn
 });
 
 test("P8 snapshot bounds the total copied geometry across operators", () => {
- const path=new Float32Array(600000);
- assert.throws(()=>snapshotPdfOperators({fnArray:[12,12],argsArray:[[20,[path],[0,0,1,1]],[20,[path],[0,0,1,1]]]},12),/PDF_GEOMETRY_LIMIT/);
+  const path = new Float32Array(600000);
+  assert.throws(
+    () =>
+      snapshotPdfOperators(
+        {
+          fnArray: [12, 12],
+          argsArray: [
+            [20, [path], [0, 0, 1, 1]],
+            [20, [path], [0, 0, 1, 1]],
+          ],
+        },
+        12,
+      ),
+    /PDF_GEOMETRY_LIMIT/,
+  );
 });
 test("P8 pinned empty-path sentinel is preserved without broad null acceptance", () => {
- assert.deepEqual(snapshotPdfOperators({fnArray:[12],argsArray:[[28,[null],null]]},12).argsArray,[[28,[null],null]]);
- assert.throws(()=>snapshotPdfOperators({fnArray:[12],argsArray:[[20,[null],[0,0,1,1]]]},12));
+  assert.deepEqual(
+    snapshotPdfOperators({ fnArray: [12], argsArray: [[28, [null], null]] }, 12).argsArray,
+    [[28, [null], null]],
+  );
+  assert.throws(() =>
+    snapshotPdfOperators({ fnArray: [12], argsArray: [[20, [null], [0, 0, 1, 1]]] }, 12),
+  );
 });
 
 test("P8 painted text remains separate across neighboring table cells", async () => {
- const {paintedTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- const source={fnArray:[34,34],argsArray:[[[{unicode:"학년"}]],[[{unicode:"수업일수"}]]]};
- const structure={textPaints:[{order:0,visible:true,bbox:[.05,.1,.04,.01]},{order:1,visible:true,bbox:[.12,.1,.07,.01]}]};
- const items=paintedTextItems(source,structure,34);
- assert.deepEqual(items.map(i=>[i.text,i.x,i.width]),[["학년",.05,.04],["수업일수",.12,.07]]);
+  const { paintedTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  const source = {
+    fnArray: [34, 34],
+    argsArray: [[[{ unicode: "학년" }]], [[{ unicode: "수업일수" }]]],
+  };
+  const structure = {
+    textPaints: [
+      { order: 0, visible: true, bbox: [0.05, 0.1, 0.04, 0.01] },
+      { order: 1, visible: true, bbox: [0.12, 0.1, 0.07, 0.01] },
+    ],
+  };
+  const items = paintedTextItems(source, structure, 34);
+  assert.deepEqual(
+    items.map((i) => [i.text, i.x, i.width]),
+    [
+      ["학년", 0.05, 0.04],
+      ["수업일수", 0.12, 0.07],
+    ],
+  );
 });
 test("P8 unverified painted text cannot silently become an extraction item", async () => {
- const {paintedTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- assert.equal(typeof paintedTextItems,"function");
- assert.throws(()=>paintedTextItems({fnArray:[34],argsArray:[[[{unicode:"가상"}]]]},{textPaints:[]},34));
- assert.throws(()=>paintedTextItems({fnArray:[34],argsArray:[[[{unicode:"가상"}]]]},{textPaints:[{order:0,visible:false,bbox:[.1,.1,.1,.01]}]},34));
+  const { paintedTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  assert.equal(typeof paintedTextItems, "function");
+  assert.throws(() =>
+    paintedTextItems(
+      { fnArray: [34], argsArray: [[[{ unicode: "가상" }]]] },
+      { textPaints: [] },
+      34,
+    ),
+  );
+  assert.throws(() =>
+    paintedTextItems(
+      { fnArray: [34], argsArray: [[[{ unicode: "가상" }]]] },
+      { textPaints: [{ order: 0, visible: false, bbox: [0.1, 0.1, 0.1, 0.01] }] },
+      34,
+    ),
+  );
+});
+
+test("P8 original single-cell text keeps its exact API geometry despite paint quantization", async () => {
+ const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ const original=[{text:"가상학교",x:.1,y:.11,width:.1,height:.01}];
+ const painted=[{text:"가상학교",x:.097,y:.108,width:.106,height:.016}];
+ const cells=[{page:1,x0:.1,y0:.11,x1:.21,y1:.125,items:[]}];
+ assert.deepEqual(reconcileCellTextItems(original,painted,cells),original);
+});
+test("P8 only cross-cell API text is replaced by fully contained matching paints", async () => {
+ const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ const original=[{text:"기타 질병",x:.1,y:.1,width:.3,height:.01}];
+ const painted=[{text:"기타",x:.11,y:.1,width:.04,height:.01},{text:"질병",x:.31,y:.1,width:.04,height:.01}];
+ const cells=[{page:1,x0:.1,y0:.09,x1:.2,y1:.12,items:[]},{page:1,x0:.3,y0:.09,x1:.4,y1:.12,items:[]}];
+ assert.deepEqual(reconcileCellTextItems(original,painted,cells).map(i=>i.text.trim()),["기타","질병"]);
+});
+test("P8 cross-cell text with uncertain paint boundary is not shrunk into a cell", async () => {
+ const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ assert.equal(typeof reconcileCellTextItems,"function");
+ const original=[{text:"기타 질병",x:.1,y:.1,width:.3,height:.01}];
+ const painted=[{text:"기타",x:.11,y:.1,width:.1,height:.01},{text:"질병",x:.31,y:.1,width:.04,height:.01}];
+ const cells=[{page:1,x0:.1,y0:.09,x1:.2,y1:.12,items:[]},{page:1,x0:.3,y0:.09,x1:.4,y1:.12,items:[]}];
+ assert.throws(()=>reconcileCellTextItems(original,painted,cells));
 });
