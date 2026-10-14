@@ -5240,7 +5240,7 @@ for (const timing of ["before preview", "after preview"])
 
 // Extraction acceptance contracts were written before the extraction UI.
 // Real PDF.js/parser and real service calls; only Google I/O uses synthetic data.
-async function recordExtractionFixture() {
+async function recordExtractionFixture(pdfName = "synthetic-2022.pdf") {
   const f = await fixture();
   const student = await f.register("합성학생가", "student", {
     number: "20101",
@@ -5251,7 +5251,7 @@ async function recordExtractionFixture() {
   const teacher = await f.register("합성추출교사", "teacher");
   await f.group([teacher], [student]);
   const bytes = new Uint8Array(
-    await readFile(resolve(root, "tests/fixtures/record-extract/pdf/synthetic-2022.pdf")),
+    await readFile(resolve(root, "tests/fixtures/record-extract/pdf", pdfName)),
   );
   await f.service.attach(
     f.admin.id,
@@ -6489,57 +6489,14 @@ test(
   "Opus UI r1 regression: excluding a retained attendance row cannot erase a document blocker",
   { timeout: 90000 },
   async (t) => {
-    const { f } = await recordExtractionFixture();
+    const { f } = await recordExtractionFixture("synthetic-2022-inconsistent-attendance.pdf");
     const u = await ui(f, f.admin),
       page = u.page;
     t.after(() => page.close());
-    const original = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
-    await page.route("**/trace-pdfjs/6.3.289/pdf-r1-attendance-original.mjs", (route) =>
-      route.fulfill({ status: 200, contentType: "text/javascript", body: original }),
-    );
-    // Keep PDF.js and the parser real. Duplicate the fixture's normal attendance
-    // line at the next baseline and change only its schoolDays from 190 to 0.
-    // The parser retains the first valid attendance/1 row and rejects the later
-    // inconsistent row with an independently emitted blocking attendance/1 issue.
-    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/javascript",
-        body: `
-export * from "./pdf-r1-attendance-original.mjs";
-import * as actual from "./pdf-r1-attendance-original.mjs";
-export function getDocument(...args) {
-  const loading = actual.getDocument(...args);
-  const ready = loading.promise.then(document => {
-    const getPage = document.getPage.bind(document), wrapped = new WeakSet();
-    document.getPage = async number => {
-      const page = await getPage(number);
-      if (number === 1 && !wrapped.has(page)) {
-        wrapped.add(page);
-        const getTextContent = page.getTextContent.bind(page);
-        page.getTextContent = async (...textArgs) => {
-          const content = await getTextContent(...textArgs);
-          const anchor = content.items.find(item => item.str === "190");
-          if (!anchor) throw new Error("Synthetic attendance anchor missing");
-          const row = content.items.filter(item => item.transform && Math.abs(item.transform[5] - anchor.transform[5]) < 1);
-          if (row.filter(item => item.str.trim()).length !== 15) throw new Error("Synthetic attendance cell count changed");
-          const duplicate = row.map(item => ({ ...item, str: item === anchor ? "0" : item.str,
-            transform: item.transform.map((value, i) => i === 5 ? value - (page.view[3] - page.view[1]) * 25 / 1400 : value) }));
-          return { ...content, items: [...content.items, ...duplicate] };
-        };
-      }
-      return page;
-    };
-    return document;
-  });
-  return new Proxy(loading, { get(target, key) {
-    if (key === "promise") return ready;
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-}`,
-      }),
-    );
+    // This real synthetic PDF duplicates the 14 required attendance cells;
+    // its second schoolDays is 0. PDF text and paint remain consistent, so
+    // the real parser's document blocker can be tested without bypassing
+    // the new text/paint coverage guard.
     const panel = await openRecordExtraction(page);
     const blocker = panel
       .getByRole("alert")

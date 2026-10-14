@@ -33,3 +33,9 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 ```
 
 글꼴과 렌더러 환경에 따라 PDF 바이트 크기는 달라질 수 있다. 재생성 뒤 한글 누락·줄바꿈·쪽 배치와 정답 귀속을 다시 확인한다. 도구는 현재 PDF 두 파일을 다시 쓰므로 의도한 fixture 갱신일 때만 실행한다. 미리보기는 Git 제외 경로에 기록하며 실제 자료를 입력하지 않는다.
+
+## 출결 불일치 실 PDF 회귀
+
+`pdf/synthetic-2022-inconsistent-attendance.pdf`는 기존 가상 2022 PDF의 출결 필수 14칸을 다음 줄에 복제하고 수업일수만 0으로 바꾼 3쪽 가상 문서다. 첫 유효 출결 행은 남고 둘째 행은 `INCONSISTENT_TOTAL · attendance/1`로 차단돼야 한다. 글자층만 조작하지 않으므로 PDF 문자/그리기 일치 검사도 적용한다. 기존 가상 출결 특기사항 카나리는 원본 행에만 둔다.
+
+`rebuild-inconsistent-attendance.py`로 재생성한다(pypdf 필요). 생성기는 기준 PDF SHA-256을 확인하고 입력 경로나 실제 자료를 받지 않는다.
