@@ -185,3 +185,18 @@ test("P8 enrollment corner cell accepts only the registered category/year header
  assert.equal(blocking(result),false);
  assert.equal(result.identity,"matched");
 });
+
+test("P8 student-information row verifies inline name without retaining private siblings", () => {
+ const fixture=ruledRecordFixture(), page=fixture.pages[0];
+ page.structure.rules=page.structure.rules.filter(r=>!(r.x0===r.x1&&[.45,.55].includes(r.x0)&&Math.min(r.y0,r.y1)>=.235&&Math.max(r.y0,r.y1)<=.275));
+ const label=page.items.find(i=>i.text==="성명"&&i.y<.3);label.text="학생정보";label.width=.09;
+ const name=page.items.find(i=>i.text===fixture.context.expectedIdentity.name&&i.y<.3);name.x=.23;name.width=.15;
+ const sex=page.items.find(i=>i.text==="성별");sex.x=.4;sex.width=.06;
+ const privateValue=page.items.find(i=>i.text===CANARIES.identifier);privateValue.x=.5;privateValue.width=.2;
+ ruledText(page,"성명 :",.16,name.y,.06);
+ const result=run(fixture);
+ assert.equal(blocking(result),false);
+ assert.equal(result.identity,"matched");
+ assert.equal(JSON.stringify(result).includes(CANARIES.identifier),false);
+ assert.equal(JSON.stringify(result).includes(fixture.context.expectedIdentity.name),false);
+});
