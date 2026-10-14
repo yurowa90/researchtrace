@@ -158,19 +158,30 @@ test("P8 native unregistered layout and arbitrary margin text remain blocked", (
 });
 
 test("P8 registered footer joins fragmented date and page-counter slots", () => {
+  const fixture = ruledRecordFixture();
+  for (const page of fixture.pages) {
+    page.items = page.items.filter(
+      (i) => i.text !== "2026년 1월 1일" && i.text !== `${page.page} / ${fixture.pages.length}`,
+    );
+    ruledText(page, "2026년", 0.3, 0.933, 0.055);
+    ruledText(page, "1월", 0.38, 0.933, 0.026);
+    ruledText(page, "1일", 0.42, 0.933, 0.026);
+    ruledText(page, String(page.page), 0.5, 0.933, 0.01);
+    ruledText(page, "/", 0.514, 0.933, 0.007);
+    ruledText(page, String(fixture.pages.length), 0.525, 0.933, 0.018);
+  }
+  const result = run(fixture);
+  assert.equal(blocking(result), false);
+  assert.equal(result.identity, "matched");
+  assert.equal(result.data.grades.length, 4);
+  assert.equal(JSON.stringify(result).includes("2026년"), false);
+});
+
+test("P8 enrollment corner cell accepts only the registered category/year header", () => {
  const fixture=ruledRecordFixture();
- for(const page of fixture.pages){
- page.items=page.items.filter(i=>i.text!=="2026년 1월 1일"&&i.text!==`${page.page} / ${fixture.pages.length}`);
- ruledText(page,"2026년",.3,.933,.055);
- ruledText(page,"1월",.38,.933,.026);
- ruledText(page,"1일",.42,.933,.026);
- ruledText(page,String(page.page),.5,.933,.01);
- ruledText(page,"/",.514,.933,.007);
- ruledText(page,String(fixture.pages.length),.525,.933,.018);
- }
+ const header=fixture.pages[0].items.find(i=>i.text==="학년"&&i.y<.12);
+ header.text="구분 학년";
  const result=run(fixture);
  assert.equal(blocking(result),false);
  assert.equal(result.identity,"matched");
- assert.equal(result.data.grades.length,4);
- assert.equal(JSON.stringify(result).includes("2026년"),false);
 });
