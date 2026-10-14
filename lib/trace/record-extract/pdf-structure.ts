@@ -29,7 +29,14 @@ type BBoxReader = {
   maxX(index: number): number;
   maxY(index: number): number;
 };
-type State = { ctm: Matrix | null; uncertain: boolean; textMode: number; clip: BBox };
+type State = {
+  ctm: Matrix | null;
+  uncertain: boolean;
+  textMode: number;
+  clip: BBox;
+  strokeAlpha: number;
+  fillAlpha: number;
+};
 type Frame = { kind: "save" | "form" | "group" | "marked" | "compat" | "annotation"; state: State };
 const PAGE: BBox = [0, 0, 1, 1];
 const EPSILON = 1e-9;
@@ -111,7 +118,15 @@ export function collectPageStructure(
     hazard("invalid_page_structure");
     return result;
   }
-  let state: State = { ctm: [1, 0, 0, 1, 0, 0], uncertain: false, textMode: 0, clip: [...PAGE] };
+  let state: State = {
+    ctm: [1, 0, 0, 1, 0, 0],
+    uncertain: false,
+    textMode: 0,
+    clip: [...PAGE],
+    strokeAlpha: 1,
+    fillAlpha: 1,
+  };
+  let pendingClip: "nonzero" | "evenodd" | null = null;
   const stack: Frame[] = [];
   let pathValues = 0;
   let outputs = 0;
@@ -141,6 +156,11 @@ export function collectPageStructure(
     return !brokenStack && !state.uncertain && !!m && axisAligned(m);
   };
   const push = (kind: Frame["kind"]) => {
+    if (pendingClip) {
+      hazard("unconsumed_clip");
+      state.uncertain = true;
+      pendingClip = null;
+    }
     if (stack.length >= MAX_STACK) {
       hazard("stack_limit");
       brokenStack = true;
@@ -150,6 +170,10 @@ export function collectPageStructure(
     stack.push({ kind, state: { ...state, clip: [...state.clip] } });
   };
   const pop = (kind: Frame["kind"]) => {
+    if (pendingClip) {
+      hazard("unconsumed_clip");
+      pendingClip = null;
+    }
     if (stack.at(-1)?.kind !== kind) {
       hazard("unbalanced_stack");
       brokenStack = true;
@@ -187,6 +211,26 @@ export function collectPageStructure(
   const textOps = ["showText", "showSpacedText", "nextLineShowText", "nextLineSetSpacingShowText"];
   const ordinaryImages = ["paintImageXObject", "paintInlineImageXObject"];
   const masks = ["paintImageMaskXObject", "paintSolidColorImageMask"];
+  const noArgs = [
+    "save",
+    "restore",
+    "beginText",
+    "endText",
+    "clip",
+    "eoClip",
+    "endPath",
+    "closePath",
+    "nextLine",
+    "paintFormXObjectEnd",
+    "endGroup",
+    "endMarkedContent",
+    "beginCompat",
+    "endCompat",
+    "endAnnotation",
+    "setStrokeTransparent",
+    "setFillTransparent",
+    "paintSolidColorImageMask",
+  ];
   const uncertainImages = [
     "paintImageXObjectRepeat",
     "paintImageMaskXObjectRepeat",
@@ -230,7 +274,6 @@ export function collectPageStructure(
     "markPoint",
     "markPointProps",
     "endPath",
-    "setStrokeTransparent",
   ];
   const readTextBox = (order: number): BBox | null => {
     if (!bboxReader) return null;
@@ -245,6 +288,42 @@ export function collectPageStructure(
       return null;
     }
   };
+  const emptyWhitespacePaint = (args: unknown[], order: number) => {
+    // PDF.js showText accepts one glyph array, containing Glyph objects and
+    // numeric kerning. An empty recorded box alone cannot prove blank content.
+    if (
+      !bboxReader ||
+      args.length !== 1 ||
+      !Array.isArray(args[0]) ||
+      args[0].length > MAX_PATH_VALUES
+    )
+      return false;
+    const glyphs: unknown[] = args[0];
+    for (let i = 0; i < glyphs.length; i++) {
+      const glyph = glyphs[i];
+      if (typeof glyph === "number") {
+        if (!Number.isFinite(glyph)) return false;
+        continue;
+      }
+      if (!glyph || typeof glyph !== "object") return false;
+      const unicode = (glyph as { unicode?: unknown }).unicode;
+      if (
+        typeof unicode !== "string" ||
+        unicode.length === 0 ||
+        unicode.length > 4096 ||
+        !/^\s+$/u.test(unicode)
+      )
+        return false;
+    }
+    try {
+      return (
+        (bboxReader.length === undefined || order < bboxReader.length) &&
+        bboxReader.isEmpty(order) === true
+      );
+    } catch {
+      return false;
+    }
+  };
   for (let order = 0; order < operatorList.fnArray.length; order++) {
     if (outputs >= MAX_OUTPUTS || result.hazards.length >= MAX_OUTPUTS) {
       hazard("output_limit");
@@ -254,7 +333,8 @@ export function collectPageStructure(
     const op = operatorList.fnArray[order];
     const rawArgs = operatorList.argsArray[order];
     const args = Array.isArray(rawArgs) ? rawArgs : [];
-    if (!Number.isInteger(op) || !Array.isArray(rawArgs)) {
+    const validArgs = Array.isArray(rawArgs) || (rawArgs == null && any(op, noArgs));
+    if (!Number.isInteger(op) || !validArgs) {
       hazard("invalid_operator");
       state.uncertain = true;
     } else if (is(op, "save")) push("save");
@@ -311,6 +391,11 @@ export function collectPageStructure(
               : "marked",
       );
     } else if (any(op, [...ordinaryImages, ...masks, ...uncertainImages])) {
+      if (pendingClip) {
+        hazard("unconsumed_clip");
+        state.uncertain = true;
+      }
+      if (state.fillAlpha === 0) continue;
       const bbox = boxFromBounds([0, 0, 1, 1]);
       const dimensions = is(op, "paintImageXObject")
         ? [args[1], args[2]]
@@ -346,7 +431,19 @@ export function collectPageStructure(
         state.uncertain = true;
       }
     } else if (any(op, textOps)) {
-      const visible = state.textMode !== 3 && state.textMode !== 7;
+      // Clipping modes must still report their graphics-state effect, even
+      // when their recorded paint bounds happen to be empty.
+      if (
+        is(op, "showText") &&
+        state.textMode < 4 &&
+        !pendingClip &&
+        emptyWhitespacePaint(args, order)
+      )
+        continue;
+      const paintMode = state.textMode & 3;
+      const visible =
+        ((paintMode === 0 || paintMode === 2) && state.fillAlpha > 0) ||
+        ((paintMode === 1 || paintMode === 2) && state.strokeAlpha > 0);
       const bbox = readTextBox(order);
       if (bboxReader) {
         result.textPaints!.push({ bbox: bbox ?? [...PAGE], order, visible });
@@ -361,6 +458,11 @@ export function collectPageStructure(
     } else if (is(op, "constructPath")) {
       const paintOp = args[0],
         bbox = boxFromBounds(args[2]);
+      const paintsFill = any(paintOp, fills),
+        paintsStroke = any(paintOp, strokes);
+      const visibleFill = paintsFill && state.fillAlpha !== 0;
+      const visibleStroke = paintsStroke && state.strokeAlpha !== 0;
+      if (!pendingClip && (paintsFill || paintsStroke) && !visibleFill && !visibleStroke) continue;
       const encoded = Array.isArray(args[1]) ? args[1][0] : null;
       const data =
         Array.isArray(encoded) || (ArrayBuffer.isView(encoded) && !(encoded instanceof DataView))
@@ -418,16 +520,20 @@ export function collectPageStructure(
             break;
           }
         }
-      if ((any(paintOp, closes) || any(paintOp, fills)) && current && first && !closed) {
+      const explicitlyClosed = closed;
+      if ((any(paintOp, closes) || paintsFill) && current && first && !closed) {
         segments.push([current, first]);
         closed = true;
       }
       const m = transform();
-      const geometryKnown =
-        valid && !curved && !!bbox && !!m && trusted() && contains(state.clip, bbox);
+      const pathGeometryKnown = valid && !curved && !!bbox && !!m && trusted();
+      const geometryKnown = pathGeometryKnown && !!bbox && contains(state.clip, bbox);
       if (!valid || !bbox) hazard("invalid_path", bbox ?? PAGE);
       if (curved) hazard("curved_path", bbox ?? PAGE);
-      if (!trusted() || (bbox && !contains(state.clip, bbox)))
+      if (
+        !trusted() ||
+        (bbox && !contains(state.clip, bbox) && (visibleFill || visibleStroke || !pendingClip))
+      )
         hazard("unresolved_path", bbox ?? PAGE);
       const normalizedSegments = m
         ? segments.map(([a, b]) => {
@@ -455,7 +561,38 @@ export function collectPageStructure(
           contains(bbox, [b[0], b[1], 0, 0]),
       );
       if (!segmentsValid) hazard("invalid_path_bounds", bbox ?? PAGE);
-      if (any(paintOp, strokes) && geometryKnown && segmentsValid)
+      const corner = (p: Point) => {
+        if (!bbox) return -1;
+        const x =
+          Math.abs(p[0] - bbox[0]) < EPSILON
+            ? 0
+            : Math.abs(p[0] - bbox[0] - bbox[2]) < EPSILON
+              ? 1
+              : -1;
+        const y =
+          Math.abs(p[1] - bbox[1]) < EPSILON
+            ? 0
+            : Math.abs(p[1] - bbox[1] - bbox[3]) < EPSILON
+              ? 1
+              : -1;
+        return x < 0 || y < 0 ? -1 : x + 2 * y;
+      };
+      const corners = normalizedSegments.map(([a]) => corner(a));
+      const rectangle =
+        pathGeometryKnown &&
+        segmentsValid &&
+        !!bbox &&
+        validBox(bbox) &&
+        moves === 1 &&
+        segments.length === 4 &&
+        corners.every((c) => c >= 0) &&
+        new Set(corners).size === 4 &&
+        normalizedSegments.every(
+          ([a, b]) =>
+            corner(b) >= 0 && (Math.abs(a[0] - b[0]) < EPSILON || Math.abs(a[1] - b[1]) < EPSILON),
+        ) &&
+        closed;
+      if (visibleStroke && geometryKnown && segmentsValid)
         for (const [a, b] of normalizedSegments) {
           if (Math.abs(a[0] - b[0]) >= EPSILON && Math.abs(a[1] - b[1]) >= EPSILON) continue;
           if (Math.abs(a[0] - b[0]) < EPSILON && Math.abs(a[1] - b[1]) < EPSILON) continue;
@@ -468,42 +605,28 @@ export function collectPageStructure(
           const [p, q] = reverse ? [b, a] : [a, b];
           result.rules.push({ x0: p[0], y0: p[1], x1: q[0], y1: q[1] });
         }
-      if (any(paintOp, fills)) {
+      if (visibleFill) {
         result.paints.push({ bbox: bbox && validBox(bbox) ? bbox : [...PAGE], order });
         outputs++;
-        const corner = (p: Point) => {
-          if (!bbox) return -1;
-          const x =
-            Math.abs(p[0] - bbox[0]) < EPSILON
-              ? 0
-              : Math.abs(p[0] - bbox[0] - bbox[2]) < EPSILON
-                ? 1
-                : -1;
-          const y =
-            Math.abs(p[1] - bbox[1]) < EPSILON
-              ? 0
-              : Math.abs(p[1] - bbox[1] - bbox[3]) < EPSILON
-                ? 1
-                : -1;
-          return x < 0 || y < 0 ? -1 : x + 2 * y;
-        };
-        const corners = normalizedSegments.map(([a]) => corner(a));
-        const rectangle =
-          geometryKnown &&
-          segmentsValid &&
-          moves === 1 &&
-          segments.length === 4 &&
-          corners.every((c) => c >= 0) &&
-          new Set(corners).size === 4 &&
-          normalizedSegments.every(
-            ([a, b]) =>
-              corner(b) >= 0 &&
-              (Math.abs(a[0] - b[0]) < EPSILON || Math.abs(a[1] - b[1]) < EPSILON),
-          ) &&
-          (closed || any(paintOp, closes));
-        if (!rectangle) hazard("unresolved_fill", bbox ?? PAGE);
-      } else if (!any(paintOp, strokes) && !is(paintOp, "endPath"))
+        if (!rectangle || !geometryKnown) hazard("unresolved_fill", bbox ?? PAGE);
+      } else if (!paintsFill && !paintsStroke && !is(paintOp, "endPath"))
         hazard("unsupported_path_paint", bbox ?? PAGE);
+      if (pendingClip) {
+        if (rectangle && explicitlyClosed && bbox) {
+          const x = Math.max(bbox[0], state.clip[0]),
+            y = Math.max(bbox[1], state.clip[1]);
+          state.clip = [
+            x,
+            y,
+            Math.max(0, Math.min(bbox[0] + bbox[2], state.clip[0] + state.clip[2]) - x),
+            Math.max(0, Math.min(bbox[1] + bbox[3], state.clip[1] + state.clip[3]) - y),
+          ];
+        } else {
+          hazard("unsupported_clip_path", bbox ?? PAGE);
+          state.uncertain = true;
+        }
+        pendingClip = null;
+      }
     } else if (
       any(op, [
         ...fills,
@@ -518,8 +641,15 @@ export function collectPageStructure(
       ])
     ) {
       // Legacy paths and cached Path2D objects cannot be inspected without a renderer.
-      hazard("unsupported_path");
-      if (any(op, fills)) {
+      const legacyFill = any(op, fills),
+        legacyStroke = any(op, strokes);
+      if (
+        (!legacyFill && !legacyStroke) ||
+        (legacyFill && state.fillAlpha !== 0) ||
+        (legacyStroke && state.strokeAlpha !== 0)
+      )
+        hazard("unsupported_path");
+      if (any(op, fills) && state.fillAlpha !== 0) {
         result.paints.push({ bbox: [...PAGE], order });
         outputs++;
       }
@@ -543,7 +673,12 @@ export function collectPageStructure(
               value[0].every(finite) &&
               finite(value[1])
             );
-          if (key === "CA" || key === "ca") return value === 1;
+          if (key === "CA" || key === "ca") {
+            if (value !== 0 && value !== 1) return false;
+            if (key === "CA") state.strokeAlpha = value;
+            else state.fillAlpha = value;
+            return true;
+          }
           if (key === "BM") return value === "source-over";
           if (key === "SMask" || key === "TR") return value === null || value === false;
           if (key === "Font" || key === "RI") return true;
@@ -553,11 +688,16 @@ export function collectPageStructure(
         hazard("unsupported_graphics_state");
         state.uncertain = true;
       }
+    } else if (any(op, ["clip", "eoClip"])) {
+      if (pendingClip) {
+        hazard("nested_pending_clip");
+        state.uncertain = true;
+      }
+      pendingClip = is(op, "clip") ? "nonzero" : "evenodd";
     } else if (
       any(op, [
-        "clip",
-        "eoClip",
         "setFillTransparent",
+        "setStrokeTransparent",
         "setFillColorN",
         "setStrokeColorN",
         "shadingFill",
@@ -573,6 +713,10 @@ export function collectPageStructure(
       hazard("unsupported_operator");
       state.uncertain = true;
     }
+  }
+  if (pendingClip) {
+    hazard("unconsumed_clip");
+    brokenStack = true;
   }
   if (stack.length || brokenStack) {
     hazard("unbalanced_or_truncated_structure");

@@ -58,10 +58,10 @@ test("P8 explicit legacy profile is not silently granted a native exception", ()
 });
 
 test("P8 public parser dispatches the explicitly registered ruled profile", async () => {
- const {parseRecord}=await import("../lib/trace/record-extract/parse.ts");
- const fixture=ruledRecordFixture();
- const result=parseRecord(fixture.pages,fixture.context);
- assert.equal(result.identity,"matched");
- assert.equal(result.data.grades.length,4);
- assert.ok(!result.issues.some(i=>i.severity==="blocking"));
+  const { parseRecord } = await import("../lib/trace/record-extract/parse.ts");
+  const fixture = ruledRecordFixture();
+  const result = parseRecord(fixture.pages, fixture.context);
+  assert.equal(result.identity, "matched");
+  assert.equal(result.data.grades.length, 4);
+  assert.ok(!result.issues.some((i) => i.severity === "blocking"));
 });
