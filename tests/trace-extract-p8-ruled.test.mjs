@@ -137,7 +137,13 @@ test("P8 native obscuring paint or hidden text in an allowed narrative blocks ex
 test("P8 native missing semester boundary cannot inherit a previous semester", () => {
   const fixture = ruledRecordFixture();
   fixture.pages[1].structure.rules = fixture.pages[1].structure.rules.filter(
-    (r) => !(r.y0 === 0.16 && r.y1 === 0.16 && r.x0 === 0.04 && r.x1 === 0.1),
+    (r) =>
+      !(
+        r.y0 === 0.16 &&
+        r.y1 === 0.16 &&
+        Math.min(r.x0, r.x1) === 0.04 &&
+        Math.max(r.x0, r.x1) === 0.1
+      ),
   );
   assert.equal(blocking(run(fixture)), true);
 });
