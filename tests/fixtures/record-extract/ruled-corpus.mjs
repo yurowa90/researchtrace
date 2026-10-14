@@ -103,7 +103,7 @@ export function ruledRecordFixture() {
   );
   row(first, ["2", "110", ...Array(12).fill("0"), CANARIES.violence], xs, 0.435, 0.47, "right");
   ruledText(first, "3. 수상경력", 0.04, 0.49, 0.2);
-  ruledText(first, CANARIES.awards, 0.1, 0.51, 0.7);
+  ruledText(first, CANARIES.award, 0.1, 0.51, 0.7);
   ruledText(first, "4. 자격증 및 인증 취득상황", 0.04, 0.535, 0.3);
   ruledText(first, "5. 학교폭력 조치상황 관리", 0.04, 0.565, 0.3);
   ruledText(first, "6. 창의적 체험활동상황", 0.04, 0.6, 0.3);
