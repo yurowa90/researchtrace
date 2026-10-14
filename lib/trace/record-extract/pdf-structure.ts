@@ -460,6 +460,21 @@ export function collectPageStructure(
         bbox = boxFromBounds(args[2]);
       const paintsFill = any(paintOp, fills),
         paintsStroke = any(paintOp, strokes);
+      const emptyPath =
+        args.length === 3 &&
+        Array.isArray(args[1]) &&
+        args[1].length === 1 &&
+        args[1][0] === null &&
+        args[2] === null &&
+        (paintsFill || paintsStroke || is(paintOp, "endPath"));
+      if (emptyPath) {
+        if (pendingClip) {
+          hazard("unsupported_clip_path");
+          state.uncertain = true;
+          pendingClip = null;
+        }
+        continue;
+      }
       const visibleFill = paintsFill && state.fillAlpha !== 0;
       const visibleStroke = paintsStroke && state.strokeAlpha !== 0;
       if (!pendingClip && (paintsFill || paintsStroke) && !visibleFill && !visibleStroke) continue;

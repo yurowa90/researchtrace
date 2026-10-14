@@ -211,16 +211,26 @@ test("P8 empty painted nonblank glyph remains blocked", () => {
 });
 
 test("P8 documented empty path cannot fabricate rules or opaque paint", () => {
- for(const paint of [OPS.endPath,OPS.stroke,OPS.fill]){
- const result=collect(list([OPS.constructPath,[paint,[null],null]]));
- assert.equal(result.rules.length,0);assert.equal(result.paints.length,0);assert.equal(result.hazards.length,0);
- }
+  for (const paint of [OPS.endPath, OPS.stroke, OPS.fill]) {
+    const result = collect(list([OPS.constructPath, [paint, [null], null]]));
+    assert.equal(result.rules.length, 0);
+    assert.equal(result.paints.length, 0);
+    assert.equal(result.hazards.length, 0);
+  }
 });
 test("P8 empty clipping path keeps subsequent image unresolved", () => {
- const result=collect(list([OPS.clip,null],[OPS.constructPath,[OPS.endPath,[null],null]],[OPS.transform,[100,0,0,60,800,1270]],[OPS.paintImageXObject,["synthetic-image",1,1]]));
- assert.ok(result.hazards.length>0);assert.equal(result.images[0].kind,"unresolved");
+  const result = collect(
+    list(
+      [OPS.clip, null],
+      [OPS.constructPath, [OPS.endPath, [null], null]],
+      [OPS.transform, [100, 0, 0, 60, 800, 1270]],
+      [OPS.paintImageXObject, ["synthetic-image", 1, 1]],
+    ),
+  );
+  assert.ok(result.hazards.length > 0);
+  assert.equal(result.images[0].kind, "unresolved");
 });
 test("P8 inconsistent empty path sentinel remains blocked", () => {
- const result=collect(list([OPS.constructPath,[OPS.stroke,[null],[30,1000,900,1000]]]));
- assert.ok(result.hazards.length>0);
+  const result = collect(list([OPS.constructPath, [OPS.stroke, [null], [30, 1000, 900, 1000]]]));
+  assert.ok(result.hazards.length > 0);
 });

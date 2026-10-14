@@ -115,15 +115,39 @@ test("PDF adapter rejects a real PDF.js image operator even when the PDF also ha
       globalThis.document = previousDocument;
     }
 
-    const hugeBytes = mixedPdf(100000,100000), hugeHash = await hash(hugeBytes);
-    t.mock.method(globalThis,"fetch",async()=>new Response(hugeBytes.slice(),{headers:{"Content-Type":"application/pdf"}}));
-    let allocations=0;
-    globalThis.document={createElement:()=>{allocations++;throw new Error("Unexpected raster allocation");}};
-    const huge = browserRecordSession(context.studentId,{id:context.attachmentId,sha256:hugeHash,bytes:hugeBytes.length,contentType:"application/pdf",year:2026,name:"TEST_ONLY_large_media_box.pdf"});
+    const hugeBytes = mixedPdf(100000, 100000),
+      hugeHash = await hash(hugeBytes);
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async () =>
+        new Response(hugeBytes.slice(), { headers: { "Content-Type": "application/pdf" } }),
+    );
+    let allocations = 0;
+    globalThis.document = {
+      createElement: () => {
+        allocations++;
+        throw new Error("Unexpected raster allocation");
+      },
+    };
+    const huge = browserRecordSession(context.studentId, {
+      id: context.attachmentId,
+      sha256: hugeHash,
+      bytes: hugeBytes.length,
+      contentType: "application/pdf",
+      year: 2026,
+      name: "TEST_ONLY_large_media_box.pdf",
+    });
     try {
-      await assert.rejects(huge.read({...context,layoutVersion:"TRACE-auto-2"}),/PDF_RASTER_LIMIT/);
-      assert.equal(allocations,0);
-    } finally { await huge.destroy();globalThis.document=previousDocument; }
+      await assert.rejects(
+        huge.read({ ...context, layoutVersion: "TRACE-auto-2" }),
+        /PDF_RASTER_LIMIT/,
+      );
+      assert.equal(allocations, 0);
+    } finally {
+      await huge.destroy();
+      globalThis.document = previousDocument;
+    }
   } finally {
     await session.destroy();
   }

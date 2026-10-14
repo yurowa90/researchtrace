@@ -260,8 +260,8 @@ function ExtractionPanel({
         studentId: student.id,
         attachmentId: file.id,
         sha256: file.sha256,
-        extractorVersion: "TRACE-extract-1",
-        layoutVersion: "TRACE-nais-1",
+        extractorVersion: "TRACE-extract-2",
+        layoutVersion: "TRACE-auto-2",
         curriculum,
         expectedIdentity: { name: student.name, ...placement },
       });
@@ -336,15 +336,15 @@ function ExtractionPanel({
     requiredSamples.every((key) => samples.includes(key)) &&
     clearKinds.every((kind) => cleared.includes(kind)) &&
     removalKinds.every((kind) => approvedRemovalKinds.includes(kind));
-  const extraction = candidate
+  const extraction = candidate?.data.extractionProvenance
     ? {
         directoryRevision,
         studentRevision,
         baseDataRevision: candidate.current.dataRevision,
         attachmentId: file.id,
         sha256: file.sha256,
-        extractorVersion: "TRACE-extract-1",
-        layoutVersion: "TRACE-nais-1",
+        extractorVersion: candidate.data.extractionProvenance.extractorVersion,
+        layoutVersion: candidate.data.extractionProvenance.layoutVersion,
         candidateDigest: "x".repeat(43),
         issues: candidate.issues,
         review: {

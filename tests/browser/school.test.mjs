@@ -5490,8 +5490,8 @@ test(
         assert.equal(source.attachmentId, attachment.id);
         assert.equal(source.sha256, attachment.sha256);
         assert.equal(source.method, "pdf-text");
-        assert.equal(source.extractorVersion, "TRACE-extract-1");
-        assert.equal(source.layoutVersion, "TRACE-nais-1");
+        assert.equal(source.extractorVersion, "TRACE-extract-2");
+        assert.equal(source.layoutVersion, "TRACE-nais-2");
         assert.ok(source.page >= 1 && source.page <= 3);
         assert.equal(source.bbox.length, 4);
         assert.ok(source.bbox.every((value) => Number.isFinite(value) && value >= 0 && value <= 1));

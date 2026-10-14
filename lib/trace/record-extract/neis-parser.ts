@@ -778,15 +778,49 @@ export function parseNativeRecord(
   function extractCreative() {
     const creativePool = regionCells(6);
     for (const header of creativePool.filter((cell) => publicCell(cell, ["학년"]) === "학년")) {
-      const columns = creativePool
+      let columns = creativePool
         .filter(
           (cell) =>
             cell.page === header.page && near(cell.y0, header.y0) && near(cell.y1, header.y1),
         )
         .sort((a, b) => a.x0 - b.x0);
-      if (columns.map(cellText).map(labelKey).join("|") !== "학년|영역|시간|특기사항") {
-        issue("TABLE_UNRECOGNIZED");
-        continue;
+      const keys = (row: readonly RuledCell[]) =>
+        row.map((cell) => publicCell(cell, ["학년", "영역", "시간", "특기사항"])).join("|");
+      if (keys(columns) !== "학년|영역|시간|특기사항") {
+        const parents = creativePool.filter(
+          (cell) =>
+            cell.page === header.page &&
+            near(cell.y0, header.y0) &&
+            cell.y1 < header.y1 - 1e-7 &&
+            near(cell.x0, header.x1) &&
+            publicCell(cell, ["창의적체험활동상황"]) === "창의적체험활동상황",
+        );
+        if (columns.length !== 1 || columns[0] !== header || parents.length !== 1) {
+          issue("TABLE_UNRECOGNIZED");
+          continue;
+        }
+        const parent = parents[0];
+        const leaves = creativePool
+          .filter(
+            (cell) =>
+              cell.page === header.page &&
+              near(cell.y0, parent.y1) &&
+              near(cell.y1, header.y1) &&
+              cell.x0 >= parent.x0 - 1e-7 &&
+              cell.x1 <= parent.x1 + 1e-7,
+          )
+          .sort((a, b) => a.x0 - b.x0);
+        if (
+          keys(leaves) !== "영역|시간|특기사항" ||
+          !near(leaves[0].x0, parent.x0) ||
+          !near(leaves[2].x1, parent.x1) ||
+          leaves.some((cell, index) => index > 0 && !near(cell.x0, leaves[index - 1].x1))
+        ) {
+          issue("TABLE_UNRECOGNIZED");
+          continue;
+        }
+        readCell(parent);
+        columns = [header, ...leaves];
       }
       protectedRows(columns);
       for (const areaCell of creativePool.filter(

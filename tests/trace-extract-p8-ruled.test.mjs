@@ -221,14 +221,33 @@ test("P8 student-information row verifies inline name without retaining private 
 });
 
 test("P8 creative headers validate a merged parent row above leaf columns", () => {
- const fixture=ruledRecordFixture(),p=fixture.pages[0];
- p.structure.rules=p.structure.rules.filter(r=>!(Math.min(r.y0,r.y1)>=.625&&Math.max(r.y0,r.y1)<=.66));
- const rect=(x0,y0,x1,y1)=>p.structure.rules.push({x0,y0,x1,y1:y0},{x0:x1,y0,x1,y1},{x0,y0:y1,x1,y1},{x0,y0,x1:x0,y1});
- rect(.04,.625,.11,.66);rect(.11,.625,.96,.6425);
- [[.11,.29],[.29,.35],[.35,.96]].forEach(([x0,x1])=>rect(x0,.6425,x1,.66));
- for(const i of p.items.filter(i=>i.y>.625&&i.y<.66&&["영역","시간","특기사항"].includes(i.text))){i.y=.646;i.height=.01;}
- ruledText(p,"창의적 체험활동상황",.4,.628,.25,.01);
- const result=run(fixture);
- assert.equal(blocking(result),false);
- assert.equal(result.data.activities.filter(a=>a.kind==="creative").length,3);
+  const fixture = ruledRecordFixture(),
+    p = fixture.pages[0];
+  p.structure.rules = p.structure.rules.filter(
+    (r) => !(Math.min(r.y0, r.y1) >= 0.625 && Math.max(r.y0, r.y1) <= 0.66),
+  );
+  const rect = (x0, y0, x1, y1) =>
+    p.structure.rules.push(
+      { x0, y0, x1, y1: y0 },
+      { x0: x1, y0, x1, y1 },
+      { x0, y0: y1, x1, y1 },
+      { x0, y0, x1: x0, y1 },
+    );
+  rect(0.04, 0.625, 0.11, 0.66);
+  rect(0.11, 0.625, 0.96, 0.6425);
+  [
+    [0.11, 0.29],
+    [0.29, 0.35],
+    [0.35, 0.96],
+  ].forEach(([x0, x1]) => rect(x0, 0.6425, x1, 0.66));
+  for (const i of p.items.filter(
+    (i) => i.y > 0.625 && i.y < 0.66 && ["영역", "시간", "특기사항"].includes(i.text),
+  )) {
+    i.y = 0.646;
+    i.height = 0.01;
+  }
+  ruledText(p, "창의적 체험활동상황", 0.4, 0.628, 0.25, 0.01);
+  const result = run(fixture);
+  assert.equal(blocking(result), false);
+  assert.equal(result.data.activities.filter((a) => a.kind === "creative").length, 3);
 });

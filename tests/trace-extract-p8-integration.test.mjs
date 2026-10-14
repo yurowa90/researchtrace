@@ -134,41 +134,65 @@ test("P8 unverified painted text cannot silently become an extraction item", asy
 });
 
 test("P8 original single-cell text keeps its exact API geometry despite paint quantization", async () => {
- const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- const original=[{text:"가상학교",x:.1,y:.11,width:.1,height:.01}];
- const painted=[{text:"가상학교",x:.097,y:.108,width:.106,height:.016}];
- const cells=[{page:1,x0:.1,y0:.11,x1:.21,y1:.125,items:[]}];
- assert.deepEqual(reconcileCellTextItems(original,painted,cells),original);
+  const { reconcileCellTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  const original = [{ text: "가상학교", x: 0.1, y: 0.11, width: 0.1, height: 0.01 }];
+  const painted = [{ text: "가상학교", x: 0.097, y: 0.108, width: 0.106, height: 0.016 }];
+  const cells = [{ page: 1, x0: 0.1, y0: 0.11, x1: 0.21, y1: 0.125, items: [] }];
+  assert.deepEqual(reconcileCellTextItems(original, painted, cells), original);
 });
 test("P8 only cross-cell API text is replaced by fully contained matching paints", async () => {
- const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- const original=[{text:"기타 질병",x:.1,y:.1,width:.3,height:.01}];
- const painted=[{text:"기타",x:.11,y:.1,width:.04,height:.01},{text:"질병",x:.31,y:.1,width:.04,height:.01}];
- const cells=[{page:1,x0:.1,y0:.09,x1:.2,y1:.12,items:[]},{page:1,x0:.3,y0:.09,x1:.4,y1:.12,items:[]}];
- assert.deepEqual(reconcileCellTextItems(original,painted,cells).map(i=>i.text.trim()),["기타","질병"]);
+  const { reconcileCellTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  const original = [{ text: "기타 질병", x: 0.1, y: 0.1, width: 0.3, height: 0.01 }];
+  const painted = [
+    { text: "기타", x: 0.11, y: 0.1, width: 0.04, height: 0.01 },
+    { text: "질병", x: 0.31, y: 0.1, width: 0.04, height: 0.01 },
+  ];
+  const cells = [
+    { page: 1, x0: 0.1, y0: 0.09, x1: 0.2, y1: 0.12, items: [] },
+    { page: 1, x0: 0.3, y0: 0.09, x1: 0.4, y1: 0.12, items: [] },
+  ];
+  assert.deepEqual(
+    reconcileCellTextItems(original, painted, cells).map((i) => i.text.trim()),
+    ["기타", "질병"],
+  );
 });
 test("P8 cross-cell text with uncertain paint boundary is not shrunk into a cell", async () => {
- const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- assert.equal(typeof reconcileCellTextItems,"function");
- const original=[{text:"기타 질병",x:.1,y:.1,width:.3,height:.01}];
- const painted=[{text:"기타",x:.11,y:.1,width:.1,height:.01},{text:"질병",x:.31,y:.1,width:.04,height:.01}];
- const cells=[{page:1,x0:.1,y0:.09,x1:.2,y1:.12,items:[]},{page:1,x0:.3,y0:.09,x1:.4,y1:.12,items:[]}];
- assert.throws(()=>reconcileCellTextItems(original,painted,cells));
+  const { reconcileCellTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  assert.equal(typeof reconcileCellTextItems, "function");
+  const original = [{ text: "기타 질병", x: 0.1, y: 0.1, width: 0.3, height: 0.01 }];
+  const painted = [
+    { text: "기타", x: 0.11, y: 0.1, width: 0.1, height: 0.01 },
+    { text: "질병", x: 0.31, y: 0.1, width: 0.04, height: 0.01 },
+  ];
+  const cells = [
+    { page: 1, x0: 0.1, y0: 0.09, x1: 0.2, y1: 0.12, items: [] },
+    { page: 1, x0: 0.3, y0: 0.09, x1: 0.4, y1: 0.12, items: [] },
+  ];
+  assert.throws(() => reconcileCellTextItems(original, painted, cells));
 });
 
 test("P8 repeated labels cannot link to paints at another location", async () => {
- const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- assert.equal(typeof reconcileCellTextItems,"function");
- const original=[{text:"0",x:.1,y:.1,width:.04,height:.01},{text:"0",x:.3,y:.1,width:.04,height:.01}];
- const painted=[{text:"0",x:.3,y:.1,width:.04,height:.01},{text:"0",x:.1,y:.1,width:.04,height:.01}];
- const cells=[{page:1,x0:.09,y0:.09,x1:.2,y1:.12,items:[]},{page:1,x0:.29,y0:.09,x1:.4,y1:.12,items:[]}];
- assert.throws(()=>reconcileCellTextItems(original,painted,cells));
+  const { reconcileCellTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  assert.equal(typeof reconcileCellTextItems, "function");
+  const original = [
+    { text: "0", x: 0.1, y: 0.1, width: 0.04, height: 0.01 },
+    { text: "0", x: 0.3, y: 0.1, width: 0.04, height: 0.01 },
+  ];
+  const painted = [
+    { text: "0", x: 0.3, y: 0.1, width: 0.04, height: 0.01 },
+    { text: "0", x: 0.1, y: 0.1, width: 0.04, height: 0.01 },
+  ];
+  const cells = [
+    { page: 1, x0: 0.09, y0: 0.09, x1: 0.2, y1: 0.12, items: [] },
+    { page: 1, x0: 0.29, y0: 0.09, x1: 0.4, y1: 0.12, items: [] },
+  ];
+  assert.throws(() => reconcileCellTextItems(original, painted, cells));
 });
 test("P8 original and painted text must preserve every nonblank character in order", async () => {
- const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
- assert.equal(typeof reconcileCellTextItems,"function");
- const original=[{text:"12",x:.1,y:.1,width:.04,height:.01}];
- const cells=[{page:1,x0:.09,y0:.09,x1:.2,y1:.12,items:[]}];
- for(const text of ["1","21","123"])
- assert.throws(()=>reconcileCellTextItems(original,[{...original[0],text}],cells));
+  const { reconcileCellTextItems } = await import("../lib/trace/record-extract/read-adapter.ts");
+  assert.equal(typeof reconcileCellTextItems, "function");
+  const original = [{ text: "12", x: 0.1, y: 0.1, width: 0.04, height: 0.01 }];
+  const cells = [{ page: 1, x0: 0.09, y0: 0.09, x1: 0.2, y1: 0.12, items: [] }];
+  for (const text of ["1", "21", "123"])
+    assert.throws(() => reconcileCellTextItems(original, [{ ...original[0], text }], cells));
 });

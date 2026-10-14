@@ -2,8 +2,18 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs
 import type { Attachment } from "../model";
 import { base64url } from "../crypto";
 import { parseRecord, type ParseContext, type ParseResult, type TextPage } from "./parse";
+import {
+  snapshotPdfOperators,
+  selectExtractionContext,
+  paintedTextItems,
+  reconcileCellTextItems,
+} from "./read-adapter";
+import { collectPageStructure, type PageStructure } from "./pdf-structure";
+import { closedCells } from "./ruled-layout";
 import { buildDiagnostics } from "./diagnostics";
 import type { SourceRef } from "./types";
+
+const documentGlobalCanvas = () => globalThis.document.createElement("canvas");
 
 const assets = "/trace-pdfjs/6.3.289/";
 const fallback =
@@ -41,6 +51,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
   let disposed = false;
   let stopReason: keyof typeof stoppedReads | undefined;
   let readStarted = false;
+  let readPending = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const check = () => {
     if (disposed || controller.signal.aborted)
@@ -66,6 +77,7 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           "PDF 읽기는 세션당 한 번만 가능합니다. 추출을 다시 시작하세요.",
         );
       readStarted = true;
+      readPending = true;
       let stage: keyof typeof readFailures = "fetch";
       timer = setTimeout(() => void destroy("timeout"), 60_000);
       try {
@@ -152,6 +164,8 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
         stage = "text";
         const pages: TextPage[] = [];
         let itemCount = 0;
+        let paintedCharacters = 0;
+        const paintedPages: TextPage["items"][] = [];
         const imageOperators = new Set([
           pdfjs.OPS.paintImageXObject,
           pdfjs.OPS.paintInlineImageXObject,
@@ -167,11 +181,15 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           const operators = await page.getOperatorList();
           check();
           const hasImages = operators.fnArray.some((operator) => imageOperators.has(operator));
-          if (hasImages)
+          const structured = ["TRACE-auto-2", "TRACE-neis-ruled-1"].includes(context.layoutVersion);
+          if (hasImages && !structured)
             throw new BrowserRecordError(
               "이미지가 포함된 PDF는 일부 기록의 글자층을 확인할 수 없어 추출을 중단합니다. CSV 양식으로 입력하세요.",
             );
-          const content = await page.getTextContent();
+          const captured = structured
+            ? snapshotPdfOperators(operators, pdfjs.OPS.constructPath)
+            : undefined;
+          const content = await page.getTextContent({ disableNormalization: structured });
           check();
           itemCount += content.items.length;
           if (itemCount > 50_000)
@@ -179,11 +197,70 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
               "PDF 글자 수가 추출 상한을 넘습니다. CSV 양식을 이용하세요.",
             );
           const viewport = page.getViewport({ scale: 1 });
+          let structure: PageStructure | undefined;
+          if (captured) {
+            if (
+              !Number.isFinite(viewport.width) ||
+              !Number.isFinite(viewport.height) ||
+              viewport.width <= 0 ||
+              viewport.height <= 0 ||
+              viewport.width > 4096 ||
+              viewport.height > 4096 ||
+              Math.ceil(viewport.width) * Math.ceil(viewport.height) > 8_000_000
+            )
+              throw new BrowserRecordError(
+                "PDF 화면 크기가 추출 한도를 넘습니다. CSV 양식을 이용하세요. [PDF_RASTER_LIMIT]",
+              );
+            const canvas = documentGlobalCanvas();
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            try {
+              rendering = page.render({
+                canvas,
+                canvasContext: canvas.getContext("2d")!,
+                viewport,
+                recordOperations: true,
+              });
+              await rendering.promise;
+              check();
+              structure = collectPageStructure(
+                captured,
+                {
+                  page: number,
+                  width: viewport.width,
+                  height: viewport.height,
+                  transform: viewport.transform,
+                },
+                pdfjs.OPS,
+                page.recordedBBoxes,
+              );
+            } finally {
+              canvas.width = 1;
+              canvas.height = 1;
+              rendering = undefined;
+            }
+          }
+          if (captured && structure) {
+            const painted = paintedTextItems(captured, structure, pdfjs.OPS.showText);
+            paintedCharacters += painted.reduce((sum, item) => sum + item.text.length, 0);
+            if (paintedCharacters > 50_000)
+              throw new BrowserRecordError("PDF 글자 수가 추출 상한을 넘습니다. [PDF_TEXT_LIMIT]");
+            const compare = (value: string) => value.normalize("NFC").replace(/\s/gu, "");
+            const sourceText = content.items
+              .flatMap((item) => ("str" in item ? [item.str] : []))
+              .join("");
+            if (compare(sourceText) !== compare(painted.map((item) => item.text).join("")))
+              throw new BrowserRecordError(
+                "PDF 문자와 그리기 경계의 일치를 확인하지 못했습니다. [PDF_TEXT_COVERAGE]",
+              );
+            paintedPages.push(painted);
+          }
           pages.push({
             page: number,
             width: viewport.width,
             height: viewport.height,
             hasImages,
+            structure,
             items: content.items.flatMap((item) => {
               if (!("str" in item) || !item.str.trim()) return [];
               const t = pdfjs.Util.transform(viewport.transform, item.transform);
@@ -203,7 +280,17 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           });
         }
         stage = "parse";
-        const result = parseRecord(pages, context);
+        const selected = selectExtractionContext(pages, context);
+        if (selected.layoutVersion === "TRACE-neis-ruled-1") {
+          for (let i = 0; i < pages.length; i++) {
+            const page = pages[i];
+            const cells = closedCells(page.page, page.structure!.rules, page.items);
+            if (!cells)
+              throw new BrowserRecordError("PDF 표 경계를 확인하지 못했습니다. [PDF_PARSE]");
+            page.items = reconcileCellTextItems(page.items, paintedPages[i], cells);
+          }
+        }
+        const result = parseRecord(pages, selected);
         const diagnostics = buildDiagnostics(pages, result);
         pages.length = 0;
         check();
@@ -217,10 +304,15 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
             : readFailures[stage];
         await destroy();
         throw new BrowserRecordError(message);
+      } finally {
+        readPending = false;
       }
     },
     async render(canvas, number, source) {
       check();
+      if (readPending)
+        throw new BrowserRecordError("PDF 읽기가 끝난 뒤 원문을 확인하세요. [PDF_READ_PENDING]");
+
       if (!document) throw new BrowserRecordError(fallback);
       const generation = ++renderGeneration;
       const previous = rendering;
