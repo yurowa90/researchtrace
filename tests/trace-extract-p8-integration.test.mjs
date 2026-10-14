@@ -155,3 +155,20 @@ test("P8 cross-cell text with uncertain paint boundary is not shrunk into a cell
  const cells=[{page:1,x0:.1,y0:.09,x1:.2,y1:.12,items:[]},{page:1,x0:.3,y0:.09,x1:.4,y1:.12,items:[]}];
  assert.throws(()=>reconcileCellTextItems(original,painted,cells));
 });
+
+test("P8 repeated labels cannot link to paints at another location", async () => {
+ const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ assert.equal(typeof reconcileCellTextItems,"function");
+ const original=[{text:"0",x:.1,y:.1,width:.04,height:.01},{text:"0",x:.3,y:.1,width:.04,height:.01}];
+ const painted=[{text:"0",x:.3,y:.1,width:.04,height:.01},{text:"0",x:.1,y:.1,width:.04,height:.01}];
+ const cells=[{page:1,x0:.09,y0:.09,x1:.2,y1:.12,items:[]},{page:1,x0:.29,y0:.09,x1:.4,y1:.12,items:[]}];
+ assert.throws(()=>reconcileCellTextItems(original,painted,cells));
+});
+test("P8 original and painted text must preserve every nonblank character in order", async () => {
+ const {reconcileCellTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ assert.equal(typeof reconcileCellTextItems,"function");
+ const original=[{text:"12",x:.1,y:.1,width:.04,height:.01}];
+ const cells=[{page:1,x0:.09,y0:.09,x1:.2,y1:.12,items:[]}];
+ for(const text of ["1","21","123"])
+ assert.throws(()=>reconcileCellTextItems(original,[{...original[0],text}],cells));
+});
