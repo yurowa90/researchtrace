@@ -84,6 +84,7 @@ test("P8 painted text remains separate across neighboring table cells", async ()
 });
 test("P8 unverified painted text cannot silently become an extraction item", async () => {
  const {paintedTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ assert.equal(typeof paintedTextItems,"function");
  assert.throws(()=>paintedTextItems({fnArray:[34],argsArray:[[[{unicode:"가상"}]]]},{textPaints:[]},34));
  assert.throws(()=>paintedTextItems({fnArray:[34],argsArray:[[[{unicode:"가상"}]]]},{textPaints:[{order:0,visible:false,bbox:[.1,.1,.1,.01]}]},34));
 });
