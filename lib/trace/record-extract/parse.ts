@@ -1,6 +1,7 @@
 import type { AttendanceRow, GradeRow, ReviewActivity, ReviewDataV2 } from "../review-model";
 import type { ExtractionIssue, ExtractionIssueCode, SourceRef, ValueState } from "./types";
 import { parseNumericCell, resolveRowScale } from "./contracts";
+import { parseNativeRecord } from "./neis-parser";
 import { validateRegisteredProfile } from "./registered-profile";
 import {
   boundingBox,
@@ -12,7 +13,7 @@ import {
   validGeometry,
 } from "./layout";
 import type { TextItem, TextLine } from "./layout";
-import type { ImageBox, PageRule } from "./pdf-structure";
+import type { ImageBox, PageRule, PageStructure } from "./pdf-structure";
 
 export type { TextItem } from "./layout";
 export type TextPage = {
@@ -22,6 +23,7 @@ export type TextPage = {
   hasImages: boolean;
   images?: readonly ImageBox[];
   rules?: readonly PageRule[];
+  structure?: PageStructure;
   items: readonly TextItem[];
 };
 export type ParseContext = {
@@ -99,6 +101,7 @@ const excludedClubPrefix = (items: readonly TextItem[]) => {
 
 /** Pure coordinate parser. Only supported, allowlisted table cells become output. */
 export function parseRecord(pages: readonly TextPage[], context: ParseContext): ParseResult {
+  if (context.layoutVersion === "TRACE-neis-ruled-1") return parseNativeRecord(pages, context);
   const result: ParseResult = {
     data: {
       format: "TRACE-review-data-v2",
