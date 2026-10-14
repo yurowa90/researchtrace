@@ -74,3 +74,16 @@ test("P8 pinned empty-path sentinel is preserved without broad null acceptance",
  assert.deepEqual(snapshotPdfOperators({fnArray:[12],argsArray:[[28,[null],null]]},12).argsArray,[[28,[null],null]]);
  assert.throws(()=>snapshotPdfOperators({fnArray:[12],argsArray:[[20,[null],[0,0,1,1]]]},12));
 });
+
+test("P8 painted text remains separate across neighboring table cells", async () => {
+ const {paintedTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ const source={fnArray:[34,34],argsArray:[[[{unicode:"학년"}]],[[{unicode:"수업일수"}]]]};
+ const structure={textPaints:[{order:0,visible:true,bbox:[.05,.1,.04,.01]},{order:1,visible:true,bbox:[.12,.1,.07,.01]}]};
+ const items=paintedTextItems(source,structure,34);
+ assert.deepEqual(items.map(i=>[i.text,i.x,i.width]),[["학년",.05,.04],["수업일수",.12,.07]]);
+});
+test("P8 unverified painted text cannot silently become an extraction item", async () => {
+ const {paintedTextItems}=await import("../lib/trace/record-extract/read-adapter.ts");
+ assert.throws(()=>paintedTextItems({fnArray:[34],argsArray:[[[{unicode:"가상"}]]]},{textPaints:[]},34));
+ assert.throws(()=>paintedTextItems({fnArray:[34],argsArray:[[[{unicode:"가상"}]]]},{textPaints:[{order:0,visible:false,bbox:[.1,.1,.1,.01]}]},34));
+});
