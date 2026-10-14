@@ -24,6 +24,7 @@ const OPS = {
   setGState: 31,
   beginText: 32,
   endText: 33,
+  showText: 34,
 };
 const viewport = { page: 1, width: 1000, height: 1400, transform: [1, 0, 0, -1, 0, 1400] };
 const list = (...rows) => ({
@@ -179,4 +180,15 @@ test("P8 zero stroke opacity cannot fabricate a visible table boundary", () => {
   );
   assert.equal(result.rules.length, 0);
   assert.equal(result.hazards.length, 0);
+});
+
+const emptyReader = {length:1,isEmpty:()=>true,minX:()=>0,minY:()=>0,maxX:()=>0,maxY:()=>0};
+test("P8 empty painted whitespace has no document-wide hazard", () => {
+ const result=collectPageStructure(list([OPS.showText, [[{unicode:" "}, 20, {unicode:"\t"}]]]),viewport,OPS,emptyReader);
+ assert.equal(result.hazards.length,0);
+ assert.equal(result.textPaints.length,0);
+});
+test("P8 empty painted nonblank glyph remains blocked", () => {
+ const result=collectPageStructure(list([OPS.showText, [[{unicode:"가"}]]]),viewport,OPS,emptyReader);
+ assert.ok(result.hazards.some(h=>h.reason==="unresolved_text_bbox"));
 });
