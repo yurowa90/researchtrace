@@ -1196,6 +1196,7 @@ export function parseNativeRecord(
             ? logicalCourseRows(
                 row,
                 kind === "career" || (kind === "main" && context.curriculum === 2022) ? 6 : -1,
+                kind === "main" || kind === "career" ? [3, 5] : [3, 4],
               )
             : [row.map((owner) => ({ owner, items: owner.items }))];
         if (!selections) {

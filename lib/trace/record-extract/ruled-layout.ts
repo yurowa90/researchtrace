@@ -79,8 +79,7 @@ const alignedGroup = (page: number, items: readonly TextItem[], anchor: readonly
   return true;
 };
 
-/** Partition text only, inside existing closed columns and an explicit semester span. */
-export function logicalCourseRows(
+function legacyCourseRows(
   owners: readonly RuledCell[],
   distributionColumn: number,
 ): RuledSelection[][] | null {
@@ -149,6 +148,151 @@ export function logicalCourseRows(
   )
     return null;
   return rows;
+}
+
+function anchoredCourseRows(
+  owners: readonly RuledCell[],
+  distributionColumn: number,
+  anchorColumns: readonly [number, number],
+): RuledSelection[][] | null {
+  if (
+    anchorColumns.length !== 2 ||
+    anchorColumns[0] === anchorColumns[1] ||
+    anchorColumns.some(
+      (column) =>
+        !Number.isInteger(column) ||
+        column < 3 ||
+        column >= owners.length ||
+        column === distributionColumn,
+    )
+  )
+    return null;
+  const subject = owners[2];
+  const [credits, achievements] = anchorColumns.map((column) =>
+    linesForPage(subject.page, owners[column].items),
+  );
+  if (
+    credits.length < 1 ||
+    credits.length > 200 ||
+    credits.length !== achievements.length ||
+    [credits, achievements].some((lines) =>
+      lines.some((line, index) => {
+        if (!singleLine(line.items)) return true;
+        if (index === 0) return false;
+        const previous = verticalBounds(lines[index - 1].items);
+        return previous.top + previous.height > verticalBounds(line.items).top + EPS;
+      }),
+    )
+  )
+    return null;
+  const aligned = (a: readonly TextItem[], b: readonly TextItem[]) => {
+    const first = verticalBounds(a),
+      second = verticalBounds(b);
+    return (
+      Math.abs(first.center - second.center) <= Math.min(first.height, second.height) * 0.3 + EPS
+    );
+  };
+  const anchors: TextItem[][] = [];
+  for (const [index, credit] of credits.entries()) {
+    const matches = achievements.filter((achievement) => aligned(credit.items, achievement.items));
+    if (
+      matches.length !== 1 ||
+      matches[0] !== achievements[index] ||
+      credits.filter((other) => aligned(other.items, matches[0].items)).length !== 1
+    )
+      return null;
+    anchors.push([...credit.items, ...matches[0].items]);
+  }
+  const centers = anchors.map((items) => verticalBounds(items).center);
+  const boundaries = [
+    subject.y0,
+    ...centers.slice(1).map((center, index) => (centers[index] + center) / 2),
+    subject.y1,
+  ];
+  const rows: RuledSelection[][] = [];
+  for (const [index, anchor] of anchors.entries()) {
+    const selections = owners.map((owner, column) => ({
+      owner,
+      items:
+        column === 0
+          ? owner.items
+          : owner.items.filter(
+              (item) =>
+                item.y >= boundaries[index] - EPS &&
+                item.y + item.height <= boundaries[index + 1] + EPS,
+            ),
+    }));
+    if (
+      selections.some((selection, column) => {
+        if (column === 1 || column === 2)
+          return !alignedGroup(subject.page, selection.items, anchor);
+        if (column === 0 || column === distributionColumn || !selection.items.length) return false;
+        return !singleLine(selection.items) || !aligned(selection.items, anchor);
+      }) ||
+      anchorColumns.some((column, anchorIndex) => {
+        const expected = (anchorIndex === 0 ? credits : achievements)[index].items;
+        return (
+          selections[column].items.length !== expected.length ||
+          expected.some((item) => !selections[column].items.includes(item))
+        );
+      })
+    )
+      return null;
+    rows.push(selections);
+  }
+  if (
+    owners.some((owner, column) => {
+      if (column === 0) return false;
+      const selected = rows.flatMap((row) => row[column].items);
+      return (
+        selected.length !== owner.items.length || new Set(selected).size !== owner.items.length
+      );
+    })
+  )
+    return null;
+  return rows;
+}
+
+/** Partition original items only, using a closed semester span and optional independent anchors. */
+export function logicalCourseRows(
+  owners: readonly RuledCell[],
+  distributionColumn: number,
+  anchorColumns?: readonly [number, number],
+): RuledSelection[][] | null {
+  if (owners.length < 4 || !singleLine(owners[0].items)) return null;
+  const subject = owners[2];
+  const items = owners.flatMap((owner) => owner.items);
+  if (
+    new Set(items).size !== items.length ||
+    owners.some(
+      (owner, index) =>
+        owner.page !== subject.page ||
+        !owner.items.every((item) => containsItem(owner, item)) ||
+        (index === 0
+          ? owner.y0 > subject.y0 + EPS || owner.y1 < subject.y1 - EPS
+          : !near(owner.y0, subject.y0) || !near(owner.y1, subject.y1)),
+    )
+  )
+    return null;
+  const legacy = legacyCourseRows(owners, distributionColumn);
+  if (!anchorColumns) return legacy;
+  const anchored = anchoredCourseRows(owners, distributionColumn, anchorColumns);
+  if (!anchored) return null;
+  if (
+    legacy &&
+    (legacy.length !== anchored.length ||
+      legacy.some((row, index) =>
+        row.some((selection, column) => {
+          const other = anchored[index][column];
+          return (
+            selection.items.length !== other.items.length ||
+            selection.items.some((item) => !other.items.includes(item))
+          );
+        }),
+      ))
+  )
+    return null;
+  return anchored;
 }
 
 type Edge = { at: number; start: number; end: number };
