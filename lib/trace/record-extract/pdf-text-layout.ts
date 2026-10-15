@@ -13,7 +13,16 @@ export type TextLayoutFont = {
 };
 type PaintProof = { order: number; visible: boolean; bbox: readonly number[] };
 export type TextLayoutItem = TextItem & { operatorOrder: number };
-type Font = { matrix: Matrix };
+export type ExpectedGlyph = {
+  operatorOrder: number;
+  glyphOrdinal: number;
+  fontRef: string;
+  fontChar: string;
+  unicode: string;
+  fontSize: number;
+  baseline: [number, number];
+};
+type Font = { matrix: Matrix; reference: string };
 type State = {
   ctm: Matrix;
   textMatrix: Matrix;
@@ -70,6 +79,8 @@ const invalidUnicode =
 /** Replay supported horizontal text advances, independently of broad ink bboxes.
  * Drawing geometry/occlusion remains the caller's separate structure check.
  * An unsupported state aborts the whole call without returning partial items.
+ * Expected-glyph callbacks are provisional: discard every emitted event if the
+ * call throws. Even a successful replay is not proof of rendered glyph ink.
  */
 export function collectTextLayouts(
   source: Operators,
@@ -77,6 +88,7 @@ export function collectTextLayouts(
   OPS: Readonly<Record<string, number>>,
   resolveFont: (reference: string) => unknown,
   textPaints: readonly PaintProof[],
+  onExpectedGlyph?: (glyph: ExpectedGlyph) => void,
 ): TextLayoutItem[] {
   try {
     if (
@@ -86,6 +98,7 @@ export function collectTextLayouts(
       source.fnArray.length > 200_000 ||
       !OPS ||
       typeof resolveFont !== "function" ||
+      (onExpectedGlyph !== undefined && typeof onExpectedGlyph !== "function") ||
       !Array.isArray(textPaints) ||
       textPaints.length > LIMIT
     )
@@ -152,7 +165,7 @@ export function collectTextLayouts(
         fail();
       const m = matrix(font!.fontMatrix);
       if (m[4] !== 0 || m[5] !== 0) fail();
-      state.font = { matrix: m };
+      state.font = { matrix: m, reference: args[0] as string };
       state.fontSize = size;
     };
     const move = (x: number, y: number) => {
@@ -314,7 +327,11 @@ export function collectTextLayouts(
         if (glyphCount > LIMIT) fail();
         let progress = 0,
           left = Infinity,
-          right = -Infinity;
+          right = -Infinity,
+          glyphOrdinal = 0;
+        const expectedMatrix = onExpectedGlyph
+          ? multiply(multiply(view, state.ctm, true), state.textMatrix, true)
+          : null;
         const unicode: string[] = [];
         for (let index = 0; index < glyphs.length; index++) {
           const glyph: unknown = glyphs[index];
@@ -325,6 +342,7 @@ export function collectTextLayouts(
           if (!glyph || typeof glyph !== "object") fail();
           const g = glyph as {
             unicode?: unknown;
+            fontChar?: unknown;
             width?: unknown;
             isSpace?: unknown;
             isInFont?: unknown;
@@ -353,6 +371,33 @@ export function collectTextLayouts(
           const end = number(start + state.hscale * advance);
           left = Math.min(left, start, end);
           right = Math.max(right, start, end);
+          if (onExpectedGlyph && expectedMatrix) {
+            const fontChar = g.fontChar;
+            if (
+              state.mode !== 0 ||
+              state.fillAlpha !== 1 ||
+              g.isInFont !== true ||
+              typeof fontChar !== "string" ||
+              fontChar.length < 1 ||
+              fontChar.length > 2 ||
+              Array.from(fontChar).length !== 1
+            )
+              fail();
+            const scalar = (fontChar as string).codePointAt(0)!;
+            if (scalar >= 0xd800 && scalar <= 0xdfff) fail();
+            onExpectedGlyph({
+              operatorOrder: order,
+              glyphOrdinal: glyphOrdinal++,
+              fontRef: state.font!.reference,
+              fontChar: fontChar as string,
+              unicode: text,
+              fontSize: state.fontSize,
+              baseline: [
+                number(expectedMatrix[0] * start + expectedMatrix[4]),
+                number(expectedMatrix[3] * number(state.y + state.rise) + expectedMatrix[5]),
+              ],
+            });
+          }
           progress = number(
             progress + advance + state.charSpacing + (g.isSpace ? state.wordSpacing : 0),
           );
