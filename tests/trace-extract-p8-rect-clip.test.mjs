@@ -426,6 +426,176 @@ function box(actual, expected) {
   actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1e-12));
 }
 
+// Synthetic pinned-renderer lifecycle: beginDrawing saves once, normal completion
+// restores once, and cancel also restores (even if called after completion).
+// This intentionally models the non-idempotent native cleanup without PDF.js or
+// a browser. The existing render harness and its descriptor assertions are reused.
+function withNativeLifecycle(h) {
+  const render = h.input.render;
+  const state = { fulfilled: false, events: [], context: undefined };
+  h.input.render = (input) => {
+    const context = (state.context = input.context);
+    state.events.push("begin");
+    assert.equal(context.save(), TOKEN);
+    const task = render(input);
+    return {
+      promise: task.promise.then((value) => {
+        state.events.push("normal-end");
+        assert.equal(context.restore(), TOKEN);
+        state.fulfilled = true;
+        return value;
+      }),
+      cancel() {
+        state.events.push("cancel-end");
+        task.cancel();
+        assert.equal(context.restore(), TOKEN);
+      },
+    };
+  };
+  return state;
+}
+
+function assertLifecycleReleased(h, state) {
+  h.assertRestored();
+  assert.equal(state.context.canvas.width, 0);
+  assert.equal(state.context.canvas.height, 0);
+}
+
+test("rect clip lifecycle never cancels a fulfilled render after proof acquisition fails", async () => {
+  const h = harness();
+  const state = withNativeLifecycle(h);
+  let proofReads = 0;
+  h.input.getTextPaints = () => {
+    proofReads++;
+    assert.equal(state.fulfilled, true);
+    assert.equal(state.context.nativeStack.length, 0, "normal renderer cleanup already ran");
+    throw new Error("SYNTHETIC_POST_RENDER_PROOF_FAILURE");
+  };
+  await rejected(h);
+  assert.equal(proofReads, 1);
+  assertLifecycleReleased(h, state);
+  assert.equal(h.cancelCount, 0, "a fulfilled render must not be cancelled again");
+  assert.deepEqual(state.events, ["begin", "normal-end"]);
+  assert.deepEqual(
+    h.nativeCalls.map((call) => call.kind),
+    ["save", "clip", "fillText", "restore"],
+  );
+});
+
+test("rect clip lifecycle keeps finish stack failure without cancelling a fulfilled render", async () => {
+  const h = harness({
+    afterLoop({ context }) {
+      // Deliberate missing restore: finish must reject this, not silently repair it.
+      assert.equal(context.save(), TOKEN);
+    },
+  });
+  const state = withNativeLifecycle(h);
+  const paints = h.input.getTextPaints;
+  let proofReads = 0;
+  h.input.getTextPaints = () => {
+    proofReads++;
+    assert.equal(state.fulfilled, true);
+    assert.equal(state.context.nativeStack.length, 1, "reach finish with a known unmatched save");
+    return paints();
+  };
+  await rejected(h);
+  assert.equal(proofReads, 1);
+  assertLifecycleReleased(h, state);
+  assert.equal(h.cancelCount, 0, "finish rejection must not trigger a second renderer teardown");
+  assert.deepEqual(state.events, ["begin", "normal-end"]);
+  assert.deepEqual(
+    h.nativeCalls.map((call) => call.kind),
+    ["save", "clip", "fillText", "save", "restore"],
+  );
+});
+
+test("rect clip lifecycle preserves an earlier glyph latch without a post-fulfillment cancel", async () => {
+  const h = harness({
+    actions: new Map([
+      [1, clipAction()],
+      [
+        8,
+        (env) => {
+          env.context.letterSpacing = "1px";
+          const result = glyphAction()(env);
+          env.context.letterSpacing = "0px";
+          assert.deepEqual(result, [TOKEN], "the original fill still runs exactly once");
+          return result;
+        },
+      ],
+    ]),
+  });
+  const state = withNativeLifecycle(h);
+  const paints = h.input.getTextPaints;
+  let proofReads = 0;
+  h.input.getTextPaints = () => {
+    proofReads++;
+    assert.equal(state.fulfilled, true);
+    assert.equal(state.context.nativeStack.length, 0);
+    return paints();
+  };
+  await rejected(h);
+  assert.equal(proofReads, 1, "the glyph latch survives a successfully fulfilled renderer");
+  assertLifecycleReleased(h, state);
+  assert.equal(h.cancelCount, 0, "glyph failure must not be replaced by repeated teardown");
+  assert.deepEqual(state.events, ["begin", "normal-end"]);
+  assert.deepEqual(
+    h.nativeCalls.map((call) => call.kind),
+    ["save", "clip", "fillText", "restore"],
+  );
+});
+
+test("rect clip lifecycle cancels an in-flight render once and waits to release instrumentation", async () => {
+  let release, entered;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise((resolve) => {
+    entered = resolve;
+  });
+  const h = harness({
+    async beforeLoop() {
+      entered();
+      await gate;
+    },
+  });
+  const state = withNativeLifecycle(h);
+  let proofReads = 0;
+  h.input.getTextPaints = () => {
+    proofReads++;
+    return [];
+  };
+  const pending = observe(h);
+  const rejectedPending = assert.rejects(pending, { message: ERROR });
+  try {
+    await Promise.race([
+      started,
+      pending.then(() => {
+        throw new Error("unexpected early fulfillment");
+      }),
+    ]);
+    h.controller.abort();
+    h.controller.abort();
+    assert.equal(h.cancelCount, 1);
+    assert.equal(state.fulfilled, false);
+    assert.equal(Object.hasOwn(state.context, "save"), true);
+    assert.equal(Object.hasOwn(state.context, "restore"), true);
+    assert.equal(state.context.canvas.width, VIEW.width);
+    assert.equal(state.context.canvas.height, VIEW.height);
+  } finally {
+    release();
+    await rejectedPending;
+  }
+  assertLifecycleReleased(h, state);
+  assert.equal(h.cancelCount, 1);
+  assert.equal(proofReads, 0);
+  assert.deepEqual(state.events, ["begin", "cancel-end"]);
+  assert.deepEqual(
+    h.nativeCalls.map((call) => call.kind),
+    ["save", "restore"],
+  );
+});
+
 test("rect clip opt-in observes native rectangle with negative d and preserves fill DTO", async () => {
   const h = harness(),
     result = await observe(h);
