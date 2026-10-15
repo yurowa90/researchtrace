@@ -1547,6 +1547,16 @@ export function parseNativeRecord(
           .join(" ")
           .trim();
         const matching = normalized(raw).replace(/[\uFF1A\u2236\uFE55]/gu, ":");
+        if (pending && !raw) continue;
+        if (
+          pending &&
+          (yearAt(line) !== grade || publicLine(line, ["[1학년]", "[2학년]", "[3학년]"]))
+        ) {
+          issue("CONTINUATION_AMBIGUOUS");
+          pending = null;
+          narrative = null;
+          continue;
+        }
         const semesterMarker = /^\(?([12])학기\)?\s*/u.exec(matching);
         const title = semesterMarker ? matching.slice(semesterMarker[0].length) : matching;
         const subjects = [
@@ -1596,7 +1606,6 @@ export function parseNativeRecord(
           if (
             (!narrative && !pending) ||
             (narrative && narrative.grade !== grade) ||
-            (pending && !raw) ||
             (matching.includes(":") && !["분석", "결론"].includes(label))
           ) {
             issue("CONTINUATION_AMBIGUOUS");
