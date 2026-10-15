@@ -1,3 +1,5 @@
+P8 문자 관측 기반 `dd926e7`: 원본 snapshot·기대 글리프·동일 context 실제 fillText 대조 모듈을 추가했다. 총괄 직접 신규100/100·전체 서버2,162/2,162·타입/대상 lint/서식 검사를 통과했다. 반복 폰트 선택의 전체 바이트 재비교는 선 회귀 RED(원본 크기 조회66회) 후 보완했고 Astra 후속2차에서 해당 결함 해소를 확인했다. 이는 mock 기반이며 UI/PDF.js 연결·실제 FontFace/픽셀/clip/stroke 검증은 미완료다. 실제25문서 정상 추출은 여전히 차단된다. `6723b15` 원격 CI 성공은 이전 버전이며 새 HEAD CI·공식 Opus 최종 검토는 별도다. 병합·배포하지 않는다. [관측 계약](P8_GLYPH_INK_OBSERVER_PLAN.md)을 따른다.
+
 # TRACE 개발 인계
 
 P8 공백 후속 `5241d9c`: 그리지 않는 공백의 원문 순번/advance를 보존하고 fill 호출 순번을 분리했다. P8 471개·전체 서버2,062개·정적 검사 통과, Astra 후속 검토 추가 차단 없음이다. 실제269쪽의 callback167쪽 통과/102쪽 mode 거부는 배치 진단이며 정상 추출 또는 실제 ink 검증이 아니다. renderer·FontFace·ink·clip 연결, 성적2행과 활동 귀속, 최종CI·공식Opus가 남는다. 병합·배포하지 않는다. [현재 근거](P8_SOURCE_VALIDATION.md)를 따른다.
