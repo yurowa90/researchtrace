@@ -70,3 +70,9 @@
 빈 영역 B에 한정한 흰색 유지 증명은 전역 paint 승인과 분리한다. B가 흰색이어도 같은 fill이 B 밖의 표 테두리를 지우면 source rules가 실제로 사라진 닫힌 셀을 제공할 수 있다. 따라서 B query만으로 paint/hazard/protected 영역 검사를 제거하지 않는다. 전역 예외에는 문자뿐 아니라 구조적으로 사용한 선·테두리의 후속 가림도 별도로 증명해야 한다.
 
 추가 필수 회귀: round 끝점과 AA만 침범하는 경우, 보정된 최소 선폭, dash/offset과 연속 외곽, 초기 page fillRect와 문서 중간 fillRect 구별, B 안/밖의 지워진 glyph, B 밖 지워진 테두리, 다른 인스턴스 path/clip 혼용, fillStroke 기대 재사용과 추가 호출, 정리 실패 뒤 realm 재사용 거부. 원본 native 호출의 this/args/result와 복구 순서를 보존한다.
+
+### 실제 path 대응 후속 진단
+
+25건의 실제 Path2D paint30,540회 모두 기존 관측기 WeakMap trace가 있었고 생성 order와 paint order가 같았다. fill19,192회는 move/line/line/line/close, visible stroke9,234회는 move/line, alpha0 stroke2,114회는 직사각형 경로였다. 실제 fill 경로 좌표에 native CTM을 적용한 bbox는 source paint와19,192회 모두 정확히 같았다(신규 오차 허용 없음). 이는 아직 봉인된 제품 증거가 아니라 읽기 전용 진단이다.
+
+375개 blank 연관 fill과 이전 glyph bbox/연속 stroke 외곽 후보는 각각 viewport 픽셀 기준 L-infinity bbox 간격2px 이상이었다. 이 집계는 AA 승인 여유를 정한 것이 아니며, 임의2px를 허용 경계로 쓰지 않는다. 기존 glyph 관측도 제품 픽셀 스캔이 아니라 measureText 실제 metric과 선폭 기하를 사용한다. Opus 선검토에는 문자/도형에 일관된 렌더링 가정, 구체적 반례 및 구현 가능한 충분조건을 함께 요청했다. 별도 canvas replay의 backend/readback/bitmap clip 차이를 숨기지 않는다.

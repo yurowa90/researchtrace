@@ -50,11 +50,13 @@ for (const [name, lines] of [
   test("P8 pending narrative rejects " + name, () => {
     const r = run(fixture(lines));
     assert.equal(blocking(r), true);
+    assert.ok(r.issues.some((issue) => issue.code === "CONTINUATION_AMBIGUOUS"));
     assert.equal(subjects(r).length, 0);
   });
 test("P8 new registered title never supplies an earlier pending title body", () => {
   const r = run(fixture(["(1학기) 가상 수학:", "가상 과학: 생태 자료를 비교함."]));
   assert.equal(blocking(r), true);
+  assert.ok(r.issues.some((issue) => issue.code === "CONTINUATION_AMBIGUOUS"));
   assert.equal(
     subjects(r).some((a) => a.subject === "가상 수학"),
     false,
@@ -63,18 +65,22 @@ test("P8 new registered title never supplies an earlier pending title body", () 
 test("P8 pending title cannot acquire body from another page", () => {
   const r = run(fixture(["(1학기) 가상 수학:"], ["자료를 비교함."]));
   assert.equal(blocking(r), true);
+  assert.ok(r.issues.some((issue) => issue.code === "CONTINUATION_AMBIGUOUS"));
   assert.equal(subjects(r).length, 0);
 });
 test("P8 pending title cannot cross a closed cell boundary", () => {
   const f = fixture(["(1학기) 가상 수학:", "자료를 비교함."]);
   f.pages[1].structure.rules.push({ x0: 0.04, y0: 0.655, x1: 0.96, y1: 0.655 });
   const r = run(f);
+  assert.ok(r.issues.some((issue) => issue.code === "TABLE_UNRECOGNIZED"));
   assert.equal(blocking(r), true);
+  assert.ok(r.issues.some((issue) => issue.code === "CONTINUATION_AMBIGUOUS"));
   assert.equal(subjects(r).length, 0);
 });
 test("P8 split colon label remains blocking", () => {
   const r = run(fixture(["(1학기) 가상 수학:", "자료를 비교함.", "결론", ": 결과를 설명함."]));
   assert.equal(blocking(r), true);
+  assert.ok(r.issues.some((issue) => issue.code === "CONTINUATION_AMBIGUOUS"));
 });
 
 test("P8 pending title skips whitespace-only line before same-cell body", () => {
