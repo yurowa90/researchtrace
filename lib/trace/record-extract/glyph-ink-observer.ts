@@ -100,6 +100,21 @@ function byteLength(bytes: Uint8Array): number {
     "byteLength",
   )!.get!.call(bytes);
 }
+// An explicit, capped association budget for device baselines. This is not a
+// mathematical bound on Canvas errors and never expands measured ink or clips.
+function baselineMatches(actual: number, expected: number): boolean {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
+  const ulp32 = (value: number): number => {
+    const magnitude = Math.abs(value);
+    if (magnitude < 2 ** -126) return 2 ** -149;
+    let exponent = Math.floor(Math.log2(magnitude));
+    // log2 can round a binary64 neighbor below a power of two up to that power.
+    if (magnitude < 2 ** exponent) exponent--;
+    return 2 ** (exponent - 23);
+  };
+  const budget = Math.min(2 ** -10, Math.max(1e-6, ulp32(actual), ulp32(expected)));
+  return Math.abs(actual - expected) <= budget;
+}
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (byteLength(a) !== b.length) return false;
   for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
@@ -837,8 +852,8 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               call.fontRef !== event.fontRef ||
               call.text !== event.fontChar ||
               event.fontChar !== row.fontChar ||
-              Math.abs(call.baseline[0] - event.baseline[0]) > 1e-6 ||
-              Math.abs(call.baseline[1] - event.baseline[1]) > 1e-6
+              !baselineMatches(call.baseline[0], event.baseline[0]) ||
+              !baselineMatches(call.baseline[1], event.baseline[1])
             )
               reject();
             glyphs.push({

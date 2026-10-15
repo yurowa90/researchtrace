@@ -37,6 +37,8 @@ for (const name of [
 ])
   test(`P8 actual glyph observer preserves native PDF calls and pixels (${name})`, async () => {
     const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     try {
       await page.route("**/*", (route) => {
         const url = new URL(route.request().url());
@@ -333,6 +335,7 @@ for (const name of [
         for (const key of ["sameContext", "sameArguments", "methodsRestored", "canvasReleased"])
           assert.equal(row[key], true, key);
       }
+      assert.deepEqual(errors, []);
     } finally {
       await page.close();
     }
