@@ -34,7 +34,7 @@ export type GlyphInkDocument = {
 type Binding = {
   object: Record<string, unknown>;
   name: string;
-  data: Uint8Array;
+  range: { buffer: ArrayBufferLike; offset: number; length: number };
   bytes: Uint8Array;
   cmap: FontCmap;
   matrix: number[];
@@ -62,6 +62,19 @@ const ERROR = "PDF_GLYPH_INK_NOT_VERIFIED";
 const GLYPHS = 50_000;
 const FONT_BYTES = 4 * 1024 * 1024;
 const METHODS = ["fillText", "measureText", "clip", "strokeText"] as const;
+// PDF.js FontInfo.data returns a fresh view on every access. Capture native
+// accessors so own properties cannot disguise a different backing range.
+const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+const intrinsicBuffer = Object.getOwnPropertyDescriptor(typedArrayPrototype, "buffer")!.get!;
+const intrinsicOffset = Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteOffset")!.get!;
+const intrinsicLength = Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteLength")!.get!;
+function dataRange(data: Uint8Array): Binding["range"] {
+  return {
+    buffer: intrinsicBuffer.call(data),
+    offset: intrinsicOffset.call(data),
+    length: intrinsicLength.call(data),
+  };
+}
 function reject(): never {
   throw new Error(ERROR);
 }
@@ -254,6 +267,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
       const font = object as Record<string, unknown>;
       validateFont(font);
       const data = font.data as Uint8Array;
+      const range = dataRange(data);
       const name = family(font.loadedName);
       if (!Array.isArray(font.fontMatrix) && !ArrayBuffer.isView(font.fontMatrix)) reject();
       const matrix = Array.from(font.fontMatrix as ArrayLike<unknown>, finite);
@@ -272,7 +286,9 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         if (
           binding.object !== object ||
           binding.name !== name ||
-          binding.data !== data ||
+          binding.range.buffer !== range.buffer ||
+          binding.range.offset !== range.offset ||
+          binding.range.length !== range.length ||
           matrix.some((value, index) => value !== binding!.matrix[index]) ||
           (checkBytes && !equalBytes(data, binding.bytes))
         )
@@ -288,7 +304,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         )
           reject();
         const bytes = new Uint8Array(data);
-        binding = { object: font, name, data, bytes, cmap: createFontCmap(bytes), matrix };
+        binding = { object: font, name, range, bytes, cmap: createFontCmap(bytes), matrix };
         bindings.set(reference, binding);
         totalBytes += size;
       }
@@ -492,6 +508,21 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           context = canvas.getContext("2d") ?? undefined;
           if (!context || context.canvas !== canvas || canvas.getContext("2d") !== context)
             reject();
+          // Normalize only the fresh owned canvas's native defaults, before the
+          // render adapter runs. Unsupported or later text states are never repaired.
+          if (
+            context.textAlign === "start" &&
+            (context.direction === "ltr" || context.direction === "inherit")
+          ) {
+            context.textAlign = "left";
+            context.direction = "ltr";
+          }
+          for (const property of ["letterSpacing", "wordSpacing"] as const) {
+            if (context[property] === "") {
+              context[property] = "0px";
+              if (context[property] !== "0px") reject();
+            }
+          }
           const actual: Actual[] = [];
           let last = -1,
             perCall = 0;
