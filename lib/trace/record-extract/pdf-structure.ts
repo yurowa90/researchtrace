@@ -16,7 +16,7 @@ export type PageStructure = {
   rules: PageRule[];
   /** Bounding boxes are opaque-paint candidates; hazards can invalidate them. */
   paints: { bbox: BBox; order: number }[];
-  hazards: { bbox: BBox; reason: string }[];
+  hazards: { bbox: BBox; reason: string; order?: number }[];
   textPaints?: { bbox: BBox; order: number; visible: boolean }[];
 };
 type OperatorList = { fnArray: readonly unknown[]; argsArray: readonly unknown[] };
@@ -96,8 +96,9 @@ export function collectPageStructure(
 ): PageStructure {
   const result: PageStructure = { images: [], rules: [], paints: [], hazards: [] };
   if (bboxReader) result.textPaints = [];
-  const hazard = (reason: string, bbox: BBox = PAGE) => {
-    if (result.hazards.length < MAX_OUTPUTS) result.hazards.push({ bbox: [...bbox], reason });
+  const hazard = (reason: string, bbox: BBox = PAGE, order?: number) => {
+    if (result.hazards.length < MAX_OUTPUTS)
+      result.hazards.push({ bbox: [...bbox], reason, ...(order === undefined ? {} : { order }) });
     else result.hazards[MAX_OUTPUTS - 1] = { bbox: [...PAGE], reason: "output_limit" };
   };
   const viewportMatrix = matrix(viewport?.transform);
@@ -544,7 +545,7 @@ export function collectPageStructure(
       // Preserve visible diagonal ink even when clipping makes its geometry uncertain.
       // Compare original coordinates: normalization tolerance cannot prove an axis-aligned stroke.
       if (visibleStroke && segments.some(([a, b]) => a[0] !== b[0] && a[1] !== b[1]))
-        hazard("diagonal_stroke");
+        hazard("diagonal_stroke", PAGE, order);
       const m = transform();
       const pathGeometryKnown = valid && !curved && !!bbox && !!m && trusted();
       const geometryKnown = pathGeometryKnown && !!bbox && contains(state.clip, bbox);
