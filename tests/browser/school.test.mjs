@@ -6082,6 +6082,187 @@ export function getDocument(...args) {
   },
 );
 
+test(
+  "P8 extraction disposal barrier waits before a reopened PDF read starts",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(async () => {
+      if (!page.isClosed()) {
+        await page.evaluate(() => window.__extractionDisposalRace?.release()).catch(() => {});
+        await page.close();
+      }
+    });
+    const originalModule = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
+    await page.route("**/trace-pdfjs/6.3.289/pdf-disposal-original.mjs", (route) =>
+      route.fulfill({ status: 200, contentType: "text/javascript", body: originalModule }),
+    );
+    // Keep the actual module, worker, synthetic PDF, parser and native rendering.
+    // Only the first loading task's destroy return is held, after its real
+    // destruction has completed. The same-origin alias prevents self-import.
+    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: `
+export * from "./pdf-disposal-original.mjs";
+import * as actual from "./pdf-disposal-original.mjs";
+const race = {
+  armed: false, held: false, released: false, cleanupReturned: false,
+  documents: 0, actualDestroyed: 0, startsBeforeCleanup: 0, events: []
+};
+window.__extractionDisposalRace = race;
+let release;
+const gate = new Promise(resolve => { release = resolve; });
+race.release = () => {
+  if (race.released) return;
+  race.released = true;
+  race.events.push("release");
+  release();
+};
+export function getDocument(...args) {
+  const number = ++race.documents;
+  race.events.push("getDocument:" + number);
+  if (number > 1 && !race.cleanupReturned) race.startsBeforeCleanup++;
+  const loading = actual.getDocument(...args);
+  const actualDestroy = loading.destroy.bind(loading);
+  let closing;
+  const destroy = (...destroyArgs) => {
+    if (!closing) closing = (async () => {
+      await actualDestroy(...destroyArgs);
+      race.actualDestroyed++;
+      race.events.push("actual-destroy:" + number);
+      if (number === 1 && race.armed) {
+        race.held = true;
+        race.events.push("held");
+        await gate;
+        race.cleanupReturned = true;
+        race.events.push("cleanup-return");
+      }
+    })();
+    return closing;
+  };
+  return new Proxy(loading, {
+    get(target, key) {
+      if (key === "destroy") return destroy;
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+`,
+      }),
+    );
+    const panel = await openRecordExtraction(page);
+    const firstScore = panel.locator('[data-extract-field$="/rawScore"]').first();
+    const originalScore = await firstScore.inputValue();
+    assert.equal(originalScore, "90", "the first actual synthetic extraction completed");
+    await firstScore.fill("91");
+    await panel.locator("[data-extract-confirm]").first().check();
+    await page.evaluate(() => {
+      window.__extractionDisposalRace.armed = true;
+    });
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    await page.waitForFunction(() => window.__extractionDisposalRace.held);
+    assert.equal(
+      await page.getByRole("region", { name: "학생부 추출 검토", exact: true }).count(),
+      0,
+    );
+    assert.equal(await page.locator("[data-extract-field]").count(), 0);
+
+    await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click();
+    const reopened = page.getByRole("region", { name: "학생부 추출 검토", exact: true });
+    assert.equal(await reopened.locator("[data-extract-field]").count(), 0);
+    await reopened.getByRole("combobox", { name: "교육과정", exact: true }).selectOption("2022");
+    await reopened.getByRole("button", { name: "PDF 읽기", exact: true }).click();
+    const waiting = reopened.getByText("이전 작업을 마치는 중…", { exact: true });
+    await waiting.waitFor({ state: "visible", timeout: 10000 });
+    // The explicit waiting phase and held destroy gate are causal checkpoints.
+    // Two animation frames observe that phase across UI commits; they are not
+    // a claim to prove arbitrary async scheduling. Review of the real await
+    // barrier complements this assertion. No timer sleep or network-idle wait.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    assert.equal(await waiting.isVisible(), true);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const state = window.__extractionDisposalRace;
+        return {
+          held: state.held,
+          released: state.released,
+          cleanupReturned: state.cleanupReturned,
+          actualDestroyed: state.actualDestroyed,
+          documents: state.documents,
+          startsBeforeCleanup: state.startsBeforeCleanup,
+        };
+      }),
+      {
+        held: true,
+        released: false,
+        cleanupReturned: false,
+        actualDestroyed: 1,
+        documents: 1,
+        startsBeforeCleanup: 0,
+      },
+    );
+    assert.equal(await reopened.locator("[data-extract-field]").count(), 0);
+    await page.evaluate(() => window.__extractionDisposalRace.release());
+    await page.waitForFunction(() => {
+      const state = window.__extractionDisposalRace;
+      return state.cleanupReturned && state.documents === 2;
+    });
+    await reopened.locator('[data-extract-field$="/rawScore"]').first().waitFor({ timeout: 30000 });
+    await waiting.waitFor({ state: "hidden" });
+    assert.equal(
+      await reopened.locator('[data-extract-field$="/rawScore"]').first().inputValue(),
+      originalScore,
+      "the reopened candidate must not recover the cancelled 91-point edit",
+    );
+    assert.equal(await reopened.locator("[data-extract-confirm]").first().isChecked(), false);
+    assert.equal(
+      await reopened.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+    );
+    assert.equal(await reopened.getByRole("alert").count(), 0);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const state = window.__extractionDisposalRace;
+        return {
+          documents: state.documents,
+          startsBeforeCleanup: state.startsBeforeCleanup,
+          firstDestroyedBeforeHold:
+            state.events.indexOf("actual-destroy:1") < state.events.indexOf("held"),
+          releasedBeforeCleanupReturn:
+            state.events.indexOf("release") < state.events.indexOf("cleanup-return"),
+          cleanupBeforeSecondStart:
+            state.events.indexOf("cleanup-return") < state.events.indexOf("getDocument:2"),
+        };
+      }),
+      {
+        documents: 2,
+        startsBeforeCleanup: 0,
+        firstDestroyedBeforeHold: true,
+        releasedBeforeCleanupReturn: true,
+        cleanupBeforeSecondStart: true,
+      },
+    );
+    assert.equal(
+      u.requests.filter(
+        (request) => request.path === "/api/trace/review" && request.method === "POST",
+      ).length,
+      0,
+    );
+    assert.equal((await f.store.get("review-data/" + student.student.id)).revision, 0);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
 // Official Opus UI review: independent regressions, without changing earlier expectations.
 test(
   "Opus UI regression: clearing an edited null field retains the extracted value state",
