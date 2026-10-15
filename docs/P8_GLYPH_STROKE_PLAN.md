@@ -35,3 +35,5 @@ source mode/font/선 상태/alpha를 save·restore하며 standalone과 GState의
 ## 현재 모듈 검증
 
 제품 `258e5a8`의 전체 서버2,283개와 실제 로컬 Chromium4개를 총괄이 직접 통과 확인했다. 공개8쪽 중 새stroke1쪽은9glyph/15paint이며 계측 전후 호출 종류·순서·인수·픽셀을 보존했다. 신규51개에는 실제100,000paint 경계와 측정 중 상태 변경, 정확한float32 표현 대응과 작은viewport 초과 거부가 포함된다. 최종source 선폭/miter 대응은 양수 유한 double 또는 정확한fround(expected)만 허용한다. 실제상태 연속성은 엄격 비교하고 기하는actual을 사용한다. 중간 반올림이나 다른 브라우저 내부 동작은 증명하지 않는다. 공식 Opus와 새HEAD CI, 학교경로 연결·실제25건 정상 추출은 별도 미완료다.
+
+제품 `258e5a8`의 Astra 후속1차 정적 검토에서 추가 차단은 발견하지 못했다. 총괄은 최종 제품의 전체 lint/typecheck도 재실행해 통과했다. 독립 정적 검토는 브라우저 재실행이나 공식 Opus를 대체하지 않으며, 브라우저 픽셀 보존은 glyph별 외접범위의 독립 픽셀 포함 증명을 뜻하지 않는다.
