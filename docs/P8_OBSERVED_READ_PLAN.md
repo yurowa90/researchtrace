@@ -1,0 +1,31 @@
+# P8 실제 잉크와 학교 읽기 연결 · 선 계약
+
+상태: 독립 Astra 설계를 정리한 구현 전 계약이다. 실제 문자 모듈269쪽 통과를 학교 추출 완료로 확대하지 않는다. 공동 과목 세특 의미 해석은 별도이며 여기서 변경하지 않는다. Astra 선 테스트 → 총괄 RED·테스트 커밋 → Sol 구현을 적용하고, 공식 Opus 최종 검토와 최종 HEAD CI 전 병합하지 않는다. 배포·운영 자료 변경은 하지 않는다.
+
+## 증거 분리
+
+기존 `textPaints`는 showText operator별 unique order와 Unicode coverage에 유지한다. 실제 glyph별 bbox를 여기에 중복 대입하거나 첫 glyph만 남기지 않는다. 실제 텍스트 가림·빈 셀 침범은 관측된 모든 glyph paint로 판정한다. broad text bbox가 글자 사이 빈 공간을 덮는다는 이유만으로 실제 빈 셀을 차단하지 않는다.
+
+source graphics paints·hazards·images와 hidden text 차단은 유지한다. actual ink 부재가 미관측이나 실패를 뜻하면 통과시키지 않는다. observer가 입증한 no-draw 공백과 zero-metrics fill만 무잉크로 인정하며, mode2의 fill·stroke는 둘 다 보존한다. 관측 실패 뒤 legacy 경계로 재시도하지 않는다.
+
+## 닫힌 reader와 소유권
+
+새 observed reader는 고정 PDF runtime과 ownerDocument를 받아 실제 document/page의 숫자 snapshot·viewport·render를 직접 사용한다. 외부 render callback, observer 결과, `verified` 또는 caller의 textInk를 받아 승인하지 않는다. observer는 PDF 폰트가 로드되기 전에 생성한다. 필요한 source 폰트 준비·실제 render·기록 bbox 수집과 observer 성공을 같은 흐름에서 수행한다.
+
+전 페이지 관측·coverage·profile 선택·reconcile을 reader 내부에서 완료한 후 최종 TextPage·items·structure를 동결하고 비공개 WeakMap에 등록한다. 등록 정보는 reader session/generation, 실제 document/page 신원, page 번호, snapshot, viewport 및 전체 숫자 paint manifest를 포함한다. 등록 API는 외부에 제공하지 않는다. 전체 페이지가 같은 활성 session의 연속된 집합인지 strict parse 진입점이 검사한다. 복제·다른 페이지·변조·누락·취소된 generation은 실패하며 legacy 혼용을 금지한다. 외부에는 ParseResult와 집계 diagnostics만 반환한다.
+
+기존 plain 합성 fixture용 legacy parser는 보존한다. 임의 textInk 필드를 붙여 실제 관측 증거로 취급하지 않는다. browser의 fetch·파일 제한·해시·권한 경계와 미리보기 API는 유지한다. 실제 관측 취소·settle·descriptor 복구·bitmap 해제·PDF 자원 정리 순서를 보장하며 이전 session 정리 전 새 관측을 시작하지 않는다. 렌더 fulfilled 뒤 재취소는 하지 않는다.
+
+## 공간 인덱스
+
+순수 숫자 기하 helper는 verified 증거를 만드는 API가 아니다. 고정 격자로 후보를 좁힌 뒤 원래 bbox의 정확한 양의 면적 교차를 검사한다. 접하는 경계는 교차가 아니며 epsilon 확대·축소를 하지 않는다. 동일 operator의 여러 glyph/paint를 전부 서로 다른 row ID로 보존한다. query 내 버킷 중복만 ID로 제거하며 제거 전 방문도 예산에 포함한다.
+
+상한은 페이지 glyph50,000·paint100,000, 문서 전체 인덱스 등록1,000,000·후보 방문4,000,000·실제 교차 비교2,000,000이다. 모든 index가 같은 문서 예산을 공유하며 초과 시 고정 제한 오류로 전체 읽기를 거부한다. 일부 glyph 생략·임의 bbox 합집합·broad fallback은 없다.
+
+## 검증 순서
+
+1. pure 공간 인덱스의 정확 교차·순서·동일 order 보존·그리드 경계·복사 소유·상한 거부를 독립 합성 선 테스트로 고정한다.
+2. 닫힌 reader/sidecar의 소유권·전 페이지 완전성·변조·stale·취소·fallback 거부를 검증한다.
+3. parser 가림·빈 셀 소비를 실제 ink와 legacy 경로로 분리하고 기존 hazards를 유지한다.
+4. 학교 read 호출부터 parser 결과까지 공개 합성 PDF로 실제 로컬 브라우저 통합을 검증한다.
+5. 승인된 실제25건을 비공개 로컬에서 정상 읽기 경로로 재실행하고 성적·출결·세특 값/귀속/누락을 원문과 대조한다. 부분 모듈·진단 성공은 이 단계의 대체가 아니다.
