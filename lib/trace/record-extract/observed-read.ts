@@ -1,8 +1,27 @@
-// API scaffold for independent protocol RED tests. No proof registration exists yet.
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { ParseContext, ParseResult, TextPage } from "./parse";
-import type { buildDiagnostics } from "./diagnostics";
-import type { InkGeometryBudget, InkOcclusionIndex } from "./ink-occlusion";
+import { parseRecord, type ParseContext, type ParseResult, type TextPage } from "./parse";
+import { buildDiagnostics } from "./diagnostics";
+import {
+  createInkGeometryBudget,
+  createInkOcclusionIndex,
+  type InkGeometryBudget,
+  type InkOcclusionIndex,
+  type InkOcclusionRow,
+} from "./ink-occlusion";
+import {
+  createGlyphInkDocument,
+  type GlyphInkDocument,
+  type PaintedGlyphInk,
+} from "./glyph-ink-observer";
+import { collectPageStructure, type PageStructure } from "./pdf-structure";
+import {
+  snapshotPdfOperators,
+  selectExtractionContext,
+  paintedTextItems,
+  reconcileCellTextItems,
+} from "./read-adapter";
+import { closedCells } from "./ruled-layout";
+import type { TextItem } from "./layout";
 export type PinnedPdfRuntime = Pick<typeof import("pdfjs-dist"), "OPS" | "Util">;
 export type NumericObservedGlyph = {
   readonly order: number;
@@ -31,19 +50,584 @@ export type ObservedRecordReader = {
   ): Promise<ObservedReadResult>;
   destroy(): Promise<void>;
 };
+type Operators = { fnArray: readonly unknown[]; argsArray: readonly unknown[] };
+type Viewport = { width: number; height: number; transform: number[] };
+type Session = {
+  active: boolean;
+  complete: boolean;
+  generation: number;
+  document: PDFDocumentProxy;
+  pages: readonly TextPage[];
+};
+type Registration = {
+  session: Session;
+  generation: number;
+  document: PDFDocumentProxy;
+  originalPage: Awaited<ReturnType<PDFDocumentProxy["getPage"]>>;
+  number: number;
+  source: Operators;
+  viewport: Viewport;
+  ink: Readonly<VerifiedPageInk>;
+};
+const registry = new WeakMap<TextPage, Registration>();
+const ERROR = "PDF_OBSERVED_READ_NOT_VERIFIED";
+const LIMITS = new Set([
+  "PDF_INK_GEOMETRY_LIMIT",
+  "PDF_GEOMETRY_LIMIT",
+  "PDF_TEXT_LIMIT",
+  "PDF_RASTER_LIMIT",
+]);
+function reject(): never {
+  throw new Error(ERROR);
+}
+function scrub(error: unknown): Error {
+  try {
+    if (error instanceof Error && LIMITS.has(error.message)) return new Error(error.message);
+  } catch {
+    /* A foreign error can itself have throwing accessors. */
+  }
+  return new Error(ERROR);
+}
+function finite(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) reject();
+  return value;
+}
+/** Copy only bounded data; never freeze PDF.js objects, glyphs, or resource caches. */
+function owned<T>(value: T): T {
+  let entries = 0,
+    bytes = 0;
+  const copy = (input: unknown, depth: number): unknown => {
+    if (++entries > 2_000_000 || depth > 32) reject();
+    if (
+      input === null ||
+      input === undefined ||
+      typeof input === "boolean" ||
+      typeof input === "number"
+    )
+      return input;
+    if (typeof input === "string") {
+      bytes += input.length * 2;
+      if (bytes > 32 * 1024 * 1024) reject();
+      return input;
+    }
+    if (Array.isArray(input)) {
+      if (!Number.isInteger(input.length) || input.length > 200_000) reject();
+      return Object.freeze(Array.from(input, (entry) => copy(entry, depth + 1)));
+    }
+    if (ArrayBuffer.isView(input) && !(input instanceof DataView)) {
+      bytes += input.byteLength;
+      if (bytes > 32 * 1024 * 1024) reject();
+      return Object.freeze(
+        Array.from(input as unknown as ArrayLike<number>, (entry) => copy(entry, depth + 1)),
+      );
+    }
+    if (!input || typeof input !== "object") reject();
+    const keys = Object.keys(input);
+    if (keys.length > 2048) reject();
+    const result: Record<string, unknown> = Object.create(null);
+    for (const key of keys) result[key] = copy((input as Record<string, unknown>)[key], depth + 1);
+    return Object.freeze(result);
+  };
+  return copy(value, 0) as T;
+}
+function registration(page: TextPage): Registration | undefined {
+  if (!page || typeof page !== "object" || "textInk" in page) reject();
+  const entry = registry.get(page);
+  if (!entry) return undefined;
+  const session = entry.session;
+  if (
+    !session.active ||
+    !session.complete ||
+    session.generation !== entry.generation ||
+    session.document !== entry.document ||
+    session.pages[entry.number - 1] !== page ||
+    page.page !== entry.number ||
+    entry.originalPage.pageNumber !== entry.number ||
+    page.width !== entry.viewport.width ||
+    page.height !== entry.viewport.height ||
+    !Object.isFrozen(page) ||
+    !Object.isFrozen(page.items) ||
+    !Object.isFrozen(page.structure) ||
+    !Object.isFrozen(entry.source)
+  )
+    reject();
+  return entry;
+}
+function viewportData(viewport: {
+  width: number;
+  height: number;
+  transform: ArrayLike<number>;
+}): Viewport {
+  const width = finite(viewport.width),
+    height = finite(viewport.height);
+  if (
+    width <= 0 ||
+    height <= 0 ||
+    width > 4096 ||
+    height > 4096 ||
+    Math.ceil(width) * Math.ceil(height) > 8_000_000
+  )
+    throw new Error("PDF_RASTER_LIMIT");
+  if (!viewport.transform || viewport.transform.length !== 6) reject();
+  return owned({ width, height, transform: Array.from(viewport.transform, finite) });
+}
+function textItems(
+  content: Awaited<ReturnType<Awaited<ReturnType<PDFDocumentProxy["getPage"]>>["getTextContent"]>>,
+  viewport: Viewport,
+  runtime: PinnedPdfRuntime,
+): TextItem[] {
+  const result: TextItem[] = [];
+  for (const item of content.items) {
+    if (!("str" in item)) continue;
+    if (typeof item.str !== "string") reject();
+    if (!item.str.trim()) continue;
+    const t = runtime.Util.transform(viewport.transform, item.transform);
+    if (!t || t.length !== 6) reject();
+    const coordinates = Array.from(t, finite),
+      height = finite(Math.hypot(coordinates[2], coordinates[3]));
+    const width = finite(item.width);
+    if (width <= 0 || height <= 0 || typeof item.hasEOL !== "boolean") reject();
+    result.push({
+      text: item.str,
+      x: coordinates[4] / viewport.width,
+      y: (coordinates[5] - height) / viewport.height,
+      width: width / viewport.width,
+      height: height / viewport.height,
+      fontId: 0,
+      hasEOL: item.hasEOL,
+    });
+  }
+  return result;
+}
+function fontReferences(source: Operators, OPS: Readonly<Record<string, number>>): string[] {
+  const references = new Set<string>();
+  const add = (value: unknown) => {
+    if (typeof value !== "string" || !value.length || value.length > 200) reject();
+    references.add(value);
+    if (references.size > 64) reject();
+  };
+  source.fnArray.forEach((op, index) => {
+    const args = source.argsArray[index];
+    if (op === OPS.setFont) {
+      if (!Array.isArray(args) || args.length !== 2) reject();
+      add(args[0]);
+    } else if (op === OPS.setGState) {
+      if (
+        !Array.isArray(args) ||
+        args.length !== 1 ||
+        !Array.isArray(args[0]) ||
+        args[0].length > 64
+      )
+        reject();
+      for (const pair of args[0]) {
+        if (!Array.isArray(pair) || pair.length !== 2) reject();
+        if (pair[0] === "Font") {
+          if (!Array.isArray(pair[1]) || pair[1].length !== 2) reject();
+          add(pair[1][0]);
+        }
+      }
+    }
+  });
+  return [...references];
+}
+function fontReady(
+  page: Registration["originalPage"],
+  reference: string,
+  signal: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve, rejectPromise) => {
+    let finished = false;
+    const done = (failed = false) => {
+      if (finished) return;
+      finished = true;
+      signal.removeEventListener("abort", abort);
+      if (failed || signal.aborted) rejectPromise(new Error(ERROR));
+      else resolve();
+    };
+    const abort = () => done(true);
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) return abort();
+    try {
+      page.commonObjs.get(reference, () => done());
+    } catch {
+      done(true);
+    }
+  });
+}
+function numericInk(
+  glyphs: readonly PaintedGlyphInk[],
+  source: Operators,
+): { glyphs: readonly NumericObservedGlyph[]; rows: InkOcclusionRow[] } {
+  if (!Array.isArray(glyphs) || glyphs.length > 50_000) reject();
+  const manifest: NumericObservedGlyph[] = [],
+    rows: InkOcclusionRow[] = [];
+  let previous = -1,
+    ordinal = 0,
+    call = 0,
+    paints = 0;
+  for (const glyph of glyphs) {
+    const order = glyph.operatorOrder;
+    if (!Number.isInteger(order) || order < previous || order < 0 || order >= source.fnArray.length)
+      reject();
+    if (order !== previous) {
+      previous = order;
+      ordinal = call = 0;
+    }
+    if (glyph.glyphOrdinal !== ordinal++ || !Array.isArray(glyph.paints) || glyph.paints.length > 2)
+      reject();
+    const copied: NumericObservedGlyph["paints"][number][] = [];
+    for (let index = 0; index < glyph.paints.length; index++) {
+      const paint = glyph.paints[index];
+      if (
+        ++paints > 100_000 ||
+        paint.callOrdinal !== call++ ||
+        (paint.kind !== "fill" && paint.kind !== "stroke") ||
+        (glyph.paints.length === 2 && paint.kind !== (index === 0 ? "fill" : "stroke")) ||
+        (paint.kind === "stroke" && paint.bbox === null)
+      )
+        reject();
+      const bbox = paint.bbox === null ? null : [...paint.bbox];
+      copied.push({ kind: paint.kind, callOrdinal: paint.callOrdinal, bbox });
+      if (bbox) rows.push({ order, bbox });
+    }
+    manifest.push({ order, glyphOrdinal: glyph.glyphOrdinal, paints: copied });
+  }
+  return { glyphs: owned(manifest), rows };
+}
 export function createObservedRecordReader(
   ownerDocument: Document,
   runtime: PinnedPdfRuntime,
 ): ObservedRecordReader {
-  void ownerDocument;
-  void runtime;
-  throw new Error("PDF_OBSERVED_READ_NOT_VERIFIED");
+  let observer: GlyphInkDocument | undefined;
+  // Capture the face baseline now, before the caller loads this PDF's fonts.
+  try {
+    observer = createGlyphInkDocument(ownerDocument);
+  } catch {
+    /* Canonical/legacy need no face instrumentation. */
+  }
+  let started = false,
+    disposed = false;
+  let pending: Promise<ObservedReadResult> | undefined, closing: Promise<void> | undefined;
+  let controller: AbortController | undefined, session: Session | undefined;
+  const run = async (
+    document: PDFDocumentProxy,
+    input: ParseContext,
+    signal: AbortSignal,
+  ): Promise<ObservedReadResult> => {
+    const check = () => {
+      if (disposed || signal.aborted) reject();
+    };
+    const context = owned(input);
+    check();
+    const count = document.numPages;
+    if (
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > 40 ||
+      !runtime?.OPS ||
+      typeof runtime.Util?.transform !== "function"
+    )
+      reject();
+    const OPS = runtime.OPS as unknown as Readonly<Record<string, number>>;
+    const pages: TextPage[] = [],
+      layoutPages: TextItem[][] = [];
+    const registrations: Omit<Registration, "session" | "generation" | "document">[] = [];
+    const budget = createInkGeometryBudget();
+    let queries = 0;
+    // At most 3 indexes per page (40 pages), and a finite document-wide query
+    // count bound the grid helper's additional 1024-cell overhead as well.
+    const index = (rows: readonly InkOcclusionRow[]): InkOcclusionIndex => {
+      const geometry = createInkOcclusionIndex(rows, budget);
+      return Object.freeze({
+        intersectsAny(box: readonly number[], afterOrder?: number) {
+          try {
+            check();
+            if (++queries > 100_000) throw new Error("PDF_INK_GEOMETRY_LIMIT");
+            return geometry.intersectsAny(box, afterOrder);
+          } catch (error) {
+            throw scrub(error);
+          }
+        },
+      });
+    };
+    session = { active: true, complete: false, generation: 1, document, pages: [] };
+    let selected = context,
+      native = context.layoutVersion === "TRACE-neis-ruled-1";
+    const structured = context.layoutVersion !== "TRACE-nais-1";
+    let itemCount = 0,
+      characters = 0,
+      paintedCharacters = 0;
+    const images = new Set(
+      [
+        "paintImageXObject",
+        "paintInlineImageXObject",
+        "paintInlineImageXObjectGroup",
+        "paintImageXObjectRepeat",
+        "paintImageMaskXObject",
+        "paintImageMaskXObjectGroup",
+        "paintImageMaskXObjectRepeat",
+        "paintSolidColorImageMask",
+      ]
+        .map((name) => OPS[name])
+        .filter((value) => typeof value === "number"),
+    );
+    for (let number = 1; number <= count; number++) {
+      check();
+      const page = await document.getPage(number);
+      check();
+      if (page.pageNumber !== number) reject();
+      const operators = await page.getOperatorList();
+      check();
+      const captured = owned(snapshotPdfOperators(operators, OPS.constructPath));
+      const hasImages = captured.fnArray.some((op) => images.has(op as number));
+      if (hasImages && !structured) reject();
+      const content = await page.getTextContent({ disableNormalization: structured });
+      check();
+      if (!Array.isArray(content.items)) reject();
+      itemCount += content.items.length;
+      if (itemCount > 50_000) throw new Error("PDF_TEXT_LIMIT");
+      for (const item of content.items)
+        if ("str" in item) {
+          if (typeof item.str !== "string") reject();
+          characters += item.str.length;
+          if (characters > 50_000) throw new Error("PDF_TEXT_LIMIT");
+        }
+      const actualViewport = page.getViewport({ scale: 1 });
+      const viewport = viewportData(actualViewport);
+      const items = textItems(content, viewport, runtime);
+      const provisional = collectPageStructure(captured, { page: number, ...viewport }, OPS);
+      const textPage: TextPage = {
+        page: number,
+        width: viewport.width,
+        height: viewport.height,
+        hasImages,
+        items,
+      };
+      if (number === 1) {
+        selected = owned(
+          selectExtractionContext([{ ...textPage, structure: provisional }], context),
+        );
+        native = selected.layoutVersion === "TRACE-neis-ruled-1";
+      }
+      let structure: PageStructure | undefined;
+      if (native) {
+        if (!observer) reject();
+        for (const reference of fontReferences(captured, OPS)) {
+          await fontReady(page, reference, signal);
+          check();
+        }
+        const output = await observer.observePage({
+          supportedPaints: "fill-and-stroke",
+          supportedClips: "rectangular-end-path",
+          operators: captured,
+          viewport,
+          OPS,
+          resolveFont: (reference) => page.commonObjs.get(reference),
+          signal,
+          render({ canvas, context, operationsFilter }) {
+            check();
+            return page.render({
+              canvas,
+              canvasContext: context,
+              viewport: actualViewport,
+              recordOperations: true,
+              operationsFilter,
+            });
+          },
+          getTextPaints() {
+            check();
+            const boxes = page.recordedBBoxes;
+            if (!boxes) reject();
+            structure = collectPageStructure(captured, { page: number, ...viewport }, OPS, boxes);
+            if (!structure.textPaints) reject();
+            return structure.textPaints;
+          },
+        });
+        check();
+        if (!structure) reject();
+        layoutPages.push(output.layoutItems);
+        const numeric = numericInk(output.glyphs, captured);
+        const ink = Object.freeze({
+          glyphs: numeric.glyphs,
+          ink: index(numeric.rows),
+          opaque: index(structure.paints),
+          visibleText: index(numeric.rows),
+          budget,
+        });
+        registrations.push({ originalPage: page, number, source: captured, viewport, ink });
+      } else if (structured) {
+        let canvas: HTMLCanvasElement | undefined, task: ReturnType<typeof page.render> | undefined;
+        let settled = false,
+          cancelled = false;
+        const cancel = () => {
+          if (task && !settled && !cancelled) {
+            cancelled = true;
+            try {
+              task.cancel();
+            } catch {
+              /* Still await settlement. */
+            }
+          }
+        };
+        try {
+          canvas = ownerDocument.createElement("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const context = canvas.getContext("2d");
+          if (!context || canvas.ownerDocument !== ownerDocument || context.canvas !== canvas)
+            reject();
+          signal.addEventListener("abort", cancel, { once: true });
+          check();
+          task = page.render({
+            canvas,
+            canvasContext: context,
+            viewport: actualViewport,
+            recordOperations: true,
+          });
+          if (!task || !task.promise || typeof task.cancel !== "function") reject();
+          if (signal.aborted) cancel();
+          try {
+            await task.promise;
+          } finally {
+            settled = true;
+          }
+          check();
+          const boxes = page.recordedBBoxes;
+          if (!boxes) reject();
+          structure = collectPageStructure(captured, { page: number, ...viewport }, OPS, boxes);
+        } finally {
+          cancel();
+          if (task && !settled)
+            try {
+              await task.promise;
+            } catch {
+              /* The read error is sanitized outside. */
+            }
+          signal.removeEventListener("abort", cancel);
+          let releaseFailed = false;
+          if (canvas)
+            for (const axis of ["width", "height"] as const)
+              try {
+                canvas[axis] = 0;
+              } catch {
+                releaseFailed = true;
+              }
+          if (releaseFailed) reject();
+        }
+      }
+      check();
+      if (
+        actualViewport.width !== viewport.width ||
+        actualViewport.height !== viewport.height ||
+        Array.from(actualViewport.transform).some((value, i) => value !== viewport.transform[i])
+      )
+        reject();
+      if (structure) {
+        const painted = paintedTextItems(captured, structure, OPS.showText);
+        paintedCharacters += painted.reduce((sum, item) => sum + item.text.length, 0);
+        if (paintedCharacters > 50_000) throw new Error("PDF_TEXT_LIMIT");
+        const compare = (value: string) => value.normalize("NFC").replace(/\s/gu, "");
+        const sourceText = content.items
+          .flatMap((item) => ("str" in item ? [item.str] : []))
+          .join("");
+        if (compare(sourceText) !== compare(painted.map((item) => item.text).join(""))) reject();
+        textPage.structure = structure;
+      }
+      pages.push(textPage);
+    }
+    check();
+    if (native)
+      for (let i = 0; i < pages.length; i++) {
+        const page = pages[i];
+        const cells = closedCells(page.page, page.structure!.rules, page.items);
+        if (!cells) reject();
+        page.items = reconcileCellTextItems(page.items, layoutPages[i], cells);
+      }
+    const finalPages = owned(pages);
+    session.pages = finalPages;
+    if (native) {
+      if (registrations.length !== count) reject();
+      for (let i = 0; i < count; i++)
+        registry.set(finalPages[i], {
+          ...registrations[i],
+          session,
+          generation: session.generation,
+          document,
+        });
+      session.complete = true;
+      assertObservedPageSet(finalPages);
+    }
+    const result = parseRecord(finalPages, selected);
+    const diagnostics = buildDiagnostics(finalPages, result);
+    check();
+    return { ...result, diagnostics };
+  };
+  return {
+    async read(document, context, signal) {
+      if (started || disposed) return reject();
+      started = true;
+      const abort = () => controller?.abort();
+      try {
+        if (!signal || typeof signal.addEventListener !== "function") reject();
+        controller = new AbortController();
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) controller.abort();
+        pending = run(document, context, controller.signal);
+        return await pending;
+      } catch (error) {
+        if (session) session.active = false;
+        controller?.abort();
+        throw scrub(error);
+      } finally {
+        try {
+          signal?.removeEventListener("abort", abort);
+        } catch (error) {
+          if (session) session.active = false;
+          throw scrub(error);
+        }
+      }
+    },
+    destroy() {
+      if (closing) return closing;
+      disposed = true;
+      if (session) session.active = false;
+      controller?.abort();
+      closing = (async () => {
+        await pending?.catch(() => undefined);
+        try {
+          observer?.dispose();
+        } catch (error) {
+          throw scrub(error);
+        }
+      })();
+      return closing;
+    },
+  };
 }
 export function requireObservedInk(page: TextPage): Readonly<VerifiedPageInk> | undefined {
-  void page;
-  throw new Error("PDF_OBSERVED_READ_NOT_VERIFIED");
+  try {
+    return registration(page)?.ink;
+  } catch (error) {
+    throw scrub(error);
+  }
 }
 export function assertObservedPageSet(pages: readonly TextPage[]): void {
-  void pages;
-  throw new Error("PDF_OBSERVED_READ_NOT_VERIFIED");
+  try {
+    if (!Array.isArray(pages) || !pages.length || pages.length > 40) reject();
+    const first = registration(pages[0]);
+    if (!first || first.session.pages.length !== pages.length) reject();
+    for (let index = 0; index < pages.length; index++) {
+      const entry = registration(pages[index]);
+      if (
+        !entry ||
+        entry.session !== first.session ||
+        entry.generation !== first.generation ||
+        entry.number !== index + 1 ||
+        first.session.pages[index] !== pages[index]
+      )
+        reject();
+    }
+  } catch (error) {
+    throw scrub(error);
+  }
 }
