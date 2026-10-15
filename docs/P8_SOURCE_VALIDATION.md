@@ -144,3 +144,9 @@ P8 실제 브라우저 기반 `2170878`: pinned PDF.js의 fresh font view·초�
 실제 브라우저 검사는 샌드박스 밖 허용된 로컬에서 `fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/glyph-ink.test.mjs`로 실행했다. 기존 native 합성2개와 공개 내장 폰트 자원만 재사용한 clamp 합성1개를 사용했다. 실제 학생 자료나 운영 API는 사용하지 않았다. mock 단위170개를 포함한 전체 서버2,232개가 통과했다. 최초 real-browser2개 실패, runtime20개 중12개 실패, spacing추가9개 중4개 실패, zero 불변식추가20개 중19개 실패, 수치추가21개 중8개 실패를 선 회귀로 기록한 뒤 보완했다. 중간 getter 진단의 초기값 해석은 정정했으며 빈 getter만으로0을 주장하지 않는다.
 
 이번170개/실제브라우저3개는 모듈의 공개 합성 연결 검증이다. 실제 학교 UI나 전체 릴리스/세 모드 빌드의 최신 성공으로 대체하지 않으며 실제25문서 원문 대조의 정상 추출 성공도 아니다. 운영 저장과 배포는 수행하지 않았다.
+
+## 2026-10-16 문자 관측 모듈 체크포인트
+
+P8 dash/수명주기 체크포인트 `3f83457`: 점선 설정을 source 상태로 저장·q/Q 복원하고 실제 stroke glyph에서만 solid를 요구하도록 보완했다. 독립71개 RED(52PASS/19FAIL)와 공개 native PDF RED 뒤 구현했다. 총괄 dash+stroke122/122·전체 서버2,420/2,420·실제 샌드박스 밖 로컬 Chromium6/6·전체lint/typecheck가 통과했다. 독립 정적 후속 검토도 범위 한정 PASS다. 승인된 원문25건269쪽의 무계측 모듈 재진단은269쪽 승인·0쪽 거부(371,863glyph/375,188paint)다. 이는 실제 문자 관측 모듈 결과이며 학교 UI 정상 추출·가림 검사 통합·성적/출결/세특 필드 대조 완료가 아니다. 공식 Opus 최종 검토와 새 HEAD CI 전 병합하지 않고 배포하지 않는다.
+
+최초 실패 지점만 집계한 비공개 로컬 진단에서 이전226쪽의 거부가 source dash 설정의 즉시 거부로 좁혀졌다. 표선의 dash와 실제 stroke glyph 시점을 구분하되 실제 Canvas dash/offset 검증은 유지했다. 렌더 fulfilled 뒤 후처리 실패가 완료 task를 재취소하는 2차 정리 문제도 독립4개 회귀로 재현 후 보완했다.
