@@ -1000,6 +1000,15 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               reject();
             if (event.kind === "no-draw-whitespace") {
               if (event.callOrdinal !== null || event.reason !== "pdfjs-isInFont-false") reject();
+              if (strokePolicy)
+                glyphs.push({
+                  operatorOrder: event.operatorOrder,
+                  glyphOrdinal: event.glyphOrdinal,
+                  fontRef: event.fontRef,
+                  unicode: event.unicode,
+                  fontChar: row.fontChar,
+                  paints: [],
+                });
               continue;
             }
             const expectedPaints =
