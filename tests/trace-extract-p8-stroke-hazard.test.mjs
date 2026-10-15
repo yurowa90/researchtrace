@@ -14,7 +14,8 @@ const OPS = {
   setGState: 31,
 };
 const viewport = { page: 1, width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] };
-const expectedHazard = { bbox: [0, 0, 1, 1], reason: "diagonal_stroke" };
+const expectedHazard = { bbox: [0, 0, 1, 1], reason: "diagonal_stroke", order: 0 };
+const diagonalAt = (order) => ({ ...expectedHazard, order });
 const diagonal = [0, 10, 20, 1, 30, 40];
 const diagonalBounds = [10, 20, 30, 40];
 const rectangle = [0, 10, 20, 1, 30, 20, 1, 30, 40, 1, 10, 40, 4];
@@ -68,7 +69,7 @@ test("P8 stroke separate diagonal paths each retain one hazard", () => {
     path(OPS.stroke, diagonal, diagonalBounds),
     path(OPS.stroke, [0, 50, 20, 1, 70, 40], [50, 20, 70, 40]),
   );
-  assert.deepEqual(result.hazards, [expectedHazard, expectedHazard]);
+  assert.deepEqual(result.hazards, [diagonalAt(0), diagonalAt(1)]);
 });
 
 test("P8 stroke zero CA cannot create a diagonal hazard or a visible rule", () => {
@@ -94,7 +95,7 @@ test("P8 stroke fillStroke with ca zero and CA one still has visible diagonal in
     ],
     path(OPS.fillStroke, diagonal, diagonalBounds),
   );
-  assert.deepEqual(result.hazards, [expectedHazard]);
+  assert.deepEqual(result.hazards, [diagonalAt(1)]);
   assert.deepEqual(result.paints, []);
   assert.deepEqual(result.rules, []);
 });
@@ -169,7 +170,7 @@ test("P8 stroke verified rectangular pending clip remains valid and produces no 
 
 test("P8 stroke diagonal used with pending clip still reports its visible stroke hazard", () => {
   const result = collect([OPS.clip, null], path(OPS.stroke, diagonal, diagonalBounds));
-  assert.deepEqual(strokeHazards(result), [expectedHazard]);
+  assert.deepEqual(strokeHazards(result), [diagonalAt(1)]);
   assert.ok(result.hazards.some((hazard) => hazard.reason === "unsupported_clip_path"));
 });
 
@@ -180,7 +181,7 @@ test("P8 stroke partly clipped diagonal retains a whole-page hazard despite unkn
     path(OPS.endPath, clipPath, [0, 0, 25, 100]),
     path(OPS.stroke, diagonal, diagonalBounds),
   );
-  assert.deepEqual(strokeHazards(result), [expectedHazard]);
+  assert.deepEqual(strokeHazards(result), [diagonalAt(2)]);
   assert.ok(result.hazards.some((hazard) => hazard.reason === "unresolved_path"));
   assert.deepEqual(result.rules, []);
 });
@@ -227,7 +228,7 @@ test("P8 stroke hazard exact cap and immediately preceding diagonal preserve the
   rows.push(path(OPS.stroke, diagonal, diagonalBounds));
   const before = collect(...rows);
   assert.equal(before.hazards.length, 199_999);
-  assert.deepEqual(before.hazards.at(-1), expectedHazard);
+  assert.deepEqual(before.hazards.at(-1), diagonalAt(99_999));
 });
 
 test("P8 stroke saturated PAGE evidence survives repeated truncation and caller mutation", () => {
@@ -242,4 +243,21 @@ test("P8 stroke saturated PAGE evidence survives repeated truncation and caller 
   const next = collect(...rows);
   assert.deepEqual(next.hazards.at(-1), { bbox: [0, 0, 1, 1], reason: "output_limit" });
   assert.ok(next.hazards.every((hazard) => hazard.bbox.every(Number.isFinite)));
+});
+
+test("P8 stroke diagonal hazard records only its source order and stays whole-page", () => {
+  const result = collect(
+    path(OPS.stroke, [0, 10, 20, 1, 30, 20], [10, 20, 30, 20]),
+    path(OPS.stroke, diagonal, diagonalBounds),
+    path(OPS.stroke, [0, 50, 20, 1, 70, 40], [50, 20, 70, 40]),
+  );
+  assert.deepEqual(strokeHazards(result), [diagonalAt(1), diagonalAt(2)]);
+});
+
+test("P8 stroke output_limit replacement never carries a localizable order", () => {
+  const rows = Array.from({ length: 100_000 }, () => path(OPS.fill, [99], [1, 1, 2, 2]));
+  rows.push(path(OPS.stroke, diagonal, diagonalBounds));
+  const last = collect(...rows).hazards.at(-1);
+  assert.deepEqual(last, { bbox: [0, 0, 1, 1], reason: "output_limit" });
+  assert.equal(Object.hasOwn(last, "order"), false);
 });
