@@ -30,7 +30,11 @@ after(async () => {
   if (cache) await rm(cache, { recursive: true, force: true });
 });
 
-for (const name of ["synthetic-native-2022.pdf", "synthetic-native-empty-liberal-2022.pdf"])
+for (const name of [
+  "synthetic-native-2022.pdf",
+  "synthetic-native-empty-liberal-2022.pdf",
+  "synthetic-glyph-clamp.pdf",
+])
   test(`P8 actual glyph observer preserves native PDF calls and pixels (${name})`, async () => {
     const page = await browser.newPage();
     try {
@@ -82,7 +86,7 @@ for (const name of ["synthetic-native-2022.pdf", "synthetic-native-empty-liberal
           calls = [],
           observedContext;
         CanvasRenderingContext2D.prototype.fillText = function (...args) {
-          calls.push({ phase, context: this, args });
+          calls.push({ phase, context: this, args, font: this.font });
           return Reflect.apply(native, this, args);
         };
         const results = [];
@@ -180,6 +184,11 @@ for (const name of ["synthetic-native-2022.pdf", "synthetic-native-empty-liberal
               glyphs: output.glyphs.length,
               baselineCalls: baselineCalls.length,
               actualCalls: actualCalls.length,
+              nativeSizes: [
+                ...new Set(
+                  actualCalls.map((call) => Number(/^(\d+(?:\.\d+)?)px/.exec(call.font)?.[1])),
+                ),
+              ],
               sameContext: actualCalls.every((call) => call.context === observedContext),
               sameArguments:
                 JSON.stringify(actualCalls.map((c) => c.args)) ===
@@ -193,6 +202,63 @@ for (const name of ["synthetic-native-2022.pdf", "synthetic-native-empty-liberal
               canvasReleased:
                 observedContext.canvas.width === 0 && observedContext.canvas.height === 0,
             });
+            // A real RenderTask is suspended/cancelled before its next paint.
+            if (number === 1) {
+              const controller = new AbortController();
+              let cancelledContext,
+                continues = 0,
+                cancelCalls = 0,
+                forbiddenProof = 0;
+              let cancellation;
+              phase = "cancelled";
+              try {
+                await observer.observePage({
+                  operators: source,
+                  viewport,
+                  OPS: pdfjs.OPS,
+                  resolveFont: (id) => sourcePage.commonObjs.get(id),
+                  signal: controller.signal,
+                  render({ canvas, context: target, operationsFilter }) {
+                    cancelledContext = target;
+                    const task = sourcePage.render({
+                      canvas,
+                      canvasContext: target,
+                      viewport,
+                      operationsFilter,
+                    });
+                    task.onContinue = (resume) => {
+                      continues++;
+                      controller.abort();
+                      resume();
+                    };
+                    return {
+                      promise: task.promise,
+                      cancel() {
+                        cancelCalls++;
+                        task.cancel();
+                      },
+                    };
+                  },
+                  getTextPaints() {
+                    forbiddenProof++;
+                    return [];
+                  },
+                });
+              } catch (error) {
+                cancellation = error.message;
+              }
+              if (
+                cancellation !== "PDF_GLYPH_INK_NOT_VERIFIED" ||
+                continues < 1 ||
+                cancelCalls < 1 ||
+                forbiddenProof !== 0 ||
+                !cancelledContext ||
+                Object.hasOwn(cancelledContext, "fillText") ||
+                cancelledContext.canvas.width !== 0 ||
+                cancelledContext.canvas.height !== 0
+              )
+                throw new Error("ACTUAL_RENDER_CANCELLATION_NOT_VERIFIED");
+            }
             baseline.width = 0;
             baseline.height = 0;
           }
@@ -203,7 +269,12 @@ for (const name of ["synthetic-native-2022.pdf", "synthetic-native-empty-liberal
           await loading.destroy();
         }
       }, name);
-      assert.equal(rows.length, 3);
+      assert.equal(rows.length, name === "synthetic-glyph-clamp.pdf" ? 1 : 3);
+      if (name === "synthetic-glyph-clamp.pdf")
+        assert.deepEqual(
+          rows[0].nativeSizes.sort((a, b) => a - b),
+          [16, 100],
+        );
       for (const row of rows) {
         assert.ok(row.glyphs > 0);
         assert.equal(row.glyphs, row.baselineCalls);

@@ -47,3 +47,9 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 생성기는 `scripts/generate-synthetic-native-pdf.mjs`이며 로컬 Python의 reportlab과 모든 글자를 지원하는 TrueType 한글 폰트가 필요하다. 이 맥에서는 NanumGothicCoding-Regular.ttf를 확인했다. `TRACE_SYNTHETIC_PYTHON`과 `TRACE_SYNTHETIC_FONT`로 사용 가능한 실행 파일과 폰트를 지정한다. 패키지를 자동 설치하지 않으며 없는 글리프는 생성을 거부한다. 재생성 후 실제 브라우저의 native PDF 읽기 검사를 다시 실행한다.
 
 `pdf/synthetic-native-empty-liberal-2022.pdf`는 같은 공개 코퍼스의 교양 body 내용을 비우고 실제 닫힌6칸과 빈 합계4칸을 유지하는 별도3쪽 가상 PDF다. 생성기는 두 native fixture를 생성하며 canonical 자료는 변경하지 않는다. 숫자0이나 P과목을 합성하지 않고 실제 브라우저에서 과목3건·기존 성적/출결 및 확인 전 저장 차단·취소를 검사한다. 원문 실제 빈 표가 배경/글자 가림 검사까지 통과한다는 의미는 아니다.
+
+## 실제 문자 관측 · 크기 clamp 합성 PDF
+
+`pdf/synthetic-glyph-clamp.pdf`는 기존 공개 `synthetic-native-2022.pdf`의 내장 폰트 자원만 재사용하고 본문을 가상 `ABC` 두 줄로 교체한 1쪽 PDF다. 원본 학생 자료나 로컬 학생 파일을 사용하지 않는다. fontSize 10/200을 요청해 pinned PDF.js의 실제 canvas fontSize 16/100 및 문자 호출·픽셀 보존을 검증한다. 성적·출결 파서 fixture가 아니다.
+
+재생성은 `TRACE_SYNTHETIC_PYTHON=<기존 pypdf 사용 가능한 Python> fnm exec --using=.node-version node scripts/generate-synthetic-glyph-pdf.mjs`로 한다. 패키지는 자동 설치하지 않는다. 실브라우저 검사는 `fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/glyph-ink.test.mjs`이며 실제 학교 UI/Google·실자료 검증과 구분한다.

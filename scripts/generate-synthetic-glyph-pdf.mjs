@@ -1,0 +1,26 @@
+// TEST ONLY: reuse the embedded font of the public synthetic fixture, not local records.
+// Requires an existing Python with pypdf; does not install packages.
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const root = fileURLToPath(new URL("../", import.meta.url));
+const python = String.raw`
+from pathlib import Path
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, NameObject
+root=Path('tests/fixtures/record-extract/pdf')
+reader=PdfReader(root/'synthetic-native-2022.pdf')
+page=reader.pages[0]
+fonts=page['/Resources']['/Font']
+font=next(k for k,v in fonts.items() if v.get_object()['/Subtype']=='/TrueType')
+stream=DecodedStreamObject()
+stream.set_data(('0 0 0 rg\nBT '+font+' 10 Tf 1 0 0 1 60 900 Tm (ABC) Tj ET\nBT '+font+' 200 Tf 1 0 0 1 60 500 Tm (ABC) Tj ET\n').encode('ascii'))
+page[NameObject('/Contents')]=stream
+writer=PdfWriter(); writer.add_page(page)
+writer.add_metadata({'/Title':'TEST ONLY glyph clamp from public synthetic embedded font'})
+with (root/'synthetic-glyph-clamp.pdf').open('wb') as f: writer.write(f)
+`;
+const result = spawnSync(process.env.TRACE_SYNTHETIC_PYTHON || "python3", ["-c", python], {
+  cwd: root,
+  encoding: "utf8",
+});
+if (result.status !== 0) throw new Error("SYNTHETIC_GLYPH_PDF_GENERATION_FAILED: " + result.stderr);
