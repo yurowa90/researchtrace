@@ -1,0 +1,953 @@
+// Synthetic contract pretests only. No browser, renderer, or private inputs.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createGlyphInkDocument } from "../lib/trace/record-extract/glyph-ink-observer.ts";
+import { syntheticInkFont } from "./fixtures/record-extract/synthetic-ink-font.mjs";
+
+const ERROR = "PDF_GLYPH_INK_NOT_VERIFIED";
+const TOKEN = Object.freeze({ nativeReturn: true });
+const OPS = {
+  dependency: 1,
+  setLineWidth: 2,
+  setMiterLimit: 5,
+  save: 10,
+  restore: 11,
+  transform: 12,
+  fill: 22,
+  endPath: 28,
+  clip: 29,
+  eoClip: 30,
+  beginText: 31,
+  setFont: 37,
+  setTextRenderingMode: 38,
+  setTextMatrix: 42,
+  showText: 44,
+  constructPath: 91,
+};
+const VIEW = { width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] };
+const RECT = [0, 10, 10, 1, 90, 10, 1, 90, 90, 1, 10, 90, 4];
+const SMALL = [0, 15, 15, 1, 30, 15, 1, 30, 30, 1, 15, 30, 4];
+const MUTATORS = [
+  "moveTo",
+  "lineTo",
+  "closePath",
+  "bezierCurveTo",
+  "quadraticCurveTo",
+  "arc",
+  "arcTo",
+  "ellipse",
+  "rect",
+  "roundRect",
+  "addPath",
+];
+const METHODS = [
+  "fillText",
+  "strokeText",
+  "measureText",
+  "getTransform",
+  "getLineDash",
+  "clip",
+  "save",
+  "restore",
+];
+const METRICS = {
+  actualBoundingBoxLeft: 1,
+  actualBoundingBoxRight: 3,
+  actualBoundingBoxAscent: 4,
+  actualBoundingBoxDescent: 1,
+  width: 8,
+};
+const glyph = () => ({
+  unicode: "A",
+  fontChar: "A",
+  width: 500,
+  isSpace: false,
+  isInFont: true,
+  accent: null,
+});
+const sourceClip = (path = RECT, bounds = [10, 10, 90, 90], rule = "clip", paint = OPS.endPath) => [
+  [OPS[rule], null],
+  [OPS.constructPath, [paint, [[...path]], [...bounds]]],
+];
+const textRows = (mode = 0) => [
+  [OPS.beginText, null],
+  [OPS.setFont, ["F", 16]],
+  [OPS.setTextMatrix, [[1, 0, 0, 1, 20, 20]]],
+  [OPS.setTextRenderingMode, [mode]],
+  [OPS.setLineWidth, [2]],
+  [OPS.setMiterLimit, [3]],
+  [OPS.showText, [[glyph()]]],
+];
+// Explicit script, not an interpreter of the source path or text advance.
+function nativeRect(
+  realm,
+  points = [
+    [10, 10],
+    [90, 10],
+    [90, 90],
+    [10, 90],
+  ],
+) {
+  const path = new realm.Path2D();
+  assert.equal(path.moveTo(...points[0]), TOKEN);
+  assert.equal(path.lineTo(...points[1]), TOKEN);
+  assert.equal(path.lineTo(...points[2]), TOKEN);
+  assert.equal(path.lineTo(...points[3]), TOKEN);
+  assert.equal(path.closePath(), TOKEN);
+  return path;
+}
+const clipAction =
+  (options = {}) =>
+  ({ context, realm }) => {
+    context.ctm = [...(options.ctm ?? [1, 0, 0, -1, 0, 100])];
+    const path = options.path
+      ? options.path({ context, realm })
+      : nativeRect(realm, options.points);
+    const args = options.args
+      ? options.args(path)
+      : options.rule === "evenodd"
+        ? [path, "evenodd"]
+        : [path];
+    return Reflect.apply(context.clip, options.otherThis ? Object.create(context) : context, args);
+  };
+const glyphAction =
+  (mode = 0, ctm = [1, 0, 0, 1, 20, 80]) =>
+  ({ context }) => {
+    context.ctm = [...ctm];
+    const results = [];
+    if (mode !== 1) results.push(context.fillText("A", 0, 0));
+    if (mode !== 0) results.push(context.strokeText("A", 0, 0));
+    return results;
+  };
+const descriptors = (object, names) =>
+  Object.fromEntries(names.map((name) => [name, Object.getOwnPropertyDescriptor(object, name)]));
+
+function harness(options = {}) {
+  const font = syntheticInkFont(),
+    fonts = new Set(),
+    controller = new AbortController();
+  const rows = options.rows ?? [...sourceClip(), ...textRows(options.mode ?? 0)];
+  const operators = { fnArray: rows.map(([op]) => op), argsArray: rows.map(([, args]) => args) };
+  const nativeCalls = [],
+    pathCalls = [],
+    returns = [],
+    caught = [],
+    contexts = [];
+  let renderCount = 0,
+    cancelCount = 0,
+    settled = false;
+  function native(kind, receiver, args) {
+    nativeCalls.push({ kind, receiver, args });
+    if (options.throwKind === kind) throw options.nativeError;
+    return TOKEN;
+  }
+  class NativePath {
+    constructor(...args) {
+      pathCalls.push({ kind: "constructor", receiver: this, args });
+      if (options.throwKind === "constructor") throw options.nativeError;
+    }
+  }
+  for (const name of MUTATORS)
+    Object.defineProperty(NativePath.prototype, name, {
+      configurable: true,
+      writable: true,
+      enumerable: false,
+      value: function (...args) {
+        pathCalls.push({ kind: name, receiver: this, args });
+        if (options.throwKind === name) throw options.nativeError;
+        return TOKEN;
+      },
+    });
+  if (options.frozenMethod)
+    Object.defineProperty(NativePath.prototype, options.frozenMethod, {
+      configurable: false,
+      writable: false,
+    });
+  const realm = options.realm ?? { Path2D: NativePath },
+    OriginalPath = realm.Path2D;
+  const pathDescriptors = descriptors(OriginalPath.prototype, MUTATORS);
+  const globalDescriptor = Object.getOwnPropertyDescriptor(realm, "Path2D");
+  const proto = {
+    fillText(...args) {
+      return native("fillText", this, args);
+    },
+    strokeText(...args) {
+      return native("strokeText", this, args);
+    },
+    measureText() {
+      return { ...METRICS, ...options.metrics };
+    },
+    getTransform() {
+      const [a, b, c, d, e, f] = this.ctm;
+      return { a, b, c, d, e, f };
+    },
+    getLineDash() {
+      return [];
+    },
+    clip(...args) {
+      const value = native("clip", this, args);
+      this.nativeClip = args[0];
+      return value;
+    },
+    save(...args) {
+      const value = native("save", this, args);
+      this.nativeStack.push({ ctm: [...this.ctm], nativeClip: this.nativeClip });
+      return value;
+    },
+    restore(...args) {
+      const value = native("restore", this, args),
+        previous = this.nativeStack.pop();
+      if (previous) Object.assign(this, previous);
+      return value;
+    },
+  };
+  const ownerDocument = {
+    fonts,
+    defaultView: realm,
+    createElement(name) {
+      assert.equal(name, "canvas");
+      let context;
+      const canvas = {
+        ownerDocument,
+        getContext(type) {
+          assert.equal(type, "2d");
+          return context;
+        },
+      };
+      context = Object.assign(Object.create(proto), {
+        canvas,
+        ctm: [1, 0, 0, -1, 0, 100],
+        nativeClip: null,
+        nativeStack: [],
+        font: '16px "' + font.loadedName + '", sans-serif',
+        textAlign: "left",
+        textBaseline: "alphabetic",
+        direction: "ltr",
+        globalAlpha: 1,
+        globalCompositeOperation: "source-over",
+        filter: "none",
+        shadowColor: "rgba(0, 0, 0, 0)",
+        shadowBlur: 0,
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+        fillStyle: "#000000",
+        strokeStyle: "#000000",
+        letterSpacing: "0px",
+        wordSpacing: "0px",
+        fontStretch: "normal",
+        fontVariantCaps: "normal",
+        fontKerning: "auto",
+        textRendering: "auto",
+        lineWidth: 2,
+        miterLimit: 3,
+        lineCap: "butt",
+        lineJoin: "miter",
+        lineDashOffset: 0,
+      });
+      if (options.ownMethods)
+        for (const name of METHODS)
+          Object.defineProperty(context, name, {
+            configurable: true,
+            writable: true,
+            enumerable: false,
+            value: proto[name],
+          });
+      context.savedDescriptors = descriptors(context, METHODS);
+      for (const axis of ["width", "height"]) {
+        let value = 0;
+        Object.defineProperty(canvas, axis, {
+          get() {
+            return value;
+          },
+          set(next) {
+            if (next === 0 && renderCount) {
+              assert.equal(settled, true, "settle before bitmap release");
+              assertRestored();
+            }
+            value = next;
+          },
+        });
+      }
+      contexts.push(context);
+      options.onContext?.(context);
+      return canvas;
+    },
+  };
+  const actions =
+    options.actions ??
+    new Map([
+      [1, clipAction(options.clip)],
+      [rows.length - 1, glyphAction(options.mode ?? 0)],
+    ]);
+  const input = {
+    operators,
+    OPS,
+    viewport: options.viewport ?? VIEW,
+    signal: controller.signal,
+    supportedClips: "rectangular-end-path",
+    ...(options.mode ? { supportedPaints: "fill-and-stroke" } : {}),
+    resolveFont() {
+      return font;
+    },
+    getTextPaints() {
+      assert.equal(settled, true);
+      return operators.fnArray.flatMap((op, order) =>
+        op === OPS.showText ? [{ order, visible: true, bbox: [0, 0, 1, 1] }] : [],
+      );
+    },
+    render({ context, operationsFilter }) {
+      renderCount++;
+      const promise = Promise.resolve()
+        .then(async () => {
+          fonts.add({
+            family: font.loadedName,
+            status: "loaded",
+            style: "normal",
+            weight: "normal",
+            stretch: "normal",
+          });
+          await options.beforeLoop?.();
+          for (let order = 0; order < operators.fnArray.length; order++) {
+            assert.equal(operationsFilter(order), true);
+            if (actions.has(order)) {
+              try {
+                returns.push(await actions.get(order)({ context, realm, controller, order }));
+              } catch (error) {
+                caught.push(error);
+                throw error;
+              }
+            }
+          }
+          await options.afterLoop?.({ context, realm, controller });
+          if (options.renderError) throw options.renderError;
+        })
+        .finally(() => {
+          settled = true;
+        });
+      return {
+        promise,
+        cancel() {
+          cancelCount++;
+        },
+      };
+    },
+  };
+  if (options.noOptIn) delete input.supportedClips;
+  function assertPathRestored() {
+    assert.deepEqual(Object.getOwnPropertyDescriptor(realm, "Path2D"), globalDescriptor);
+    assert.deepEqual(descriptors(OriginalPath.prototype, MUTATORS), pathDescriptors);
+  }
+  function assertRestored() {
+    assertPathRestored();
+    for (const context of contexts)
+      assert.deepEqual(descriptors(context, METHODS), context.savedDescriptors);
+  }
+  return {
+    input,
+    ownerDocument,
+    realm,
+    OriginalPath,
+    nativeCalls,
+    pathCalls,
+    returns,
+    caught,
+    contexts,
+    controller,
+    actions,
+    assertPathRestored,
+    assertRestored,
+    get renderCount() {
+      return renderCount;
+    },
+    get cancelCount() {
+      return cancelCount;
+    },
+  };
+}
+async function observe(h) {
+  const document = createGlyphInkDocument(h.ownerDocument);
+  try {
+    return await document.observePage(h.input);
+  } finally {
+    document.dispose();
+    h.assertRestored();
+  }
+}
+async function rejected(h, nativeKinds) {
+  await assert.rejects(observe(h), (error) => error instanceof Error && error.message === ERROR);
+  if (nativeKinds) {
+    assert.equal(h.renderCount, 1, "exercise actual observations, not only source rejection");
+    assert.deepEqual(
+      h.nativeCalls.map((call) => call.kind),
+      nativeKinds,
+    );
+  }
+}
+function box(actual, expected) {
+  assert.equal(actual.length, 4);
+  actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < 1e-12));
+}
+
+test("rect clip opt-in observes native rectangle with negative d and preserves fill DTO", async () => {
+  const h = harness(),
+    result = await observe(h);
+  assert.equal(result.glyphs.length, 1);
+  box(result.glyphs[0].bbox, [0.19, 0.76, 0.04, 0.05]);
+  assert.equal(Object.hasOwn(result.glyphs[0], "paints"), false);
+  assert.deepEqual(
+    h.pathCalls.map((call) => call.kind),
+    ["constructor", "moveTo", "lineTo", "lineTo", "lineTo", "closePath"],
+  );
+  assert.deepEqual(
+    h.nativeCalls.map((call) => call.kind),
+    ["clip", "fillText"],
+  );
+  assert.equal(h.nativeCalls[0].args[0], h.pathCalls[0].receiver);
+  assert.deepEqual(h.pathCalls[0].args, []);
+  assert.deepEqual(
+    h.pathCalls.slice(1).map((call) => call.args),
+    [[10, 10], [90, 10], [90, 90], [10, 90], []],
+  );
+  for (const call of h.pathCalls) assert.equal(call.receiver, h.nativeCalls[0].args[0]);
+  assert.deepEqual(h.returns, [TOKEN, [TOKEN]]);
+});
+test("rect clip nonzero passes exactly one native argument", async () => {
+  const h = harness();
+  await observe(h);
+  assert.equal(h.nativeCalls[0].args.length, 1);
+});
+test("rect clip evenodd passes the exact source rule", async () => {
+  const h = harness({
+    rows: [...sourceClip(RECT, [10, 10, 90, 90], "eoClip"), ...textRows()],
+    clip: { rule: "evenodd" },
+  });
+  await observe(h);
+  assert.equal(h.nativeCalls[0].args.length, 2);
+  assert.equal(h.nativeCalls[0].args[1], "evenodd");
+});
+test("rect clip default policy rejects source clip before render", async () => {
+  const h = harness({ noOptIn: true });
+  await rejected(h);
+  assert.equal(h.renderCount, 0);
+});
+test("rect clip no-opt-in fill leaves global Path2D and prototype untouched", async () => {
+  const h = harness({ noOptIn: true, rows: textRows(), actions: new Map() });
+  h.actions.set(6, (env) => {
+    h.assertPathRestored();
+    return glyphAction()(env);
+  });
+  await observe(h);
+});
+test("rect clip exact boundary preserves the unmodified ink bbox", async () => {
+  const path = [0, 19, 19, 1, 23, 19, 1, 23, 24, 1, 19, 24, 4];
+  const h = harness({
+    rows: [...sourceClip(path, [19, 19, 23, 24]), ...textRows()],
+    clip: {
+      points: [
+        [19, 19],
+        [23, 19],
+        [23, 24],
+        [19, 24],
+      ],
+    },
+  });
+  box((await observe(h)).glyphs[0].bbox, [0.19, 0.76, 0.04, 0.05]);
+});
+test("rect clip tiny overflow is rejected without epsilon allowance", async () => {
+  const x = 19 + 1e-10;
+  const h = harness({
+    rows: [
+      ...sourceClip([0, x, 19, 1, 23, 19, 1, 23, 24, 1, x, 24, 4], [x, 19, 23, 24]),
+      ...textRows(),
+    ],
+    clip: {
+      points: [
+        [x, 19],
+        [23, 19],
+        [23, 24],
+        [x, 24],
+      ],
+    },
+  });
+  await rejected(h, ["clip", "fillText"]);
+});
+test("rect clip partial glyph cannot be repaired by shrinking its bbox", async () => {
+  const h = harness({
+    rows: [
+      ...sourceClip([0, 20, 10, 1, 90, 10, 1, 90, 90, 1, 20, 90, 4], [20, 10, 90, 90]),
+      ...textRows(),
+    ],
+    clip: {
+      points: [
+        [20, 10],
+        [90, 10],
+        [90, 90],
+        [20, 90],
+      ],
+    },
+  });
+  await rejected(h, ["clip", "fillText"]);
+});
+test("rect clip mode 2 preserves separate fill and stroke envelopes", async () => {
+  const result = await observe(harness({ mode: 2 }));
+  box(result.glyphs[0].paints[0].bbox, [0.19, 0.76, 0.04, 0.05]);
+  box(result.glyphs[0].paints[1].bbox, [0.16, 0.73, 0.1, 0.11]);
+});
+test("rect clip mode 2 rejects stroke overflow even if fill fits", async () => {
+  const h = harness({
+    mode: 2,
+    rows: [
+      ...sourceClip([0, 18, 18, 1, 24, 18, 1, 24, 25, 1, 18, 25, 4], [18, 18, 24, 25]),
+      ...textRows(2),
+    ],
+    clip: {
+      points: [
+        [18, 18],
+        [24, 18],
+        [24, 25],
+        [18, 25],
+      ],
+    },
+  });
+  await rejected(h, ["clip", "fillText", "strokeText"]);
+});
+test("rect clip internal save restore need not correspond to source q Q", async () => {
+  const h = harness({
+    actions: new Map([
+      [
+        1,
+        (env) => {
+          assert.equal(env.context.save(), TOKEN);
+          assert.equal(env.context.restore(), TOKEN);
+          return clipAction()(env);
+        },
+      ],
+      [
+        8,
+        (env) => {
+          env.context.save();
+          const value = glyphAction()(env);
+          env.context.restore();
+          return value;
+        },
+      ],
+    ]),
+  });
+  await observe(h);
+});
+test("rect clip source q Q restores outer chain", async () => {
+  const rows = [
+    ...sourceClip(),
+    [OPS.save, null],
+    ...sourceClip(SMALL, [15, 15, 30, 30]),
+    [OPS.restore, null],
+    ...textRows(),
+  ];
+  const h = harness({
+    rows,
+    actions: new Map([
+      [1, clipAction()],
+      [2, ({ context }) => context.save()],
+      [
+        4,
+        clipAction({
+          points: [
+            [15, 15],
+            [30, 15],
+            [30, 30],
+            [15, 30],
+          ],
+        }),
+      ],
+      [5, ({ context }) => context.restore()],
+      [12, glyphAction()],
+    ]),
+  });
+  await observe(h);
+});
+test("rect clip missing native restore fails even when both rectangles contain ink", async () => {
+  const rows = [
+    ...sourceClip(),
+    [OPS.save, null],
+    ...sourceClip(SMALL, [15, 15, 30, 30]),
+    [OPS.restore, null],
+    ...textRows(),
+  ];
+  await rejected(
+    harness({
+      rows,
+      actions: new Map([
+        [1, clipAction()],
+        [2, ({ context }) => context.save()],
+        [
+          4,
+          clipAction({
+            points: [
+              [15, 15],
+              [30, 15],
+              [30, 30],
+              [15, 30],
+            ],
+          }),
+        ],
+        [12, glyphAction()],
+      ]),
+    }),
+    ["clip", "save", "clip", "fillText"],
+  );
+});
+test("rect clip premature native restore to viewport fails", async () => {
+  await rejected(
+    harness({
+      actions: new Map([
+        [
+          1,
+          (env) => {
+            env.context.save();
+            clipAction()(env);
+            env.context.restore();
+          },
+        ],
+        [8, glyphAction()],
+      ]),
+    }),
+    ["save", "clip", "restore", "fillText"],
+  );
+});
+test("rect clip nested intersection retains the full measured bbox", async () => {
+  const rows = [...sourceClip(), ...sourceClip(SMALL, [15, 15, 30, 30]), ...textRows()];
+  const h = harness({
+    rows,
+    actions: new Map([
+      [1, clipAction()],
+      [
+        3,
+        clipAction({
+          points: [
+            [15, 15],
+            [30, 15],
+            [30, 30],
+            [15, 30],
+          ],
+        }),
+      ],
+      [10, glyphAction()],
+    ]),
+  });
+  box((await observe(h)).glyphs[0].bbox, [0.19, 0.76, 0.04, 0.05]);
+});
+for (const [name, path, bounds] of [
+  ["same-bbox triangle", [0, 10, 10, 1, 90, 10, 1, 90, 90, 4], [10, 10, 90, 90]],
+  ["diagonal fourth edge", [0, 10, 10, 1, 90, 10, 1, 90, 90, 1, 11, 90, 4], [10, 10, 90, 90]],
+  ["extra subpath", [...RECT, ...SMALL], [10, 10, 90, 90]],
+  ["missing close", RECT.slice(0, -1), [10, 10, 90, 90]],
+  ["false minMax", RECT, [9, 10, 90, 90]],
+  ["zero area", [0, 10, 10, 1, 10, 10, 1, 10, 90, 1, 10, 90, 4], [10, 10, 10, 90]],
+  ["nonfinite coordinate", [0, NaN, 10, ...RECT.slice(3)], [10, 10, 90, 90]],
+])
+  test("rect clip source rejects " + name, async () => {
+    const h = harness({ rows: [...sourceClip(path, bounds), ...textRows()] });
+    await rejected(h);
+    assert.equal(h.renderCount, 0);
+  });
+test("rect clip rejects intervening source operator before consumption", async () => {
+  const pair = sourceClip();
+  await rejected(harness({ rows: [pair[0], [OPS.setLineWidth, [2]], pair[1], ...textRows()] }));
+});
+test("rect clip rejects paint-combined consumption", async () => {
+  await rejected(
+    harness({ rows: [...sourceClip(RECT, [10, 10, 90, 90], "clip", OPS.fill), ...textRows()] }),
+  );
+});
+test("rect clip rejects missing source consumption", async () => {
+  await rejected(harness({ rows: [[OPS.clip, null], ...textRows()] }));
+});
+test("rect clip rejects native clip at declaration index", async () => {
+  await rejected(
+    harness({
+      actions: new Map([
+        [0, clipAction()],
+        [8, glyphAction()],
+      ]),
+    }),
+    ["clip"],
+  );
+});
+test("rect clip rejects missing native consumption", async () => {
+  await rejected(
+    harness({
+      actions: new Map([
+        [1, ({ realm }) => nativeRect(realm)],
+        [8, glyphAction()],
+      ]),
+    }),
+    [],
+  );
+});
+test("rect clip duplicates still delegate both native calls", async () => {
+  await rejected(
+    harness({
+      actions: new Map([
+        [
+          1,
+          (env) => {
+            clipAction()(env);
+            clipAction()(env);
+          },
+        ],
+        [8, glyphAction()],
+      ]),
+    }),
+    ["clip", "clip"],
+  );
+});
+test("rect clip rejects extra clip outside source plan", async () => {
+  await rejected(
+    harness({
+      actions: new Map([
+        [1, clipAction()],
+        [
+          8,
+          (env) => {
+            glyphAction()(env);
+            return clipAction()(env);
+          },
+        ],
+      ]),
+    }),
+    ["clip", "fillText", "clip"],
+  );
+});
+for (const [name, path] of [
+  ["SVG constructor", ({ realm }) => new realm.Path2D("M10 10H90V90H10Z")],
+  ["copy constructor", ({ realm }) => new realm.Path2D(nativeRect(realm))],
+  [
+    "addPath",
+    ({ realm }) => {
+      const p = nativeRect(realm);
+      p.addPath(nativeRect(realm));
+      return p;
+    },
+  ],
+  [
+    "extra mutation",
+    ({ realm }) => {
+      const p = nativeRect(realm);
+      p.lineTo(10, 10);
+      return p;
+    },
+  ],
+  [
+    "curve substitution",
+    ({ realm }) => {
+      const p = new realm.Path2D();
+      p.moveTo(10, 10);
+      p.bezierCurveTo(90, 10, 90, 90, 10, 90);
+      p.closePath();
+      return p;
+    },
+  ],
+  [
+    "same bbox wrong vertices",
+    ({ realm }) =>
+      nativeRect(realm, [
+        [10, 10],
+        [90, 90],
+        [90, 10],
+        [10, 90],
+      ]),
+  ],
+  ["forged metadata", () => ({ verified: true, bbox: [10, 10, 90, 90], commands: RECT })],
+])
+  test("rect clip actual rejects " + name + " and delegates", async () => {
+    await rejected(harness({ clip: { path } }), ["clip"]);
+  });
+test("rect clip rejects cached native path created before observation", async () => {
+  const h = harness(),
+    cached = nativeRect(h.realm);
+  h.actions.set(1, clipAction({ path: () => cached }));
+  await rejected(h, ["clip"]);
+});
+for (const [name, clip] of [
+  ["wrong rule", { rule: "evenodd" }],
+  ["explicit nonzero extra argument", { args: (p) => [p, "nonzero"] }],
+  ["third argument", { args: (p) => [p, "nonzero", TOKEN] }],
+  ["current-path overload", { args: () => [] }],
+  ["other receiver", { otherThis: true }],
+  ["CTM translation mismatch", { ctm: [1, 0, 0, -1, 1, 100] }],
+  ["CTM shear", { ctm: [1, 0.1, 0, -1, 0, 100] }],
+  ["singular CTM", { ctm: [0, 0, 0, -1, 0, 100] }],
+])
+  test("rect clip rejects " + name + " with original invocation", async () => {
+    const h = harness({ clip });
+    await rejected(h, ["clip"]);
+    assert.equal(h.returns[0], TOKEN);
+    if (clip.otherThis) assert.notEqual(h.nativeCalls[0].receiver, h.contexts[0]);
+  });
+test("rect clip native exception preserves identity and cleanup", async () => {
+  const error = new Error("SYNTHETIC_CLIP_ERROR"),
+    h = harness({ throwKind: "clip", nativeError: error });
+  await rejected(h, ["clip"]);
+  assert.equal(h.caught[0], error);
+});
+test("rect clip mutator exception preserves identity and cleanup", async () => {
+  const error = new Error("SYNTHETIC_LINE_ERROR"),
+    h = harness({ throwKind: "lineTo", nativeError: error });
+  await rejected(h, []);
+  assert.equal(h.caught[0], error);
+  assert.equal(h.pathCalls.filter((c) => c.kind === "lineTo").length, 1);
+});
+test("rect clip original own context descriptors are restored", async () => {
+  await observe(harness({ ownMethods: true }));
+});
+test("rect clip abort settles before restoring realm and releasing bitmap", async () => {
+  const h = harness({
+    actions: new Map([
+      [
+        1,
+        (env) => {
+          clipAction()(env);
+          env.controller.abort();
+        },
+      ],
+      [8, glyphAction()],
+    ]),
+  });
+  await rejected(h, ["clip"]);
+  assert.ok(h.cancelCount >= 1);
+});
+test("rect clip render failure restores realm and releases lease", async () => {
+  const h = harness({ renderError: new Error("SYNTHETIC_RENDER_ERROR") });
+  await rejected(h, ["clip", "fillText"]);
+  await observe(harness({ realm: h.realm }));
+});
+test("rect clip source stack 65 is rejected before rendering", async () => {
+  const h = harness({
+    rows: [...Array.from({ length: 65 }, () => [OPS.save, null]), ...sourceClip(), ...textRows()],
+  });
+  await rejected(h);
+  assert.equal(h.renderCount, 0);
+});
+test("rect clip source 200001 operator ceiling is enforced", async () => {
+  const h = harness({ rows: Array.from({ length: 200001 }, () => [OPS.dependency, [[]]]) });
+  await rejected(h);
+  assert.equal(h.renderCount, 0);
+});
+test("rect clip native save 129 delegates overflow call then rejects", async () => {
+  const h = harness({
+    actions: new Map([
+      [
+        1,
+        (env) => {
+          for (let i = 0; i < 129; i++) assert.equal(env.context.save(), TOKEN);
+          for (let i = 0; i < 129; i++) assert.equal(env.context.restore(), TOKEN);
+          return clipAction()(env);
+        },
+      ],
+      [8, glyphAction()],
+    ]),
+  });
+  await rejected(h, [...Array(129).fill("save"), ...Array(129).fill("restore"), "clip"]);
+});
+test("rect clip source clip 10001 exceeds the plan ceiling", async () => {
+  const rows = Array.from({ length: 10001 }, () => sourceClip()).flat();
+  const h = harness({ rows: [...rows, ...textRows()] });
+  await rejected(h);
+  assert.equal(h.renderCount, 0);
+});
+test("rect clip tracked path 10001 delegates construction then rejects", async () => {
+  const h = harness({
+    actions: new Map([
+      [
+        1,
+        (env) => {
+          for (let i = 0; i < 10000; i++) new env.realm.Path2D();
+          return clipAction()(env);
+        },
+      ],
+      [8, glyphAction()],
+    ]),
+  });
+  await rejected(h, ["clip"]);
+  assert.equal(h.pathCalls.filter((call) => call.kind === "constructor").length, 10001);
+});
+test("rect clip constructor exception preserves identity and cleanup", async () => {
+  const error = new Error("SYNTHETIC_CONSTRUCTOR_ERROR");
+  const h = harness({ throwKind: "constructor", nativeError: error });
+  await rejected(h, []);
+  assert.equal(h.caught[0], error);
+  assert.equal(h.pathCalls.length, 1);
+});
+test("rect clip native save exception preserves identity and cleanup", async () => {
+  const error = new Error("SYNTHETIC_SAVE_ERROR");
+  const h = harness({
+    throwKind: "save",
+    nativeError: error,
+    actions: new Map([[1, ({ context }) => context.save()]]),
+  });
+  await rejected(h, ["save"]);
+  assert.equal(h.caught[0], error);
+});
+test("rect clip global descriptor tampering cannot return success", async () => {
+  const h = harness({
+    afterLoop({ realm }) {
+      realm.Path2D = function ForgedPath() {};
+    },
+  });
+  await rejected(h, ["clip", "fillText"]);
+});
+test("rect clip uninstrumentable prototype preserves all original descriptors", async () => {
+  const h = harness({ frozenMethod: "lineTo" });
+  await rejected(h);
+  assert.equal(h.renderCount, 0);
+});
+test("rect clip realm lease rejects simultaneous observation and allows later reuse", async () => {
+  let start, release;
+  const started = new Promise((resolve) => {
+    start = resolve;
+  });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const first = harness({
+    beforeLoop: async () => {
+      start();
+      await gate;
+    },
+  });
+  const document = createGlyphInkDocument(first.ownerDocument);
+  const pending = document.observePage(first.input);
+  // Missing implementation must fail promptly rather than wait forever for render.
+  const state = await Promise.race([
+    started.then(() => "started"),
+    pending.then(
+      () => "done",
+      () => "rejected",
+    ),
+  ]);
+  if (state !== "started") {
+    document.dispose();
+    release();
+    await pending.catch(() => {});
+    assert.equal(state, "started", "opt-in must reach render");
+  }
+  try {
+    const second = harness({ realm: first.realm });
+    const other = createGlyphInkDocument(second.ownerDocument);
+    try {
+      await assert.rejects(other.observePage(second.input), (error) => error.message === ERROR);
+      assert.equal(second.renderCount, 0);
+    } finally {
+      other.dispose();
+    }
+  } finally {
+    release();
+    try {
+      await pending;
+    } finally {
+      document.dispose();
+      first.assertRestored();
+    }
+  }
+  await observe(harness({ realm: first.realm }));
+});
