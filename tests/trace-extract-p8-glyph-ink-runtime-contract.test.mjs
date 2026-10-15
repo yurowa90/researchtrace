@@ -686,3 +686,391 @@ test("P8 runtime existing 0px spacing getters are accepted without rewriting", a
   assert.equal(result.glyphs.length, 1);
   assert.deepEqual(writes, []);
 });
+
+// Real-browser-style inherited accessors: save obscures the readback string without
+// changing logical spacing. These synthetic functions are not native browser evidence.
+function trackedSpacingHarness(options = {}) {
+  const states = [];
+  const h = harness({
+    ...options,
+    configureContext(context) {
+      const parent = Object.getPrototypeOf(context);
+      const prototype = Object.create(parent);
+      const state = {
+        context,
+        prototype,
+        values: { letterSpacing: "0px", wordSpacing: "0px" },
+        stack: [],
+        calls: [],
+        accessors: {},
+        getterError: null,
+        setterError: null,
+        preventExtensionsOnRead: false,
+      };
+      for (const property of ["letterSpacing", "wordSpacing"]) {
+        delete context[property];
+        const descriptor = {
+          configurable: true,
+          enumerable: true,
+          get: function (...args) {
+            state.calls.push({ kind: "get", property, receiver: this, args });
+            if (state.preventExtensionsOnRead) Object.preventExtensions(context);
+            if (state.getterError) throw state.getterError;
+            return state.stack.length ? "" : state.values[property];
+          },
+          set: function (...args) {
+            state.calls.push({ kind: "set", property, receiver: this, args });
+            if (state.setterError) throw state.setterError;
+            if (typeof args[0] === "string" && /^-?\d+(?:\.\d+)?px$/.test(args[0]))
+              state.values[property] = args[0];
+            return token;
+          },
+        };
+        state.accessors[property] = descriptor;
+        Object.defineProperty(prototype, property, descriptor);
+      }
+      state.save = function (...args) {
+        state.calls.push({ kind: "save", receiver: this, args });
+        state.stack.push({ ...state.values });
+        return token;
+      };
+      state.restore = function (...args) {
+        state.calls.push({ kind: "restore", receiver: this, args });
+        const saved = state.stack.pop();
+        if (saved) state.values = saved;
+        return token;
+      };
+      Object.defineProperties(prototype, {
+        save: { value: state.save, writable: true, configurable: true },
+        restore: { value: state.restore, writable: true, configurable: true },
+      });
+      Object.setPrototypeOf(context, prototype);
+      options.configureTracked?.(context, state);
+      states.push(state);
+    },
+  });
+  h.spacingStates = states;
+  h.assertSpacingRestored = () => {
+    for (const state of states) {
+      for (const property of ["letterSpacing", "wordSpacing"]) {
+        assert.equal(Object.getOwnPropertyDescriptor(state.context, property), undefined);
+        assert.deepEqual(
+          Object.getOwnPropertyDescriptor(state.prototype, property),
+          state.accessors[property],
+        );
+      }
+      assert.equal(state.context.save, state.save);
+      assert.equal(state.context.restore, state.restore);
+      assert.equal(Object.hasOwn(state.context, "save"), false);
+      assert.equal(Object.hasOwn(state.context, "restore"), false);
+    }
+  };
+  return h;
+}
+
+test("P8 runtime zero invariant accepts saved empty getters without changing save/restore or spacing", async () => {
+  const create = await factory();
+  let h;
+  h = trackedSpacingHarness({
+    flow(env) {
+      const state = h.spacingStates[0];
+      filtered(env);
+      assert.equal(env.context.save, state.save);
+      assert.equal(env.context.restore, state.restore);
+      assert.equal(env.context.save("save-token"), token);
+      assert.equal(env.context.letterSpacing, "");
+      assert.equal(env.context.wordSpacing, "");
+      assert.equal(env.context.fillText("A", 0, 0), token);
+      assert.equal(env.context.letterSpacing, "", "observer must preserve native getter output");
+      assert.equal(env.context.wordSpacing, "");
+      assert.equal(env.context.restore("restore-token"), token);
+    },
+  });
+  const result = await observe(create, h);
+  assert.equal(result.glyphs.length, 1);
+  const calls = h.spacingStates[0].calls;
+  assert.deepEqual(
+    calls.filter((c) => c.kind === "set"),
+    [],
+    "zero invariant never repairs spacing",
+  );
+  assert.deepEqual(
+    calls.filter((c) => c.kind === "save" || c.kind === "restore"),
+    [
+      { kind: "save", receiver: h.context, args: ["save-token"] },
+      { kind: "restore", receiver: h.context, args: ["restore-token"] },
+    ],
+  );
+  h.assertSpacingRestored();
+});
+
+for (const property of ["letterSpacing", "wordSpacing"])
+  test(
+    "P8 runtime tracked " + property + " forwards zero setter and getter this/args/return",
+    async () => {
+      const create = await factory();
+      let h;
+      h = trackedSpacingHarness({
+        flow(env) {
+          filtered(env);
+          env.context.save();
+          const descriptor = Object.getOwnPropertyDescriptor(env.context, property);
+          assert.equal(typeof descriptor?.get, "function");
+          assert.equal(typeof descriptor?.set, "function");
+          assert.equal(descriptor.set.call(env.context, "0px"), token);
+          assert.equal(descriptor.get.call(env.context, "getter-token"), "");
+          env.context.fillText("A", 0, 0);
+          env.context.restore();
+        },
+      });
+      const result = await observe(create, h);
+      assert.equal(result.glyphs.length, 1);
+      const calls = h.spacingStates[0].calls;
+      assert.deepEqual(
+        calls.filter((c) => c.kind === "set"),
+        [{ kind: "set", property, receiver: h.context, args: ["0px"] }],
+      );
+      assert.deepEqual(
+        calls.filter((c) => c.kind === "get" && c.args.length),
+        [{ kind: "get", property, receiver: h.context, args: ["getter-token"] }],
+      );
+      h.assertSpacingRestored();
+    },
+  );
+
+for (const property of ["letterSpacing", "wordSpacing"])
+  for (const [value, repair] of [
+    ["3px", false],
+    ["3px", true],
+    ["", false],
+  ])
+    test(
+      "P8 runtime tracked " +
+        property +
+        "=" +
+        JSON.stringify(value) +
+        " stays rejected after save; repair=" +
+        repair,
+      async () => {
+        const create = await factory();
+        let h;
+        h = trackedSpacingHarness({
+          flow(env) {
+            filtered(env);
+            const descriptor = Object.getOwnPropertyDescriptor(env.context, property);
+            assert.equal(typeof descriptor?.set, "function");
+            assert.equal(descriptor.set.call(env.context, value), token);
+            env.context.save();
+            assert.equal(env.context[property], "");
+            if (repair) assert.equal(descriptor.set.call(env.context, "0px"), token);
+            assert.equal(env.context.fillText("A", 0, 0), token);
+            env.context.restore();
+          },
+        });
+        await rejected(create, h);
+        assert.equal(h.calls.length, 1);
+        const sets = h.spacingStates[0].calls.filter((c) => c.kind === "set");
+        assert.deepEqual(
+          sets.map((c) => [c.receiver, c.args]),
+          repair
+            ? [
+                [h.context, [value]],
+                [h.context, ["0px"]],
+              ]
+            : [[h.context, [value]]],
+        );
+        assert.equal(h.spacingStates[0].values[property], value === "" ? "0px" : "3px");
+        h.assertSpacingRestored();
+      },
+    );
+
+for (const property of ["letterSpacing", "wordSpacing"])
+  test(
+    "P8 runtime tracked initial nonzero " + property + " cannot establish zero invariant",
+    async () => {
+      const create = await factory();
+      const h = trackedSpacingHarness({
+        configureTracked(_context, state) {
+          state.values[property] = "3px";
+        },
+      });
+      await rejected(create, h);
+      assert.equal(h.renderCount, 0);
+      assert.deepEqual(
+        h.spacingStates[0].calls.filter((c) => c.kind === "set"),
+        [],
+      );
+      h.assertSpacingRestored();
+    },
+  );
+
+for (const property of ["letterSpacing", "wordSpacing"])
+  for (const which of ["get", "set"])
+    test(
+      "P8 runtime tracked " + property + " " + which + " descriptor replacement rejects",
+      async () => {
+        const create = await factory();
+        const h = trackedSpacingHarness({
+          flow(env) {
+            filtered(env);
+            env.context.save();
+            const descriptor = Object.getOwnPropertyDescriptor(env.context, property);
+            Object.defineProperty(env.context, property, {
+              ...descriptor,
+              [which]:
+                which === "get"
+                  ? function () {
+                      return "";
+                    }
+                  : function () {
+                      return token;
+                    },
+            });
+            env.context.fillText("A", 0, 0);
+            env.context.restore();
+          },
+        });
+        await rejected(create, h);
+        assert.equal(h.calls.length, 1);
+        h.assertSpacingRestored();
+      },
+    );
+
+test("P8 runtime tracked spacing getter replaced during measure rejects", async () => {
+  const create = await factory();
+  let reachedMeasure = false;
+  const h = trackedSpacingHarness({
+    flow(env) {
+      filtered(env);
+      env.context.save();
+      env.context.fillText("A", 0, 0);
+      env.context.restore();
+    },
+    beforeMeasure({ context }) {
+      reachedMeasure = true;
+      const descriptor = Object.getOwnPropertyDescriptor(context, "wordSpacing");
+      Object.defineProperty(context, "wordSpacing", {
+        ...descriptor,
+        get() {
+          return "0px";
+        },
+      });
+    },
+  });
+  await rejected(create, h);
+  assert.equal(h.calls.length, 1);
+  assert.equal(
+    reachedMeasure,
+    true,
+    "valid saved zero state must reach measurement before tampering",
+  );
+  h.assertSpacingRestored();
+});
+
+test("P8 runtime tracked spacing getter replaced after last call rejects at completion", async () => {
+  const create = await factory();
+  const h = trackedSpacingHarness({
+    flow(env) {
+      filtered(env);
+      env.context.save();
+      env.context.fillText("A", 0, 0);
+      env.context.restore();
+    },
+    beforeResolve({ context }) {
+      const descriptor = Object.getOwnPropertyDescriptor(context, "letterSpacing");
+      Object.defineProperty(context, "letterSpacing", {
+        ...descriptor,
+        get() {
+          return "0px";
+        },
+      });
+    },
+  });
+  await rejected(create, h);
+  assert.equal(h.calls.length, 1);
+  h.assertSpacingRestored();
+});
+
+test("P8 runtime tracked setter exception is preserved inside render and permanently latched", async () => {
+  const create = await factory();
+  const error = new Error("synthetic-native-spacing-error");
+  let caught, h;
+  h = trackedSpacingHarness({
+    flow(env) {
+      filtered(env);
+      const descriptor = Object.getOwnPropertyDescriptor(env.context, "letterSpacing");
+      h.spacingStates[0].setterError = error;
+      try {
+        descriptor.set.call(env.context, "0px");
+      } catch (problem) {
+        caught = problem;
+      }
+      h.spacingStates[0].setterError = null;
+      env.context.save();
+      env.context.fillText("A", 0, 0);
+      env.context.restore();
+    },
+  });
+  await rejected(create, h);
+  assert.equal(caught, error);
+  assert.equal(h.calls.length, 1);
+  h.assertSpacingRestored();
+});
+
+test("P8 runtime tracked accessor installation failure starts no renderer and restores", async () => {
+  const create = await factory();
+  const h = trackedSpacingHarness({
+    configureTracked(_context, state) {
+      state.preventExtensionsOnRead = true;
+    },
+  });
+  await rejected(create, h);
+  assert.equal(h.renderCount, 0);
+  assert.equal(h.calls.length, 0);
+  h.assertSpacingRestored();
+});
+
+test("P8 runtime tracked accessors survive pending abort until renderer settles then restore", async () => {
+  const create = await factory();
+  let release, entered, h;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise((resolve) => {
+    entered = resolve;
+  });
+  h = trackedSpacingHarness({
+    async flow(env) {
+      filtered(env);
+      env.context.save();
+      entered();
+      await gate;
+      env.context.restore();
+    },
+  });
+  const doc = create(h.ownerDocument);
+  const pending = doc.observePage(h.input);
+  const rejectedPending = assert.rejects(pending, { message: ERROR });
+  try {
+    await Promise.race([
+      started,
+      pending.then(() => {
+        throw new Error("unexpected early success");
+      }),
+    ]);
+    const before = Object.getOwnPropertyDescriptor(h.context, "letterSpacing");
+    assert.equal(typeof before?.get, "function");
+    h.controller.abort();
+    await Promise.resolve();
+    assert.deepEqual(Object.getOwnPropertyDescriptor(h.context, "letterSpacing"), before);
+    assert.equal(h.resetOrder.length, 0);
+  } finally {
+    release();
+    await rejectedPending;
+    doc.dispose();
+    h.assertRestored();
+    h.assertSpacingRestored();
+  }
+  assert.ok(h.cancelCount >= 1);
+  assert.equal(h.paintReads, 0);
+});
