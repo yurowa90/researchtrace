@@ -25,6 +25,14 @@ page[NameObject('/Contents')]=stream2
 writer2=PdfWriter(); writer2.add_page(page)
 writer2.add_metadata({'/Title':'TEST ONLY stroke modes from public synthetic embedded font'})
 with (root/'synthetic-glyph-stroke.pdf').open('wb') as f: writer2.write(f)
+# Nested rectangle clips plus a restored outer state, only public synthetic ABC.
+stream3=DecodedStreamObject()
+stream3.set_data(('0 0 0 rg 0 0 0 RG 0.33333 w\nq 40 780 260 160 re W n\nBT '+font+' 32 Tf 0 Tr 1 0 0 1 60 900 Tm (ABC) Tj ET\nq 50 810 220 80 re W* n\nBT '+font+' 32 Tf 2 Tr 1 0 0 1 60 840 Tm (ABC) Tj ET\nQ Q\nBT '+font+' 10 Tf 1 Tr 1 0 0 1 60 650 Tm (ABC) Tj ET\n').encode('ascii'))
+page[NameObject('/Contents')]=stream3
+writer3=PdfWriter(); writer3.add_page(page)
+writer3.add_metadata({'/Title':'TEST ONLY rectangular clips from public synthetic font'})
+with (root/'synthetic-glyph-clip.pdf').open('wb') as f: writer3.write(f)
+
 `;
 const result = spawnSync(process.env.TRACE_SYNTHETIC_PYTHON || "python3", ["-c", python], {
   cwd: root,

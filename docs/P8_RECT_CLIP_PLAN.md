@@ -34,7 +34,7 @@ fill/stroke 각각의 실제 ink bbox 전체가 현재 실제 clip과 viewport �
 
 constructor/mutator/clip/save/restore는 원래 this·인수·반환값·예외를 보존한다. 실패 latch가 native 호출을 생략하거나 중복시키지 않는다. 다른 receiver/추가 인수도 실패를 기록한 뒤 원래 호출을 그대로 위임한다.
 
-realm 단위 단일 lease와 객체·명령·clip·source/native stack 상한을 둔다. source 계획·native trace는 source 크기에 비례해야 하며 clips×glyphs 복사/검색을 만들지 않는다. 종료 시 descriptor 무결성을 검사하고 렌더 settle 후 global/prototype/context를 모두 복구한다. 부분 설치·취소·예외·복구 실패에서도 정리를 시도하고 성공 결과를 반환하지 않는다. canvas 해제는 관측 복구 뒤에 한다. clip 미선택 시 global Path2D를 변경하지 않는다.
+realm 단위 단일 lease와 객체·명령·clip·source/native stack 상한을 둔다. 구체 상한은 source200,000연산·source stack64·clip10,000개·추적 Path2D10,000개·객체별 정상 명령5개·native save stack128이다. 초과 뒤에도 이미 진입한 native 호출은 그대로 위임하되 결과를 거부한다. source 계획·native trace는 source 크기에 비례해야 하며 clips×glyphs 복사/검색을 만들지 않는다. 종료 시 descriptor 무결성을 검사하고 렌더 settle 후 global/prototype/context를 모두 복구한다. 부분 설치·취소·예외·복구 실패에서도 정리를 시도하고 성공 결과를 반환하지 않는다. canvas 해제는 관측 복구 뒤에 한다. clip 미선택 시 global Path2D를 변경하지 않는다.
 
 ## 필수 검증과 남은 범위
 

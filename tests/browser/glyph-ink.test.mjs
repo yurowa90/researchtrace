@@ -35,6 +35,7 @@ for (const name of [
   "synthetic-native-empty-liberal-2022.pdf",
   "synthetic-glyph-clamp.pdf",
   "synthetic-glyph-stroke.pdf",
+  "synthetic-glyph-clip.pdf",
 ])
   test(`P8 actual glyph observer preserves native PDF calls and pixels (${name})`, async () => {
     const page = await browser.newPage();
@@ -70,12 +71,16 @@ for (const name of [
         const pdfjs = await import("/trace-pdfjs/6.3.289/pdf.mjs");
         const assets = "/trace-pdfjs/6.3.289/";
         pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+        const clipPolicy =
+          pdfName === "synthetic-glyph-clip.pdf" ? "rectangular-end-path" : undefined;
+        const pathDescriptor = Object.getOwnPropertyDescriptor(window, "Path2D");
+        const pathPrototype = Path2D.prototype;
+        const pathMethods = Object.getOwnPropertyDescriptors(pathPrototype);
         const observer = createGlyphInkDocument(document);
         const data = new Uint8Array(
           await (await fetch("/tests/fixtures/record-extract/pdf/" + pdfName)).arrayBuffer(),
         );
-        const loading = pdfjs.getDocument({
-          data,
+        const loadConfig = {
           fontExtraProperties: true,
           isEvalSupported: false,
           verbosity: 0,
@@ -83,11 +88,15 @@ for (const name of [
           cMapUrl: assets + "cmaps/",
           cMapPacked: true,
           wasmUrl: assets + "wasm/",
-        });
+        };
+        const baselineLoading = clipPolicy
+          ? pdfjs.getDocument({ ...loadConfig, data: data.slice() })
+          : undefined;
+        const loading = pdfjs.getDocument({ ...loadConfig, data });
         const native = CanvasRenderingContext2D.prototype.fillText;
         const nativeStroke = CanvasRenderingContext2D.prototype.strokeText;
         const strokePolicy =
-          pdfName === "synthetic-glyph-stroke.pdf" ? "fill-and-stroke" : undefined;
+          pdfName === "synthetic-glyph-stroke.pdf" || clipPolicy ? "fill-and-stroke" : undefined;
         let phase = "baseline",
           calls = [],
           observedContext;
@@ -102,6 +111,7 @@ for (const name of [
         const results = [];
         try {
           const pdf = await loading.promise;
+          const baselinePdf = baselineLoading ? await baselineLoading.promise : undefined;
           for (let number = 1; number <= pdf.numPages; number++) {
             const sourcePage = await pdf.getPage(number);
             const operators = await sourcePage.getOperatorList();
@@ -119,6 +129,7 @@ for (const name of [
                 (ref) => new Promise((done) => sourcePage.commonObjs.get(ref, done)),
               ),
             );
+            const baselinePage = baselinePdf ? await baselinePdf.getPage(number) : sourcePage;
             const baseline = document.createElement("canvas");
             baseline.width = Math.ceil(viewport.width);
             baseline.height = Math.ceil(viewport.height);
@@ -128,13 +139,14 @@ for (const name of [
             calls = [];
             phase = "baseline";
             // No stale recordedBBoxes may be reused by the observed render.
-            await sourcePage.render({
+            await baselinePage.render({
               canvas: baseline,
               canvasContext: context,
               viewport,
               recordOperations: false,
             }).promise;
-            if (sourcePage.recordedBBoxes) throw new Error("BASELINE_CREATED_PAINT_PROOF");
+            if (baselinePage.recordedBBoxes || sourcePage.recordedBBoxes)
+              throw new Error("BASELINE_CREATED_PAINT_PROOF");
             const baselinePixels = context.getImageData(0, 0, baseline.width, baseline.height).data;
             const baselineCalls = calls.filter((call) => call.phase === "baseline");
             phase = "observed";
@@ -142,6 +154,7 @@ for (const name of [
               proofReads = 0;
             const output = await observer.observePage({
               supportedPaints: strokePolicy,
+              supportedClips: clipPolicy,
               operators: source,
               viewport,
               OPS: pdfjs.OPS,
@@ -210,6 +223,23 @@ for (const name of [
                 JSON.stringify(baselineCalls.map((c) => [c.kind, c.args])),
               pixelDifferences,
               proofReads,
+              pathRestored: (() => {
+                const now = Object.getOwnPropertyDescriptor(window, "Path2D");
+                const descriptorsEqual = (a, b) =>
+                  a &&
+                  b &&
+                  ["value", "get", "set", "writable", "configurable", "enumerable"].every(
+                    (key) => a[key] === b[key],
+                  );
+                const current = Object.getOwnPropertyDescriptors(pathPrototype);
+                return (
+                  descriptorsEqual(now, pathDescriptor) &&
+                  Reflect.ownKeys(current).length === Reflect.ownKeys(pathMethods).length &&
+                  Reflect.ownKeys(pathMethods).every((key) =>
+                    descriptorsEqual(current[key], pathMethods[key]),
+                  )
+                );
+              })(),
               methodsRestored:
                 !Object.hasOwn(observedContext, "fillText") &&
                 !Object.hasOwn(observedContext, "clip") &&
@@ -220,7 +250,7 @@ for (const name of [
                 observedContext.canvas.width === 0 && observedContext.canvas.height === 0,
             });
             // A real RenderTask is suspended/cancelled before its next paint.
-            if (number === 1) {
+            if (number === 1 && !clipPolicy) {
               for (const spacing of ["letterSpacing", "wordSpacing"]) {
                 let refusedContext,
                   forbiddenProof = 0,
@@ -229,6 +259,7 @@ for (const name of [
                 try {
                   await observer.observePage({
                     supportedPaints: strokePolicy,
+                    supportedClips: clipPolicy,
                     operators: source,
                     viewport,
                     OPS: pdfjs.OPS,
@@ -277,6 +308,7 @@ for (const name of [
               try {
                 await observer.observePage({
                   supportedPaints: strokePolicy,
+                  supportedClips: clipPolicy,
                   operators: source,
                   viewport,
                   OPS: pdfjs.OPS,
@@ -334,6 +366,7 @@ for (const name of [
           CanvasRenderingContext2D.prototype.strokeText = nativeStroke;
           observer.dispose();
           await loading.destroy();
+          await baselineLoading?.destroy();
         }
       }, name);
       assert.equal(rows.length, name.startsWith("synthetic-glyph-") ? 1 : 3);
@@ -345,6 +378,14 @@ for (const name of [
       for (const row of rows) {
         assert.ok(row.glyphs > 0);
         assert.equal(row.paintCount, row.baselineCalls);
+        if (name === "synthetic-glyph-clip.pdf") {
+          assert.equal(row.glyphs, 9);
+          assert.deepEqual(row.paintKinds, [
+            ...Array(3).fill("fill"),
+            ...Array.from({ length: 3 }, () => ["fill", "stroke"]).flat(),
+            ...Array(3).fill("stroke"),
+          ]);
+        }
         if (name === "synthetic-glyph-stroke.pdf") {
           assert.equal(row.glyphs, 9);
           assert.deepEqual(row.paintKinds, [
@@ -357,7 +398,13 @@ for (const name of [
         assert.equal(row.actualCalls, row.baselineCalls);
         assert.equal(row.pixelDifferences, 0);
         assert.equal(row.proofReads, 1);
-        for (const key of ["sameContext", "sameArguments", "methodsRestored", "canvasReleased"])
+        for (const key of [
+          "sameContext",
+          "sameArguments",
+          "methodsRestored",
+          "canvasReleased",
+          "pathRestored",
+        ])
           assert.equal(row[key], true, key);
       }
       assert.deepEqual(errors, []);
