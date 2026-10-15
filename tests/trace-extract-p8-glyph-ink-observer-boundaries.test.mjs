@@ -341,10 +341,13 @@ function fontBatch(count, byteLengths = []) {
   ];
   for (let index = 0; index < count; index++) {
     const reference = "F" + index;
-    map.set(reference, syntheticInkFont({
-      loadedName: "g_test_boundary_" + index,
-      data: syntheticInkFontBytes([32, 65, 66], byteLengths[index]),
-    }));
+    map.set(
+      reference,
+      syntheticInkFont({
+        loadedName: "g_test_boundary_" + index,
+        data: syntheticInkFontBytes([32, 65, 66], byteLengths[index]),
+      }),
+    );
     rows.push([OPS.setFont, [reference, 10]], [OPS.showText, [[noDraw()]]]);
   }
   return noDrawHarness({
@@ -354,7 +357,13 @@ function fontBatch(count, byteLengths = []) {
     onStart({ fonts, face }) {
       for (const font of map.values()) {
         if (font.loadedName === face.family) continue;
-        fonts.add({ family: font.loadedName, status: "loaded", style: "normal", weight: "normal", stretch: "normal" });
+        fonts.add({
+          family: font.loadedName,
+          status: "loaded",
+          style: "normal",
+          weight: "normal",
+          stretch: "normal",
+        });
       }
     },
     flow(env) {
@@ -367,7 +376,10 @@ function fontBatch(count, byteLengths = []) {
   });
 }
 
-for (const [count, accept] of [[64, true], [65, false]])
+for (const [count, accept] of [
+  [64, true],
+  [65, false],
+])
   test("P8 ink boundary distinct fonts " + count, async () => {
     const create = await factory();
     const h = fontBatch(count);
@@ -379,7 +391,11 @@ const MIB = 1024 * 1024;
 const minimumFontBytes = syntheticInkFontBytes().byteLength;
 for (const [label, lengths, accept] of [
   ["32MiB exact", Array(8).fill(4 * MIB), true],
-  ["32MiB plus one byte", [...Array(7).fill(4 * MIB), 4 * MIB - minimumFontBytes + 1, minimumFontBytes], false],
+  [
+    "32MiB plus one byte",
+    [...Array(7).fill(4 * MIB), 4 * MIB - minimumFontBytes + 1, minimumFontBytes],
+    false,
+  ],
   ["nine 4MiB fonts", Array(9).fill(4 * MIB), false],
 ])
   test("P8 ink boundary cumulative font bytes " + label, async () => {
@@ -392,10 +408,16 @@ for (const [label, lengths, accept] of [
 function unrelatedFaces(count) {
   return Array.from({ length: count }, (_, i) => ({
     family: "unrelated_boundary_" + i,
-    status: "loaded", style: "normal", weight: "normal", stretch: "normal",
+    status: "loaded",
+    style: "normal",
+    weight: "normal",
+    stretch: "normal",
   }));
 }
-for (const [count, accept] of [[2048, true], [2049, false]])
+for (const [count, accept] of [
+  [2048, true],
+  [2049, false],
+])
   test("P8 ink boundary current FontFaceSet includes document face " + count, async () => {
     const create = await factory();
     // The real document face is added during render, after the constructor snapshot.
@@ -416,14 +438,23 @@ test("P8 ink boundary FontFaceSet grows past cap after final measured call", asy
   const h = harness({
     preexisting: unrelatedFaces(2047),
     beforeResolve({ fonts }) {
-      fonts.add({ family: "late_boundary_face", status: "loaded", style: "normal", weight: "normal", stretch: "normal" });
+      fonts.add({
+        family: "late_boundary_face",
+        status: "loaded",
+        style: "normal",
+        weight: "normal",
+        stretch: "normal",
+      });
     },
   });
   await rejected(create, h);
   assert.equal(h.calls.length, 1);
 });
 
-for (const [count, accept] of [[200_000, true], [200_001, false]])
+for (const [count, accept] of [
+  [200_000, true],
+  [200_001, false],
+])
   test("P8 ink boundary source operators " + count, async () => {
     const create = await factory();
     const rows = noDrawRows();
@@ -433,7 +464,10 @@ for (const [count, accept] of [[200_000, true], [200_001, false]])
     else await rejected(create, h);
   });
 
-for (const [count, accept] of [[50_000, true], [50_001, false]])
+for (const [count, accept] of [
+  [50_000, true],
+  [50_001, false],
+])
   test("P8 ink boundary raw glyph limit counts zero kerning " + count, async () => {
     const create = await factory();
     const raw = [noDraw(), ...Array(count - 1).fill(0)];
@@ -442,15 +476,24 @@ for (const [count, accept] of [[50_000, true], [50_001, false]])
     else await rejected(create, h);
   });
 
-for (const [count, accept] of [[50_000, true], [50_001, false]])
-  test("P8 ink boundary Unicode character budget is independent of source glyph count " + count, async () => {
-    const create = await factory();
-    const h = noDrawHarness({ rows: noDrawRows([{ ...noDraw(), unicode: " ".repeat(count) }]) });
-    if (accept) assert.deepEqual(await observe(create, h), { layoutItems: [], glyphs: [] });
-    else await rejected(create, h);
-  });
+for (const [count, accept] of [
+  [50_000, true],
+  [50_001, false],
+])
+  test(
+    "P8 ink boundary Unicode character budget is independent of source glyph count " + count,
+    async () => {
+      const create = await factory();
+      const h = noDrawHarness({ rows: noDrawRows([{ ...noDraw(), unicode: " ".repeat(count) }]) });
+      if (accept) assert.deepEqual(await observe(create, h), { layoutItems: [], glyphs: [] });
+      else await rejected(create, h);
+    },
+  );
 
-for (const [count, accept] of [[50_000, true], [50_001, false]])
+for (const [count, accept] of [
+  [50_000, true],
+  [50_001, false],
+])
   test("P8 ink boundary all no-draw source events " + count, async () => {
     const create = await factory();
     const h = noDrawHarness({ rows: noDrawRows(Array.from({ length: count }, noDraw)) });
@@ -459,9 +502,36 @@ for (const [count, accept] of [[50_000, true], [50_001, false]])
   });
 
 for (const [label, rows, mutate, draw] of [
-  ["same object unicode/fontChar replacement", defaultRows(), (g) => { g.unicode = "B"; g.fontChar = "B"; }, "B"],
-  ["fill becomes no-draw", defaultRows(), (g) => { g.unicode = " "; g.fontChar = ""; g.isInFont = false; }, null],
-  ["no-draw becomes fill", noDrawRows(), (g) => { g.unicode = "A"; g.fontChar = "A"; g.isInFont = true; g.width = 500; }, "A"],
+  [
+    "same object unicode/fontChar replacement",
+    defaultRows(),
+    (g) => {
+      g.unicode = "B";
+      g.fontChar = "B";
+    },
+    "B",
+  ],
+  [
+    "fill becomes no-draw",
+    defaultRows(),
+    (g) => {
+      g.unicode = " ";
+      g.fontChar = "";
+      g.isInFont = false;
+    },
+    null,
+  ],
+  [
+    "no-draw becomes fill",
+    noDrawRows(),
+    (g) => {
+      g.unicode = "A";
+      g.fontChar = "A";
+      g.isInFont = true;
+      g.width = 500;
+    },
+    "A",
+  ],
 ])
   test("P8 ink boundary source in-place mutation " + label, async () => {
     const create = await factory();
@@ -480,9 +550,30 @@ for (const [label, rows, mutate, draw] of [
 
 for (const [label, options] of [
   ["missing face", { omitFace: true }],
-  ["duplicate face", { onStart({ fonts, face }) { fonts.add({ ...face }); } }],
-  ["loading face", { onStart({ face }) { face.status = "loading"; } }],
-  ["face removed before resolve", { beforeResolve({ fonts, face }) { fonts.delete(face); } }],
+  [
+    "duplicate face",
+    {
+      onStart({ fonts, face }) {
+        fonts.add({ ...face });
+      },
+    },
+  ],
+  [
+    "loading face",
+    {
+      onStart({ face }) {
+        face.status = "loading";
+      },
+    },
+  ],
+  [
+    "face removed before resolve",
+    {
+      beforeResolve({ fonts, face }) {
+        fonts.delete(face);
+      },
+    },
+  ],
   ["missingFile font", { font: syntheticInkFont({ missingFile: true }) }],
 ])
   test("P8 ink boundary no-draw-only still rejects " + label, async () => {
@@ -493,8 +584,16 @@ for (const [label, options] of [
 test("P8 ink boundary no-draw source cannot gain an actual whitespace call", async () => {
   const create = await factory();
   const h = noDrawHarness({
-    metrics: { actualBoundingBoxLeft: 0, actualBoundingBoxRight: 0, actualBoundingBoxAscent: 0, actualBoundingBoxDescent: 0 },
-    flow(env) { filtered(env); env.context.fillText(" ", 0, 0); },
+    metrics: {
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: 0,
+      actualBoundingBoxAscent: 0,
+      actualBoundingBoxDescent: 0,
+    },
+    flow(env) {
+      filtered(env);
+      env.context.fillText(" ", 0, 0);
+    },
   });
   await rejected(create, h);
 });
@@ -505,59 +604,103 @@ test("P8 ink boundary included whitespace requires its actual zero-ink call", as
   await rejected(create, h);
 });
 
-for (const [property, value] of [["style", "italic"], ["weight", "700"], ["stretch", "condensed"]])
+for (const [property, value] of [
+  ["style", "italic"],
+  ["weight", "700"],
+  ["stretch", "condensed"],
+])
   for (const noDrawOnly of [false, true])
     test("P8 ink boundary actual face " + property + " rejects, noDraw=" + noDrawOnly, async () => {
       const create = await factory();
-      const options = { onStart({ face }) { face[property] = value; } };
+      const options = {
+        onStart({ face }) {
+          face[property] = value;
+        },
+      };
       await rejected(create, noDrawOnly ? noDrawHarness(options) : harness(options));
     });
 
 for (const prefix of ["italic ", "bold ", "oblique "])
   test("P8 ink boundary actual ctx.font style " + prefix.trim(), async () => {
     const create = await factory();
-    const h = harness({ configureContext(context) { context.font = prefix + '16px "g_test_ink_F", sans-serif'; } });
+    const h = harness({
+      configureContext(context) {
+        context.font = prefix + '16px "g_test_ink_F", sans-serif';
+      },
+    });
     await rejected(create, h);
   });
 
 test("P8 ink boundary final source index cannot be silently omitted", async () => {
   const create = await factory();
   const rows = [...defaultRows(), [OPS.endText, null]];
-  const h = harness({ rows, flow(env) { for (let i = 0; i < 4; i++) env.filter(i); env.context.fillText("A", 0, 0); } });
+  const h = harness({
+    rows,
+    flow(env) {
+      for (let i = 0; i < 4; i++) env.filter(i);
+      env.context.fillText("A", 0, 0);
+    },
+  });
   await rejected(create, h);
 });
 
 for (const cancelThrows of [false, true])
-  test("P8 ink boundary cancellation waits for renderer settlement; cancelThrows=" + cancelThrows, async () => {
-    const create = await factory();
-    let release, entered;
-    const gate = new Promise((resolve) => { release = resolve; });
-    const started = new Promise((resolve) => { entered = resolve; });
-    const h = harness({
-      async flow(env) { filtered(env); entered(); await gate; },
-      onCancel() { if (cancelThrows) throw new Error("synthetic-cancel-detail"); },
-    });
-    const doc = create(h.ownerDocument);
-    const pending = doc.observePage(h.input);
-    const rejection = assert.rejects(pending, { message: ERROR });
-    try {
-      await Promise.race([started, pending.then(() => { throw new Error("unexpected early success"); })]);
-      const wrapped = h.context.fillText;
-      const descriptor = Object.getOwnPropertyDescriptor(h.context, "fillText");
-      assert.ok(descriptor, "actual context wrapper installed before render");
-      if (cancelThrows) assert.doesNotThrow(() => doc.dispose(), "cancel exception cannot escape or skip cleanup");
-      else h.controller.abort();
-      await Promise.resolve();
-      await Promise.resolve();
-      assert.equal(h.context.fillText, wrapped, "wrapper must remain until render promise settles");
-      assert.equal(h.resetOrder.length, 0, "canvas must not reset during pending renderer");
+  test(
+    "P8 ink boundary cancellation waits for renderer settlement; cancelThrows=" + cancelThrows,
+    async () => {
+      const create = await factory();
+      let release, entered;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      const started = new Promise((resolve) => {
+        entered = resolve;
+      });
+      const h = harness({
+        async flow(env) {
+          filtered(env);
+          entered();
+          await gate;
+        },
+        onCancel() {
+          if (cancelThrows) throw new Error("synthetic-cancel-detail");
+        },
+      });
+      const doc = create(h.ownerDocument);
+      const pending = doc.observePage(h.input);
+      const rejection = assert.rejects(pending, { message: ERROR });
+      try {
+        await Promise.race([
+          started,
+          pending.then(() => {
+            throw new Error("unexpected early success");
+          }),
+        ]);
+        const wrapped = h.context.fillText;
+        const descriptor = Object.getOwnPropertyDescriptor(h.context, "fillText");
+        assert.ok(descriptor, "actual context wrapper installed before render");
+        if (cancelThrows)
+          assert.doesNotThrow(
+            () => doc.dispose(),
+            "cancel exception cannot escape or skip cleanup",
+          );
+        else h.controller.abort();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.equal(
+          h.context.fillText,
+          wrapped,
+          "wrapper must remain until render promise settles",
+        );
+        assert.equal(h.resetOrder.length, 0, "canvas must not reset during pending renderer");
+        assert.equal(h.paintReads, 0);
+      } finally {
+        release();
+        await rejection;
+        doc.dispose();
+        h.assertRestored();
+      }
+      assert.ok(h.cancelCount >= 1);
       assert.equal(h.paintReads, 0);
-    } finally {
-      release();
-      await rejection;
-      doc.dispose();
-      h.assertRestored();
-    }
-    assert.ok(h.cancelCount >= 1);
-    assert.equal(h.paintReads, 0);
-  });
+    },
+  );
