@@ -34,6 +34,8 @@ after(async () => {
 for (const [name, native, curriculum] of [
   ["synthetic-native-2022.pdf", true, 2022],
   ["synthetic-native-empty-liberal-2022.pdf", true, 2022],
+  ["synthetic-native-ink-gap.pdf", true, 2022],
+  ["synthetic-native-ink-cover.pdf", true, 2022],
   ["synthetic-2015.pdf", false, 2015],
   ["synthetic-2022.pdf", false, 2022],
 ]) {
@@ -160,7 +162,15 @@ for (const [name, native, curriculum] of [
         Array.from({ length: value.pages }, (_, i) => i + 1),
         "one render per page; no pre-observation render",
       );
-      if (native) {
+      if (name.includes("ink-cover")) {
+        assert.ok(
+          value.result.issues.some(
+            (issue) => issue.code === "UNSUPPORTED_CONTENT" && issue.severity === "blocking",
+          ),
+        );
+        assert.equal(value.result.data.grades.length, 0);
+        assert.equal(value.result.data.activities.length, 0);
+      } else if (native) {
         assert.deepEqual(
           value.result.data.grades.map((row) => row.rawScore),
           name.includes("empty") ? [90, 82, null] : [90, 82, null, null],
@@ -179,3 +189,81 @@ for (const [name, native, curriculum] of [
     }
   });
 }
+
+test("public ink-gap fixture keeps native pixels while cover fixture changes them", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== new URL(origin).origin) return route.abort();
+      if (url.pathname === "/")
+        return route.fulfill({
+          contentType: "text/html",
+          body: "<!doctype html><title>Public fixture pixel oracle</title>",
+        });
+      return ["/trace-pdfjs/6.3.289/", "/tests/fixtures/record-extract/pdf/"].some((prefix) =>
+        url.pathname.startsWith(prefix),
+      )
+        ? route.continue()
+        : route.abort();
+    });
+    await page.goto(origin);
+    const value = await page.evaluate(async () => {
+      const assets = "/trace-pdfjs/6.3.289/",
+        pdfjs = await import(assets + "pdf.mjs");
+      pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+      const pixels = [],
+        texts = [];
+      for (const name of [
+        "synthetic-native-2022.pdf",
+        "synthetic-native-ink-gap.pdf",
+        "synthetic-native-ink-cover.pdf",
+      ]) {
+        const data = new Uint8Array(
+          await (await fetch("/tests/fixtures/record-extract/pdf/" + name)).arrayBuffer(),
+        );
+        const loading = pdfjs.getDocument({
+          data,
+          verbosity: 0,
+          isEvalSupported: false,
+          cMapUrl: assets + "cmaps/",
+          cMapPacked: true,
+          standardFontDataUrl: assets + "standard_fonts/",
+          wasmUrl: assets + "wasm/",
+        });
+        const canvas = document.createElement("canvas");
+        try {
+          const pdf = await loading.promise,
+            sourcePage = await pdf.getPage(2),
+            viewport = sourcePage.getViewport({ scale: 1 });
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const context = canvas.getContext("2d");
+          await sourcePage.render({ canvas, canvasContext: context, viewport }).promise;
+          pixels.push(context.getImageData(0, 0, canvas.width, canvas.height).data);
+          texts.push(
+            (await sourcePage.getTextContent()).items
+              .filter((i) => "str" in i)
+              .map((i) => i.str)
+              .join(""),
+          );
+        } finally {
+          canvas.width = 0;
+          canvas.height = 0;
+          await loading.destroy();
+        }
+      }
+      const differences = pixels
+        .slice(1)
+        .map((image) =>
+          image.reduce((count, channel, i) => count + Number(channel !== pixels[0][i]), 0),
+        );
+      return { differences, sameText: texts.every((text) => text === texts[0]) };
+    });
+    assert.equal(value.sameText, true, "opaque paint changes no selectable text");
+    assert.equal(value.differences[0], 0, "gap rectangle conceals no native rendered glyph ink");
+    assert.ok(value.differences[1] > 0, "cover rectangle actually changes rendered text pixels");
+  } finally {
+    await page.close();
+  }
+});

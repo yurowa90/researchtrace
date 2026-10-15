@@ -59,3 +59,7 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 `pdf/synthetic-glyph-clip.pdf`는 같은 공개 가상 폰트와 ABC 세 줄에 nonzero/evenodd 중첩 직사각형 clip 및 q/Q 복원을 더한1쪽 자료다. source font32/32/10, mode0/2/1을 사용하며9glyph/12paint를 검사한다. 같은 생성기가 만들고 실제 학생 자료를 사용하지 않는다. 브라우저 baseline은 별도 PDF 문서로 읽어 서로 다른 intent/cache의 Path2D를 같은 객체로 오인하지 않는다. 구현 전 기존4개 PASS·신규clip1개 RED를 확인했으며 clip 지원 완료가 아니다.
 
 `pdf/synthetic-glyph-dash-state.pdf`는 같은 공개 합성 폰트와 ABC 세 줄에 점선 그림, 점선 상태의 fill 문자, solid로 복원한 mode2 문자와 q/Q 뒤 mode1 문자를 포함한1쪽 자료다. 본문은9glyph/12paint이며 실제 학생 자료를 사용하지 않는다. 같은 생성기로 만들고 실제 Chromium에서 호출·인수·픽셀 보존을 비교한다. 구현 전 기존5개 PASS·신규dash1개 RED를 확인했다.
+
+## P8 실제 빈 공간과 가림의 native 대조 PDF
+
+`pdf/synthetic-native-ink-gap.pdf`와 `pdf/synthetic-native-ink-cover.pdf`는 공개 native2022 합성 원본의 둘째 쪽에 흰색 사각형 하나만 추가한다. 선택 가능한 텍스트·성적·출결은 바꾸지 않는다. gap은 가상 세특 제목의 공백 안, cover는 첫 가상 과목 글자 위에 둔다. 일반 pinned renderer의 픽셀 비교에서 gap은 원본과 동일하고 cover는 픽셀이 달라지는 것을 별도 확인한다. 생성기 `scripts/generate-synthetic-native-ink-cases.mjs`는 기존 합성 PDF의 실제 Tf/Tz 상태와 subset 폭·ToUnicode만 사용하며 외부 폰트·학생 자료를 읽지 않는다. 독립 픽셀 oracle은 첫 좌표의 가림을 발견해 수정한 뒤 통과했다. closed reader와 가림 소비 성공을 의미하지는 않는다.
