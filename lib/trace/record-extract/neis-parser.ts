@@ -1191,12 +1191,15 @@ export function parseNativeRecord(
           continue;
         }
         const row = matched as RuledCell[];
+        const remarkColumn = row.length - 1;
         const selections =
-          linesForPage(subjectCell.page, subjectCell.items).length > 1
+          linesForPage(subjectCell.page, subjectCell.items).length > 1 ||
+          linesForPage(row[remarkColumn].page, row[remarkColumn].items).length > 1
             ? logicalCourseRows(
                 row,
                 kind === "career" || (kind === "main" && context.curriculum === 2022) ? 6 : -1,
                 kind === "main" || kind === "career" ? [3, 5] : [3, 4],
+                remarkColumn,
               )
             : [row.map((owner) => ({ owner, items: owner.items }))];
         if (!selections) {

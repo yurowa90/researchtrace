@@ -82,6 +82,7 @@ const alignedGroup = (page: number, items: readonly TextItem[], anchor: readonly
 function legacyCourseRows(
   owners: readonly RuledCell[],
   distributionColumn: number,
+  remarkColumn?: number,
 ): RuledSelection[][] | null {
   const subject = owners[2];
   const subjects = linesForPage(subject.page, subject.items);
@@ -124,6 +125,10 @@ function legacyCourseRows(
       selections[2].items.length !== anchor.items.length ||
       selections.some((selection, column) => {
         if (column === 1) return !alignedGroup(subject.page, selection.items, anchor.items);
+        if (column === remarkColumn)
+          return (
+            selection.items.length > 0 && !alignedGroup(subject.page, selection.items, anchor.items)
+          );
         if (column === 0 || column === distributionColumn || !selection.items.length) return false;
         const all = [...anchor.items, ...selection.items];
         return (
@@ -154,6 +159,7 @@ function anchoredCourseRows(
   owners: readonly RuledCell[],
   distributionColumn: number,
   anchorColumns: readonly [number, number],
+  remarkColumn?: number,
 ): RuledSelection[][] | null {
   if (
     anchorColumns.length !== 2 ||
@@ -226,6 +232,8 @@ function anchoredCourseRows(
       selections.some((selection, column) => {
         if (column === 1 || column === 2)
           return !alignedGroup(subject.page, selection.items, anchor);
+        if (column === remarkColumn)
+          return selection.items.length > 0 && !alignedGroup(subject.page, selection.items, anchor);
         if (column === 0 || column === distributionColumn || !selection.items.length) return false;
         return !singleLine(selection.items) || !aligned(selection.items, anchor);
       }) ||
@@ -258,7 +266,17 @@ export function logicalCourseRows(
   owners: readonly RuledCell[],
   distributionColumn: number,
   anchorColumns?: readonly [number, number],
+  remarkColumn?: number,
 ): RuledSelection[][] | null {
+  if (
+    remarkColumn !== undefined &&
+    (!Number.isInteger(remarkColumn) ||
+      remarkColumn < 3 ||
+      remarkColumn !== owners.length - 1 ||
+      remarkColumn === distributionColumn ||
+      anchorColumns?.includes(remarkColumn))
+  )
+    return null;
   if (owners.length < 4 || !singleLine(owners[0].items)) return null;
   const subject = owners[2];
   const items = owners.flatMap((owner) => owner.items);
@@ -274,9 +292,9 @@ export function logicalCourseRows(
     )
   )
     return null;
-  const legacy = legacyCourseRows(owners, distributionColumn);
+  const legacy = legacyCourseRows(owners, distributionColumn, remarkColumn);
   if (!anchorColumns) return legacy;
-  const anchored = anchoredCourseRows(owners, distributionColumn, anchorColumns);
+  const anchored = anchoredCourseRows(owners, distributionColumn, anchorColumns, remarkColumn);
   if (!anchored) return null;
   if (
     legacy &&
