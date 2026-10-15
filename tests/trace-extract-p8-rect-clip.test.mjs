@@ -132,7 +132,8 @@ function harness(options = {}) {
     pathCalls = [],
     returns = [],
     caught = [],
-    contexts = [];
+    contexts = [],
+    cleanupEvents = [];
   let renderCount = 0,
     cancelCount = 0,
     settled = false;
@@ -163,8 +164,29 @@ function harness(options = {}) {
       configurable: false,
       writable: false,
     });
-  const realm = options.realm ?? { Path2D: NativePath },
-    OriginalPath = realm.Path2D;
+  const realmTarget = options.realm ?? { Path2D: NativePath },
+    OriginalPath = realmTarget.Path2D;
+  const restoreFault = {
+    installed: false,
+    blocked: 0,
+    error: new Error("SYNTHETIC_GLOBAL_PATH_RESTORE_FAILURE"),
+  };
+  // Fault only restoration of the original constructor, never installation or render.
+  const realm = options.failGlobalRestore
+    ? new Proxy(realmTarget, {
+        defineProperty(target, name, descriptor) {
+          if (name === "Path2D" && descriptor.value === OriginalPath && restoreFault.installed) {
+            restoreFault.blocked++;
+            cleanupEvents.push({ kind: "global-restore-failed" });
+            throw restoreFault.error;
+          }
+          const success = Reflect.defineProperty(target, name, descriptor);
+          if (success && name === "Path2D" && descriptor.value !== OriginalPath)
+            restoreFault.installed = true;
+          return success;
+        },
+      })
+    : realmTarget;
   const pathDescriptors = descriptors(OriginalPath.prototype, MUTATORS);
   const globalDescriptor = Object.getOwnPropertyDescriptor(realm, "Path2D");
   const proto = {
@@ -260,9 +282,13 @@ function harness(options = {}) {
             return value;
           },
           set(next) {
-            if (next === 0 && renderCount) {
-              assert.equal(settled, true, "settle before bitmap release");
-              assertRestored();
+            if (next === 0 && (renderCount || options.failGlobalRestore)) {
+              if (renderCount) assert.equal(settled, true, "settle before bitmap release");
+              if (options.failGlobalRestore) {
+                // Only these fault-injection cases waive the impossible global restore.
+                assertRecoverableRestored();
+                cleanupEvents.push({ kind: "bitmap-reset", axis, settled, renderCount });
+              } else assertRestored();
             }
             value = next;
           },
@@ -339,6 +365,10 @@ function harness(options = {}) {
   }
   function assertRestored() {
     assertPathRestored();
+    assertRecoverableRestored();
+  }
+  function assertRecoverableRestored() {
+    assert.deepEqual(descriptors(OriginalPath.prototype, MUTATORS), pathDescriptors);
     for (const context of contexts)
       assert.deepEqual(descriptors(context, METHODS), context.savedDescriptors);
   }
@@ -356,6 +386,14 @@ function harness(options = {}) {
     actions,
     assertPathRestored,
     assertRestored,
+    assertRecoverableRestored,
+    restoreFault,
+    cleanupEvents,
+    restoreGlobalForLeaseProbe() {
+      // Restore the native constructor externally so a subsequent rejection cannot
+      // be attributed merely to the poisoned constructor instead of the realm lease.
+      Object.defineProperty(realmTarget, "Path2D", globalDescriptor);
+    },
     get renderCount() {
       return renderCount;
     },
@@ -950,4 +988,81 @@ test("rect clip realm lease rejects simultaneous observation and allows later re
     }
   }
   await observe(harness({ realm: first.realm }));
+});
+
+function assertGlobalRestoreFailureReleasedBitmap(h, expectedRenderCount) {
+  assert.equal(h.renderCount, expectedRenderCount);
+  assert.equal(h.restoreFault.installed, true, "constructor instrumentation was installed");
+  assert.ok(
+    h.restoreFault.blocked > 0,
+    "the Proxy actually threw during original constructor restoration",
+  );
+  assert.notEqual(
+    h.realm.Path2D,
+    h.OriginalPath,
+    "the injected restoration failure remains observable",
+  );
+  assert.equal(h.contexts.length, 1);
+  assert.equal(h.contexts[0].canvas.width, 0, "release the bitmap even when restoration fails");
+  assert.equal(h.contexts[0].canvas.height, 0, "release both bitmap dimensions");
+  h.assertRecoverableRestored();
+  const failedAt = h.cleanupEvents.findIndex((event) => event.kind === "global-restore-failed");
+  const resets = h.cleanupEvents.filter((event) => event.kind === "bitmap-reset");
+  assert.deepEqual(
+    resets.map((event) => event.axis),
+    ["width", "height"],
+  );
+  for (const event of resets) {
+    assert.ok(
+      h.cleanupEvents.indexOf(event) > failedAt,
+      "attempt global restoration before bitmap release",
+    );
+    assert.equal(event.renderCount, expectedRenderCount);
+    assert.equal(event.settled, expectedRenderCount === 1);
+  }
+}
+
+test("rect clip successful render still releases bitmap when global restoration throws and retains lease", async () => {
+  const h = harness({ failGlobalRestore: true, ownMethods: true });
+  const document = createGlyphInkDocument(h.ownerDocument);
+  try {
+    // Do not use observe(): its normal assertRestored intentionally cannot pass here.
+    await assert.rejects(document.observePage(h.input), (error) => error.message === ERROR);
+    assert.deepEqual(
+      h.nativeCalls.map((call) => call.kind),
+      ["clip", "fillText"],
+    );
+    assert.deepEqual(h.returns, [TOKEN, [TOKEN]], "the render itself finished normally");
+    assertGlobalRestoreFailureReleasedBitmap(h, 1);
+  } finally {
+    document.dispose();
+  }
+
+  h.restoreGlobalForLeaseProbe();
+  h.assertRestored();
+  const next = harness({ realm: h.realm });
+  const other = createGlyphInkDocument(next.ownerDocument);
+  try {
+    await assert.rejects(other.observePage(next.input), (error) => error.message === ERROR);
+    assert.equal(
+      next.renderCount,
+      0,
+      "failed cleanup must retain the realm lease even after external constructor repair",
+    );
+    assert.equal(h.realm.Path2D, h.OriginalPath);
+  } finally {
+    other.dispose();
+  }
+});
+
+test("rect clip partial installation releases bitmap when global restoration also throws", async () => {
+  const h = harness({ failGlobalRestore: true, frozenMethod: "lineTo", ownMethods: true });
+  const document = createGlyphInkDocument(h.ownerDocument);
+  try {
+    await assert.rejects(document.observePage(h.input), (error) => error.message === ERROR);
+    assert.deepEqual(h.nativeCalls, [], "partial installation must not invoke rendering");
+    assertGlobalRestoreFailureReleasedBitmap(h, 0);
+  } finally {
+    document.dispose();
+  }
 });
