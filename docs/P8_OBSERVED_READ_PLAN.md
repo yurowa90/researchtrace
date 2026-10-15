@@ -41,3 +41,11 @@ source graphics paints·hazards·images와 hidden text 차단은 유지한다. a
 sidecar의 `hasOccludedGlyph(protectedBoxes)`는 페이지당 호출 시도 1회만 허용하고 빈/실패 입력도 회수를 소비한다. reader 내부에서 보호 영역 index를 만들며 4개/page·160개/doc와 기존 공통100,000 query·공유 geometry budget을 적용한다. glyph/order/bbox를 합치거나 첫 paint만 남기지 않는다. strict positive 교차를 사용하고 plain fixture 기존 경로는 유지한다. caller textInk·mixed/stale/누락 집합·관측 실패를 legacy로 재시도하지 않는다.
 
 공개 실제 브라우저 선 회귀에서 native 원본/빈 표/canonical/실제 glyph cover 차단/픽셀 oracle은 통과하고 gap fixture는 grade[]로 RED다. gap은 원본 픽셀과 동일하고 cover는 실제 픽셀이 다르다는 별도 oracle을 통과했다. mode2 stroke-only·두 번째 glyph 가림·정확 경계/극소 교차·빈 셀 ink 침범·단일 query 재호출 및 공유 예산의 추가 회귀를 통합 검토에 포함한다. 이 계약은 학교 UI나 실제25건 대조 완료를 뜻하지 않는다.
+
+## 학교 read 연결 · 선 경계
+
+`browser.ts`의 권한 fetch·same-origin/no-store·1MB 미만·크기/magic/SHA-256·40쪽·60초·암호·미리보기 경계는 유지한다. observer factory는 getDocument 이전에 생성하고 fontExtraProperties를 켠다. 기존 페이지 수집/parse 중복은 reader로 대체하되 실패 시 legacy 재시도하지 않는다. 추출 성공 뒤 PDF는 미리보기용으로 유지한다.
+
+정리는 abort → reader 및 preview 정리/settle → loadingTask.destroy 순서로 한다. outer read.catch가 destroy를 기다리므로 destroy는 outer read promise를 다시 기다리지 않는다. idempotent closing promise와 최초 stopReason을 유지한다. getPage/getOperatorList/getTextContent의 미응답 취소와 read/parse 고정 오류 구분은 독립 선 회귀로 검증 후 보완한다. 원본 예외 메시지는 UI에 전달하지 않는다.
+
+UI는 이전 세션 정리 뒤 새 세션을 만들고 비동기 권한/결과/catch/finally마다 요청/세션 신원을 확인한다. close→새 mount 재열기는 module 또는 상위 disposal barrier로 이전 정리와 직렬화한다. 기존 관리자/학생/명부 판본 검증과 확인 전 저장 금지·자동 POST 없음은 유지한다.
