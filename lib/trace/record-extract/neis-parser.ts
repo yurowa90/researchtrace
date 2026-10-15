@@ -942,6 +942,8 @@ export function parseNativeRecord(
     ...individualHeaders,
     ...gradeHeaders.map((cell) => ({ page: cell.page, y: cell.y0 })),
   ];
+  // Table kind is parser-local evidence, never an added GradeRow/DTO field.
+  const gradeKinds = new WeakMap<GradeRow, ReturnType<typeof gradeKindAt>>();
   function extractGrades() {
     type GradeGroup = {
       grade: number;
@@ -1366,7 +1368,7 @@ export function parseNativeRecord(
           issue("AMBIGUOUS_ROW");
           continue;
         }
-        result.data.grades.push({
+        const row: GradeRow = {
           id: `native_grade_${++serial}`,
           grade,
           semester: semester.value,
@@ -1407,7 +1409,9 @@ export function parseNativeRecord(
             enrollmentCount: enrollment.state,
             achievementDistribution: distributionRaw ? "value" : "not-applicable",
           },
-        });
+        };
+        gradeKinds.set(row, kind);
+        result.data.grades.push(row);
         if (scale.warning) issue("ROW_SCALE_EXCEPTION", "warning", path, refs);
       }
       if (totals.length) {
@@ -1564,19 +1568,62 @@ export function parseNativeRecord(
             result.data.grades.filter((row) => row.grade === grade).map((row) => row.subject),
           ),
         ].sort((a, b) => b.length - a.length);
-        const subject = subjects.find(
+        let subject = subjects.find(
           (name) => title.startsWith(`${name}:`) || title.startsWith(`${name} :`),
         );
+        const semester = semesterMarker ? Number(semesterMarker[1]) : null;
+        let jointRows: GradeRow[] | null = null;
+        if (!subject) {
+          // Check the separator before NFC: U+0387 would otherwise become U+00B7.
+          // Keep component whitespace exact instead of normalizing it into membership.
+          const colon = raw.search(/[:\uFF1A\u2236\uFE55]/u);
+          const rawSemester = /^\(?([12])학기\)?\s*/u.exec(raw);
+          const rawTitle = raw.slice(rawSemester?.[0].length ?? 0, colon).trim();
+          const parts = rawTitle.split("\u00B7");
+          if (
+            colon >= 0 &&
+            parts.length === 2 &&
+            parts.every((part) => part && !/^\s|\s$/u.test(part))
+          ) {
+            const names = parts.map((part) => part.normalize("NFC"));
+            if (names.every((name) => subjects.includes(name))) {
+              jointRows = result.data.grades.filter(
+                (row) =>
+                  row.grade === grade &&
+                  names.includes(row.subject) &&
+                  (semester === null || row.semester === semester),
+              );
+              const kinds = jointRows.map((row) => gradeKinds.get(row));
+              subject = names.join("\u00B7");
+              if (
+                names[0] === names[1] ||
+                rawTitle.length > 120 ||
+                subject.length > 120 ||
+                names.some((name) => !jointRows!.some((row) => row.subject === name)) ||
+                new Set(jointRows.map((row) => row.subjectGroup)).size !== 1 ||
+                kinds.includes(undefined) ||
+                new Set(kinds).size !== 1
+              ) {
+                if (pending) issue("CONTINUATION_AMBIGUOUS");
+                pending = null;
+                narrative = null;
+                issue("SUBJECT_AMBIGUOUS");
+                continue;
+              }
+            }
+          }
+        }
         if (subject) {
           if (pending) issue("CONTINUATION_AMBIGUOUS");
           pending = null;
-          const semester = semesterMarker ? Number(semesterMarker[1]) : null;
-          const matched = result.data.grades.filter(
-            (row) =>
-              row.grade === grade &&
-              row.subject === subject &&
-              (semester === null || row.semester === semester),
-          );
+          const matched =
+            jointRows ??
+            result.data.grades.filter(
+              (row) =>
+                row.grade === grade &&
+                row.subject === subject &&
+                (semester === null || row.semester === semester),
+            );
           if (new Set(matched.map((row) => row.subjectGroup)).size !== 1) {
             issue("SUBJECT_AMBIGUOUS");
             narrative = null;
@@ -1587,7 +1634,7 @@ export function parseNativeRecord(
             subject,
             subjectGroup: matched[0].subjectGroup,
             semester,
-            credits: semester === null ? null : matched[0].credits,
+            credits: jointRows || semester === null ? null : matched[0].credits,
             sourceRef: sources(line.items, line.page),
             sourcePage: String(line.page),
             rawValues: { semester: semesterMarker?.[1] ?? "" },
