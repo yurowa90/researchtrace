@@ -162,7 +162,7 @@ function fixture(kind, { total = "7", repeated = false, reversed = false } = {})
   return f;
 }
 
-function assertValid(f, kind) {
+function assertValid(f, kind, creditUnits = ["credit", "credit"]) {
   const before = JSON.stringify(f),
     r = run(f);
   assert.equal(blocked(r), false);
@@ -183,7 +183,7 @@ function assertValid(f, kind) {
   const courses = r.data.grades.slice(0, 2);
   assert.deepEqual(
     courses.map((grade) => grade.creditUnit),
-    ["credit", "credit"],
+    creditUnits,
   );
   assert.deepEqual(
     courses.map((grade) => grade.sourceRef.map((ref) => ref.page)),
@@ -229,10 +229,10 @@ for (const kind of ["main", "sports", "liberal"]) {
   });
 }
 
-function assertFailedGroup(f, documentFailure = false) {
+function assertFailedGroup(f, documentFailure = false, kind = "main") {
   const r = run(f);
   assert.equal(blocked(r), true);
-  for (const subject of ["가상 수학", "가상 과학"])
+  for (const subject of tables[kind].names)
     assert.equal(
       r.data.grades.some((grade) => grade.subject === subject),
       false,
@@ -299,6 +299,51 @@ for (const [label, mutate] of [
     mutate(f);
     assertFailedGroup(f);
   });
+function setHeader(f, kind, pageIndex, column, value) {
+  const xs = tables[kind].xs,
+    top = pageIndex === 1 ? 0.105 : 0.08,
+    bottom = pageIndex === 1 ? 0.16 : 0.135;
+  const items = f.pages[pageIndex].items.filter(
+    (item) =>
+      item.x >= xs[column] &&
+      item.x + item.width <= xs[column + 1] &&
+      item.y >= top &&
+      item.y + item.height <= bottom,
+  );
+  assert.equal(items.length, 1);
+  items[0].text = value;
+  items[0].width = Math.min(xs[column + 1] - xs[column] - 0.012, [...value].length * 0.006);
+}
+for (const [kind, column, first, last] of [
+  ["main", 3, "학점", "학점수"],
+  ["main", 3, "학점수", "학점"],
+  ["liberal", 4, "성취도", "이수여부"],
+  ["liberal", 4, "이수여부", "성취도"],
+])
+  test(`P8 continued ${kind} rejects registered header change ${first} to ${last} across pages`, () => {
+    // Each spelling independently forms a valid registered schema. Only the
+    // cross-page change may cause the group rejection below.
+    for (const spelling of [first, last]) {
+      const control = fixture(kind, { total: null });
+      setHeader(control, kind, 1, column, spelling);
+      setHeader(control, kind, 2, column, spelling);
+      assertValid(control, kind);
+    }
+    const f = fixture(kind);
+    setHeader(f, kind, 1, column, first);
+    setHeader(f, kind, 2, column, last);
+    assertFailedGroup(f, false, kind);
+  });
+test("P8 continued total rejects first-page units followed by last-page credits and total seven", () => {
+  const control = fixture("main", { total: null });
+  setHeader(control, "main", 1, 3, "단위수");
+  setHeader(control, "main", 2, 3, "단위수");
+  assertValid(control, "main", ["unit", "unit"]);
+  const f = fixture("main");
+  setHeader(f, "main", 1, 3, "단위수");
+  setHeader(f, "main", 2, 3, "학점");
+  assertFailedGroup(f);
+});
 test("P8 continued total keeps hidden and hazardous empty summary cells protected", () => {
   for (const kind of ["hidden", "hazard"]) {
     const f = fixture("main"),

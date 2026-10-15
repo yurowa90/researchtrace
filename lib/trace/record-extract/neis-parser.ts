@@ -889,7 +889,7 @@ export function parseNativeRecord(
     const key = publicLine(line, ["[1학년]", "[2학년]", "[3학년]"]);
     if (!key) return [];
     line.items.forEach((item) => consumed.add(item));
-    return [{ page: line.page, y: line.y, grade: Number(key[1]) }];
+    return [{ page: line.page, y: line.y, grade: Number(key[1]), items: line.items }];
   });
   const yearAt = (position: Position) =>
     [...years].reverse().find((marker) => before(marker, position))?.grade ?? 0;
@@ -907,6 +907,7 @@ export function parseNativeRecord(
       {
         page: line.page,
         y: line.y,
+        items: line.items,
         kind: key.includes("교양")
           ? ("liberal" as const)
           : key.includes("진로")
@@ -921,7 +922,9 @@ export function parseNativeRecord(
   const individualHeaders = gradeLines.filter((line) =>
     publicLine(line, ["개인별세부능력및특기사항"]),
   );
-  const gradeHeaders = gradePool.filter((cell) => publicCell(cell, ["학기"]) === "학기");
+  const gradeHeaders = gradePool
+    .filter((cell) => publicCell(cell, ["학기"]) === "학기")
+    .sort((a, b) => a.page - b.page || a.y0 - b.y0);
   const gradeKindAt = (position: Position) => {
     const caption = [...captions].reverse().find((entry) => before(entry, position));
     // A forward explicit year resets a prior optional-table caption.
@@ -929,15 +932,67 @@ export function parseNativeRecord(
     return caption && (!latestYear || before(latestYear, caption)) ? caption.kind : "main";
   };
   const tableEvents: Position[] = [
+    ...years,
     ...captions,
     ...subjectHeaders.map((cell) => ({ page: cell.page, y: cell.y0 })),
     ...individualHeaders,
     ...gradeHeaders.map((cell) => ({ page: cell.page, y: cell.y0 })),
   ];
   function extractGrades() {
+    type GradeGroup = {
+      grade: number;
+      kind: ReturnType<typeof gradeKindAt>;
+      schema: string;
+      scopeStart: number;
+      issuesStart: number;
+      rows: number;
+      emptyPart: boolean;
+      hasTotal: boolean;
+      end: Position;
+    };
+    let pending: GradeGroup | null = null;
+    const unresolved = new Set<string>();
+    const groupKey = (grade: number, kind: GradeGroup["kind"]) => `${grade}/${kind}`;
+    const finish = () => {
+      if (!pending) return;
+      const failed = result.issues
+        .slice(pending.issuesStart)
+        .some((entry) => entry.severity === "blocking");
+      if (!pending.hasTotal || failed) unresolved.add(groupKey(pending.grade, pending.kind));
+      if (failed) result.data.grades.splice(pending.scopeStart);
+      pending = null;
+    };
+    const continuation = (
+      group: GradeGroup,
+      position: Position,
+      grade: number,
+      kind: GradeGroup["kind"],
+    ) => {
+      if (group.hasTotal || group.grade !== grade || group.kind !== kind) return false;
+      const between = (event: Position) => !before(event, group.end) && before(event, position);
+      if (
+        subjectHeaders.some((cell) => between({ page: cell.page, y: cell.y0 })) ||
+        individualHeaders.some(between)
+      )
+        return false;
+      const repeatedYears = years.filter(between),
+        repeatedCaptions = captions.filter(between);
+      if (
+        repeatedYears.some((marker) => marker.grade !== grade) ||
+        repeatedCaptions.some((marker) => marker.kind !== kind)
+      )
+        return false;
+      const repeatedItems = new Set(
+        [...repeatedYears, ...repeatedCaptions].flatMap((marker) => marker.items),
+      );
+      return !regionItems(7).some(
+        ({ item, page }) => between({ page, y: item.y }) && !repeatedItems.has(item),
+      );
+    };
     for (const header of gradeHeaders) {
       const position = { page: header.page, y: header.y0 };
       const kind = gradeKindAt(position);
+      const grade = yearAt(position);
       const columns = gradePool
         .filter(
           (cell) =>
@@ -945,6 +1000,30 @@ export function parseNativeRecord(
         )
         .sort((a, b) => a.x0 - b.x0);
       const keys = columns.map(cellText).map(labelKey);
+      const ends = tableEvents
+        .filter((event) => before(position, event))
+        .sort((a, b) => a.page - b.page || a.y - b.y);
+      const end = ends[0] ?? bounds(7).end;
+      const joins = pending && continuation(pending, position, grade, kind);
+      if (!joins) finish();
+      if (!pending) {
+        pending = {
+          grade,
+          kind,
+          schema: keys.join("|"),
+          scopeStart: result.data.grades.length,
+          issuesStart: result.issues.length,
+          rows: 0,
+          emptyPart: false,
+          hasTotal: false,
+          end,
+        };
+      } else if (pending.schema !== keys.join("|")) {
+        // A changed schema/unit cannot detach itself from the attempted continuation.
+        issue("TABLE_UNRECOGNIZED");
+      }
+      const group = pending;
+      group.end = end;
       const prefix = ["학기", "교과", "과목"];
       const main2015 = [
         ...prefix,
@@ -996,13 +1075,6 @@ export function parseNativeRecord(
         continue;
       }
       protectedRows(columns);
-      const ends = tableEvents
-        .filter((event) => before(position, event))
-        .sort((a, b) => a.page - b.page || a.y - b.y);
-      const end = ends[0] ?? bounds(7).end;
-      const grade = yearAt(position);
-      const scopeStart = result.data.grades.length,
-        issuesStart = result.issues.length;
       const scopeRows: RuledSelection[][] = [];
       for (const subjectCell of gradePool.filter(
         (cell) =>
@@ -1036,6 +1108,8 @@ export function parseNativeRecord(
         }
         scopeRows.push(...selections);
       }
+      group.rows += scopeRows.length;
+      group.emptyPart ||= scopeRows.length === 0;
       for (const selection of scopeRows) {
         const raw = selection.map(({ owner, items }) => {
             protectedCells.add(owner);
@@ -1235,6 +1309,7 @@ export function parseNativeRecord(
           publicCell(cell, ["이수학점합계"]) === "이수학점합계",
       );
       if (totals.length) {
+        group.hasTotal = true;
         const label = totals[0];
         const matching = columns
           .slice(3)
@@ -1248,16 +1323,15 @@ export function parseNativeRecord(
                 near(cell.y1, label.y1),
             ),
           );
-        const peers = gradeHeaders.filter((other) => {
-          const at = { page: other.page, y: other.y0 };
-          return yearAt(at) === grade && gradeKindAt(at) === kind;
-        });
+        // Protect even blank cells before deciding whether this summary is admissible.
+        protectedCells.add(label);
+        matching.flat().forEach((cell) => protectedCells.add(cell));
         if (
           totals.length !== 1 ||
-          kind !== "main" ||
+          !["main", "sports", "liberal"].includes(kind) ||
           context.curriculum !== 2022 ||
           !["학점", "학점수"].includes(keys[3]) ||
-          peers.length !== 1 ||
+          unresolved.has(groupKey(grade, kind)) ||
           !near(label.x0, columns[0].x0) ||
           !near(label.x1, columns[2].x1) ||
           matching.some((cells) => cells.length !== 1) ||
@@ -1266,12 +1340,12 @@ export function parseNativeRecord(
           issue("TABLE_UNRECOGNIZED");
         } else {
           const summary = [label, ...matching.map((cells) => cells[0])];
-          summary.forEach((cell) => protectedCells.add(cell));
           const total = parseNumericCell(cellText(summary[1]), intRule(6000));
-          const courses = result.data.grades.slice(scopeStart);
+          const courses = result.data.grades.slice(group.scopeStart);
           if (
             !courses.length ||
-            courses.length !== scopeRows.length ||
+            courses.length !== group.rows ||
+            group.emptyPart ||
             summary.slice(2).some((cell) => cellText(cell) !== "") ||
             courses.some(
               (row) => parseNumericCell(row.rawValues!.credits!, intRule(30)).value !== row.credits,
@@ -1282,7 +1356,7 @@ export function parseNativeRecord(
           } else if (courses.reduce((sum, row) => sum + row.credits!, 0) !== total.value) {
             issue("INCONSISTENT_TOTAL");
           } else if (
-            !result.issues.slice(issuesStart).some((entry) => entry.severity === "blocking")
+            !result.issues.slice(group.issuesStart).some((entry) => entry.severity === "blocking")
           ) {
             summary.forEach((cell) => readCell(cell));
           }
@@ -1297,9 +1371,8 @@ export function parseNativeRecord(
         )
       )
         issue("TABLE_UNRECOGNIZED");
-      if (result.issues.slice(issuesStart).some((entry) => entry.severity === "blocking"))
-        result.data.grades.splice(scopeStart);
     }
+    finish();
   }
   extractGrades();
   function extractNarratives() {
