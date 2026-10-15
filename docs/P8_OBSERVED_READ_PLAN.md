@@ -49,3 +49,9 @@ sidecar의 `hasOccludedGlyph(protectedBoxes)`는 페이지당 호출 시도 1회
 정리는 abort → reader 및 preview 정리/settle → loadingTask.destroy 순서로 한다. outer read.catch가 destroy를 기다리므로 destroy는 outer read promise를 다시 기다리지 않는다. idempotent closing promise와 최초 stopReason을 유지한다. getPage/getOperatorList/getTextContent의 미응답 취소와 read/parse 고정 오류 구분은 독립 선 회귀로 검증 후 보완한다. 원본 예외 메시지는 UI에 전달하지 않는다.
 
 UI는 이전 세션 정리 뒤 새 세션을 만들고 비동기 권한/결과/catch/finally마다 요청/세션 신원을 확인한다. close→새 mount 재열기는 module 또는 상위 disposal barrier로 이전 정리와 직렬화한다. 기존 관리자/학생/명부 판본 검증과 확인 전 저장 금지·자동 POST 없음은 유지한다.
+
+## source association 계산량 후속
+
+`809664a`는 독립34개 선 회귀 RED 후 기존 EPS source association을 shared spatial index로 옮겼다. `intersectsAnySource(queryPaint)`의 최종 판정은 index target을 첫 인수로 한 기존 EPS식 그대로다. 인수를 뒤집으면 부동소수점 경계 결과가 달라지는 합성 반례를 보존한다. actual ink의 strict 교차는 변경하지 않는다.
+
+단일 sidecar 메서드는 `hasUnsupportedProtectedPaint`로 이름을 바꾸고, 보호영역 index 생성 후 모든 source paint의 보호영역/broad visible text 관계를 먼저 확인한다. 이후 실제 glyph 모든 paint의 후속 가림을 검사한다. 두 단계의 조회가 같은 100,000회 query·공유 방문/비교 예산을 소비하며4 index/page·160/doc를 유지한다. plain legacy의 기존 source loop는 그대로다. 총괄 actual Chromium7/7과 담당 source+pure101/101은 통과했다. 독립 취소 선 회귀3개는 별도 미완료이며 최신 전체Node는2564PASS/3FAIL이다.
