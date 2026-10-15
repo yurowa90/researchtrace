@@ -5291,6 +5291,7 @@ for (const [empty, pdfName, label] of [
   [false, "synthetic-native-2022.pdf", "courses"],
   [true, "synthetic-native-empty-liberal-2022.pdf", "empty liberal"],
   [false, "synthetic-native-ink-gap.pdf", "ink gap"],
+  [false, "synthetic-native-pending-title-2022.pdf", "pending title"],
 ])
   test(
     `P8 native synthetic PDF completes the real browser read and keeps draft unsaved (${label})`,
@@ -5312,6 +5313,16 @@ for (const [empty, pdfName, label] of [
           .evaluateAll((fields) => fields.map((field) => field.value)),
         ["190", "110"],
       );
+      if (label === "pending title") {
+        const texts = await panel
+          .locator('[data-extract-field$="/text"]')
+          .evaluateAll((fields) => fields.map((field) => field.value));
+        assert.ok(texts.includes("자료를 비교함.\n결론: 결과를 설명함."), JSON.stringify(texts));
+        assert.equal(
+          texts.some((text) => text.includes("가상 수학:")),
+          false,
+        );
+      }
       assert.equal(
         await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
         true,

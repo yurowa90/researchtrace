@@ -39,8 +39,18 @@ for page in payload['pages']:
  c.showPage()
 c.save()
 `;
-for (const variant of ["native", "native-empty-liberal"]) {
+const variants = process.argv.includes("--pending-title-only")
+  ? ["native-pending-title"]
+  : ["native", "native-empty-liberal"];
+for (const variant of variants) {
   const pages = ruledRecordFixture().pages;
+  if (variant === "native-pending-title") {
+    const page = pages[1];
+    page.items.find((item) => item.text === "(1학기) 가상 수학: 자료를 비교함.").text =
+      "(1학기) 가상 수학:";
+    page.items.find((item) => item.text === "결론: 결과를 설명함.").text = "자료를 비교함.";
+    ruledText(page, "결론: 결과를 설명함.", 0.046, 0.68, 0.72);
+  }
   if (variant === "native-empty-liberal") {
     const page = pages[1];
     page.items = page.items.filter((item) => !(item.y >= 0.485 && item.y + item.height <= 0.53));
