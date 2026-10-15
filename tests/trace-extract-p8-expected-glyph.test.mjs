@@ -65,8 +65,10 @@ const fixture = (rows, options = {}) => {
 const fiveArgs = (f) => [f.source, f.viewport, OPS, () => font, f.proof];
 const capture = (f, events) => collectTextLayouts(...fiveArgs(f), (event) => events.push(event));
 const expected = (operatorOrder, glyphOrdinal, g, baseline, fontRef = "F", fontSize = 10) => ({
+  kind: "fill",
   operatorOrder,
   glyphOrdinal,
+  callOrdinal: glyphOrdinal,
   fontRef,
   fontChar: g.fontChar,
   unicode: g.unicode,
@@ -290,10 +292,24 @@ for (const [name, rows] of [
     layoutError(() => capture(f, []));
   });
 
-test("P8 expected glyph requires isInFont true even for spaces", () => {
+test("P8 expected glyph records explicitly absent whitespace without a draw-call ordinal", () => {
   const f = fixture([show([{ ...SP, isInFont: false }])], { proof: [] });
   assert.deepEqual(collectTextLayouts(...fiveArgs(f)), []);
-  layoutError(() => capture(f, []));
+  const events = [];
+  assert.deepEqual(capture(f, events), []);
+  assert.deepEqual(events, [
+    {
+      kind: "no-draw-whitespace",
+      operatorOrder: 3,
+      glyphOrdinal: 0,
+      callOrdinal: null,
+      fontRef: "F",
+      unicode: " ",
+      fontSize: 10,
+      baseline: [10, 180.25],
+      reason: "pdfjs-isInFont-false",
+    },
+  ]);
 });
 
 test("P8 expected glyph callback mode preserves existing Unicode validation", () => {
