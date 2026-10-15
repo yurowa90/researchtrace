@@ -574,3 +574,115 @@ for (const direction of ["inherit", "ltr", "rtl"])
       assert.equal(h.context.direction, direction);
     },
   );
+
+// Chromium's empty initial spacing values must be normalized only on the owned canvas,
+// before the real renderer starts; later unsupported state remains a rejection.
+for (const property of ["letterSpacing", "wordSpacing"]) {
+  test("P8 runtime initial empty " + property + " is set to 0px before render", async () => {
+    const create = await factory();
+    const writes = [];
+    let phase = "setup";
+    const h = harness({
+      configureContext(context) {
+        let value = "";
+        Object.defineProperty(context, property, {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return value;
+          },
+          set(next) {
+            writes.push({ next, phase });
+            value = next;
+          },
+        });
+      },
+      onFactory({ renderInput }) {
+        assert.equal(renderInput.context[property], "0px");
+        assert.deepEqual(writes, [{ next: "0px", phase: "setup" }]);
+        phase = "render";
+      },
+    });
+    const result = await observe(create, h);
+    assert.equal(result.glyphs.length, 1);
+    assert.equal(h.calls.length, 1);
+    assert.deepEqual(writes, [{ next: "0px", phase: "setup" }]);
+  });
+
+  test("P8 runtime empty " + property + " introduced during render is not repaired", async () => {
+    const create = await factory();
+    const h = harness({
+      flow(env) {
+        filtered(env);
+        env.context[property] = "";
+        assert.equal(env.context.fillText("A", 0, 0), token);
+      },
+    });
+    await rejected(create, h);
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.context[property], "");
+  });
+
+  test("P8 runtime initial nonzero " + property + " is rejected unchanged", async () => {
+    const create = await factory();
+    const h = harness({
+      configureContext(context) {
+        context[property] = "1px";
+      },
+    });
+    await rejected(create, h);
+    assert.equal(h.contexts.length, 1);
+    assert.equal(h.contexts[0][property], "1px");
+  });
+
+  test("P8 runtime " + property + " initialization requires successful 0px readback", async () => {
+    const create = await factory();
+    const writes = [];
+    const h = harness({
+      configureContext(context) {
+        Object.defineProperty(context, property, {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return "";
+          },
+          // Simulates a runtime that exposes the property but ignores its setter.
+          set(next) {
+            writes.push(next);
+          },
+        });
+      },
+    });
+    await rejected(create, h);
+    assert.deepEqual(writes, ["0px"]);
+    assert.equal(h.renderCount, 0, "unsupported readback must fail before rendering");
+    assert.equal(h.calls.length, 0);
+  });
+}
+
+test("P8 runtime existing 0px spacing getters are accepted without rewriting", async () => {
+  const create = await factory();
+  const writes = [];
+  const h = harness({
+    configureContext(context) {
+      for (const property of ["letterSpacing", "wordSpacing"])
+        Object.defineProperty(context, property, {
+          configurable: true,
+          enumerable: true,
+          get() {
+            return "0px";
+          },
+          set(next) {
+            writes.push({ property, next });
+          },
+        });
+    },
+    onFactory({ renderInput }) {
+      assert.equal(renderInput.context.letterSpacing, "0px");
+      assert.equal(renderInput.context.wordSpacing, "0px");
+    },
+  });
+  const result = await observe(create, h);
+  assert.equal(result.glyphs.length, 1);
+  assert.deepEqual(writes, []);
+});
