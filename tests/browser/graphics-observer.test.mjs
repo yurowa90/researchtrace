@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+
+test("P8 independent graphics observer adapter pretests", async (t) => {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const cache = await mkdtemp(resolve(root, "work/graphics-browser-cache-"));
+  let server, browser;
+  try {
+    server = await createServer({
+      configFile: false,
+      root,
+      cacheDir: cache,
+      optimizeDeps: { noDiscovery: true },
+      server: { host: "127.0.0.1", port: 0 },
+      logLevel: "silent",
+    });
+    await server.listen();
+    const origin = new URL(server.resolvedUrls.local[0]).origin;
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    let external = 0;
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) {
+        external++;
+        return route.abort();
+      }
+      if (url.pathname === "/")
+        return route.fulfill({
+          contentType: "text/html",
+          body: "<!doctype html><title>Public graphics pretests</title>",
+        });
+      return route.continue();
+    });
+    await page.goto(origin);
+    const results = await page.evaluate(async () => {
+      const adapter = await import("/tests/fixtures/record-extract/graphics-observer-pretests.mjs");
+      return adapter.runPretests();
+    });
+    assert.ok(results.length >= 20);
+    assert.equal(external, 0);
+    for (const result of results)
+      await t.test(result.name, () => assert.equal(result.pass, true, result.error));
+  } finally {
+    await browser?.close();
+    await server?.close();
+    await rm(cache, { recursive: true, force: true });
+  }
+});
