@@ -1,20 +1,10 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import type { Attachment } from "../model";
 import { base64url } from "../crypto";
-import { parseRecord, type ParseContext, type ParseResult, type TextPage } from "./parse";
-import {
-  snapshotPdfOperators,
-  selectExtractionContext,
-  paintedTextItems,
-  reconcileCellTextItems,
-} from "./read-adapter";
-import { collectPageStructure, type PageStructure } from "./pdf-structure";
-import { collectTextLayouts } from "./pdf-text-layout";
-import { closedCells } from "./ruled-layout";
-import { buildDiagnostics } from "./diagnostics";
+import type { ParseContext, ParseResult } from "./parse";
+import { createObservedRecordReader, type ObservedRecordReader } from "./observed-read";
+import type { buildDiagnostics } from "./diagnostics";
 import type { SourceRef } from "./types";
-
-const documentGlobalCanvas = () => globalThis.document.createElement("canvas");
 
 const assets = "/trace-pdfjs/6.3.289/";
 const fallback =
@@ -47,7 +37,9 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
   const controller = new AbortController();
   let task: PDFDocumentLoadingTask | undefined;
   let document: PDFDocumentProxy | undefined;
-  let rendering: RenderTask | undefined;
+  let observedReader: ObservedRecordReader | undefined;
+  let rendering: { task: RenderTask; settled: boolean; cancelled: boolean } | undefined;
+  let closing: Promise<void> | undefined;
   let renderGeneration = 0;
   let disposed = false;
   let stopReason: keyof typeof stoppedReads | undefined;
@@ -58,16 +50,50 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
     if (disposed || controller.signal.aborted)
       throw new BrowserRecordError("추출 작업이 취소되거나 제한 시간을 넘었습니다.");
   };
-  async function destroy(reason: keyof typeof stoppedReads = "cancel") {
+  const cancelPreview = (preview: typeof rendering) => {
+    if (!preview || preview.settled || preview.cancelled) return;
+    preview.cancelled = true;
+    try {
+      preview.task.cancel();
+    } catch {
+      /* Still wait for its promise. */
+    }
+  };
+  function destroy(reason: keyof typeof stoppedReads = "cancel"): Promise<void> {
+    if (closing) return closing;
     if (!disposed) stopReason = reason;
     disposed = true;
     renderGeneration++;
     controller.abort();
     clearTimeout(timer);
-    rendering?.cancel();
-    await task?.destroy().catch(() => undefined);
-    document = undefined;
-    task = undefined;
+    const preview = rendering;
+    cancelPreview(preview);
+    // Never await the outer read: its catch itself waits for this cleanup.
+    closing = (async () => {
+      let failed = false;
+      try {
+        const results = await Promise.allSettled([
+          Promise.resolve().then(() => observedReader?.destroy()),
+          preview?.task.promise,
+        ]);
+        // A cancelled preview normally rejects; reader cleanup must succeed.
+        failed = results[0].status === "rejected";
+      } finally {
+        try {
+          await task?.destroy();
+        } catch {
+          failed = true;
+        }
+        document = undefined;
+        task = undefined;
+        observedReader = undefined;
+        rendering = undefined;
+      }
+      if (failed) throw new BrowserRecordError(readFailures.text);
+    })();
+    // Timeout/password callers cannot leave an unhandled cleanup rejection.
+    void closing.catch(() => undefined);
+    return closing;
   }
   return {
     destroy,
@@ -145,8 +171,10 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
           assets + "pdf.worker.mjs",
           window.location.origin,
         ).href;
+        observedReader = createObservedRecordReader(globalThis.document, pdfjs);
         const options = {
           data: bytes,
+          fontExtraProperties: true,
           verbosity: 0,
           isEvalSupported: false,
           cMapUrl: assets + "cmaps/",
@@ -158,166 +186,39 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
         stage = "open";
         task = pdfjs.getDocument(options);
         task.onPassword = () => void destroy("password");
-        document = await task.promise;
+        const opened = await task.promise;
         check();
+        document = opened;
         if (document.numPages > 40)
           throw new BrowserRecordError("추출은 최대 40쪽까지 지원합니다. CSV 양식을 이용하세요.");
         stage = "text";
-        const pages: TextPage[] = [];
-        let itemCount = 0;
-        let paintedCharacters = 0;
-        const layoutPages: TextPage["items"][] = [];
-        let nativeLayout = false;
-        const imageOperators = new Set([
-          pdfjs.OPS.paintImageXObject,
-          pdfjs.OPS.paintInlineImageXObject,
-          pdfjs.OPS.paintInlineImageXObjectGroup,
-          pdfjs.OPS.paintImageXObjectRepeat,
-          pdfjs.OPS.paintImageMaskXObject,
-          pdfjs.OPS.paintImageMaskXObjectGroup,
-          pdfjs.OPS.paintImageMaskXObjectRepeat,
-          pdfjs.OPS.paintSolidColorImageMask,
-        ]);
-        for (let number = 1; number <= document.numPages; number++) {
-          const page = await document.getPage(number);
-          const operators = await page.getOperatorList();
-          check();
-          const hasImages = operators.fnArray.some((operator) => imageOperators.has(operator));
-          const structured = ["TRACE-auto-2", "TRACE-neis-ruled-1"].includes(context.layoutVersion);
-          if (hasImages && !structured)
-            throw new BrowserRecordError(
-              "이미지가 포함된 PDF는 일부 기록의 글자층을 확인할 수 없어 추출을 중단합니다. CSV 양식으로 입력하세요.",
-            );
-          const captured = structured
-            ? snapshotPdfOperators(operators, pdfjs.OPS.constructPath)
-            : undefined;
-          const content = await page.getTextContent({ disableNormalization: structured });
-          check();
-          itemCount += content.items.length;
-          if (itemCount > 50_000)
-            throw new BrowserRecordError(
-              "PDF 글자 수가 추출 상한을 넘습니다. CSV 양식을 이용하세요.",
-            );
-          const viewport = page.getViewport({ scale: 1 });
-          let structure: PageStructure | undefined;
-          if (captured) {
-            if (
-              !Number.isFinite(viewport.width) ||
-              !Number.isFinite(viewport.height) ||
-              viewport.width <= 0 ||
-              viewport.height <= 0 ||
-              viewport.width > 4096 ||
-              viewport.height > 4096 ||
-              Math.ceil(viewport.width) * Math.ceil(viewport.height) > 8_000_000
-            )
-              throw new BrowserRecordError(
-                "PDF 화면 크기가 추출 한도를 넘습니다. CSV 양식을 이용하세요. [PDF_RASTER_LIMIT]",
-              );
-            const canvas = documentGlobalCanvas();
-            canvas.width = Math.ceil(viewport.width);
-            canvas.height = Math.ceil(viewport.height);
-            try {
-              rendering = page.render({
-                canvas,
-                canvasContext: canvas.getContext("2d")!,
-                viewport,
-                recordOperations: true,
-              });
-              await rendering.promise;
-              check();
-              structure = collectPageStructure(
-                captured,
-                {
-                  page: number,
-                  width: viewport.width,
-                  height: viewport.height,
-                  transform: viewport.transform,
-                },
-                pdfjs.OPS,
-                page.recordedBBoxes,
-              );
-            } finally {
-              canvas.width = 1;
-              canvas.height = 1;
-              rendering = undefined;
-            }
-          }
-          if (captured && structure) {
-            const painted = paintedTextItems(captured, structure, pdfjs.OPS.showText);
-            paintedCharacters += painted.reduce((sum, item) => sum + item.text.length, 0);
-            if (paintedCharacters > 50_000)
-              throw new BrowserRecordError("PDF 글자 수가 추출 상한을 넘습니다. [PDF_TEXT_LIMIT]");
-            const compare = (value: string) => value.normalize("NFC").replace(/\s/gu, "");
-            const sourceText = content.items
-              .flatMap((item) => ("str" in item ? [item.str] : []))
-              .join("");
-            if (compare(sourceText) !== compare(painted.map((item) => item.text).join("")))
-              throw new BrowserRecordError(
-                "PDF 문자와 그리기 경계의 일치를 확인하지 못했습니다. [PDF_TEXT_COVERAGE]",
-              );
-          }
-          pages.push({
-            page: number,
-            width: viewport.width,
-            height: viewport.height,
-            hasImages,
-            structure,
-            items: content.items.flatMap((item) => {
-              if (!("str" in item) || !item.str.trim()) return [];
-              const t = pdfjs.Util.transform(viewport.transform, item.transform);
-              const height = Math.hypot(t[2], t[3]);
-              return [
-                {
-                  text: item.str,
-                  x: t[4] / viewport.width,
-                  y: (t[5] - height) / viewport.height,
-                  width: item.width / viewport.width,
-                  height: height / viewport.height,
-                  fontId: 0,
-                  hasEOL: item.hasEOL,
-                },
-              ];
-            }),
-          });
-          if (number === 1)
-            nativeLayout =
-              selectExtractionContext(pages, context).layoutVersion === "TRACE-neis-ruled-1";
-          if (nativeLayout && captured && structure) {
-            layoutPages.push(
-              collectTextLayouts(
-                captured,
-                { width: viewport.width, height: viewport.height, transform: viewport.transform },
-                pdfjs.OPS,
-                (id) => page.commonObjs.get(id),
-                structure.textPaints ?? [],
-              ),
-            );
-          }
-        }
-        stage = "parse";
-        const selected = selectExtractionContext(pages, context);
-        if (selected.layoutVersion === "TRACE-neis-ruled-1") {
-          for (let i = 0; i < pages.length; i++) {
-            const page = pages[i];
-            const cells = closedCells(page.page, page.structure!.rules, page.items);
-            if (!cells)
-              throw new BrowserRecordError("PDF 표 경계를 확인하지 못했습니다. [PDF_PARSE]");
-            page.items = reconcileCellTextItems(page.items, layoutPages[i], cells);
-          }
-        }
-        const result = parseRecord(pages, selected);
-        const diagnostics = buildDiagnostics(pages, result);
-        pages.length = 0;
+        const result = await observedReader.read(document, context, controller.signal);
         check();
         clearTimeout(timer);
-        return { ...result, diagnostics };
+        return result;
       } catch (problem) {
+        let code: unknown;
+        try {
+          if (problem instanceof Error) code = problem.message;
+        } catch {
+          /* Ignore foreign error getters. */
+        }
+        const fixed =
+          code === "PDF_OBSERVED_PARSE_FAILED"
+            ? readFailures.parse
+            : code === "PDF_IMAGE_NOT_VERIFIED"
+              ? "이미지가 포함된 PDF는 일부 기록의 글자층을 확인할 수 없어 추출을 중단합니다. CSV 양식으로 입력하세요."
+              : code === "PDF_RASTER_LIMIT"
+                ? "PDF 화면 크기가 추출 한도를 넘습니다. CSV 양식으로 입력하세요. [PDF_RASTER_LIMIT]"
+                : code === "PDF_TEXT_LIMIT"
+                  ? "PDF 글자 수가 추출 상한을 넘습니다. CSV 양식으로 입력하세요. [PDF_TEXT_LIMIT]"
+                  : readFailures[stage];
         const message = stopReason
           ? stoppedReads[stopReason]
           : problem instanceof BrowserRecordError
             ? problem.message
-            : readFailures[stage];
-        await destroy();
+            : fixed;
+        await destroy().catch(() => undefined);
         throw new BrowserRecordError(message);
       } finally {
         readPending = false;
@@ -331,8 +232,8 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
       if (!document) throw new BrowserRecordError(fallback);
       const generation = ++renderGeneration;
       const previous = rendering;
-      previous?.cancel();
-      await previous?.promise.catch(() => undefined);
+      cancelPreview(previous);
+      await previous?.task.promise.catch(() => undefined);
       if (generation !== renderGeneration) return;
       check();
       const page = await document.getPage(number);
@@ -344,14 +245,19 @@ export function browserRecordSession(studentId: string, file: Attachment): Brows
       canvas.height = Math.ceil(viewport.height);
       const context = canvas.getContext("2d");
       if (!context) throw new BrowserRecordError("원문 화면을 그리지 못했습니다.");
-      const current = page.render({ canvas, canvasContext: context, viewport });
+      const current = {
+        task: page.render({ canvas, canvasContext: context, viewport }),
+        settled: false,
+        cancelled: false,
+      };
       rendering = current;
       try {
-        await current.promise;
+        await current.task.promise;
       } catch (problem) {
         if (generation !== renderGeneration) return;
         throw problem;
       } finally {
+        current.settled = true;
         if (rendering === current) rendering = undefined;
       }
       if (generation !== renderGeneration) return;

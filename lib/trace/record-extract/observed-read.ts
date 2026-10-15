@@ -72,7 +72,10 @@ type Registration = {
 };
 const registry = new WeakMap<TextPage, Registration>();
 const ERROR = "PDF_OBSERVED_READ_NOT_VERIFIED";
+const PARSE_ERROR = "PDF_OBSERVED_PARSE_FAILED";
 const LIMITS = new Set([
+  PARSE_ERROR,
+  "PDF_IMAGE_NOT_VERIFIED",
   "PDF_INK_GEOMETRY_LIMIT",
   "PDF_GEOMETRY_LIMIT",
   "PDF_TEXT_LIMIT",
@@ -428,7 +431,7 @@ export function createObservedRecordReader(
       check();
       const captured = owned(snapshotPdfOperators(operators, OPS.constructPath));
       const hasImages = captured.fnArray.some((op) => images.has(op as number));
-      if (hasImages && !structured) reject();
+      if (hasImages && !structured) throw new Error("PDF_IMAGE_NOT_VERIFIED");
       const content = await abortable(
         page.getTextContent({ disableNormalization: structured }),
         signal,
@@ -641,8 +644,23 @@ export function createObservedRecordReader(
       session.complete = true;
       assertObservedPageSet(finalPages);
     }
-    const result = parseRecord(finalPages, selected);
-    const diagnostics = buildDiagnostics(finalPages, result);
+    let result: ParseResult, diagnostics: ReturnType<typeof buildDiagnostics>;
+    try {
+      result = parseRecord(finalPages, selected);
+      diagnostics = buildDiagnostics(finalPages, result);
+    } catch (error) {
+      const safe = scrub(error);
+      if (
+        [
+          "PDF_INK_GEOMETRY_LIMIT",
+          "PDF_GEOMETRY_LIMIT",
+          "PDF_TEXT_LIMIT",
+          "PDF_RASTER_LIMIT",
+        ].includes(safe.message)
+      )
+        throw safe;
+      throw new Error(PARSE_ERROR);
+    }
     check();
     return { ...result, diagnostics };
   };
