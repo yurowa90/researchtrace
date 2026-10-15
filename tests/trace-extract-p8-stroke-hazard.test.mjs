@@ -201,3 +201,18 @@ for (const dy of [1e-8, -1e-8])
     );
     assert.deepEqual(strokeHazards(result), [expectedHazard]);
   });
+
+test("P8 stroke hazard saturation retains a whole-page failure within the output bound", () => {
+  // Independent Astra review counterexample: each malformed localized fill emits
+  // two hazards. A later visible path must never disappear behind the hazard cap.
+  const rows = Array.from({ length: 100_000 }, () => path(OPS.fill, [99], [1, 1, 2, 2]));
+  rows.push(path(OPS.stroke, diagonal, diagonalBounds));
+  const result = collect(...rows);
+  assert.equal(result.hazards.length, 200_000);
+  assert.ok(
+    result.hazards.some(
+      (hazard) => hazard.reason === "output_limit" && JSON.stringify(hazard.bbox) === "[0,0,1,1]",
+    ),
+  );
+  assert.deepEqual(result.rules, []);
+});
