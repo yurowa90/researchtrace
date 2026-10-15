@@ -1,3 +1,5 @@
+P8 외곽선 관측 `258e5a8`: Astra 독립 선계약과 단위40개 RED(5PASS/35FAIL) 후 opt-in stroke를 구현했다. 실제 Chromium에서 확인한 선폭 float32 표현 차이는 추가6개 선 회귀 RED(49PASS/2FAIL) 뒤 최종 수치 대응만 보완했다. 총괄 직접 전체 서버2,283/2,283·실제 로컬 Chromium4/4(공개8쪽, 신규9glyph/15paint 호출·인수·픽셀 보존)·대상 서식 검사를 통과했다. 전체lint/typecheck는 수치 보완 직전 통과했고 보완 후 담당자 재검사도 통과했다. 기존 실제 UI/clip/가림·25건 정상 추출은 미완료이며 공식 Opus·새 HEAD CI 전 병합하지 않고 배포하지 않는다. [선계약](P8_GLYPH_STROKE_PLAN.md)을 따른다.
+
 P8 외곽선 선 테스트 체크포인트: 총괄 직접 가상 단위40개에서5PASS/35FAIL을 확인해 `ca72f69`로 먼저 커밋했다. 실제 로컬 Chromium은 기존 합성3개 PASS·신규stroke1개 RED이며 `6b610c1`에 공개 fixture/브라우저 회귀를 기록했다. 제품 구현 전 RED이며 완료가 아니다. 이전 HEAD `ac9fa92`의 [CI38775965197](https://github.com/yurowa90/researchtrace/actions/runs/38775965197)는 SUCCESS 확인했다. 이후 커밋의 최종 CI와 공식 Opus는 별도이며 병합·배포하지 않는다.
 
 P8 외곽선 후속 선계약 `957534a`: 기존 fill-only 계약을 유지하는 명시적 stroke opt-in을 정했다. Astra 합성 선 테스트 작성 중이며 제품 구현·RED 확인·실제 브라우저 검증은 아직 완료하지 않았다. 실제 원문은 총괄 비공개 로컬 집계에만 사용했다. 공식 Opus 최종 검토와 최종 HEAD CI 전 병합하지 않으며 배포하지 않는다. [선계약](P8_GLYPH_STROKE_PLAN.md)을 따른다.
