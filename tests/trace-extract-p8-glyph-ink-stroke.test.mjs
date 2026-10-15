@@ -770,3 +770,98 @@ test("P8 stroke expected glyph limit remains 50000 despite two paints each", () 
     (e) => e.message === LAYOUT_ERROR,
   );
 });
+
+test("P8 stroke observer permits exactly 100000 paints and rejects the next", async () => {
+  const glyphs = Array.from({ length: 50_000 }, () => g("A", { width: 0.001 }));
+  const scripted = glyphs.flatMap((_, i) => pair("A", i * 0.000016));
+  const options = { rows: rows(2, glyphs), calls: scripted };
+  const h = harness(options);
+  const result = await observe(h);
+  assert.equal(result.glyphs.length, 50_000);
+  assert.equal(h.nativeCalls.length, 100_000);
+  assert.deepEqual(
+    result.glyphs.at(-1).paints.map((p) => p.callOrdinal),
+    [99_998, 99_999],
+  );
+  await rejected(
+    harness({ ...options, calls: [...scripted, ...calls(["stroke", "A", 0.799984])] }),
+    100_001,
+  );
+});
+test("P8 stroke rejects line state mutation during stroke measurement", async () => {
+  for (const mutate of [
+    (ctx) => {
+      ctx.lineWidth = 4;
+    },
+    (ctx) => {
+      ctx.miterLimit = 30;
+    },
+    (ctx) => {
+      ctx.dash = [1, 1];
+    },
+    (ctx) => {
+      ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    },
+  ]) {
+    let measured = 0;
+    const h = harness({
+      onMeasure(ctx) {
+        if (++measured === 2) mutate(ctx);
+      },
+    });
+    await rejected(h, 2);
+    assert.deepEqual(h.returns, [TOKEN, TOKEN]);
+  }
+});
+test("P8 stroke rejects foreign receiver and maxWidth without changing native delegation", async () => {
+  for (const extra of [{ otherReceiver: true }, { values: ["A", 0, 0, 1] }]) {
+    const scripted = pair();
+    Object.assign(scripted[1], extra);
+    const h = harness({ calls: scripted });
+    await rejected(h, 2);
+    assert.deepEqual(h.returns, [TOKEN, TOKEN]);
+    assert.deepEqual(h.nativeCalls[1].values, extra.values ?? ["A", 0, 0]);
+    if (extra.otherReceiver) assert.notEqual(h.nativeCalls[1].receiver, h.contexts[0]);
+  }
+});
+test("P8 stroke rejects invalid GState even after valid line setters", () => {
+  for (const entry of [
+    ["LW", 0],
+    ["LW", -1],
+    ["LW", NaN],
+    ["LC", 3],
+    ["LJ", 0.5],
+    ["ML", 0],
+    ["ML", Infinity],
+    ["D", [[2, 1], 0]],
+    ["D", [[], 1]],
+  ])
+    assert.throws(
+      () => capture(fixture(rows(1, [A()], { extra: [[OPS.setGState, [[entry]]]] }))),
+      (e) => e.message === LAYOUT_ERROR,
+    );
+});
+test("P8 stroke rejects degenerate fill metrics before expansion and tiny overflow", async () => {
+  for (const metrics of [
+    { actualBoundingBoxLeft: -3, actualBoundingBoxRight: 3 },
+    { actualBoundingBoxAscent: -1, actualBoundingBoxDescent: 1 },
+    { actualBoundingBoxLeft: -4, actualBoundingBoxRight: 3 },
+  ])
+    await rejected(harness({ rows: rows(1), calls: calls(["stroke", "A"]), metrics }), 1);
+  const baselineX = 4 - 2 ** -20;
+  await rejected(
+    harness({
+      rows: rows(2, [A()], { matrix: [1, 0, 0, 1, baselineX, 20] }),
+      state: { ctm: [1, 0, 0, 1, baselineX, 80] },
+    }),
+    2,
+  );
+  const result = await observe(
+    harness({
+      rows: rows(1),
+      calls: calls(["stroke", "A"]),
+      metrics: { actualBoundingBoxLeft: -1, actualBoundingBoxRight: 3 },
+    }),
+  );
+  assert.ok(result.glyphs[0].paints[0].bbox);
+});
