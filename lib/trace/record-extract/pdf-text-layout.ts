@@ -30,6 +30,27 @@ export type ExpectedGlyph = ExpectedGlyphCommon &
         reason: "pdfjs-isInFont-false";
       }
   );
+export type ExpectedPaint = { kind: "fill" | "stroke"; callOrdinal: number };
+export type ExpectedStrokeState = {
+  lineWidth: number;
+  lineCap: "butt" | "round" | "square";
+  lineJoin: "miter" | "round" | "bevel";
+  miterLimit: number;
+};
+export type ExpectedPaintGlyph = ExpectedGlyphCommon &
+  (
+    | {
+        kind: "paint";
+        fontChar: string;
+        paints: ExpectedPaint[];
+        strokeState?: ExpectedStrokeState;
+      }
+    | { kind: "no-draw-whitespace"; callOrdinal: null; reason: "pdfjs-isInFont-false"; paints: [] }
+  );
+type PaintOptions = {
+  supportedPaints: "fill-and-stroke";
+  onExpectedGlyph(glyph: ExpectedPaintGlyph): void;
+};
 type Font = { matrix: Matrix; reference: string };
 type State = {
   ctm: Matrix;
@@ -48,6 +69,10 @@ type State = {
   mode: number;
   fillAlpha: number;
   strokeAlpha: number;
+  lineWidth: number;
+  lineCap: number;
+  lineJoin: number;
+  miterLimit: number;
 };
 const LIMIT = 50_000;
 const ERROR = "PDF_TEXT_LAYOUT_NOT_VERIFIED";
@@ -96,9 +121,20 @@ export function collectTextLayouts(
   OPS: Readonly<Record<string, number>>,
   resolveFont: (reference: string) => unknown,
   textPaints: readonly PaintProof[],
-  onExpectedGlyph?: (glyph: ExpectedGlyph) => void,
+  expected?: ((glyph: ExpectedGlyph) => void) | PaintOptions,
 ): TextLayoutItem[] {
   try {
+    const strokePolicy =
+      !!expected && typeof expected === "object" && expected.supportedPaints === "fill-and-stroke";
+    if (
+      expected !== undefined &&
+      typeof expected !== "function" &&
+      (!strokePolicy || typeof expected.onExpectedGlyph !== "function")
+    )
+      fail();
+    const onExpectedGlyph = (
+      typeof expected === "function" ? expected : expected?.onExpectedGlyph
+    ) as ((glyph: ExpectedGlyph | ExpectedPaintGlyph) => void) | undefined;
     if (
       !Array.isArray(source?.fnArray) ||
       !Array.isArray(source?.argsArray) ||
@@ -148,6 +184,10 @@ export function collectTextLayouts(
       mode: 0,
       fillAlpha: 1,
       strokeAlpha: 1,
+      lineWidth: 1,
+      lineCap: 0,
+      lineJoin: 0,
+      miterLimit: 10,
     };
     const stack: State[] = [];
     const setFont = (args: unknown[]) => {
@@ -179,6 +219,29 @@ export function collectTextLayouts(
     const move = (x: number, y: number) => {
       state.x = state.lineX = number(state.lineX + x);
       state.y = state.lineY = number(state.lineY + y);
+    };
+    const strokeStyle = (key: string, value: unknown) => {
+      if (key === "D") {
+        if (
+          !Array.isArray(value) ||
+          value.length !== 2 ||
+          !Array.isArray(value[0]) ||
+          value[0].length !== 0 ||
+          value[1] !== 0
+        )
+          fail();
+        return;
+      }
+      const v = number(value);
+      if (key === "LW" || key === "ML") {
+        if (v <= 0) fail();
+        if (key === "LW") state.lineWidth = v;
+        else state.miterLimit = v;
+      } else {
+        if (!Number.isInteger(v) || v < 0 || v > 2) fail();
+        if (key === "LC") state.lineCap = v;
+        else state.lineJoin = v;
+      }
     };
     const noArgs = ["save", "restore", "beginText", "endText", "nextLine"];
     const drawing = [
@@ -241,6 +304,23 @@ export function collectTextLayouts(
       const op = source.fnArray[order],
         raw = source.argsArray[order];
       if (!Number.isInteger(op)) fail();
+      if (strokePolicy) {
+        const name = ["setLineWidth", "setLineCap", "setLineJoin", "setMiterLimit", "setDash"].find(
+          (name) => is(op, name),
+        );
+        if (name) {
+          if (!Array.isArray(raw) || raw.length !== (name === "setDash" ? 2 : 1)) fail();
+          const key = {
+            setLineWidth: "LW",
+            setLineCap: "LC",
+            setLineJoin: "LJ",
+            setMiterLimit: "ML",
+            setDash: "D",
+          }[name]!;
+          strokeStyle(key, name === "setDash" ? raw : raw[0]);
+          continue;
+        }
+      }
       // Known drawing operations do not alter the replayed text state. Their
       // graphics, masks, and clip hazards must already be checked by the caller.
       if (any(op, drawing)) continue;
@@ -313,7 +393,9 @@ export function collectTextLayouts(
             if (value !== "source-over") fail();
           } else if (key === "SMask" || key === "TR") {
             if (value !== false && value !== null) fail();
-          } else if (["LW", "LC", "LJ", "ML", "FL"].includes(key)) number(value);
+          } else if (strokePolicy && ["LW", "LC", "LJ", "ML", "D"].includes(key))
+            strokeStyle(key, value);
+          else if (["LW", "LC", "LJ", "ML", "FL"].includes(key)) number(value);
           else if (key === "RI") {
             if (typeof value !== "string") fail();
           } else if (key === "D") {
@@ -384,8 +466,9 @@ export function collectTextLayouts(
             const noDraw = blank && g.isInFont === false,
               fontChar = g.fontChar;
             if (
-              state.mode !== 0 ||
+              (!strokePolicy && state.mode !== 0) ||
               state.fillAlpha !== 1 ||
+              (strokePolicy && state.strokeAlpha !== 1) ||
               (!noDraw && g.isInFont !== true) ||
               typeof fontChar !== "string" ||
               fontChar.length > 2 ||
@@ -405,21 +488,65 @@ export function collectTextLayouts(
                 number(expectedMatrix[3] * number(state.y + state.rise) + expectedMatrix[5]),
               ],
             };
-            onExpectedGlyph(
-              noDraw
-                ? {
-                    ...common,
-                    kind: "no-draw-whitespace",
-                    callOrdinal: null,
-                    reason: "pdfjs-isInFont-false",
-                  }
-                : {
-                    ...common,
-                    kind: "fill",
-                    callOrdinal: callOrdinal++,
-                    fontChar: fontChar as string,
-                  },
-            );
+            if (strokePolicy) {
+              if (noDraw)
+                onExpectedGlyph({
+                  ...common,
+                  kind: "no-draw-whitespace",
+                  callOrdinal: null,
+                  reason: "pdfjs-isInFont-false",
+                  paints: [],
+                });
+              else {
+                const paints: ExpectedPaint[] = [];
+                if (state.mode === 0 || state.mode === 2)
+                  paints.push({ kind: "fill", callOrdinal: callOrdinal++ });
+                if (state.mode === 1 || state.mode === 2)
+                  paints.push({ kind: "stroke", callOrdinal: callOrdinal++ });
+                if (!paints.length || callOrdinal > 100_000) fail();
+                const event: ExpectedPaintGlyph = {
+                  ...common,
+                  kind: "paint",
+                  fontChar: fontChar as string,
+                  paints,
+                };
+                if (state.mode !== 0) {
+                  const textScale = Math.hypot(state.textMatrix[0], state.textMatrix[1]);
+                  const lineWidth = number(
+                    state.lineWidth /
+                      textScale /
+                      (state.fontSize / Math.max(16, Math.min(100, state.fontSize))),
+                  );
+                  if (lineWidth <= 0) fail();
+                  event.strokeState = {
+                    lineWidth,
+                    lineCap: ["butt", "round", "square"][
+                      state.lineCap
+                    ] as ExpectedStrokeState["lineCap"],
+                    lineJoin: ["miter", "round", "bevel"][
+                      state.lineJoin
+                    ] as ExpectedStrokeState["lineJoin"],
+                    miterLimit: state.miterLimit,
+                  };
+                }
+                onExpectedGlyph(event);
+              }
+            } else
+              onExpectedGlyph(
+                noDraw
+                  ? {
+                      ...common,
+                      kind: "no-draw-whitespace",
+                      callOrdinal: null,
+                      reason: "pdfjs-isInFont-false",
+                    }
+                  : {
+                      ...common,
+                      kind: "fill",
+                      callOrdinal: callOrdinal++,
+                      fontChar: fontChar as string,
+                    },
+              );
           }
           progress = number(
             progress + advance + state.charSpacing + (g.isSpace ? state.wordSpacing : 0),

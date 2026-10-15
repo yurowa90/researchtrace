@@ -1,5 +1,11 @@
 import { createFontCmap, type FontCmap } from "./font-cmap";
-import { collectTextLayouts, type ExpectedGlyph, type TextLayoutItem } from "./pdf-text-layout";
+import {
+  collectTextLayouts,
+  type ExpectedGlyph,
+  type ExpectedPaintGlyph,
+  type ExpectedStrokeState,
+  type TextLayoutItem,
+} from "./pdf-text-layout";
 
 type Operators = { fnArray: readonly unknown[]; argsArray: readonly unknown[] };
 type Viewport = { width: number; height: number; transform: ArrayLike<number> };
@@ -13,8 +19,12 @@ export type GlyphInk = {
   fontChar: string;
   bbox: [number, number, number, number] | null;
 };
+export type PaintedGlyphInk = Omit<GlyphInk, "callOrdinal" | "bbox"> & {
+  paints: { kind: "fill" | "stroke"; callOrdinal: number; bbox: GlyphInk["bbox"] }[];
+};
 type RenderTask = { promise: Promise<unknown>; cancel(): void };
 type PageInput = {
+  supportedPaints?: "fill-and-stroke";
   operators: Operators;
   viewport: Viewport;
   OPS: Readonly<Record<string, number>>;
@@ -28,7 +38,15 @@ type PageInput = {
   getTextPaints(): readonly PaintProof[];
 };
 export type GlyphInkDocument = {
-  observePage(input: PageInput): Promise<{ layoutItems: TextLayoutItem[]; glyphs: GlyphInk[] }>;
+  observePage(
+    input: PageInput & { supportedPaints: "fill-and-stroke" },
+  ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: PaintedGlyphInk[] }>;
+  observePage(
+    input: PageInput & { supportedPaints?: undefined },
+  ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: GlyphInk[] }>;
+  observePage(
+    input: PageInput,
+  ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: (GlyphInk | PaintedGlyphInk)[] }>;
   dispose(): void;
 };
 type Binding = {
@@ -49,8 +67,15 @@ type SourceGlyph = {
   unicode: string;
   fontChar: string;
   noDraw: boolean;
+  mode: number;
 };
 type Actual = {
+  kind: "fill" | "stroke";
+  sourceOrdinal: number;
+  transform: number[];
+  position: [number, number];
+  fontCSS: string;
+  stroke?: ExpectedStrokeState & { strokeStyle: string; fillStyle: string };
   order: number;
   ordinal: number;
   fontRef: string;
@@ -351,7 +376,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
       binding.face = face;
     };
     return {
-      async observePage(input) {
+      async observePage(input: PageInput) {
         let canvas: HTMLCanvasElement | undefined, context: CanvasRenderingContext2D | undefined;
         let task: RenderTask | undefined,
           taskSettled = false,
@@ -393,6 +418,10 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             typeof input.signal.addEventListener !== "function"
           )
             reject();
+          if (input.supportedPaints !== undefined && input.supportedPaints !== "fill-and-stroke")
+            reject();
+          const strokePolicy = input.supportedPaints === "fill-and-stroke";
+          const paintLimit = strokePolicy ? 100_000 : GLYPHS;
           active = { cancel };
           claimed = true;
           alive();
@@ -421,7 +450,9 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             typeof OPS[name] === "number" && source.fnArray[index] === OPS[name];
           const sourceGlyphs: SourceGlyph[] = [],
             shows = new Map<number, SourceGlyph[]>();
-          const fills = new Map<number, SourceGlyph[]>();
+          const fills = new Map<number, { row: SourceGlyph; kind: "fill" | "stroke" }[]>();
+          let mode = 0;
+          const modeStack: number[] = [];
           let selection: { reference: string; size: number } | null = null;
           const stack: (typeof selection)[] = [];
           let rawCount = 0,
@@ -460,16 +491,26 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             if (is(order, "save")) {
               if (stack.length >= 64) reject();
               stack.push(selection);
+              modeStack.push(mode);
             } else if (is(order, "restore")) {
               if (!stack.length) reject();
               selection = stack.pop()!;
+              mode = modeStack.pop()!;
             } else if (is(order, "setFont")) select(args);
             else if (is(order, "setGState")) {
               if (!Array.isArray(args) || !Array.isArray(args[0])) reject();
               for (const pair of args[0])
                 if (Array.isArray(pair) && pair[0] === "Font") select(pair[1]);
             } else if (is(order, "setTextRenderingMode")) {
-              if (!Array.isArray(args) || args[0] !== 0) reject();
+              if (
+                !Array.isArray(args) ||
+                args.length !== 1 ||
+                !Number.isInteger(args[0]) ||
+                (args[0] as number) < 0 ||
+                (args[0] as number) > (strokePolicy ? 2 : 0)
+              )
+                reject();
+              mode = args[0] as number;
             } else if (is(order, "showText")) {
               if (
                 !selection ||
@@ -510,6 +551,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                   unicode: g.unicode,
                   fontChar: g.fontChar,
                   noDraw,
+                  mode,
                 };
                 rows.push(row);
                 sourceGlyphs.push(row);
@@ -517,7 +559,16 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               shows.set(order, rows);
               fills.set(
                 order,
-                rows.filter((row) => !row.noDraw),
+                rows.flatMap((row) =>
+                  row.noDraw
+                    ? []
+                    : row.mode === 2
+                      ? [
+                          { row, kind: "fill" as const },
+                          { row, kind: "stroke" as const },
+                        ]
+                      : [{ row, kind: row.mode === 1 ? ("stroke" as const) : ("fill" as const) }],
+                ),
               );
             }
           }
@@ -651,7 +702,31 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               return reject();
             }
           };
-          const verifyCall = (receiver: unknown, args: unknown[]) => {
+          const readStroke = (): Actual["stroke"] => {
+            const lineWidth = finite(context!.lineWidth),
+              miterLimit = finite(context!.miterLimit);
+            if (
+              lineWidth <= 0 ||
+              miterLimit <= 0 ||
+              !["butt", "round", "square"].includes(context!.lineCap) ||
+              !["miter", "round", "bevel"].includes(context!.lineJoin) ||
+              context!.lineDashOffset !== 0 ||
+              !opaqueColor(context!.strokeStyle) ||
+              context!.getLineDash !== originals.get("getLineDash")
+            )
+              reject();
+            const dash = Reflect.apply(originals.get("getLineDash")!, context, []);
+            if (!Array.isArray(dash) || dash.length) reject();
+            return {
+              lineWidth,
+              lineCap: context!.lineCap,
+              lineJoin: context!.lineJoin,
+              miterLimit,
+              strokeStyle: context!.strokeStyle as string,
+              fillStyle: context!.fillStyle as string,
+            };
+          };
+          const verifyCall = (kind: "fill" | "stroke", receiver: unknown, args: unknown[]) => {
             alive();
             if (
               failed ||
@@ -663,12 +738,12 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               canvas.height !== Math.ceil(height) ||
               args.length !== 3 ||
               typeof args[0] !== "string" ||
-              actual.length >= GLYPHS
+              actual.length >= paintLimit
             )
               reject();
-            const rows = fills.get(last);
-            const row = rows?.[perCall];
-            if (!row || args[0] !== row.fontChar) reject();
+            const paint = fills.get(last)?.[perCall];
+            const row = paint?.row;
+            if (!row || paint!.kind !== kind || args[0] !== row.fontChar) reject();
             const liveArgs = input.operators.argsArray[last];
             const ownedArgs = source.argsArray[last] as unknown[][];
             if (
@@ -699,6 +774,23 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             const x = finite(args[1]),
               y = finite(args[2]);
             const baseline: [number, number] = [finite(a * x + e), finite(d * y + f)];
+            const stroke = strokePolicy && row.mode !== 0 ? readStroke() : undefined;
+            const fontCSS = context!.font;
+            if (kind === "stroke" && row.mode === 2) {
+              const previous = actual[actual.length - 1];
+              if (
+                !previous ||
+                previous.kind !== "fill" ||
+                previous.order !== last ||
+                previous.sourceOrdinal !== row.ordinal ||
+                previous.fontCSS !== fontCSS ||
+                previous.position[0] !== x ||
+                previous.position[1] !== y ||
+                previous.transform.some((v, i) => v !== [a, b, c, d, e, f][i]) ||
+                !same(previous.stroke, stroke)
+              )
+                reject();
+            }
             const measured = Reflect.apply(originals.get("measureText")!, context, [
               row.fontChar,
             ]) as TextMetrics;
@@ -713,15 +805,23 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             let bbox: GlyphInk["bbox"] = null;
             if (
               [left, right, ascent, descent].every((value) => value === 0) &&
-              !row.unicode.trim()
+              !row.unicode.trim() &&
+              kind === "fill"
             ) {
               // A real space call remains in the correspondence, without ink bounds.
             } else {
               if (w <= 0 || h <= 0) reject();
-              const x0 = finite(a * (x - left) + e),
-                y0 = finite(d * (y - ascent) + f);
-              const dw = finite(a * w),
-                dh = finite(d * h);
+              let radius = 0;
+              if (kind === "stroke") {
+                if (!stroke) reject();
+                const cap = stroke!.lineCap === "square" ? Math.SQRT2 : 1;
+                const join = stroke!.lineJoin === "miter" ? Math.max(1, stroke!.miterLimit) : 1;
+                radius = finite((stroke!.lineWidth / 2) * Math.max(cap, join));
+              }
+              const x0 = finite(a * (x - left - radius) + e),
+                y0 = finite(d * (y - ascent - radius) + f);
+              const dw = finite(a * finite(w + 2 * radius)),
+                dh = finite(d * finite(h + 2 * radius));
               if (x0 < 0 || y0 < 0 || x0 + dw > width || y0 + dh > height) reject();
               bbox = [x0 / width, y0 / height, dw / width, dh / height];
             }
@@ -729,6 +829,8 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             bind(row.fontRef, input.resolveFont, false);
             loadedFace(binding);
             textState(context!, binding, row.fontSize, checkSpacing);
+            if (stroke && !same(stroke, readStroke())) reject();
+            if (context!.font !== fontCSS) reject();
             const after = context!.getTransform();
             if (
               [after.a, after.b, after.c, after.d, after.e, after.f].some(
@@ -737,6 +839,12 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             )
               reject();
             actual.push({
+              kind,
+              sourceOrdinal: row.ordinal,
+              transform: [a, b, c, d, e, f],
+              position: [x, y],
+              fontCSS,
+              stroke,
               order: last,
               ordinal: perCall++,
               fontRef: row.fontRef,
@@ -745,7 +853,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               bbox,
             });
           };
-          for (const method of METHODS) {
+          for (const method of [...METHODS, ...(strokePolicy ? ["getLineDash" as const] : [])]) {
             descriptors.set(method, Object.getOwnPropertyDescriptor(context, method));
             const original = context[method];
             if (typeof original !== "function") reject();
@@ -755,7 +863,8 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             const original = originals.get(method)!;
             const wrapper = function (this: unknown, ...args: unknown[]) {
               try {
-                if (method === "fillText") verifyCall(this, args);
+                if (method === "fillText") verifyCall("fill", this, args);
+                else if (method === "strokeText" && strokePolicy) verifyCall("stroke", this, args);
                 else latch();
               } catch {
                 latch();
@@ -768,7 +877,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 latch();
                 throw error;
               }
-              if (method === "fillText") {
+              if (method === "fillText" || (method === "strokeText" && strokePolicy)) {
                 try {
                   checkSpacing();
                 } catch {
@@ -813,20 +922,28 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             bind(reference, input.resolveFont);
             loadedFace(binding);
           }
-          const events: ExpectedGlyph[] = [];
+          const events: (ExpectedGlyph | ExpectedPaintGlyph)[] = [];
           const layoutItems = collectTextLayouts(
             source,
             viewport,
             OPS,
             (reference) => bind(reference, input.resolveFont, false).object,
             paints,
-            (event) => {
-              if (events.length >= GLYPHS) reject();
-              events.push(event);
-            },
+            strokePolicy
+              ? {
+                  supportedPaints: "fill-and-stroke",
+                  onExpectedGlyph(event) {
+                    if (events.length >= GLYPHS) reject();
+                    events.push(event);
+                  },
+                }
+              : (event) => {
+                  if (events.length >= GLYPHS) reject();
+                  events.push(event);
+                },
           );
           if (events.length !== sourceGlyphs.length) reject();
-          const glyphs: GlyphInk[] = [];
+          const glyphs: (GlyphInk | PaintedGlyphInk)[] = [];
           let count = 0;
           for (let i = 0; i < events.length; i++) {
             const event = events[i],
@@ -844,27 +961,49 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               if (event.callOrdinal !== null || event.reason !== "pdfjs-isInFont-false") reject();
               continue;
             }
-            const call = actual[count++];
-            if (
-              !call ||
-              call.order !== event.operatorOrder ||
-              call.ordinal !== event.callOrdinal ||
-              call.fontRef !== event.fontRef ||
-              call.text !== event.fontChar ||
-              event.fontChar !== row.fontChar ||
-              !baselineMatches(call.baseline[0], event.baseline[0]) ||
-              !baselineMatches(call.baseline[1], event.baseline[1])
-            )
-              reject();
-            glyphs.push({
+            const expectedPaints =
+              event.kind === "paint"
+                ? event.paints
+                : [{ kind: "fill" as const, callOrdinal: event.callOrdinal }];
+            const paints: PaintedGlyphInk["paints"] = [];
+            for (const paint of expectedPaints) {
+              const call = actual[count++];
+              if (
+                !call ||
+                call.order !== event.operatorOrder ||
+                call.sourceOrdinal !== event.glyphOrdinal ||
+                call.ordinal !== paint.callOrdinal ||
+                call.kind !== paint.kind ||
+                call.fontRef !== event.fontRef ||
+                call.text !== event.fontChar ||
+                event.fontChar !== row.fontChar ||
+                !baselineMatches(call.baseline[0], event.baseline[0]) ||
+                !baselineMatches(call.baseline[1], event.baseline[1])
+              )
+                reject();
+              if (event.kind === "paint" && event.strokeState) {
+                const stroke = call.stroke;
+                if (
+                  !stroke ||
+                  stroke.lineWidth !== event.strokeState.lineWidth ||
+                  stroke.lineCap !== event.strokeState.lineCap ||
+                  stroke.lineJoin !== event.strokeState.lineJoin ||
+                  stroke.miterLimit !== event.strokeState.miterLimit
+                )
+                  reject();
+              }
+              paints.push({ kind: paint.kind, callOrdinal: paint.callOrdinal, bbox: call.bbox });
+            }
+            const common = {
               operatorOrder: event.operatorOrder,
               glyphOrdinal: event.glyphOrdinal,
-              callOrdinal: event.callOrdinal,
               fontRef: event.fontRef,
               unicode: event.unicode,
               fontChar: event.fontChar,
-              bbox: call.bbox,
-            });
+            };
+            if (strokePolicy) glyphs.push({ ...common, paints });
+            else
+              glyphs.push({ ...common, callOrdinal: paints[0].callOrdinal, bbox: paints[0].bbox });
           }
           if (
             count !== actual.length ||
@@ -930,7 +1069,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         disposed = true;
         active?.cancel();
       },
-    };
+    } as GlyphInkDocument;
   } catch {
     return reject();
   }
