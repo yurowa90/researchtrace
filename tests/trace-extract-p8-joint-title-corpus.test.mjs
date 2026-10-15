@@ -14,7 +14,8 @@ const NEXT = "두 설명의 적용 범위를 확인함.";
 const LAST = "추가 측정으로 결론을 보완함.";
 const blocked = (result) => result.issues.some((issue) => issue.severity === "blocking");
 const subjects = (result) => result.data.activities.filter((row) => row.kind === "subject");
-const withoutIds = (rows) => rows.map(({ id: _id, ...row }) => row);
+const withoutIds = (rows) =>
+  rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "id")));
 function run(f) {
   const before = JSON.stringify(f);
   const result = parseRecord(f.pages, f.context);

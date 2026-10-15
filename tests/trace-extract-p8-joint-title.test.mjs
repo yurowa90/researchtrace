@@ -17,7 +17,10 @@ const run = (f) => parseNativeRecord(f.pages, f.context);
 const blocking = (r) => r.issues.some((i) => i.severity === "blocking");
 const hasCode = (r, code) => r.issues.some((i) => i.code === code);
 const subjects = (r) => r.data.activities.filter((a) => a.kind === "subject");
-const strip = (r) => r.data.grades.map(({ id, sourceRef, ...g }) => g);
+const strip = (r) =>
+  r.data.grades.map((row) =>
+    Object.fromEntries(Object.entries(row).filter(([key]) => key !== "id" && key !== "sourceRef")),
+  );
 const close = (actual, expected) =>
   expected.forEach((x, i) => assert.ok(Math.abs(actual[i] - x) < 1e-9, `bbox[${i}]`));
 const compose =
@@ -355,6 +358,12 @@ test("Opus B1: NFC inside a component must not introduce another joint separator
     fixture([`가상 수학\u0387가상 과학${DOT}가상 체육2: ${REJECTED}`], { mutate }),
   );
   assert.equal(hasCode(rejected, CONT), true);
-  assert.equal(subjects(rejected).some((a) => a.text.includes(REJECTED)), false);
-  assert.equal(subjects(rejected).some((a) => a.subject.split(DOT).length > 2), false);
+  assert.equal(
+    subjects(rejected).some((a) => a.text.includes(REJECTED)),
+    false,
+  );
+  assert.equal(
+    subjects(rejected).some((a) => a.subject.split(DOT).length > 2),
+    false,
+  );
 });
