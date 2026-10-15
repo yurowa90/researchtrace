@@ -73,6 +73,8 @@ type State = {
   lineCap: number;
   lineJoin: number;
   miterLimit: number;
+  dash: number[];
+  dashPhase: number;
 };
 const LIMIT = 50_000;
 const ERROR = "PDF_TEXT_LAYOUT_NOT_VERIFIED";
@@ -188,6 +190,8 @@ export function collectTextLayouts(
       lineCap: 0,
       lineJoin: 0,
       miterLimit: 10,
+      dash: [],
+      dashPhase: 0,
     };
     const stack: State[] = [];
     const setFont = (args: unknown[]) => {
@@ -226,10 +230,17 @@ export function collectTextLayouts(
           !Array.isArray(value) ||
           value.length !== 2 ||
           !Array.isArray(value[0]) ||
-          value[0].length !== 0 ||
-          value[1] !== 0
+          value[0].length > 256
         )
           fail();
+        const dash = Array.from(value[0], (entry) => {
+          const length = number(entry);
+          if (length < 0) fail();
+          return length;
+        });
+        const phase = number(value[1]);
+        state.dash = dash;
+        state.dashPhase = phase;
         return;
       }
       const v = number(value);
@@ -328,7 +339,12 @@ export function collectTextLayouts(
       if (!args) fail();
       if (is(op, "save")) {
         if (args.length || stack.length >= 64) fail();
-        stack.push({ ...state, ctm: [...state.ctm], textMatrix: [...state.textMatrix] });
+        stack.push({
+          ...state,
+          ctm: [...state.ctm],
+          textMatrix: [...state.textMatrix],
+          dash: [...state.dash],
+        });
       } else if (is(op, "restore")) {
         if (args.length || !stack.length) fail();
         state = stack.pop()!;
@@ -511,6 +527,7 @@ export function collectTextLayouts(
                   paints,
                 };
                 if (state.mode !== 0) {
+                  if (state.dash.length !== 0 || state.dashPhase !== 0) fail();
                   const textScale = Math.hypot(state.textMatrix[0], state.textMatrix[1]);
                   const lineWidth = number(
                     state.lineWidth /
