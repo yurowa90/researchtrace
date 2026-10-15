@@ -45,3 +45,5 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 `pdf/synthetic-native-2022.pdf`는 `ruled-corpus.mjs`의 손으로 만든 가상 표선·본문만 PDF로 그린 3쪽 fixture다. 실제 학생부에서 가져오지 않았다. 표선을 글자보다 먼저 그리며 본문·신원·카나리는 모두 기존 가상 코퍼스를 따른다. 기존 canonical PDF 두 개는 변경하지 않는다.
 
 생성기는 `scripts/generate-synthetic-native-pdf.mjs`이며 로컬 Python의 reportlab과 모든 글자를 지원하는 TrueType 한글 폰트가 필요하다. 이 맥에서는 NanumGothicCoding-Regular.ttf를 확인했다. `TRACE_SYNTHETIC_PYTHON`과 `TRACE_SYNTHETIC_FONT`로 사용 가능한 실행 파일과 폰트를 지정한다. 패키지를 자동 설치하지 않으며 없는 글리프는 생성을 거부한다. 재생성 후 실제 브라우저의 native PDF 읽기 검사를 다시 실행한다.
+
+`pdf/synthetic-native-empty-liberal-2022.pdf`는 같은 공개 코퍼스의 교양 body 내용을 비우고 실제 닫힌6칸과 빈 합계4칸을 유지하는 별도3쪽 가상 PDF다. 생성기는 두 native fixture를 생성하며 canonical 자료는 변경하지 않는다. 숫자0이나 P과목을 합성하지 않고 실제 브라우저에서 과목3건·기존 성적/출결 및 확인 전 저장 차단·취소를 검사한다. 원문 실제 빈 표가 배경/글자 가림 검사까지 통과한다는 의미는 아니다.

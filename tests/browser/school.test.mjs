@@ -5287,43 +5287,46 @@ async function openRecordExtraction(page, alreadyOnFiles = false) {
   return panel;
 }
 
-test(
-  "P8 native synthetic PDF completes the real browser read and keeps draft unsaved",
-  { timeout: 90000 },
-  async (t) => {
-    const { f } = await recordExtractionFixture("synthetic-native-2022.pdf");
-    const u = await ui(f, f.admin);
-    t.after(() => u.page.close());
-    const panel = await openRecordExtraction(u.page);
-    assert.deepEqual(
-      await panel
-        .locator('[data-extract-field$="/rawScore"]')
-        .evaluateAll((fields) => fields.map((field) => field.value)),
-      ["90", "82", "", ""],
-    );
-    assert.deepEqual(
-      await panel
-        .locator('[data-extract-field$="/schoolDays"]')
-        .evaluateAll((fields) => fields.map((field) => field.value)),
-      ["190", "110"],
-    );
-    assert.equal(
-      await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
-      true,
-    );
-    assert.equal(
-      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
-      0,
-    );
-    assert.deepEqual(u.errors, []);
-    await u.page.screenshot({
-      path: resolve(root, "work/p8-review/native-read-ui.png"),
-      fullPage: true,
-    });
-    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
-    assert.equal(await u.page.locator("[data-extract-field]").count(), 0);
-  },
-);
+for (const empty of [false, true])
+  test(
+    `P8 native synthetic PDF completes the real browser read and keeps draft unsaved (${empty ? "empty liberal" : "courses"})`,
+    { timeout: 90000 },
+    async (t) => {
+      const { f } = await recordExtractionFixture(
+        empty ? "synthetic-native-empty-liberal-2022.pdf" : "synthetic-native-2022.pdf",
+      );
+      const u = await ui(f, f.admin);
+      t.after(() => u.page.close());
+      const panel = await openRecordExtraction(u.page);
+      assert.deepEqual(
+        await panel
+          .locator('[data-extract-field$="/rawScore"]')
+          .evaluateAll((fields) => fields.map((field) => field.value)),
+        empty ? ["90", "82", ""] : ["90", "82", "", ""],
+      );
+      assert.deepEqual(
+        await panel
+          .locator('[data-extract-field$="/schoolDays"]')
+          .evaluateAll((fields) => fields.map((field) => field.value)),
+        ["190", "110"],
+      );
+      assert.equal(
+        await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(
+        u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+        0,
+      );
+      assert.deepEqual(u.errors, []);
+      await u.page.screenshot({
+        path: resolve(root, `work/p8-review/native-read-${empty ? "empty" : "courses"}-ui.png`),
+        fullPage: true,
+      });
+      await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+      assert.equal(await u.page.locator("[data-extract-field]").count(), 0);
+    },
+  );
 
 test(
   "record extraction: actual synthetic PDF needs source review and cancel discards the draft",
