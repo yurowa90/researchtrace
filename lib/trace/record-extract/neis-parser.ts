@@ -1586,7 +1586,10 @@ export function parseNativeRecord(
             parts.every((part) => part && !/^\s|\s$/u.test(part))
           ) {
             const names = parts.map((part) => part.normalize("NFC"));
-            if (names.every((name) => subjects.includes(name))) {
+            if (
+              names.every((name) => !/[\u00B7\u0387]/u.test(name)) &&
+              names.every((name) => subjects.includes(name))
+            ) {
               jointRows = result.data.grades.filter(
                 (row) =>
                   row.grade === grade &&
