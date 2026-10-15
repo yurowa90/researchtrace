@@ -1,3 +1,4 @@
+import { createRectClipObserver, type RectClipObserver } from "./rect-clip-observer";
 import { createFontCmap, type FontCmap } from "./font-cmap";
 import {
   collectTextLayouts,
@@ -24,6 +25,7 @@ export type PaintedGlyphInk = Omit<GlyphInk, "callOrdinal" | "bbox"> & {
 };
 type RenderTask = { promise: Promise<unknown>; cancel(): void };
 type PageInput = {
+  supportedClips?: "rectangular-end-path";
   supportedPaints?: "fill-and-stroke";
   operators: Operators;
   viewport: Viewport;
@@ -390,6 +392,8 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
     return {
       async observePage(input: PageInput) {
         let canvas: HTMLCanvasElement | undefined, context: CanvasRenderingContext2D | undefined;
+        let clipObserver: RectClipObserver | undefined,
+          clipRestorationFailed = false;
         let task: RenderTask | undefined,
           taskSettled = false,
           cancelled = false,
@@ -432,6 +436,9 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             reject();
           if (input.supportedPaints !== undefined && input.supportedPaints !== "fill-and-stroke")
             reject();
+          if (input.supportedClips !== undefined && input.supportedClips !== "rectangular-end-path")
+            reject();
+          const clipPolicy = input.supportedClips === "rectangular-end-path";
           const strokePolicy = input.supportedPaints === "fill-and-stroke";
           const paintLimit = strokePolicy ? 100_000 : GLYPHS;
           active = { cancel };
@@ -486,8 +493,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             if (!Number.isInteger(source.fnArray[order])) reject();
             if (
               [
-                "clip",
-                "eoClip",
+                ...(!clipPolicy ? ["clip", "eoClip"] : []),
                 "paintFormXObjectBegin",
                 "paintFormXObjectEnd",
                 "beginGroup",
@@ -680,6 +686,18 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             }
             if (failed) reject();
           };
+          if (clipPolicy)
+            clipObserver = createRectClipObserver({
+              source,
+              viewport,
+              OPS,
+              ownerDocument,
+              context,
+              fail: latch,
+              restorationFailed() {
+                clipRestorationFailed = true;
+              },
+            });
           const actual: Actual[] = [];
           let last = -1,
             perCall = 0;
@@ -706,6 +724,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               if (index !== last + 1) reject();
               finishShow();
               stableSource(index);
+              clipObserver?.beforeOperation(index);
               last = index;
               perCall = 0;
               return true;
@@ -835,8 +854,10 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               const dw = finite(a * finite(w + 2 * radius)),
                 dh = finite(d * finite(h + 2 * radius));
               if (x0 < 0 || y0 < 0 || x0 + dw > width || y0 + dh > height) reject();
+              clipObserver?.assertInk(last, [x0, y0, dw, dh]);
               bbox = [x0 / width, y0 / height, dw / width, dh / height];
             }
+            if (bbox === null) clipObserver?.assertInk(last, null);
             // Measurements must not change the evidence or native text state.
             bind(row.fontRef, input.resolveFont, false);
             loadedFace(binding);
@@ -865,13 +886,18 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               bbox,
             });
           };
-          for (const method of [...METHODS, ...(strokePolicy ? ["getLineDash" as const] : [])]) {
+          for (const method of [
+            ...METHODS.filter((method) => !clipPolicy || method !== "clip"),
+            ...(strokePolicy ? ["getLineDash" as const] : []),
+          ]) {
             descriptors.set(method, Object.getOwnPropertyDescriptor(context, method));
             const original = context[method];
             if (typeof original !== "function") reject();
             originals.set(method, original as (...args: unknown[]) => unknown);
           }
-          for (const method of ["fillText", "clip", "strokeText"] as const) {
+          for (const method of (["fillText", "clip", "strokeText"] as const).filter(
+            (method) => !clipPolicy || method !== "clip",
+          )) {
             const original = originals.get(method)!;
             const wrapper = function (this: unknown, ...args: unknown[]) {
               try {
@@ -917,6 +943,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           }
           alive();
           const paints = input.getTextPaints();
+          clipObserver?.finish();
           checkSpacingDescriptors();
           if (spacingDescriptors.size) checkSpacing();
           if (failed) reject();
@@ -1030,6 +1057,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           }
           checkSpacingDescriptors();
           if (spacingDescriptors.size) checkSpacing();
+          clipObserver?.finish();
           alive();
           return { layoutItems, glyphs };
         } catch {
@@ -1046,7 +1074,11 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 /* private render errors stay private */
               }
             }
-            let restorationFailed = false;
+            let restorationFailed = clipRestorationFailed;
+            if (clipObserver && !clipObserver.restore()) {
+              restorationFailed = true;
+              failed = true;
+            }
             if (context)
               for (const [method, descriptor] of descriptors) {
                 try {
