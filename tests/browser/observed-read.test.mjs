@@ -10,6 +10,29 @@ import { ruledRecordFixture } from "../fixtures/record-extract/ruled-corpus.mjs"
 
 // Public synthetic document -> closed reader -> parser. No school or remote data.
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const parseFailureCanary = "TEST_ONLY_PARSE_EXCEPTION_CONTENT_MUST_NOT_ESCAPE";
+// Test-server-only fault injection at the real parser entry; never a product seam
+// or a way to register observed proof. All normal tests leave the flag absent.
+const parseFailurePlugin = {
+  name: "synthetic-observed-parser-failure",
+  enforce: "pre",
+  transform(source, id) {
+    if (id.split("?")[0] !== resolve(root, "lib/trace/record-extract/parse.ts")) return;
+    const entry =
+      "export function parseRecord(pages: readonly TextPage[], context: ParseContext): ParseResult {";
+    assert.equal(source.split(entry).length, 2, "fault injection must match exactly one parser entry");
+    return {
+      code: source.replace(entry, entry + `
+  if (globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE__ === true) {
+    globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE_HITS__ =
+      (globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE_HITS__ ?? 0) + 1;
+    throw new Error(${JSON.stringify(parseFailureCanary)});
+  }
+`),
+      map: null,
+    };
+  },
+};
 let server, browser, origin, cache, dependencyPrefix;
 before(async () => {
   await mkdir(resolve(root, "work"), { recursive: true });
@@ -19,6 +42,7 @@ before(async () => {
     configFile: false,
     root,
     cacheDir: cache,
+    plugins: [parseFailurePlugin],
     optimizeDeps: { noDiscovery: true },
     server: { host: "127.0.0.1", port: 0 },
     logLevel: "error",
@@ -191,6 +215,82 @@ for (const [name, native, curriculum] of [
     }
   });
 }
+
+test("canonical reader parse-entry failure returns only the fixed parse-stage code", async () => {
+  const page = await browser.newPage();
+  const errors = [], blocked = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(origin).origin) {
+      blocked.push(url.origin);
+      return route.abort();
+    }
+    if (url.pathname === "/") return route.fulfill({
+      contentType: "text/html", body: "<!doctype html><title>Public parser failure test</title>",
+    });
+    const allowed = [
+      "/lib/trace/record-extract/", "/lib/trace/review-model", "/trace-pdfjs/6.3.289/",
+      "/tests/fixtures/record-extract/pdf/", "/node_modules/", "/@vite/", "/@id/",
+    ];
+    if (url.pathname.startsWith(dependencyPrefix) ||
+        allowed.some((prefix) => url.pathname.startsWith(prefix))) return route.continue();
+    blocked.push(url.pathname);
+    return route.abort();
+  });
+  try {
+    await page.goto(origin);
+    const value = await page.evaluate(async (context) => {
+      const { createObservedRecordReader } =
+        await import("/lib/trace/record-extract/observed-read.ts");
+      const assets = "/trace-pdfjs/6.3.289/";
+      const pdfjs = await import(assets + "pdf.mjs");
+      pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+      const reader = createObservedRecordReader(document, pdfjs);
+      const bytes = new Uint8Array(await (await fetch(
+        "/tests/fixtures/record-extract/pdf/synthetic-2022.pdf",
+      )).arrayBuffer());
+      const loading = pdfjs.getDocument({
+        data: bytes, fontExtraProperties: true, isEvalSupported: false, verbosity: 0,
+        cMapUrl: assets + "cmaps/", cMapPacked: true,
+        standardFontDataUrl: assets + "standard_fonts/", wasmUrl: assets + "wasm/",
+        iccUrl: assets + "iccs/",
+      });
+      try {
+        const pdf = await loading.promise;
+        globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE__ = true;
+        globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE_HITS__ = 0;
+        let caught;
+        try {
+          await reader.read(pdf, { ...context, layoutVersion: "TRACE-auto-2" },
+            new AbortController().signal);
+        } catch (error) { caught = error; }
+        await reader.destroy();
+        await reader.destroy();
+        return {
+          hits: globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE_HITS__,
+          rejected: caught instanceof Error,
+          message: caught?.message,
+          string: String(caught),
+          stack: caught?.stack,
+          json: JSON.stringify(caught),
+          hasCause: caught?.cause !== undefined,
+        };
+      } finally {
+        delete globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE__;
+        delete globalThis.__TRACE_SYNTHETIC_PARSE_FAILURE_HITS__;
+        try { await reader.destroy(); } finally { await loading.destroy(); }
+      }
+    }, recordFixture(2022).context);
+    assert.equal(value.hits, 1, "real canonical read must reach the injected parse entry exactly once");
+    assert.equal(value.rejected, true);
+    assert.equal(value.message, "PDF_OBSERVED_PARSE_FAILED");
+    assert.equal(value.hasCause, false);
+    assert.equal(JSON.stringify(value).includes(parseFailureCanary), false);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(blocked, []);
+  } finally { await page.close(); }
+});
 
 test("public ink-gap fixture keeps native pixels while cover fixture changes them", async () => {
   const page = await browser.newPage();
