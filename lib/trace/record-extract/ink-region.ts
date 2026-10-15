@@ -140,7 +140,6 @@ export function lineStrokeRegion(value: unknown): Capsule | null {
       width <= 0 ||
       (cap !== "round" && cap !== "butt") ||
       !Array.isArray(dash) ||
-      dash.length > 256 ||
       !number(offset) ||
       source.globalAlpha !== 1 ||
       source.globalCompositeOperation !== "source-over" ||
@@ -155,7 +154,9 @@ export function lineStrokeRegion(value: unknown): Capsule | null {
       source.shadowOffsetY !== 0
     )
       return null;
-    for (let i = 0; i < dash.length; i++) {
+    const dashLength = dash.length;
+    if (!Number.isInteger(dashLength) || dashLength < 0 || dashLength > 256) return null;
+    for (let i = 0; i < dashLength; i++) {
       const part: unknown = dash[i];
       if (!number(part) || part < 0) return null;
     }
