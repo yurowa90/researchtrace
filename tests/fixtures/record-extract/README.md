@@ -39,3 +39,9 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 `pdf/synthetic-2022-inconsistent-attendance.pdf`는 기존 가상 2022 PDF의 출결 필수 14칸을 다음 줄에 복제하고 수업일수만 0으로 바꾼 3쪽 가상 문서다. 첫 유효 출결 행은 남고 둘째 행은 `INCONSISTENT_TOTAL · attendance/1`로 차단돼야 한다. 글자층만 조작하지 않으므로 PDF 문자/그리기 일치 검사도 적용한다. 기존 가상 출결 특기사항 카나리는 원본 행에만 둔다.
 
 `rebuild-inconsistent-attendance.py`로 재생성한다(pypdf 필요). 생성기는 기준 PDF SHA-256을 확인하고 입력 경로나 실제 자료를 받지 않는다.
+
+## P8 native 가상 PDF
+
+`pdf/synthetic-native-2022.pdf`는 `ruled-corpus.mjs`의 손으로 만든 가상 표선·본문만 PDF로 그린 3쪽 fixture다. 실제 학생부에서 가져오지 않았다. 표선을 글자보다 먼저 그리며 본문·신원·카나리는 모두 기존 가상 코퍼스를 따른다. 기존 canonical PDF 두 개는 변경하지 않는다.
+
+생성기는 `scripts/generate-synthetic-native-pdf.mjs`이며 로컬 Python의 reportlab과 모든 글자를 지원하는 TrueType 한글 폰트가 필요하다. 이 맥에서는 NanumGothicCoding-Regular.ttf를 확인했다. `TRACE_SYNTHETIC_PYTHON`과 `TRACE_SYNTHETIC_FONT`로 사용 가능한 실행 파일과 폰트를 지정한다. 패키지를 자동 설치하지 않으며 없는 글리프는 생성을 거부한다. 재생성 후 실제 브라우저의 native PDF 읽기 검사를 다시 실행한다.

@@ -1,0 +1,50 @@
+// TEST ONLY: native positive-axis PDF from the public ruled fixture, never real records.
+// Requires a local Python with reportlab; set TRACE_SYNTHETIC_PYTHON if necessary.
+import { spawnSync } from "node:child_process";
+import { mkdir, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ruledRecordFixture } from "../tests/fixtures/record-extract/ruled-corpus.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const font =
+  process.env.TRACE_SYNTHETIC_FONT ||
+  resolve(process.env.HOME, "Library/Fonts/NanumGothicCoding-Regular.ttf");
+await readFile(font); // Require an explicitly available Korean font, never tofu fallback.
+const destination = resolve(root, "tests/fixtures/record-extract/pdf/synthetic-native-2022.pdf");
+await mkdir(resolve(root, "tests/fixtures/record-extract/pdf"), { recursive: true });
+const python = String.raw`
+import json,sys
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas
+payload=json.load(sys.stdin)
+font=TTFont('SyntheticKorean',payload['font'])
+if any(ord(ch) not in font.face.charToGlyph for p in payload['pages'] for i in p['items'] for ch in i['text']):
+ raise RuntimeError('SYNTHETIC_FONT_MISSING_GLYPH')
+pdfmetrics.registerFont(font)
+c=canvas.Canvas(payload['destination'],pagesize=(750,1050),pageCompression=1,invariant=1,initialFontName='SyntheticKorean',initialFontSize=10.5)
+c.setTitle('TEST ONLY synthetic native record')
+for page in payload['pages']:
+ c.setStrokeColorRGB(.07,.07,.07); c.setLineWidth(.525)
+ for r in page['structure']['rules']:
+  c.line(r['x0']*750,(1-r['y0'])*1050,r['x1']*750,(1-r['y1'])*1050)
+ c.setFillColorRGB(.07,.07,.07)
+ for item in page['items']:
+  text=item['text']; size=10.5
+  width=pdfmetrics.stringWidth(text,'SyntheticKorean',size)
+  t=c.beginText(item['x']*750,(1-item['y'])*1050-size)
+  t.setFont('SyntheticKorean',size)
+  if width>item['width']*750: t.setHorizScale(item['width']*750/width*100)
+  t.textOut(text); c.drawText(t)
+ c.showPage()
+c.save()
+`;
+const result = spawnSync(process.env.TRACE_SYNTHETIC_PYTHON || "python3", ["-c", python], {
+  input: JSON.stringify({ font, destination, pages: ruledRecordFixture().pages }),
+  encoding: "utf8",
+});
+if (result.status !== 0) throw new Error("SYNTHETIC_PDF_GENERATION_FAILED: " + result.stderr);
+const bytes = await readFile(destination);
+if (bytes.length >= 1_000_000) throw new Error("SYNTHETIC_PDF_TOO_LARGE");
+console.log(`TEST ONLY native 2022: 3 pages, ${bytes.length} bytes`);
