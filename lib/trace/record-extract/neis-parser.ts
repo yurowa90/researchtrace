@@ -1539,6 +1539,7 @@ export function parseNativeRecord(
       const body = following[0];
       protectedCells.add(body);
       const grade = yearAt({ page: header.page, y: header.y0 });
+      let pending: { items: TextItem[]; extra: Partial<ReviewActivity> } | null = null;
       for (const line of linesForPage(body.page, body.items)) {
         line.items.forEach((item) => consumed.add(item));
         const raw = fragments(line.items)
@@ -1557,6 +1558,8 @@ export function parseNativeRecord(
           (name) => title.startsWith(`${name}:`) || title.startsWith(`${name} :`),
         );
         if (subject) {
+          if (pending) issue("CONTINUATION_AMBIGUOUS");
+          pending = null;
           const semester = semesterMarker ? Number(semesterMarker[1]) : null;
           const matched = result.data.grades.filter(
             (row) =>
@@ -1569,38 +1572,50 @@ export function parseNativeRecord(
             narrative = null;
             continue;
           }
-          narrative = activity(
-            "subject",
-            grade,
-            raw.slice(raw.search(/[:\uFF1A\u2236\uFE55]/u) + 1),
-            [],
-            {
-              subject,
-              subjectGroup: matched[0].subjectGroup,
-              semester,
-              credits: semester === null ? null : matched[0].credits,
-              sourceRef: sources(line.items, line.page),
-              sourcePage: String(line.page),
-              rawValues: { semester: semesterMarker?.[1] ?? "" },
-              valueStates: { semester: semester === null ? "missing" : "value" },
-            },
-          );
+          const text = raw.slice(raw.search(/[:\uFF1A\u2236\uFE55]/u) + 1);
+          const extra: Partial<ReviewActivity> = {
+            subject,
+            subjectGroup: matched[0].subjectGroup,
+            semester,
+            credits: semester === null ? null : matched[0].credits,
+            sourceRef: sources(line.items, line.page),
+            sourcePage: String(line.page),
+            rawValues: { semester: semesterMarker?.[1] ?? "" },
+            valueStates: { semester: semester === null ? "missing" : "value" },
+          };
+          if (!text.trim()) {
+            pending = { items: line.items, extra };
+            narrative = null;
+            continue;
+          }
+          narrative = activity("subject", grade, text, [], extra);
           if (narrative) narrativeItems.set(narrative, new Map([[line.page, line.items]]));
         } else {
           // Registered narrative labels are ordinary text, never new subjects.
           const label = matching.split(":", 1)[0];
           if (
-            !narrative ||
-            narrative.grade !== grade ||
+            (!narrative && !pending) ||
+            (narrative && narrative.grade !== grade) ||
+            (pending && !raw) ||
             (matching.includes(":") && !["분석", "결론"].includes(label))
           ) {
             issue("CONTINUATION_AMBIGUOUS");
             narrative = null;
+            pending = null;
             continue;
           }
-          append(narrative, line.page, line.items, raw);
+          if (pending) {
+            const items = [...pending.items, ...line.items];
+            narrative = activity("subject", grade, raw, [], {
+              ...pending.extra,
+              sourceRef: sources(items, line.page),
+            });
+            if (narrative) narrativeItems.set(narrative, new Map([[line.page, items]]));
+            pending = null;
+          } else append(narrative!, line.page, line.items, raw);
         }
       }
+      if (pending) issue("CONTINUATION_AMBIGUOUS");
     }
     for (const header of individualHeaders) {
       header.items.forEach((item) => consumed.add(item));
