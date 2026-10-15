@@ -93,7 +93,16 @@ test("PDF adapter rejects a real PDF.js image operator even when the PDF also ha
     const require = createRequire(import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs"));
     const { createCanvas } = require("@napi-rs/canvas");
     const previousDocument = globalThis.document;
-    globalThis.document = { createElement: () => createCanvas(200, 200) };
+    // Model the HTMLCanvasElement ownership contract while retaining the real
+    // native Canvas renderer; this does not fabricate observed glyph proof.
+    const canvasOwner = {
+      createElement() {
+        const canvas = createCanvas(200, 200);
+        Object.defineProperty(canvas, "ownerDocument", { value: canvasOwner });
+        return canvas;
+      },
+    };
+    globalThis.document = canvasOwner;
     const structured = browserRecordSession(context.studentId, {
       id: context.attachmentId,
       sha256: context.sha256,
