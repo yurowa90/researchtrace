@@ -324,6 +324,122 @@ const filtered = (env) => {
   for (let i = 0; i < env.operators.fnArray.length; i++) assert.equal(env.filter(i), true);
 };
 
+// Baseline association has a bounded numeric budget, not a proof that the browser
+// evaluates every Canvas transform in float32. Geometry and ink containment keep
+// their existing strict comparisons. These values exercise observePage itself;
+// no numeric helper is exported by the product for the tests.
+function baselineHarness(expected, actual, options = {}) {
+  let measured = 0;
+  const fontSize = options.fontSize ?? 10;
+  const h = harness({
+    rows: [
+      [OPS.beginText, null],
+      [OPS.setFont, ["F", fontSize]],
+      [OPS.setTextMatrix, [[1, 0, 0, 1, expected, 20]]],
+      [OPS.showText, [[{ ...A }]]],
+    ],
+    viewport: { width: 8192, height: 100, transform: [1, 0, 0, -1, 0, 100] },
+    metrics: { actualBoundingBoxLeft: 0, ...options.metrics },
+    configureContext(context) {
+      context.ctm = [fontSize / 16, 0, 0, fontSize / 16, actual, 80];
+    },
+    beforeMeasure() {
+      measured++;
+    },
+  });
+  h.assertMeasured = () => assert.equal(measured, 1, "reach the real measurement path");
+  return h;
+}
+
+const baselineSuccessCases = [
+  ["reported synthetic Canvas drift", 415.5000018, 415.50000286102295],
+  ["reported drift with source and actual reversed", 415.50000286102295, 415.5000018],
+  ["positive exact local ULP", 415.5, 415.5 + 2 ** -15],
+  ["negative exact local ULP", 415.5, 415.5 - 2 ** -15],
+  // Opposite float32 bins, distance 2^-18 > the old 1e-6 floor.
+  ["cross a float32 rounding midpoint", 415.5 + 2 ** -16 - 2 ** -19, 415.5 + 2 ** -16 + 2 ** -19],
+  ["zero and exact absolute floor", 0, 1e-6],
+  ["reverse exact absolute floor", 1e-6, 0],
+  ["both zero", 0, 0],
+  ["binary64 subnormal source", Number.MIN_VALUE, 2 ** -149],
+  ["binary32 subnormal source", 2 ** -149, 2 ** -148],
+  ["just below exponent boundary uses lower ULP", 512 - 2 ** -44, 512 - 2 ** -44 - 2 ** -15],
+  ["exact exponent boundary uses larger endpoint ULP", 512 - 2 ** -14, 512],
+];
+for (const [name, expected, actual] of baselineSuccessCases) {
+  test(`runtime baseline budget accepts ${name}`, async () => {
+    const create = await factory();
+    const h = baselineHarness(expected, actual);
+    const result = await observe(create, h);
+    assert.equal(result.glyphs.length, 1);
+    h.assertMeasured();
+    assert.equal(h.calls.length, 1);
+  });
+}
+
+const baselineRejectCases = [
+  ["positive local ULP plus a representable increment", 415.5, 415.5 + 2 ** -15 + 2 ** -30],
+  ["negative local ULP plus a representable increment", 415.5, 415.5 - 2 ** -15 - 2 ** -30],
+  ["absolute floor plus a representable increment", 0, 1e-6 + 2 ** -52],
+  // Math.log2(512 - 2^-44) can round to 9. The mathematical exponent is 8;
+  // a helper must not accidentally double the budget at this binary64 neighbor.
+  [
+    "below exponent boundary is not the next binade",
+    512 - 2 ** -44,
+    512 - 2 ** -44 - 2 ** -15 - 2 ** -30,
+  ],
+  ["larger endpoint ULP plus an increment", 512, 512 + 2 ** -14 + 2 ** -30],
+];
+for (const [name, expected, actual] of baselineRejectCases) {
+  test(`runtime baseline budget rejects ${name}`, async () => {
+    const create = await factory();
+    const h = baselineHarness(expected, actual);
+    await rejected(create, h);
+    h.assertMeasured();
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.paintReads, 1, "rejection follows proof acquisition and real measurement");
+  });
+}
+
+test("runtime baseline budget accepts exactly 1/1024 pixel at the viewport limit", async () => {
+  const create = await factory();
+  // A small positive source advance fits inside the right edge. Ink lies to the
+  // left of the actual baseline, so no earlier geometry failure masks the join.
+  const h = baselineHarness(8192 - 2 ** -10, 8192, {
+    fontSize: 0.001,
+    metrics: { actualBoundingBoxLeft: 3, actualBoundingBoxRight: 0 },
+  });
+  const result = await observe(create, h);
+  assert.equal(result.glyphs.length, 1);
+  h.assertMeasured();
+});
+
+test("runtime baseline budget rejects just beyond 1/1024 pixel at the viewport limit", async () => {
+  const create = await factory();
+  const h = baselineHarness(8192 - 2 ** -10 - 2 ** -30, 8192, {
+    fontSize: 0.001,
+    metrics: { actualBoundingBoxLeft: 3, actualBoundingBoxRight: 0 },
+  });
+  await rejected(create, h);
+  h.assertMeasured();
+  assert.equal(h.paintReads, 1);
+});
+
+for (const side of ["left", "right"]) {
+  test(`runtime baseline budget does not relax actual ${side} ink containment`, async () => {
+    const create = await factory();
+    const actual = 415.5 + 2 ** -15;
+    const h = baselineHarness(415.5, actual, {
+      metrics:
+        side === "left"
+          ? { actualBoundingBoxLeft: actual / 0.625 + 1e-7 }
+          : { actualBoundingBoxRight: (8192 - actual) / 0.625 + 1e-7 },
+    });
+    await rejected(create, h);
+    h.assertMeasured();
+  });
+}
+
 // Like pinned FontInfo.data, each property access returns a new view over one backing range.
 function runtimeFont() {
   const seed = syntheticInkFontBytes();
