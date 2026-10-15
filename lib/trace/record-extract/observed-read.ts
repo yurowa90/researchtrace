@@ -82,7 +82,10 @@ function reject(): never {
 }
 function scrub(error: unknown): Error {
   try {
-    if (error instanceof Error && LIMITS.has(error.message)) return new Error(error.message);
+    if (error instanceof Error) {
+      const message = error.message;
+      if (LIMITS.has(message)) return new Error(message);
+    }
   } catch {
     /* A foreign error can itself have throwing accessors. */
   }
