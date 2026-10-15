@@ -49,9 +49,21 @@ Astra의 공개 소스 독립 검토에 따른 구현 전 계약이다. 실제 c
 
 누락/초과/역순/다른문자·위치·문맥, callback전 호출, non-showText, FontFace 교체/중복/미로드, cmap 미포함, fallback, maxWidth/효과/패턴/비유한 측정, 지원 밖 스타일은 거부한다. 같은 dependency order 재진입과 실제 showText 재실행을 구분한다. 별도 임시 canvas로 렌더링한 호출은 원래 context의 측정으로 대체하지 않는다. 원본 예외/측정 예외/렌더거절/취소에서 복구 및 부분 증거 미반환, 관측·기대·문자·폰트·바이트 상한과 한 개 초과를 검증한다. 잉크는 clip 전이며 실제 clip 전체 포함 판정을 별도로 유지한다.
 
-## 배경 채움 예외는 아직 구현하지 않음
+## 2026-10-16 미포함 공백의 무호출 선 계약 · 미구현
 
-### 2026-10-15 기대 글리프·대각선 체크포인트
+실문서 선 진단과 고정 renderer 공개 소스 재검토에 따라, 위의 공백 전체에 `isInFont=true`와 실제 호출을 요구하는 관측 계약을 수정해야 한다. PDF.js는 `contentVisible && (glyph.isInFont || font.missingFile)`일 때만 그리며, 호출 여부와 무관하게 advance를 적용한다. `isSpace`는 wordSpacing 선택에만 사용한다. 기존5인자 경로는 그대로 유지하고 선택 callback의 미연결 계약만 후속 RED로 갱신한다.
+
+공통 DTO의 원본 `glyphOrdinal`을 유지하고 `kind: "fill"`에는 `callOrdinal: number`와 단일 scalar fontChar, `kind: "no-draw-whitespace"`에는 `callOrdinal: null`, `reason: "pdfjs-isInFont-false"`를 둔다. 그리기 ordinal은 각 showText의 fill에만 증가한다. no-draw는 검증된 whitespace Unicode와 정확한 `isInFont=false`에만 허용하고, 정상 embedded font·단순 fill·alpha1·accent 없음·상한 검사는 유지한다. 비공백 미포함, missingFile, 숨김·optional content/group/mask는 계속 거부한다. no-draw의 raw fontChar는 빈 문자열 또는 단일 scalar만 지원하며 cmap 부재나 잉크 경계를 주장하지 않는다.
+
+observer는 원본 snapshot의 모든 비숫자 glyph와 이벤트를 열거 대조하되 advance를 재계산하지 않는다. 전체 원본 glyph 수는 fill+no-draw 이벤트 수, 실제 fillText 수는 fill 수여야 한다. caller가 제출한 no-draw/verified 표시만으로 호출 누락을 승인하지 않는다. no-draw에도 원본 ordinal·기준점·문자 상한을 적용하며 실패 시 전체 잠정 이벤트를 폐기한다.
+
+독립 수동 선 테스트: viewport100×100, V=[1,0,0,-1,0,100], 시작점(10,20), size10, fontMatrix[0]=.001, hscale1, charSpacing1, wordSpacing3. A폭500/kerning100/미포함 공백폭250/B폭600의 기준점은 [10,80]/[15,80]/[21.5,80], 다음 showText는 [28.5,80]이다. 원본 ordinal은0/1/2, 호출 ordinal은0/null/1이다. 공백의 isSpace=false이면 B는[18.5,80], 다음은[25.5,80]이다. 포함 공백은 실제 호출3개를 요구하고 미포함 공백의 초과 호출은 거부한다. 선행·후행·연속·공백만 있는 연산, 위조된 원본/event 대응, 비공백·missingFile·모드/alpha 우회, 상한50000/50001, 뒤쪽 실패와5인자 회귀를 RED로 고정한 뒤 구현한다.
+
+첫 observer는 내부 생성 새 canvas의 초기 clip만 지원하는 foundation으로 시작할 수 있다. 실제 ctx.clip/form/group/annotation은 거부한다. 후속 직사각형 clip은 기존 구조 반복문에서 declaration/consumePath 시점·원래 좌표·save/restore를 보존하고 실제 ctx.clip order/CTM/Path2D 연결과 전체 ink 포함을 대조해야 한다. 표 셀을 clip으로 간주하거나 bbox를 잘라 허용하지 않는다. 이 제한은 P8 전체 목표를 축소하지 않는다.
+
+실제 fillText의 같은 this/인수/반환값·정확한1회 호출을 보존하고 예외·취소·실패에도 descriptor를 복구한다. 문서 로드 전 FontFaceSet, 같은 embedded data/loadedName/새 loaded face/첫 CSS family/cmap/실제 context 측정의 연결은 observer 내부에서 확인한다. actualBoundingBox와 실제 CTM을 사용하고 viewport를 분모로 삼는다. 원본 호출·순서·폰트·source/event·초기 clip·효과 상태·취소/복구·상한을 spy 선 테스트와 공개 합성 폰트 실제 브라우저에서 각각 검증해야 한다. 이 설계는 구현·공식 Opus 승인 또는 실제 잉크 검증 완료가 아니다.
+
+## 2026-10-15 기대 글리프·대각선 체크포인트
 
 `1726aa7`의 기대 글리프 선 테스트35개는 총괄 직접 확인에서5 PASS/30 RED였다. `fa59f79`는 기존 advance 반복문에 선택적 여섯 번째 callback을 추가한다. `ExpectedGlyph`의 baseline은 증가 전 device 좌표이고 fontChar와 원문 Unicode를 구분한다. 공백도 전달하며 숫자 kerning은 ordinal에서 제외한다. callback 경로만 단순 fill·불투명도·폰트 포함·단일 scalar를 요구하고 기존5인자 경로는 유지한다. 새35개와 기존16개가 모두 통과했다. 이벤트는 잠정적이므로 전체 호출이 실패하면 모두 폐기한다. 성공도 실제 FontFace·렌더 호출·잉크·clip 검증을 뜻하지 않는다. 브라우저 소비자는 아직 연결하지 않았다.
 
@@ -60,6 +72,8 @@ Astra의 공개 소스 독립 검토에 따른 구현 전 계약이다. 실제 c
 Astra 후속 정적 검토에서 기존 hazard 배열의 상한 도달 후 PAGE 위험 표시가 사라지는 결함을 찾았다. `b6c63de`·`a2c3cf7`의 상한 회귀25개 중2개 RED를 총괄이 재현했고 `ca9f133`에서 만석의 마지막 항목을 복사된 PAGE `output_limit`으로 치환했다. 정확한 상한·상한 직전·초과 후 정리·반환 bbox 변경 격리를 검증했다. 재검토에서 해당 결함 해결·추가 차단 없음으로 판정했으며 공식 Opus 검토를 대체하지 않는다. 총괄 직접 P8 회귀348/348·전체 서버1,939/1,939·typecheck를 통과했다. 이전 제품의 전체 릴리스 로그는 서버1,936·브라우저123 통과와 세 빌드·산출물 검사 완료를 보여 주지만 프로세스 핸들이 종료돼 exit 코드는 다시 회수하지 못했다. 상한 보완 후 전체 릴리스는 별도 실행 중이며 이전 결과를 최종 제품의 전체 검사로 대체하지 않는다.
 
 2026-10-16 최종 확인: 상한 보완 후 제품 `ca9f133`을 포함한 `3bd11df`에서 `fnm exec --using=.node-version pnpm check:release`가 exit0으로 종료했다. 서버1,939/1,939·브라우저123/123, lint/format/typecheck, 레거시·Google학교·D1학교 빌드와 학교 산출물 검사가 통과했다. 브라우저는 제한 샌드박스 밖의 허용된 로컬 환경에서 실행했다. 위 실행 중 기록을 대체하며 실제 문서 추출·공식 Opus·원격 최종 CI의 증명은 아니다.
+
+## 배경 채움 예외는 아직 구현하지 않음
 
 Astra의 추가 정적 검토에서 paints는 bbox/order만 보존하고 당시 대각 stroke는 rules에서 제외되며 별도 위험 증거도 남지 않음을 확인했다. 위 보완은 그 누락을 차단하지만, 실제 glyph ink와 문자 전수 대응만으로 빈 영역의 전체 시각 연산이 무해하다고 증명할 수는 없다. 현재 blank영역 paint 거부는 유지한다.
 
