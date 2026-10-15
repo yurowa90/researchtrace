@@ -10,6 +10,8 @@ export type RuledCell = {
   y1: number;
   items: TextItem[];
 };
+/** A text selection keeps its visible closed-cell owner; it is not a new cell. */
+export type RuledSelection = { owner: RuledCell; items: TextItem[] };
 const EPS = 1e-7;
 export const near = (a: number, b: number) => Math.abs(a - b) <= EPS;
 export const cellBox = (cell: RuledCell): [number, number, number, number] => [
@@ -28,8 +30,8 @@ export const containsItem = (cell: RuledCell, item: TextItem) =>
   item.x + item.width <= cell.x1 + EPS &&
   item.y >= cell.y0 - EPS &&
   item.y + item.height <= cell.y1 + EPS;
-export const cellText = (cell: RuledCell) =>
-  linesForPage(cell.page, cell.items)
+export const ruledText = (page: number, items: readonly TextItem[]) =>
+  linesForPage(page, items)
     .map((line) =>
       fragments(line.items)
         .map((item) => item.text)
@@ -38,6 +40,91 @@ export const cellText = (cell: RuledCell) =>
     )
     .join("\n")
     .trim();
+export const cellText = (cell: RuledCell) => ruledText(cell.page, cell.items);
+
+const singleLine = (items: readonly TextItem[]) => {
+  if (!items.length) return false;
+  const sorted = [...items].sort((a, b) => a.x - b.x);
+  const height = Math.max(...items.map((item) => item.height));
+  return (
+    Math.max(...items.map((item) => item.y)) - Math.min(...items.map((item) => item.y)) <=
+      height * 0.3 + EPS &&
+    sorted.every(
+      (item, index) => index === 0 || item.x >= sorted[index - 1].x + sorted[index - 1].width - EPS,
+    )
+  );
+};
+
+/** Partition text only, inside existing closed columns and an explicit semester span. */
+export function logicalCourseRows(
+  owners: readonly RuledCell[],
+  distributionColumn: number,
+): RuledSelection[][] | null {
+  const subject = owners[2];
+  const subjects = linesForPage(subject.page, subject.items);
+  if (subjects.length < 2 || subjects.length > 200 || !singleLine(owners[0].items)) return null;
+  if (
+    owners.some(
+      (owner, index) =>
+        owner.page !== subject.page ||
+        (index === 0
+          ? owner.y0 > subject.y0 + EPS || owner.y1 < subject.y1 - EPS
+          : !near(owner.y0, subject.y0) || !near(owner.y1, subject.y1)),
+    ) ||
+    subjects.some((line) => !singleLine(line.items))
+  )
+    return null;
+  const centers = subjects.map((line) => {
+    const top = Math.min(...line.items.map((item) => item.y));
+    const bottom = Math.max(...line.items.map((item) => item.y + item.height));
+    return (top + bottom) / 2;
+  });
+  const boundaries = [
+    subject.y0,
+    ...centers.slice(1).map((center, index) => (centers[index] + center) / 2),
+    subject.y1,
+  ];
+  const rows: RuledSelection[][] = [];
+  for (const [index, anchor] of subjects.entries()) {
+    const selections = owners.map((owner, column) => ({
+      owner,
+      items:
+        column === 0
+          ? owner.items
+          : owner.items.filter(
+              (item) =>
+                item.y >= boundaries[index] - EPS &&
+                item.y + item.height <= boundaries[index + 1] + EPS,
+            ),
+    }));
+    if (
+      selections[2].items.length !== anchor.items.length ||
+      selections.some((selection, column) => {
+        if (column === 0 || column === distributionColumn || !selection.items.length) return false;
+        const all = [...anchor.items, ...selection.items];
+        return (
+          !singleLine(selection.items) ||
+          Math.max(...all.map((item) => item.y)) - Math.min(...all.map((item) => item.y)) >
+            Math.max(...all.map((item) => item.height)) * 0.3 + EPS
+        );
+      })
+    )
+      return null;
+    rows.push(selections);
+  }
+  // A cross-band or leftover token must never disappear from a successful scope.
+  if (
+    owners.some((owner, column) => {
+      if (column === 0) return false;
+      const selected = rows.flatMap((row) => row[column].items);
+      return (
+        selected.length !== owner.items.length || new Set(selected).size !== owner.items.length
+      );
+    })
+  )
+    return null;
+  return rows;
+}
 
 type Edge = { at: number; start: number; end: number };
 const unique = (values: number[]) =>

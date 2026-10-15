@@ -77,3 +77,55 @@ for (const [label, mutate] of [
       false,
     );
   });
+for (const [label, mutate] of [
+  [
+    "missing second group",
+    (p) => {
+      p.items = p.items.filter((i) => !(i.text === "과학" && i.y > 0.215 && i.y < 0.27));
+    },
+  ],
+  [
+    "cross-band number",
+    (p) => {
+      p.items.find((i) => i.text === "4" && i.y > 0.16 && i.y < 0.215).y = 0.21;
+    },
+  ],
+  [
+    "misaligned scalar baseline",
+    (p) => {
+      p.items.find((i) => i.text === "4" && i.y > 0.16 && i.y < 0.215).y += 0.006;
+    },
+  ],
+  [
+    "incomplete distribution",
+    (p) => {
+      const i = p.items.find((i) => i.text.includes("C(30.0) D(15.0)"));
+      i.text = "C(30.0) D(15.0)";
+    },
+  ],
+  [
+    "unassigned remark",
+    (p) => {
+      ruledText(p, "임의", 0.92, 0.208, 0.02, 0.011);
+    },
+  ],
+])
+  test(`P8 logical course rows reject ${label} without returning partial main rows`, () => {
+    const f = fixture();
+    mutate(f.pages[1]);
+    const r = run(f);
+    assert.equal(blocked(r), true);
+    assert.equal(
+      r.data.grades.some((g) => ["가상 수학", "가상 과학"].includes(g.subject)),
+      false,
+    );
+  });
+test("P8 logical course rows accept bounded sub-line scalar displacement", () => {
+  const f = fixture();
+  f.pages[1].items.find((i) => i.text === "4" && i.y > 0.16 && i.y < 0.215).y += 0.002;
+  const r = run(f);
+  assert.equal(blocked(r), false);
+  assert.equal(r.data.grades.length, 4);
+  assert.deepEqual(r.data.grades[0].achievementDistribution, { A: 20, B: 30, C: 30, D: 15, E: 5 });
+  assert.deepEqual(r.data.grades[1].achievementDistribution, { A: 10, B: 20, C: 30, D: 20, E: 20 });
+});

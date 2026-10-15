@@ -12,8 +12,16 @@ import {
   validGeometry,
 } from "./layout";
 import { parseNumericCell, resolveRowScale } from "./contracts";
-import { cellBox, cellText, closedCells, intersects, near } from "./ruled-layout";
-import type { RuledCell } from "./ruled-layout";
+import {
+  cellBox,
+  cellText,
+  closedCells,
+  intersects,
+  logicalCourseRows,
+  near,
+  ruledText,
+} from "./ruled-layout";
+import type { RuledCell, RuledSelection } from "./ruled-layout";
 
 type NativePage = TextPage & { structure?: PageStructure };
 type Position = { page: number; y: number };
@@ -908,7 +916,7 @@ export function parseNativeRecord(
     ];
   });
   const subjectHeaders = gradePool.filter(
-    (cell) => publicCell(cell, ["과목/세부능력및특기사항"]) !== "",
+    (cell) => publicCell(cell, ["과목/세부능력및특기사항", "과목세부능력및특기사항"]) !== "",
   );
   const individualHeaders = gradeLines.filter((line) =>
     publicLine(line, ["개인별세부능력및특기사항"]),
@@ -987,6 +995,9 @@ export function parseNativeRecord(
         .sort((a, b) => a.page - b.page || a.y - b.y);
       const end = ends[0] ?? bounds(7).end;
       const grade = yearAt(position);
+      const scopeStart = result.data.grades.length,
+        issuesStart = result.issues.length;
+      const scopeRows: RuledSelection[][] = [];
       for (const subjectCell of gradePool.filter(
         (cell) =>
           cell.page === header.page &&
@@ -1006,12 +1017,33 @@ export function parseNativeRecord(
           continue;
         }
         const row = matched as RuledCell[];
-        const raw = row.map(readCell),
+        const selections =
+          linesForPage(subjectCell.page, subjectCell.items).length > 1
+            ? logicalCourseRows(
+                row,
+                kind === "career" || (kind === "main" && context.curriculum === 2022) ? 6 : -1,
+              )
+            : [row.map((owner) => ({ owner, items: owner.items }))];
+        if (!selections) {
+          issue("AMBIGUOUS_ROW");
+          continue;
+        }
+        scopeRows.push(...selections);
+      }
+      for (const selection of scopeRows) {
+        const raw = selection.map(({ owner, items }) => {
+            protectedCells.add(owner);
+            items.forEach((item) => consumed.add(item));
+            return ruledText(owner.page, items);
+          }),
           subject = normalized(raw[2]),
           group = normalized(raw[1]);
         const semester = parseNumericCell(raw[0], intRule(2, 1)),
           credits = parseNumericCell(raw[3], decimalRule(30));
-        const refs = cellSources(row),
+        const refs = sources(
+            selection.flatMap(({ items }) => items),
+            header.page,
+          ),
           path = `grades/${result.data.grades.length}`;
         const remark = labelKey(raw.at(-1)!);
         if (!["", "복학", "미이수"].includes(remark)) {
@@ -1189,6 +1221,17 @@ export function parseNativeRecord(
         });
         if (scale.warning) issue("ROW_SCALE_EXCEPTION", "warning", path, refs);
       }
+      if (
+        regionItems(7).some(
+          ({ item, page }) =>
+            !before({ page, y: item.y }, { page: header.page, y: header.y1 }) &&
+            before({ page, y: item.y }, end) &&
+            !consumed.has(item),
+        )
+      )
+        issue("TABLE_UNRECOGNIZED");
+      if (result.issues.slice(issuesStart).some((entry) => entry.severity === "blocking"))
+        result.data.grades.splice(scopeStart);
     }
   }
   extractGrades();
