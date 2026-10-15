@@ -396,6 +396,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           clipRestorationFailed = false;
         let task: RenderTask | undefined,
           taskSettled = false,
+          taskFulfilled = false,
           cancelled = false,
           cancelRequested = false;
         let failed = false,
@@ -409,7 +410,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         const cancel = () => {
           cancelRequested = true;
           latch();
-          if (task && !cancelled) {
+          if (task && !taskFulfilled && !cancelled) {
             cancelled = true;
             try {
               task.cancel();
@@ -938,6 +939,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           if (cancelRequested || disposed || input.signal.aborted) cancel();
           try {
             await task.promise;
+            taskFulfilled = true;
           } finally {
             taskSettled = true;
           }
