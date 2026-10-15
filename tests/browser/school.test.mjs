@@ -6465,6 +6465,9 @@ test(
     assert.ok(await canvas.evaluate((element) => element.width * element.height > 0));
     await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
     assert.equal(await panel.count(), 0);
+    // The panel disappears immediately; bitmap release must wait for native
+    // render settlement. Retaining this handle also rules out GC as the cleanup.
+    await page.waitForFunction((element) => element.width === 0 && element.height === 0, canvas);
     assert.deepEqual(
       await canvas.evaluate((element) => ({ width: element.width, height: element.height })),
       { width: 0, height: 0 },
