@@ -989,6 +989,76 @@ export function parseNativeRecord(
         ({ item, page }) => between({ page, y: item.y }) && !repeatedItems.has(item),
       );
     };
+    const emptyLiberalTable = (
+      header: RuledCell,
+      columns: RuledCell[],
+      totals: RuledCell[],
+      end: Position,
+    ) => {
+      if (
+        totals.length !== 1 ||
+        columns.length !== 6 ||
+        columns.some((column, index) => index > 0 && !near(columns[index - 1].x1, column.x0))
+      )
+        return null;
+      const label = totals[0];
+      if (
+        label.page !== header.page ||
+        label.y0 <= header.y1 + 1e-7 ||
+        !near(label.x0, columns[0].x0) ||
+        !near(label.x1, columns[2].x1) ||
+        before(end, { page: label.page, y: label.y1 })
+      )
+        return null;
+      const exact = (column: RuledCell, top: number, bottom: number) =>
+        gradePool.filter(
+          (cell) =>
+            cell.page === header.page &&
+            near(cell.x0, column.x0) &&
+            near(cell.x1, column.x1) &&
+            near(cell.y0, top) &&
+            near(cell.y1, bottom),
+        );
+      const body = columns.map((column) => exact(column, header.y1, label.y0));
+      const summary = columns.slice(3).map((column) => exact(column, label.y0, label.y1));
+      if ([...body, ...summary].some((matches) => matches.length !== 1)) return null;
+      const blank = [...body, ...summary].map((matches) => matches[0]);
+      const total = parseNumericCell(cellText(summary[0][0]), intRule(6000));
+      if (
+        total.state !== "missing" ||
+        total.value !== null ||
+        blank.some((cell) => cell.items.length !== 0) ||
+        regionItems(7).some(
+          ({ item, page }) =>
+            !before({ page, y: item.y }, { page: header.page, y: header.y1 }) &&
+            before({ page, y: item.y }, end) &&
+            !label.items.includes(item),
+        )
+      )
+        return null;
+      const structure = pages.find((page) => page.page === header.page)!.structure!;
+      // The adjacent closed columns must cover the entire blank body and summary spans.
+      const boxes = [
+        [columns[0].x0, header.y1, columns[5].x1 - columns[0].x0, label.y0 - header.y1],
+        [columns[3].x0, label.y0, columns[5].x1 - columns[3].x0, label.y1 - label.y0],
+      ];
+      // Empty means no drawn evidence, even when no extraction item was recovered.
+      if (
+        [...structure.paints, ...structure.hazards, ...(structure.textPaints ?? [])].some(
+          (evidence) => boxes.some((box) => intersects(box, evidence.bbox)),
+        ) ||
+        structure.images.some((image) =>
+          boxes.some((box) => intersects(box, [image.x, image.y, image.width, image.height])),
+        )
+      )
+        return null;
+      return {
+        kind: "explicit-empty" as const,
+        totalState: total.state,
+        totalValue: total.value,
+        cells: [label, ...blank],
+      };
+    };
     for (const header of gradeHeaders) {
       const position = { page: header.page, y: header.y0 };
       const kind = gradeKindAt(position);
@@ -1075,6 +1145,32 @@ export function parseNativeRecord(
         continue;
       }
       protectedRows(columns);
+      const totals = gradePool.filter(
+        (cell) =>
+          cell.page === header.page &&
+          cell.y0 >= header.y1 - 1e-7 &&
+          before({ page: cell.page, y: cell.y0 }, end) &&
+          publicCell(cell, ["이수학점합계"]) === "이수학점합계",
+      );
+      const empty =
+        context.curriculum === 2022 &&
+        kind === "liberal" &&
+        grade >= 1 &&
+        grade <= 3 &&
+        ["학점", "학점수"].includes(keys[3]) &&
+        !joins &&
+        !unresolved.has(groupKey(grade, kind))
+          ? emptyLiberalTable(header, columns, totals, end)
+          : null;
+      if (
+        empty &&
+        !result.issues.slice(group.issuesStart).some((entry) => entry.severity === "blocking")
+      ) {
+        // A verified missing total closes only this empty table; it never contributes zero credits.
+        group.hasTotal = true;
+        empty.cells.forEach((cell) => readCell(cell));
+        continue;
+      }
       const scopeRows: RuledSelection[][] = [];
       for (const subjectCell of gradePool.filter(
         (cell) =>
@@ -1301,13 +1397,6 @@ export function parseNativeRecord(
         });
         if (scale.warning) issue("ROW_SCALE_EXCEPTION", "warning", path, refs);
       }
-      const totals = gradePool.filter(
-        (cell) =>
-          cell.page === header.page &&
-          cell.y0 >= header.y1 - 1e-7 &&
-          before({ page: cell.page, y: cell.y0 }, end) &&
-          publicCell(cell, ["이수학점합계"]) === "이수학점합계",
-      );
       if (totals.length) {
         group.hasTotal = true;
         const label = totals[0];
