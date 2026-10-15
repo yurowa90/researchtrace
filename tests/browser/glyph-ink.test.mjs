@@ -95,18 +95,40 @@ for (const name of [
         const loading = pdfjs.getDocument({ ...loadConfig, data });
         const native = CanvasRenderingContext2D.prototype.fillText;
         const nativeStroke = CanvasRenderingContext2D.prototype.strokeText;
+        const nativeClip = CanvasRenderingContext2D.prototype.clip;
         const strokePolicy =
           pdfName === "synthetic-glyph-stroke.pdf" || clipPolicy ? "fill-and-stroke" : undefined;
         let phase = "baseline",
           calls = [],
+          clipCalls = [],
+          events = [],
           observedContext;
         CanvasRenderingContext2D.prototype.fillText = function (...args) {
           calls.push({ phase, kind: "fill", context: this, args, font: this.font });
+          events.push({ phase, kind: "fill" });
           return Reflect.apply(native, this, args);
         };
         CanvasRenderingContext2D.prototype.strokeText = function (...args) {
           calls.push({ phase, kind: "stroke", context: this, args, font: this.font });
+          events.push({ phase, kind: "stroke" });
           return Reflect.apply(nativeStroke, this, args);
+        };
+        CanvasRenderingContext2D.prototype.clip = function (...args) {
+          const m = this.getTransform();
+          clipCalls.push({
+            phase,
+            context: this,
+            args: args.map((value) =>
+              typeof value === "object"
+                ? value instanceof pathDescriptor.value
+                  ? "native-path"
+                  : "other-object"
+                : value,
+            ),
+            matrix: [m.a, m.b, m.c, m.d, m.e, m.f],
+          });
+          events.push({ phase, kind: "clip" });
+          return Reflect.apply(nativeClip, this, args);
         };
         const results = [];
         try {
@@ -137,6 +159,8 @@ for (const name of [
             context.textAlign = "left";
             context.direction = "ltr";
             calls = [];
+            clipCalls = [];
+            events = [];
             phase = "baseline";
             // No stale recordedBBoxes may be reused by the observed render.
             await baselinePage.render({
@@ -200,11 +224,21 @@ for (const name of [
               },
             });
             const actualCalls = calls.filter((call) => call.phase === "observed");
+            const actualClips = clipCalls.filter((call) => call.phase === "observed");
+            const baselineClips = clipCalls.filter((call) => call.phase === "baseline");
             let pixelDifferences = baselinePixels.length !== observedPixels.length ? 1 : 0;
             for (let i = 0; i < baselinePixels.length; i++)
               if (baselinePixels[i] !== observedPixels[i]) pixelDifferences++;
             results.push({
               page: number,
+              clipCount: actualClips.length,
+              sameClipCalls:
+                JSON.stringify(actualClips.map((c) => [c.args, c.matrix])) ===
+                JSON.stringify(baselineClips.map((c) => [c.args, c.matrix])),
+              sameClipContext: actualClips.every((c) => c.context === observedContext),
+              sameEventOrder:
+                JSON.stringify(events.filter((c) => c.phase === "observed").map((c) => c.kind)) ===
+                JSON.stringify(events.filter((c) => c.phase === "baseline").map((c) => c.kind)),
               glyphs: output.glyphs.length,
               paintCount: strokePolicy
                 ? output.glyphs.reduce((sum, glyph) => sum + glyph.paints.length, 0)
@@ -364,6 +398,7 @@ for (const name of [
         } finally {
           CanvasRenderingContext2D.prototype.fillText = native;
           CanvasRenderingContext2D.prototype.strokeText = nativeStroke;
+          CanvasRenderingContext2D.prototype.clip = nativeClip;
           observer.dispose();
           await loading.destroy();
           await baselineLoading?.destroy();
@@ -379,6 +414,7 @@ for (const name of [
         assert.ok(row.glyphs > 0);
         assert.equal(row.paintCount, row.baselineCalls);
         if (name === "synthetic-glyph-clip.pdf") {
+          assert.equal(row.clipCount, 2);
           assert.equal(row.glyphs, 9);
           assert.deepEqual(row.paintKinds, [
             ...Array(3).fill("fill"),
@@ -404,6 +440,9 @@ for (const name of [
           "methodsRestored",
           "canvasReleased",
           "pathRestored",
+          "sameClipCalls",
+          "sameClipContext",
+          "sameEventOrder",
         ])
           assert.equal(row[key], true, key);
       }
