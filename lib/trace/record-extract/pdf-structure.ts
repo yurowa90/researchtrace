@@ -98,6 +98,7 @@ export function collectPageStructure(
   if (bboxReader) result.textPaints = [];
   const hazard = (reason: string, bbox: BBox = PAGE) => {
     if (result.hazards.length < MAX_OUTPUTS) result.hazards.push({ bbox: [...bbox], reason });
+    else result.hazards[MAX_OUTPUTS - 1] = { bbox: [...PAGE], reason: "output_limit" };
   };
   const viewportMatrix = matrix(viewport?.transform);
   if (
