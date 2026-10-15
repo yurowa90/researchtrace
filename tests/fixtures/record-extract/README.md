@@ -53,3 +53,5 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 `pdf/synthetic-glyph-clamp.pdf`는 기존 공개 `synthetic-native-2022.pdf`의 내장 폰트 자원만 재사용하고 본문을 가상 `ABC` 두 줄로 교체한 1쪽 PDF다. 원본 학생 자료나 로컬 학생 파일을 사용하지 않는다. fontSize 10/200을 요청해 pinned PDF.js의 실제 canvas fontSize 16/100 및 문자 호출·픽셀 보존을 검증한다. 성적·출결 파서 fixture가 아니다.
 
 재생성은 `TRACE_SYNTHETIC_PYTHON=<기존 pypdf 사용 가능한 Python> fnm exec --using=.node-version node scripts/generate-synthetic-glyph-pdf.mjs`로 한다. 패키지는 자동 설치하지 않는다. 실브라우저 검사는 `fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/glyph-ink.test.mjs`이며 실제 학교 UI/Google·실자료 검증과 구분한다.
+
+`pdf/synthetic-glyph-stroke.pdf`는 같은 공개 합성 폰트에 가상 ABC 세 줄만 넣은1쪽 자료다. source mode1/font10, mode2/font32, mode2/font200과 양수 선폭을 사용한다. 동일 생성기가 만들며 실제 학생부를 읽지 않는다. 관측 전후 같은 문자9개·paint15회의 종류/순서/인수·픽셀 보존을 실제 Chromium에서 검사하기 위한 fixture다. 기존 세 PDF의3/3 통과와 신규 stroke 사례의 거부를 구현 전 RED로 확인했다. 이것은 stroke 구현 성공이나 실제 원문 검증 완료가 아니다.

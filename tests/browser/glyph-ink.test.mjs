@@ -34,6 +34,7 @@ for (const name of [
   "synthetic-native-2022.pdf",
   "synthetic-native-empty-liberal-2022.pdf",
   "synthetic-glyph-clamp.pdf",
+  "synthetic-glyph-stroke.pdf",
 ])
   test(`P8 actual glyph observer preserves native PDF calls and pixels (${name})`, async () => {
     const page = await browser.newPage();
@@ -84,12 +85,19 @@ for (const name of [
           wasmUrl: assets + "wasm/",
         });
         const native = CanvasRenderingContext2D.prototype.fillText;
+        const nativeStroke = CanvasRenderingContext2D.prototype.strokeText;
+        const strokePolicy =
+          pdfName === "synthetic-glyph-stroke.pdf" ? "fill-and-stroke" : undefined;
         let phase = "baseline",
           calls = [],
           observedContext;
         CanvasRenderingContext2D.prototype.fillText = function (...args) {
-          calls.push({ phase, context: this, args, font: this.font });
+          calls.push({ phase, kind: "fill", context: this, args, font: this.font });
           return Reflect.apply(native, this, args);
+        };
+        CanvasRenderingContext2D.prototype.strokeText = function (...args) {
+          calls.push({ phase, kind: "stroke", context: this, args, font: this.font });
+          return Reflect.apply(nativeStroke, this, args);
         };
         const results = [];
         try {
@@ -133,6 +141,7 @@ for (const name of [
             let observedPixels,
               proofReads = 0;
             const output = await observer.observePage({
+              supportedPaints: strokePolicy,
               operators: source,
               viewport,
               OPS: pdfjs.OPS,
@@ -184,6 +193,10 @@ for (const name of [
             results.push({
               page: number,
               glyphs: output.glyphs.length,
+              paintCount: strokePolicy
+                ? output.glyphs.reduce((sum, glyph) => sum + glyph.paints.length, 0)
+                : output.glyphs.length,
+              paintKinds: actualCalls.map((call) => call.kind),
               baselineCalls: baselineCalls.length,
               actualCalls: actualCalls.length,
               nativeSizes: [
@@ -193,8 +206,8 @@ for (const name of [
               ],
               sameContext: actualCalls.every((call) => call.context === observedContext),
               sameArguments:
-                JSON.stringify(actualCalls.map((c) => c.args)) ===
-                JSON.stringify(baselineCalls.map((c) => c.args)),
+                JSON.stringify(actualCalls.map((c) => [c.kind, c.args])) ===
+                JSON.stringify(baselineCalls.map((c) => [c.kind, c.args])),
               pixelDifferences,
               proofReads,
               methodsRestored:
@@ -215,6 +228,7 @@ for (const name of [
                 phase = "nonzero-spacing";
                 try {
                   await observer.observePage({
+                    supportedPaints: strokePolicy,
                     operators: source,
                     viewport,
                     OPS: pdfjs.OPS,
@@ -262,6 +276,7 @@ for (const name of [
               phase = "cancelled";
               try {
                 await observer.observePage({
+                  supportedPaints: strokePolicy,
                   operators: source,
                   viewport,
                   OPS: pdfjs.OPS,
@@ -316,11 +331,12 @@ for (const name of [
           return results;
         } finally {
           CanvasRenderingContext2D.prototype.fillText = native;
+          CanvasRenderingContext2D.prototype.strokeText = nativeStroke;
           observer.dispose();
           await loading.destroy();
         }
       }, name);
-      assert.equal(rows.length, name === "synthetic-glyph-clamp.pdf" ? 1 : 3);
+      assert.equal(rows.length, name.startsWith("synthetic-glyph-") ? 1 : 3);
       if (name === "synthetic-glyph-clamp.pdf")
         assert.deepEqual(
           rows[0].nativeSizes.sort((a, b) => a - b),
@@ -328,7 +344,16 @@ for (const name of [
         );
       for (const row of rows) {
         assert.ok(row.glyphs > 0);
-        assert.equal(row.glyphs, row.baselineCalls);
+        assert.equal(row.paintCount, row.baselineCalls);
+        if (name === "synthetic-glyph-stroke.pdf") {
+          assert.equal(row.glyphs, 9);
+          assert.deepEqual(row.paintKinds, [
+            "stroke",
+            "stroke",
+            "stroke",
+            ...Array.from({ length: 6 }, () => ["fill", "stroke"]).flat(),
+          ]);
+        }
         assert.equal(row.actualCalls, row.baselineCalls);
         assert.equal(row.pixelDifferences, 0);
         assert.equal(row.proofReads, 1);

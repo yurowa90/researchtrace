@@ -18,6 +18,13 @@ page[NameObject('/Contents')]=stream
 writer=PdfWriter(); writer.add_page(page)
 writer.add_metadata({'/Title':'TEST ONLY glyph clamp from public synthetic embedded font'})
 with (root/'synthetic-glyph-clamp.pdf').open('wb') as f: writer.write(f)
+# A second fixture adds only public synthetic stroke text; no local source input.
+stream2=DecodedStreamObject()
+stream2.set_data(('0 0 0 rg 0 0 0 RG 0.33333 w\nBT '+font+' 10 Tf 1 Tr 1 0 0 1 60 850 Tm (ABC) Tj ET\nBT '+font+' 32 Tf 2 Tr 1 0 0 1 60 700 Tm (ABC) Tj ET\nBT '+font+' 200 Tf 2 Tr 1 0 0 1 60 400 Tm (ABC) Tj ET\n').encode('ascii'))
+page[NameObject('/Contents')]=stream2
+writer2=PdfWriter(); writer2.add_page(page)
+writer2.add_metadata({'/Title':'TEST ONLY stroke modes from public synthetic embedded font'})
+with (root/'synthetic-glyph-stroke.pdf').open('wb') as f: writer2.write(f)
 `;
 const result = spawnSync(process.env.TRACE_SYNTHETIC_PYTHON || "python3", ["-c", python], {
   cwd: root,
