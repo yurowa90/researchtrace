@@ -1449,14 +1449,24 @@ export function parseNativeRecord(
           const summary = summaries[0];
           const total = parseNumericCell(cellText(summary[1]), intRule(6000));
           const courses = result.data.grades.slice(group.scopeStart);
+          const blankBoxes = summary.slice(2).map(cellBox);
+          const structure = pages.find((page) => page.page === label.page)!.structure!;
+          // A visible number elsewhere cannot exempt drawing inside a registered blank cell.
+          const markedBlank =
+            [...structure.paints, ...structure.hazards, ...(structure.textPaints ?? [])].some(
+              (evidence) => blankBoxes.some((box) => intersects(box, evidence.bbox)),
+            ) ||
+            structure.images.some((image) =>
+              blankBoxes.some((box) =>
+                intersects(box, [image.x, image.y, image.width, image.height]),
+              ),
+            );
           if (
             !courses.length ||
             courses.length !== group.rows ||
             group.emptyPart ||
             summary.slice(2).some((cell) => cell.items.length !== 0) ||
-            (pages.find((page) => page.page === label.page)!.structure!.textPaints ?? []).some(
-              (paint) => summary.slice(2).some((cell) => intersects(cellBox(cell), paint.bbox)),
-            ) ||
+            markedBlank ||
             courses.some(
               (row) => parseNumericCell(row.rawValues!.credits!, intRule(30)).value !== row.credits,
             ) ||
