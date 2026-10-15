@@ -1,6 +1,6 @@
 # P8 실제 문자 호출 관측기 · 선 테스트 계약
 
-2026-10-16 Astra 독립 공개 코드 검토를 반영한 구현 전 계약이다. 실제 원문은 제공하지 않았다. 최종 공식 Opus·CI와 전체 P8 검증 전 병합하지 않고 배포하지 않는다.
+2026-10-16 Astra 독립 공개 코드 검토를 반영한 선 계약과 후속 구현 기록이다. 실제 원문은 제공하지 않았다. 최종 공식 Opus·CI와 전체 P8 검증 전 병합하지 않고 배포하지 않는다.
 
 ## 목표와 완료 경계
 
@@ -53,11 +53,11 @@ type GlyphInkDocument = {
 
 ## 폰트·실제 상태
 
-문서별 같은 fontRef는 같은 font 객체·loadedName·data 참조/바이트·cmap과 연결한다. source no-draw만 있어도 정상 폰트를 검사한다. 로드 전 없던 고유 family의 loaded face가 정확히1개이며 측정 시점과 종료 시 같은 객체여야 한다. 첫 CSS family·clamp(fontSize,16,100)와 실제 ctx.font를 대조한다. fallback 꼬리는 허용하되 첫 family fallback은 거부한다. FontFace 내부 바이트를 읽어 비교한 증명이 아니라 고정 PDF.js 로더의 자료 연결을 신뢰한다.
+문서별 같은 fontRef는 같은 font 객체·loadedName·data의 intrinsic backing buffer/offset/length·바이트·cmap과 연결한다. pinned FontInfo.data는 매번 같은 backing 범위의 새 Uint8Array view를 반환하므로 view 객체 참조 자체를 동일성 근거로 쓰지 않는다. source no-draw만 있어도 정상 폰트를 검사한다. 로드 전 없던 고유 family의 loaded face가 정확히1개이며 측정 시점과 종료 시 같은 객체여야 한다. 첫 CSS family·clamp(fontSize,16,100)와 실제 ctx.font를 대조한다. fallback 꼬리는 허용하되 첫 family fallback은 거부한다. FontFace 내부 바이트를 읽어 비교한 증명이 아니라 고정 PDF.js 로더의 자료 연결을 신뢰한다.
 
 systemFontInfo/cssFontInfo·missing/invalid/disableFontFace·Type3/vertical/remeasure·bold/black/italic은 초기 미지원이다. context는 alphabetic·left·ltr, alpha1/source-over, filter/그림자 없음, 불투명 단색 fill, 기본 spacing/stretch/variant, 3인자 fillText만 지원한다. 실제 CTM은 유한한 양의 축정렬로 제한한다. 상태를 호출 중 고쳐 통과시키지 않는다.
 
-문서별 최대64폰트·총32MiB·개별4MiB, FontFaceSet 열거2048개, viewport 각축8192·면적16,777,216, source연산200,000·rawglyph/문자/기대/관측50,000을 상한으로 둔다. 원본 kerning도 rawglyph 상한에 포함한다. 기준점 오차는 device pixel 절대1e-6으로 제한하며 clip 포함 판정은 확대하지 않는다.
+문서별 최대64폰트·총32MiB·개별4MiB, FontFaceSet 열거2048개, viewport 각축8192·면적16,777,216, source연산200,000·rawglyph/문자/기대/관측50,000을 상한으로 둔다. 원본 kerning도 rawglyph 상한에 포함한다. 기준점 연결 오차는 아래 실제 브라우저 수치 계약의 제한 예산을 적용하며 clip 포함 판정은 확대하지 않는다.
 
 ## 수작업 선 테스트
 
@@ -75,3 +75,23 @@ mock 성공은 실제 브라우저 성공이 아니다. 공개 합성 내장 폰
 초기 독립 검토의 '별도 glyph 윤곽 파서가 필수' 판단은 공개 표준 재검토 뒤 철회했다. 같은 context의 실제 문자 측정과 stroke 상태를 연결한 보수적 기하 외접범위 경로를 후속으로 검증할 수 있다. 같은 text preparation의 shapes·텍스트 경계 및 stroke tracing을 근거로 한 포함 추론이며 정확한 잉크 픽셀·최소 경계나 raster antialiasing 보증이라고 부르지 않는다. [WHATWG 문자 정의](https://html.spec.whatwg.org/multipage/canvas.html#drawing-text-to-the-bitmap), [line styles](https://html.spec.whatwg.org/multipage/canvas.html#line-styles).
 
 후속 후보는 실제 lineWidth/2에 square cap의√2, miter의max(1,miterLimit) 중 큰 계수를 곱해 기본 측정 범위를 확장한 뒤 실제 CTM으로 옮긴다. 양수 선폭·빈 dash·동일 font/상태/CTM·source/실제 alpha·mode2 fill→stroke 전수 대응·전체 clip 포함·충분한 공개 합성 브라우저 검증이 선행돼야 한다. mode 조건만 완화하거나 선폭만 일률적으로 반영하지 않는다.
+
+## 실제 브라우저 연결에서 확인한 런타임 경계
+
+2026-10-16 총괄이 공개 합성 PDF만으로 샌드박스 밖 로컬 Playwright Chromium을 실행했다. `fontExtraProperties:true`로 폰트 data를 유지하고 `commonObjs.get(ref, callback)` 완료를 기다려 원본 폰트 객체를 resolver에 전달한다. baseline은 `recordOperations:false`, 관측 렌더는 `true`이며 현재 렌더의 새 recordedBBoxes만 사용한다.
+
+초기 canvas textAlign=start/direction=ltr는 render 전에 left/ltr로 설정한다. 초기 간격의 빈 값은 명시적인0px 설정과 readback 검증을 거쳐야 하며, 빈 값을 읽었다는 사실만으로0이라고 판단하지 않는다. 실제 Chromium에서 initial 간격은0px였으나 save 뒤 두 getter가 빈 문자열로 바뀌었다. 3px·5px를 설정한 경우에도 save 뒤 getter는 비었고 측정 폭은 유지됐다. 따라서 초기 설정만으로 실제 브라우저 차단을 해결했다고 기록하지 않는다.
+
+독립 설계의 후속은 fresh owned canvas의 초기0을 확립하고 inherited native spacing getter/setter를 위임 감시하는 것이다. 정확한0px 외 setter 인수나 예외는 영구 실패로 기록하고 native 동작을 보존한다. 설치한 accessor의 동일성도 검사한다. getter가 빈 경우의 허용 근거는 이0 불변식이며 getter 값 자체가 아니다. own data/accessor mock은 이 증거를 대신하지 않으며 strict0 검사를 유지한다. getter를 대체하거나 렌더 중 상태를 고치지 않는다.
+
+이 불변식은 저장 상태에 간격이 포함되고 save/restore가 상태를 복사·복구한다는 [WHATWG canvas state](https://html.spec.whatwg.org/multipage/canvas.html#the-canvas-state)에서 추론한다. 악의적인 임의 렌더 어댑터나 prototype setter 직접 호출까지 증명하는 구조가 아니며 고정 pinned PDF.js 어댑터 경계를 유지한다. 실제 공개 합성 PDF의 계측 전후 픽셀 동일성과 nonzero-spacing 거부를 별도로 통과해야 한다.
+
+### 실제 기준점 연결의 제한 수치 예산
+
+공개 합성 native PDF의 첫 쪽에서 기대 double 기준점과 실제 canvas 기준점의 최대 축 차이가 약3.45e-6픽셀이었다. 같은 float32 bin 비교도23축에서 달라 최종값을 fround하는 모사로 대체하지 않는다. 독립 설계의 축별 예산은 `abs(actual-expected) <= min(2^-10, max(1e-6, ULP32(actual), ULP32(expected)))`다. ULP32의0/비정규 값은2^-149, 나머지는 `2^(floor(log2(abs(v)))-23)`이며 거듭제곱 직전의 log2 반올림은 지수 보정으로 처리한다.
+
+이는 Canvas 오차의 수학적 보증이 아닌 명시적으로 제한한 baseline 연결 예산이다. 실제 bbox·clip 포함·셀 소유·원본/폰트/문자 대응 검사에 이 오차를 전파하지 않는다. 정확 경계와 경계 초과, 작은 값·지수 경계와 실제 공개 합성 PDF를 별도 검증한다. 실제25건의 지원·정확성 완료를 뜻하지 않는다.
+
+## 검증 체크포인트
+
+제품 `2170878`의 독립 후속1차 정적 검토에서 이번 런타임 범위의 추가 차단은 없었다. 총괄이 단위170개 포함 전체 서버2,232개와 위 실제 Chromium 명령3/3을 직접 확인했다. 7쪽의 baseline/관측 호출·인수·픽셀 동일성,16/100clamp, 비영 간격 거부와 실제 RenderTask 취소 정리를 검사했다. `scripts/generate-synthetic-glyph-pdf.mjs` 재생성 전후 공개 clamp fixture 해시도 같았다. 이는 공식 Opus·새 HEAD CI·실제25건 검증을 대체하지 않는다. UI 경로는 아직 이 모듈로 교체하지 않았다.

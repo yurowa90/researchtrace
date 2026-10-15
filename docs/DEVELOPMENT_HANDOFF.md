@@ -1,3 +1,5 @@
+P8 실제 브라우저 기반 `2170878`: pinned PDF.js의 fresh font view·초기 canvas 상태·save 뒤 빈 spacing getter·baseline 수치 차이를 공개 선 회귀로 재현하고 보완했다. 총괄 직접 전체 서버2,232개·실제 Chromium3개(공개7쪽, 문자 호출/인수/같은ctx/픽셀 보존·16/100clamp·비영 간격 거부·실제 취소 정리)·lint/타입/대상 서식 검사 통과, Astra 후속1차 추가 차단 없음이다. UI 연결·clip/stroke·실제25건 정상 추출은 미완료이며 기존 제품 차단을 해제하지 않았다. 이전 `ad1b4fa` CI는 SUCCESS, 새 HEAD CI·공식 Opus는 별도다. 병합·배포하지 않는다. [실제 연결 계약](P8_GLYPH_INK_OBSERVER_PLAN.md)을 따른다.
+
 P8 문자 관측 기반 `dd926e7`: 원본 snapshot·기대 글리프·동일 context 실제 fillText 대조 모듈을 추가했다. 총괄 직접 신규100/100·전체 서버2,162/2,162·타입/대상 lint/서식 검사를 통과했다. 반복 폰트 선택의 전체 바이트 재비교는 선 회귀 RED(원본 크기 조회66회) 후 보완했고 Astra 후속2차에서 해당 결함 해소를 확인했다. 이는 mock 기반이며 UI/PDF.js 연결·실제 FontFace/픽셀/clip/stroke 검증은 미완료다. 실제25문서 정상 추출은 여전히 차단된다. `6723b15` 원격 CI 성공은 이전 버전이며 새 HEAD CI·공식 Opus 최종 검토는 별도다. 병합·배포하지 않는다. [관측 계약](P8_GLYPH_INK_OBSERVER_PLAN.md)을 따른다.
 
 # TRACE 개발 인계
