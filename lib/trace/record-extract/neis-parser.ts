@@ -978,9 +978,12 @@ export function parseNativeRecord(
           : kind === "career"
             ? career
             : simple;
-      const canonical = keys.map((key, i) =>
-        i === 3 && ["학점수", "학점", "단위수"].includes(key) ? expectedKeys[3] : key,
-      );
+      const canonical = keys.map((key, i) => {
+        if (i === 3 && ["학점수", "학점", "단위수"].includes(key)) return expectedKeys[3];
+        if (kind === "liberal" && context.curriculum === 2022 && i === 4 && key === "이수여부")
+          return "성취도";
+        return key;
+      });
       if (
         canonical.join("|") !== expectedKeys.join("|") ||
         (kind === "liberal" && context.curriculum !== 2022) ||
