@@ -540,6 +540,10 @@ export function collectPageStructure(
         segments.push([current, first]);
         closed = true;
       }
+      // Preserve visible diagonal ink even when clipping makes its geometry uncertain.
+      // Compare original coordinates: normalization tolerance cannot prove an axis-aligned stroke.
+      if (visibleStroke && segments.some(([a, b]) => a[0] !== b[0] && a[1] !== b[1]))
+        hazard("diagonal_stroke");
       const m = transform();
       const pathGeometryKnown = valid && !curved && !!bbox && !!m && trusted();
       const geometryKnown = pathGeometryKnown && !!bbox && contains(state.clip, bbox);
