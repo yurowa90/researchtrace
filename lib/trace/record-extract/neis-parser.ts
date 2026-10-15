@@ -922,6 +922,12 @@ export function parseNativeRecord(
     publicLine(line, ["개인별세부능력및특기사항"]),
   );
   const gradeHeaders = gradePool.filter((cell) => publicCell(cell, ["학기"]) === "학기");
+  const gradeKindAt = (position: Position) => {
+    const caption = [...captions].reverse().find((entry) => before(entry, position));
+    // A forward explicit year resets a prior optional-table caption.
+    const latestYear = [...years].reverse().find((entry) => before(entry, position));
+    return caption && (!latestYear || before(latestYear, caption)) ? caption.kind : "main";
+  };
   const tableEvents: Position[] = [
     ...captions,
     ...subjectHeaders.map((cell) => ({ page: cell.page, y: cell.y0 })),
@@ -931,10 +937,7 @@ export function parseNativeRecord(
   function extractGrades() {
     for (const header of gradeHeaders) {
       const position = { page: header.page, y: header.y0 };
-      const caption = [...captions].reverse().find((entry) => before(entry, position));
-      // A forward explicit year resets a prior optional-table caption.
-      const latestYear = [...years].reverse().find((entry) => before(entry, position));
-      const kind = caption && (!latestYear || before(latestYear, caption)) ? caption.kind : "main";
+      const kind = gradeKindAt(position);
       const columns = gradePool
         .filter(
           (cell) =>
@@ -1223,6 +1226,67 @@ export function parseNativeRecord(
           },
         });
         if (scale.warning) issue("ROW_SCALE_EXCEPTION", "warning", path, refs);
+      }
+      const totals = gradePool.filter(
+        (cell) =>
+          cell.page === header.page &&
+          cell.y0 >= header.y1 - 1e-7 &&
+          before({ page: cell.page, y: cell.y0 }, end) &&
+          publicCell(cell, ["이수학점합계"]) === "이수학점합계",
+      );
+      if (totals.length) {
+        const label = totals[0];
+        const matching = columns
+          .slice(3)
+          .map((column) =>
+            gradePool.filter(
+              (cell) =>
+                cell.page === label.page &&
+                near(cell.x0, column.x0) &&
+                near(cell.x1, column.x1) &&
+                near(cell.y0, label.y0) &&
+                near(cell.y1, label.y1),
+            ),
+          );
+        const peers = gradeHeaders.filter((other) => {
+          const at = { page: other.page, y: other.y0 };
+          return yearAt(at) === grade && gradeKindAt(at) === kind;
+        });
+        if (
+          totals.length !== 1 ||
+          kind !== "main" ||
+          context.curriculum !== 2022 ||
+          !["학점", "학점수"].includes(keys[3]) ||
+          peers.length !== 1 ||
+          !near(label.x0, columns[0].x0) ||
+          !near(label.x1, columns[2].x1) ||
+          matching.some((cells) => cells.length !== 1) ||
+          scopeRows.some((row) => row[2].owner.y1 > label.y0 + 1e-7)
+        ) {
+          issue("TABLE_UNRECOGNIZED");
+        } else {
+          const summary = [label, ...matching.map((cells) => cells[0])];
+          summary.forEach((cell) => protectedCells.add(cell));
+          const total = parseNumericCell(cellText(summary[1]), intRule(6000));
+          const courses = result.data.grades.slice(scopeStart);
+          if (
+            !courses.length ||
+            courses.length !== scopeRows.length ||
+            summary.slice(2).some((cell) => cellText(cell) !== "") ||
+            courses.some(
+              (row) => parseNumericCell(row.rawValues!.credits!, intRule(30)).value !== row.credits,
+            ) ||
+            total.value === null
+          ) {
+            issue("NUMERIC_INVALID");
+          } else if (courses.reduce((sum, row) => sum + row.credits!, 0) !== total.value) {
+            issue("INCONSISTENT_TOTAL");
+          } else if (
+            !result.issues.slice(issuesStart).some((entry) => entry.severity === "blocking")
+          ) {
+            summary.forEach((cell) => readCell(cell));
+          }
+        }
       }
       if (
         regionItems(7).some(
