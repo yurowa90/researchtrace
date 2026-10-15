@@ -226,6 +226,35 @@ for (const [region, bbox] of [
       assertRejected(f, { documentFailure: true });
     });
 
+for (const evidence of ["none", "visible textPaint", "hidden textPaint", "hazard"])
+  test(`P8 empty liberal rejects separated closed columns with gap evidence: ${evidence}`, () => {
+    const f = fixture(),
+      p = f.pages[1];
+    for (const rule of p.structure.rules) {
+      const lo = Math.min(rule.x0, rule.x1),
+        hi = Math.max(rule.x0, rule.x1);
+      if (
+        near(rule.y0, rule.y1) &&
+        rule.y0 >= 0.45 &&
+        rule.y0 <= 0.53 &&
+        near(lo, 0.1) &&
+        near(hi, 0.24)
+      ) {
+        if (near(rule.x0, 0.24)) rule.x0 = 0.23;
+        if (near(rule.x1, 0.24)) rule.x1 = 0.23;
+      }
+    }
+    p.structure.rules.push(
+      { x0: 0.23, y0: 0.45, x1: 0.23, y1: 0.485 },
+      { x0: 0.23, y0: 0.485, x1: 0.23, y1: 0.53 },
+    );
+    const bbox = [0.234, 0.495, 0.002, 0.01];
+    if (evidence === "hazard") p.structure.hazards.push({ bbox, reason: "unknown" });
+    else if (evidence !== "none")
+      p.structure.textPaints.push({ bbox, order: 99, visible: evidence === "visible textPaint" });
+    assertRejected(f);
+  });
+
 function addLiberalCourse(page, subject, credits) {
   const row = ["1", "교양", subject, credits, "P", ""];
   row.forEach((text, index) => {
