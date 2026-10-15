@@ -865,3 +865,106 @@ test("P8 stroke rejects degenerate fill metrics before expansion and tiny overfl
   );
   assert.ok(result.glyphs[0].paints[0].bbox);
 });
+
+test("P8 stroke accepts exact float32 line width representation without geometry inflation", async () => {
+  const expected = 0.533328,
+    actual = Math.fround(expected);
+  const baselineX = 1 + (actual / 2) * 3;
+  const view = { width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] };
+  const result = await observe(
+    harness({
+      viewport: view,
+      rows: rows(1, [A()], { lineWidth: expected, matrix: [1, 0, 0, 1, baselineX, 20] }),
+      state: { lineWidth: actual, ctm: [1, 0, 0, 1, baselineX, 80] },
+      calls: calls(["stroke", "A"]),
+    }),
+  );
+  near(result.glyphs[0].paints[0].bbox, [
+    0,
+    (76 - (actual / 2) * 3) / 100,
+    (4 + actual * 3) / 100,
+    (5 + actual * 3) / 100,
+  ]);
+});
+test("P8 stroke accepts exact float32 miter representation", async () => {
+  const miter = 1.1,
+    actual = Math.fround(miter);
+  const result = await observe(
+    harness({
+      rows: rows(1, [A()], { miter }),
+      state: { miterLimit: actual },
+      calls: calls(["stroke", "A"]),
+    }),
+  );
+  near(
+    result.glyphs[0].paints[0].bbox,
+    normalize([19 - actual, 76 - actual, 4 + 2 * actual, 5 + 2 * actual]),
+  );
+});
+test("P8 stroke rejects neighboring float32 widths and intermediate double", async () => {
+  const expected = 0.533328,
+    rounded = Math.fround(expected);
+  const data = new DataView(new ArrayBuffer(4));
+  data.setFloat32(0, rounded);
+  const bits = data.getUint32(0),
+    neighbors = [];
+  for (const next of [bits - 1, bits + 1]) {
+    data.setUint32(0, next);
+    neighbors.push(data.getFloat32(0));
+  }
+  for (const actual of [...neighbors, (expected + rounded) / 2])
+    await rejected(
+      harness({
+        rows: rows(1, [A()], { lineWidth: expected }),
+        state: { lineWidth: actual },
+        calls: calls(["stroke", "A"]),
+      }),
+      1,
+    );
+});
+test("P8 stroke float32 matching never admits invalid or underflow widths", async () => {
+  for (const actual of ["0.533328", NaN, Infinity, -Infinity, 0, -0, -1])
+    await rejected(
+      harness({
+        rows: rows(1, [A()], { lineWidth: 0.533328 }),
+        state: { lineWidth: actual },
+        calls: calls(["stroke", "A"]),
+      }),
+      1,
+    );
+  await rejected(
+    harness({
+      rows: rows(1, [A()], { lineWidth: 2 ** -150 }),
+      state: { lineWidth: 0 },
+      calls: calls(["stroke", "A"]),
+    }),
+    1,
+  );
+});
+test("P8 stroke rounded width cannot hide actual tiny viewport overflow", async () => {
+  const expected = 0.1,
+    actual = Math.fround(expected),
+    baselineX = 1 + (expected / 2) * 3;
+  await rejected(
+    harness({
+      rows: rows(1, [A()], { lineWidth: expected, matrix: [1, 0, 0, 1, baselineX, 20] }),
+      state: { lineWidth: actual, ctm: [1, 0, 0, 1, baselineX, 80] },
+      calls: calls(["stroke", "A"]),
+    }),
+    1,
+  );
+});
+test("P8 stroke double to float32 state drift during measurement remains rejected", async () => {
+  const expected = 0.533328;
+  await rejected(
+    harness({
+      rows: rows(1, [A()], { lineWidth: expected }),
+      state: { lineWidth: expected },
+      onMeasure(ctx) {
+        ctx.lineWidth = Math.fround(expected);
+      },
+      calls: calls(["stroke", "A"]),
+    }),
+    1,
+  );
+});
