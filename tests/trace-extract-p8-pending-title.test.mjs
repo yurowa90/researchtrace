@@ -76,3 +76,11 @@ test("P8 split colon label remains blocking", () => {
   const r = run(fixture(["(1학기) 가상 수학:", "자료를 비교함.", "결론", ": 결과를 설명함."]));
   assert.equal(blocking(r), true);
 });
+
+test("P8 pending title skips whitespace-only line before same-cell body", () => {
+  const r = run(fixture(["(1학기) 가상 수학:", "   ", "자료를 비교함."]));
+  assert.equal(blocking(r), false);
+  const rows = subjects(r);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].text, "자료를 비교함.");
+});
