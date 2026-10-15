@@ -338,3 +338,26 @@ test("P8 wrapped subject helper rejects retained items extending beyond owner x 
   assert.ok(owners[2].items.some((item) => item.x + item.width > 0.4));
   assert.equal(logicalCourseRows(owners, 6, Object.freeze([3, 5])), null);
 });
+
+for (const anchors of [[-1, 5], [2, 5], [3, 3], [3, 10], [3, 6], [3], [3, 5, 8]])
+  test(`P8 wrapped subject rejects unsupported anchor tuple ${JSON.stringify(anchors)}`, () => {
+    assert.equal(logicalCourseRows(ownersFor(fixture()), 6, anchors), null);
+  });
+test("P8 wrapped subject refuses different complete legacy and scalar distribution assignments", () => {
+  const f = fixture({ wrapFirst: false, both: false }),
+    p = f.pages[1];
+  for (const item of p.items) {
+    if (
+      item.y > 0.16 &&
+      item.y + item.height < 0.27 &&
+      ((item.x >= 0.4 && item.x + item.width <= 0.46) ||
+        (item.x >= 0.59 && item.x + item.width <= 0.65))
+    )
+      item.y += 0.003;
+  }
+  ruledText(p, " ", 0.7, 0.2142, 0.003, 0.0005);
+  const owners = ownersFor(f),
+    legacy = logicalCourseRows(owners, 6);
+  assert.ok(legacy, "The legacy side must really be valid, rather than a trivial dual failure");
+  assert.equal(logicalCourseRows(owners, 6, [3, 5]), null);
+});
