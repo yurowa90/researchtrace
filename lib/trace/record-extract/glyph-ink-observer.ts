@@ -62,6 +62,7 @@ const ERROR = "PDF_GLYPH_INK_NOT_VERIFIED";
 const GLYPHS = 50_000;
 const FONT_BYTES = 4 * 1024 * 1024;
 const METHODS = ["fillText", "measureText", "clip", "strokeText"] as const;
+const SPACING = ["letterSpacing", "wordSpacing"] as const;
 // PDF.js FontInfo.data returns a fresh view on every access. Capture native
 // accessors so own properties cannot disguise a different backing range.
 const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
@@ -201,7 +202,12 @@ function opaqueColor(value: unknown): boolean {
     );
   return !!rgba && rgba.slice(1).every((v) => Number(v) <= 255);
 }
-function textState(context: CanvasRenderingContext2D, binding: Binding, size: number): void {
+function textState(
+  context: CanvasRenderingContext2D,
+  binding: Binding,
+  size: number,
+  checkSpacing: () => void,
+): void {
   const font = /^(\d+(?:\.\d+)?)px\s+("[^"]+"|'[^']+'|[^,\s]+)(?:\s*,\s*.+)?$/.exec(context.font);
   if (
     !font ||
@@ -228,9 +234,8 @@ function textState(context: CanvasRenderingContext2D, binding: Binding, size: nu
     !opaqueColor(context.fillStyle)
   )
     reject();
+  checkSpacing();
   if (
-    context.letterSpacing !== "0px" ||
-    context.wordSpacing !== "0px" ||
     context.fontStretch !== "normal" ||
     context.fontVariantCaps !== "normal" ||
     context.fontKerning !== "auto" ||
@@ -517,12 +522,86 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             context.textAlign = "left";
             context.direction = "ltr";
           }
-          for (const property of ["letterSpacing", "wordSpacing"] as const) {
+          for (const property of SPACING) {
             if (context[property] === "") {
               context[property] = "0px";
               if (context[property] !== "0px") reject();
             }
           }
+          const spacingDescriptors = new Map<(typeof SPACING)[number], PropertyDescriptor>();
+          const inheritedSpacing = SPACING.map((property) => {
+            if (Object.hasOwn(context!, property)) return undefined;
+            for (
+              let prototype = Object.getPrototypeOf(context);
+              prototype;
+              prototype = Object.getPrototypeOf(prototype)
+            ) {
+              const descriptor = Object.getOwnPropertyDescriptor(prototype, property);
+              if (descriptor)
+                return typeof descriptor.get === "function" && typeof descriptor.set === "function"
+                  ? descriptor
+                  : undefined;
+            }
+            return undefined;
+          });
+          if (inheritedSpacing.every((descriptor) => descriptor !== undefined)) {
+            // The fresh canvas has no earlier saved state. From this established
+            // zero state onward every property write must pass through these own
+            // accessors; save/restore can then only save and recover zero spacing.
+            for (const property of SPACING) if (context[property] !== "0px") reject();
+            for (let index = 0; index < SPACING.length; index++) {
+              const property = SPACING[index],
+                inherited = inheritedSpacing[index]!;
+              descriptors.set(property, undefined);
+              const descriptor: PropertyDescriptor = {
+                configurable: true,
+                enumerable: inherited.enumerable,
+                get: function (this: unknown, ...args: unknown[]) {
+                  if (this !== context) latch();
+                  try {
+                    const result = Reflect.apply(inherited.get!, this, args);
+                    if (result !== "0px" && result !== "") latch();
+                    return result;
+                  } catch (error) {
+                    latch();
+                    throw error;
+                  }
+                },
+                set: function (this: unknown, ...args: unknown[]) {
+                  if (this !== context || args.length !== 1 || args[0] !== "0px") latch();
+                  try {
+                    return Reflect.apply(inherited.set!, this, args);
+                  } catch (error) {
+                    latch();
+                    throw error;
+                  }
+                },
+              };
+              Object.defineProperty(context, property, descriptor);
+              spacingDescriptors.set(property, descriptor);
+            }
+          }
+          const checkSpacingDescriptors = () => {
+            for (const [property, installed] of spacingDescriptors) {
+              const current = Object.getOwnPropertyDescriptor(context!, property);
+              if (
+                !current ||
+                current.get !== installed.get ||
+                current.set !== installed.set ||
+                current.enumerable !== installed.enumerable ||
+                current.configurable !== installed.configurable
+              )
+                reject();
+            }
+          };
+          const checkSpacing = () => {
+            checkSpacingDescriptors();
+            for (const property of SPACING) {
+              const value = context![property];
+              if (value !== "0px" && !(value === "" && spacingDescriptors.has(property))) reject();
+            }
+            if (failed) reject();
+          };
           const actual: Actual[] = [];
           let last = -1,
             perCall = 0;
@@ -585,7 +664,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               reject();
             const binding = bind(row.fontRef, input.resolveFont, false);
             loadedFace(binding);
-            textState(context!, binding, row.fontSize);
+            textState(context!, binding, row.fontSize, checkSpacing);
             for (const [name, wrapper] of wrappers)
               if ((context as unknown as Record<string, unknown>)[name] !== wrapper) reject();
             if (context!.measureText !== originals.get("measureText")) reject();
@@ -634,7 +713,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             // Measurements must not change the evidence or native text state.
             bind(row.fontRef, input.resolveFont, false);
             loadedFace(binding);
-            textState(context!, binding, row.fontSize);
+            textState(context!, binding, row.fontSize, checkSpacing);
             const after = context!.getTransform();
             if (
               [after.a, after.b, after.c, after.d, after.e, after.f].some(
@@ -667,12 +746,21 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 latch();
               }
               // Instrumentation never skips, duplicates or changes the native call.
+              let result;
               try {
-                return Reflect.apply(original, this, args);
+                result = Reflect.apply(original, this, args);
               } catch (error) {
                 latch();
                 throw error;
               }
+              if (method === "fillText") {
+                try {
+                  checkSpacing();
+                } catch {
+                  latch();
+                }
+              }
+              return result;
             };
             Object.defineProperty(context, method, {
               configurable: true,
@@ -693,6 +781,8 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           }
           alive();
           const paints = input.getTextPaints();
+          checkSpacingDescriptors();
+          if (spacingDescriptors.size) checkSpacing();
           if (failed) reject();
           finishShow();
           if (
@@ -772,6 +862,8 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             bind(reference, input.resolveFont);
             loadedFace(binding);
           }
+          checkSpacingDescriptors();
+          if (spacingDescriptors.size) checkSpacing();
           alive();
           return { layoutItems, glyphs };
         } catch {
