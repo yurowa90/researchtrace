@@ -41,6 +41,7 @@ test("P8 pending title without explicit semester never infers semester or credit
 });
 for (const [name, lines] of [
   ["empty body", ["(1학기) 가상 수학:"]],
+  ["explicit year boundary", ["(1학기) 가상 수학:", "[2학년]", "자료를 비교함."]],
   ["unregistered title", ["(1학기) 미등록 과목:", "자료를 비교함."]],
   ["joint title", ["가상 수학·가상 과학:", "자료를 비교함."]],
   ["unknown colon label", ["가상 수학:", "미확인표지: 자료를 비교함."]],
