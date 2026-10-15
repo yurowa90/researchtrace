@@ -344,3 +344,17 @@ test("A-C4 actual removal consumer preserves identical joint title and detects r
     removedExtractionRows(before.data, after.data).includes(`activities/${subjects(before)[0].id}`),
   );
 });
+
+test("Opus B1: NFC inside a component must not introduce another joint separator", () => {
+  const dotted = `가상 수학${DOT}가상 과학`;
+  const mutate = compose(mainSubjects(dotted, "가상 체육2"), sameGroup);
+  const control = run(fixture([`${dotted}: ${BODY}`], { mutate }));
+  assert.equal(blocking(control), false);
+  assert.equal(subjects(control)[0].subject, dotted);
+  const rejected = run(
+    fixture([`가상 수학\u0387가상 과학${DOT}가상 체육2: ${REJECTED}`], { mutate }),
+  );
+  assert.equal(hasCode(rejected, CONT), true);
+  assert.equal(subjects(rejected).some((a) => a.text.includes(REJECTED)), false);
+  assert.equal(subjects(rejected).some((a) => a.subject.split(DOT).length > 2), false);
+});
