@@ -140,6 +140,18 @@ function baselineMatches(actual: number, expected: number): boolean {
   const budget = Math.min(2 ** -10, Math.max(1e-6, ulp32(actual), ulp32(expected)));
   return Math.abs(actual - expected) <= budget;
 }
+// Native Canvas may retain exactly the single-float representation of a PDF
+// double. Only this final source association permits that representation; state
+// continuity remains exact and geometry always uses the observed native value.
+function strokeNumberMatches(actual: number, expected: number): boolean {
+  return (
+    Number.isFinite(actual) &&
+    actual > 0 &&
+    Number.isFinite(expected) &&
+    expected > 0 &&
+    (actual === expected || actual === Math.fround(expected))
+  );
+}
 function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (byteLength(a) !== b.length) return false;
   for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
@@ -985,10 +997,10 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 const stroke = call.stroke;
                 if (
                   !stroke ||
-                  stroke.lineWidth !== event.strokeState.lineWidth ||
+                  !strokeNumberMatches(stroke.lineWidth, event.strokeState.lineWidth) ||
                   stroke.lineCap !== event.strokeState.lineCap ||
                   stroke.lineJoin !== event.strokeState.lineJoin ||
-                  stroke.miterLimit !== event.strokeState.miterLimit
+                  !strokeNumberMatches(stroke.miterLimit, event.strokeState.miterLimit)
                 )
                   reject();
               }
