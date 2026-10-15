@@ -1401,42 +1401,62 @@ export function parseNativeRecord(
       if (totals.length) {
         group.hasTotal = true;
         const label = totals[0];
-        const matching = columns
-          .slice(3)
-          .map((column) =>
-            gradePool.filter(
+        // Include competing/nested cells and different heights instead of partially matching a row.
+        const rowCells = gradePool.filter(
+          (cell) =>
+            cell.page === label.page && cell.y0 < label.y1 - 1e-7 && cell.y1 > label.y0 + 1e-7,
+        );
+        const layouts: (readonly [number, number])[][] = [
+          [[0, 3], ...columns.slice(3).map((_, index) => [index + 3, index + 4] as const)],
+        ];
+        if (context.curriculum === 2022 && kind === "main" && columns.length === 10)
+          layouts.push([
+            [0, 3],
+            [3, 4],
+            [4, 8],
+            [8, 9],
+            [9, 10],
+          ]);
+        const summaries = layouts.flatMap((spans) => {
+          if (rowCells.length !== spans.length) return [];
+          const matches = spans.map(([start, end]) =>
+            rowCells.filter(
               (cell) =>
-                cell.page === label.page &&
-                near(cell.x0, column.x0) &&
-                near(cell.x1, column.x1) &&
+                near(cell.x0, columns[start].x0) &&
+                near(cell.x1, columns[end - 1].x1) &&
                 near(cell.y0, label.y0) &&
                 near(cell.y1, label.y1),
             ),
           );
+          if (matches.some((cells) => cells.length !== 1)) return [];
+          const cells = matches.map((match) => match[0]);
+          return cells[0] === label && new Set(cells).size === rowCells.length ? [cells] : [];
+        });
         // Protect even blank cells before deciding whether this summary is admissible.
-        protectedCells.add(label);
-        matching.flat().forEach((cell) => protectedCells.add(cell));
+        rowCells.forEach((cell) => protectedCells.add(cell));
         if (
           totals.length !== 1 ||
           !["main", "sports", "liberal"].includes(kind) ||
           context.curriculum !== 2022 ||
           !["학점", "학점수"].includes(keys[3]) ||
           unresolved.has(groupKey(grade, kind)) ||
-          !near(label.x0, columns[0].x0) ||
-          !near(label.x1, columns[2].x1) ||
-          matching.some((cells) => cells.length !== 1) ||
+          columns.some((column, index) => index > 0 && !near(columns[index - 1].x1, column.x0)) ||
+          summaries.length !== 1 ||
           scopeRows.some((row) => row[2].owner.y1 > label.y0 + 1e-7)
         ) {
           issue("TABLE_UNRECOGNIZED");
         } else {
-          const summary = [label, ...matching.map((cells) => cells[0])];
+          const summary = summaries[0];
           const total = parseNumericCell(cellText(summary[1]), intRule(6000));
           const courses = result.data.grades.slice(group.scopeStart);
           if (
             !courses.length ||
             courses.length !== group.rows ||
             group.emptyPart ||
-            summary.slice(2).some((cell) => cellText(cell) !== "") ||
+            summary.slice(2).some((cell) => cell.items.length !== 0) ||
+            (pages.find((page) => page.page === label.page)!.structure!.textPaints ?? []).some(
+              (paint) => summary.slice(2).some((cell) => intersects(cellBox(cell), paint.bbox)),
+            ) ||
             courses.some(
               (row) => parseNumericCell(row.rawValues!.credits!, intRule(30)).value !== row.credits,
             ) ||
