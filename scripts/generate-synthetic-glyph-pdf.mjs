@@ -32,6 +32,13 @@ page[NameObject('/Contents')]=stream3
 writer3=PdfWriter(); writer3.add_page(page)
 writer3.add_metadata({'/Title':'TEST ONLY rectangular clips from public synthetic font'})
 with (root/'synthetic-glyph-clip.pdf').open('wb') as f: writer3.write(f)
+# Dashes affect public synthetic drawing state; only solid/reset text is stroked.
+stream4=DecodedStreamObject()
+stream4.set_data(('0 0 0 rg 0 0 0 RG 0.33333 w\n[3 2] 1 d 40 950 m 300 950 l S\nBT '+font+' 32 Tf 0 Tr 1 0 0 1 60 900 Tm (ABC) Tj ET\n[] 0 d\nBT '+font+' 32 Tf 2 Tr 1 0 0 1 60 800 Tm (ABC) Tj ET\nq [2 1] 0 d 40 740 m 300 740 l S Q\nBT '+font+' 10 Tf 1 Tr 1 0 0 1 60 650 Tm (ABC) Tj ET\n').encode('ascii'))
+page[NameObject('/Contents')]=stream4
+writer4=PdfWriter(); writer4.add_page(page)
+writer4.add_metadata({'/Title':'TEST ONLY dashed drawings and solid glyph strokes'})
+with (root/'synthetic-glyph-dash-state.pdf').open('wb') as f: writer4.write(f)
 
 `;
 const result = spawnSync(process.env.TRACE_SYNTHETIC_PYTHON || "python3", ["-c", python], {

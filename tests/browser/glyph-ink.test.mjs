@@ -36,6 +36,7 @@ for (const name of [
   "synthetic-glyph-clamp.pdf",
   "synthetic-glyph-stroke.pdf",
   "synthetic-glyph-clip.pdf",
+  "synthetic-glyph-dash-state.pdf",
 ])
   test(`P8 actual glyph observer preserves native PDF calls and pixels (${name})`, async () => {
     const page = await browser.newPage();
@@ -97,7 +98,11 @@ for (const name of [
         const nativeStroke = CanvasRenderingContext2D.prototype.strokeText;
         const nativeClip = CanvasRenderingContext2D.prototype.clip;
         const strokePolicy =
-          pdfName === "synthetic-glyph-stroke.pdf" || clipPolicy ? "fill-and-stroke" : undefined;
+          pdfName === "synthetic-glyph-stroke.pdf" ||
+          pdfName === "synthetic-glyph-dash-state.pdf" ||
+          clipPolicy
+            ? "fill-and-stroke"
+            : undefined;
         let phase = "baseline",
           calls = [],
           clipCalls = [],
@@ -417,6 +422,14 @@ for (const name of [
         assert.equal(row.paintCount, row.baselineCalls);
         if (name === "synthetic-glyph-clip.pdf") {
           assert.equal(row.clipCount, 2);
+          assert.equal(row.glyphs, 9);
+          assert.deepEqual(row.paintKinds, [
+            ...Array(3).fill("fill"),
+            ...Array.from({ length: 3 }, () => ["fill", "stroke"]).flat(),
+            ...Array(3).fill("stroke"),
+          ]);
+        }
+        if (name === "synthetic-glyph-dash-state.pdf") {
           assert.equal(row.glyphs, 9);
           assert.deepEqual(row.paintKinds, [
             ...Array(3).fill("fill"),

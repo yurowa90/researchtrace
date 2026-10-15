@@ -57,3 +57,5 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 `pdf/synthetic-glyph-stroke.pdf`는 같은 공개 합성 폰트에 가상 ABC 세 줄만 넣은1쪽 자료다. source mode1/font10, mode2/font32, mode2/font200과 양수 선폭을 사용한다. 동일 생성기가 만들며 실제 학생부를 읽지 않는다. 관측 전후 같은 문자9개·paint15회의 종류/순서/인수·픽셀 보존을 실제 Chromium에서 검사하기 위한 fixture다. 기존 세 PDF의3/3 통과와 신규 stroke 사례의 거부를 구현 전 RED로 확인했다. 이것은 stroke 구현 성공이나 실제 원문 검증 완료가 아니다.
 
 `pdf/synthetic-glyph-clip.pdf`는 같은 공개 가상 폰트와 ABC 세 줄에 nonzero/evenodd 중첩 직사각형 clip 및 q/Q 복원을 더한1쪽 자료다. source font32/32/10, mode0/2/1을 사용하며9glyph/12paint를 검사한다. 같은 생성기가 만들고 실제 학생 자료를 사용하지 않는다. 브라우저 baseline은 별도 PDF 문서로 읽어 서로 다른 intent/cache의 Path2D를 같은 객체로 오인하지 않는다. 구현 전 기존4개 PASS·신규clip1개 RED를 확인했으며 clip 지원 완료가 아니다.
+
+`pdf/synthetic-glyph-dash-state.pdf`는 같은 공개 합성 폰트와 ABC 세 줄에 점선 그림, 점선 상태의 fill 문자, solid로 복원한 mode2 문자와 q/Q 뒤 mode1 문자를 포함한1쪽 자료다. 본문은9glyph/12paint이며 실제 학생 자료를 사용하지 않는다. 같은 생성기로 만들고 실제 Chromium에서 호출·인수·픽셀 보존을 비교한다. 구현 전 기존5개 PASS·신규dash1개 RED를 확인했다.
