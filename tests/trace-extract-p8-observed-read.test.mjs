@@ -277,6 +277,7 @@ function harness(options = {}) {
         counters.text++;
         mark(`text:${pageIndex + 1}`);
         if (options.fail === "text") throw new Error(LEAK);
+        if (options.textGate && pageIndex === 0) await options.textGate.promise;
         if (options.fail === "text-changing-message") {
           const error = new Error();
           error.stack = "SYNTHETIC_FOREIGN_ERROR_STACK";
@@ -345,6 +346,7 @@ function harness(options = {}) {
       mark(`page:${number}`);
       if (options.fail === "getPage") throw new Error(LEAK);
       assert.ok(number >= 1 && number <= pages.length);
+      if (options.getPageGate && number === 1) await options.getPageGate.promise;
       return pages[number - 1];
     },
     async destroy() {
@@ -622,6 +624,52 @@ test("abort during pending operator retrieval suppresses late text and render", 
     }
   });
 });
+
+for (const [method, option, stage, operatorCalls, textCalls] of [
+  ["getPage", "getPageGate", "page:1", 0, 0],
+  ["getOperatorList", "operatorsGate", "operators:1", 1, 0],
+  ["getTextContent", "textGate", "text:1", 1, 1],
+]) {
+  test(`abort settles read and destroy while ${method} remains unresolved`, async () => {
+    const gate = deferred();
+    await withReader({ [option]: gate }, async (h, reader) => {
+      const controller = new AbortController();
+      const pending = reader.read(h.pdfDoc, h.context, controller.signal);
+      const rejected = assert.rejects(pending, safeError);
+      let closing;
+      try {
+        await atStage(h, stage, pending);
+        controller.abort();
+        closing = reader.destroy();
+        // Both must settle with the PDF operation still blocked. A single event-loop
+        // turn is a deterministic watchdog for these promise-only fake operations,
+        // not a wall-clock performance threshold or a sleep that releases the gate.
+        const completed = await Promise.race([
+          Promise.all([rejected, closing]).then(() => true),
+          new Promise((resolve) => setImmediate(() => resolve(false))),
+        ]);
+        assert.equal(completed, true, `${method} gate must not block abort cleanup`);
+        assert.equal(h.counters.getPage, 1);
+        assert.equal(h.counters.operators, operatorCalls);
+        assert.equal(h.counters.text, textCalls);
+        for (const key of ["viewport", "render", "cancel", "font", "proof", "pdfDestroy"])
+          assert.equal(h.counters[key], 0, `no subsequent ${key} work after ${method} abort`);
+        assert.equal(h.canvases.length, 0);
+        const beforeLateResult = { ...h.counters };
+        gate.resolve();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(h.counters, beforeLateResult, "late PDF result cannot resume generation");
+        await assert.rejects(reader.read(h.pdfDoc, h.context, signal()), safeError);
+        assert.equal(h.counters.pdfDestroy, 0, "browser session retains PDF destruction ownership");
+      } finally {
+        // Also release on the old implementation's expected RED, so withReader's
+        // final destroy cannot leave this test process hanging behind the fixture.
+        gate.resolve();
+        await Promise.allSettled([pending, rejected, closing]);
+      }
+    });
+  });
+}
 
 test("abort during canonical render cancels and settles before releasing bitmap", async () => {
   const gate = deferred();
