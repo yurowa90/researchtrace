@@ -36,3 +36,23 @@ mock 측정값 단위 테스트와 고정 PDF.js·공개 합성 내장 폰트의
 ## 첫 증거 모듈 체크포인트
 
 `3770c03`은 보존된 sfnt의 cmap/maxp 구조와 glyph 포함 관계를 검증하는 모듈만 구현했다. 수동 fixture 17개와 P8 159개가 통과했다. 잘못된 구조는 생성 단계에서, 정상 구조의 미포함 glyph는 조회 단계에서 실패하도록 테스트를 분리했다. 실제 FontFace의 출처·수명·동일 문맥 측정·clip·호출 대응은 아직 구현하지 않았다. 따라서 이 모듈을 근거로 가림 차단을 해제하지 않는다.
+
+## 후속 관측 API 선 테스트 계약
+
+Astra의 공개 소스 독립 검토에 따른 구현 전 계약이다. 실제 canvas/context에 observer를 설치하고 operationsFilter로 현재 order를 기록한다. fillText wrapper는 같은 this·인수로 원본을 정확히 한 번 호출한다. 렌더 promise 성공 후에만 기존 collectTextLayouts의 동일 글리프 반복문에서 기대값 callback을 만들고 관측값과 대조한다. 기대값 생성용 별도 advance 계산기를 만들지 않는다. 모든 종료에서 원래 property descriptor를 finally로 복구한다.
+
+기대 DTO는 operatorOrder/glyphOrdinal/fontRef/fontChar/unicode/fontSize/device baseline이며 숫자 kerning은 ordinal에 포함하지 않는다. 공백도 callback을 낸 뒤 텍스트 선택에서만 제외한다. 관측 DTO는 order/ordinal/fontChar, fillText x/y, 당시 CTM/font, actualBoundingBox의 left/right/ascent/descent다. FontFace 객체·상태는 observer 내부에서 검증하며 caller의 verified=true를 증거로 받지 않는다. 최종 GlyphInk는 글리프별 정규화 bbox다. 글리프 사이 빈 공간까지 연산 단위 합집합으로 가림 판정하지 않는다.
+
+기존 계산의 advance 증가 전 start=state.x+hscale*progress, baselineY=state.y+rise, M=viewport×CTM×textMatrix를 사용한다. 실제 관측 기준점은 observed CTM을 fillText x/y에 적용한다. PDF.js의 font-size clamp는 scale과 호출 x에서 상쇄되므로 기대 기준점에 재적용하지 않는다. 실제 ctx.font의 크기는 clamp(fontSize,16,100)과 검증한다.
+
+독립 수동 숫자: viewport100.25×200.25, V=[1,0,0,-1,0,200.25], C=[2,0,0,3,10,20], T=[1,0,0,1,4,5]이면 M=[2,0,0,-3,18,165.25]다. state.x=7,y=11,rise=2,fontSize=10,fontMatrix[0]=.001,hscale=.5,charSpacing=1,wordSpacing=3이며 A폭500/kerning100/space폭250/B폭600의 기준점은 [32,126.25]/[37,126.25]/[43.5,126.25], 다음 showText 첫점은 [50.5,126.25]다. 실제 16px CTM=[.625,0,0,1.875,32,126.25], 호출 x=0/8/18.4이며 B 측정 left2/right6/ascent8/descent2의 device ink는 [42.25,111.25,5,18.75]다. canvas101×201이어도 분모는 viewport다. 상한 fontSize200은 browser100/scale2이며 첫점[10,180.25], 다음glyph x110, fillText x50을 별도로 검증한다.
+
+누락/초과/역순/다른문자·위치·문맥, callback전 호출, non-showText, FontFace 교체/중복/미로드, cmap 미포함, fallback, maxWidth/효과/패턴/비유한 측정, 지원 밖 스타일은 거부한다. 같은 dependency order 재진입과 실제 showText 재실행을 구분한다. 별도 임시 canvas로 렌더링한 호출은 원래 context의 측정으로 대체하지 않는다. 원본 예외/측정 예외/렌더거절/취소에서 복구 및 부분 증거 미반환, 관측·기대·문자·폰트·바이트 상한과 한 개 초과를 검증한다. 잉크는 clip 전이며 실제 clip 전체 포함 판정을 별도로 유지한다.
+
+## 배경 채움 예외는 아직 구현하지 않음
+
+Astra의 추가 정적 검토에서 현재 paints는 bbox/order만 보존하고 정상 대각 stroke는 rules에서 제외됨을 확인했다. 따라서 실제 glyph ink와 문자 전수 대응만으로 빈 영역의 전체 시각 연산이 무해하다고 증명할 수 없다. 현재 blank영역 paint 거부는 유지한다.
+
+향후에는 stroke를 포함한 모든 시각 연산을 수집하거나 미수집 범위를 거부해야 한다. 예외 후보는 같은 성공 렌더의 연산에서 증명한 단일 직사각형 불투명 단색흰fill/source-over/효과·마스크없음으로 제한하고, 원래 전체bbox가 실제clip과하나의닫힌빈셀안에 포함되어야 한다. 셀로clip하거나paint를삭제하지 않는다. 테두리를 덮으면 이후에 실제 테두리stroke가 있다는 별도증거가 필요하다. 이전·이후모든glyphink/이미지/도형/미지원stroke/hazard와의 교차·누락은 거부하며 fill끼리 서로승인하는 순환증거를 금지한다.
+
+이전글자→흰fill, 이전대각선→흰fill, 미복구glyph→흰fill, partialclip, 셀밖fill, 테두리whiteout, 이미지/마스크, observer중복/누락을 반드시 음성으로 고정한다. 이 계약과 RED 없이 배경 예외를 만들지 않는다.
