@@ -1,6 +1,6 @@
 # P8 도형 차단 선검토 제안
 
-상태: 설계 제안. 구현 승인·Opus 검토 통과가 아니다. 기준 제품은 `b772f61`이다. 기존 페이지 전체 hazard와 blank graphics 거부는 유지한다.
+상태: 설계 제안. 구현 승인·Opus 검토 통과가 아니다. 제품 변경 기준은 `5e7e7aa`, 현재 문서 CI 통과 기준은 `6483a42`이다. 기존 페이지 전체 hazard와 blank graphics 거부는 유지한다.
 
 ## 문제와 검증 범위
 
@@ -20,8 +20,8 @@
 ## 대각선 지역화의 최소 후보 계약
 
 - 하나의 moveTo와 lineTo, 유한하고 비퇴화한 선분, 순수 stroke만 후보로 한다.
-- 양의 유한 linewidth, butt cap, solid dash와 phase 0, alpha 1, 정상 합성만 후보로 한다.
-- hairline·곡선·닫힘·복수 subpath·fillStroke·효과·패턴·마스크·불확실 상태는 제외한다.
+- 실제 렌더에서 보정된 양의 유한 linewidth와 round cap, alpha 1, 정상 합성만 우선 후보로 한다. 단일 열린 선분에서는 miter join이 작용하지 않는다. dash가 있어도 빈 dash 간격을 승인하지 않고 전체 연속 capsule을 보수적 영향 영역 후보로 삼는다.
+- 곡선·닫힘·복수 subpath·fillStroke·효과·패턴·마스크·불확실 상태는 제외한다. source hairline/얇은 선은 실제 PDF.js 보정 경로와 선폭이 입증되지 않으면 제외한다.
 - 직접 setter와 gState 양쪽을 검증하고 q/Q 복원 및 배열 소유 복사를 검증한다.
 - 같은 성공 렌더의 실제 stroke 호출·상태·순서와 source가 연결되어야 한다. 누락·추가·불일치는 승인하지 않는다.
 - 전체 외곽이 페이지와 검증된 실제 clip 안에 있어야 한다. clip 교집합으로 임의 축소하지 않는다.
@@ -38,7 +38,7 @@
 | 보호 셀 안으로 이동한 같은 선분 | 거부 |
 | 중심선은 셀 밖이지만 두꺼운 외곽이 침범 | 거부 |
 | tiny diagonal·닫힘·복수 subpath·fillStroke·곡선 | 제한 조건 밖이면 PAGE 유지 |
-| width 0/음수/비유한·cap/dash/phase 변경 | 증명 실패, q/Q 양방향 복원도 검사 |
+| width 0/얇은 선 보정·음수/비유한·cap/dash/phase 변경 | 실제 보정 입증 없으면 거부, q/Q 양방향 복원도 검사 |
 | 실제 stroke 누락·추가·CTM/width/순서 불일치 | 지역화 금지 |
 | 부분 clip·페이지 밖 외곽·상한 초과 | 잘라서 승인하지 않음 |
 | 지역화 가능한 대각선과 blank 내부 fill 공존 | fill로 계속 거부 |
@@ -54,3 +54,17 @@
 ## 다음 게이트
 
 공식 Opus에 공개 코드·이 제안·가상 사례만 제공하여 증거 충분성, 외곽 수치 계약, 필수 거부 사례를 먼저 검토받는다. 총괄이 승인된 선 테스트의 RED를 확인하고 커밋한 뒤 구현한다. 이후 실제25건 정상 경로의 원문/필드 대조를 다시 수행한다. 현재 제안은 실제 추출 성공·최종 검토·병합·배포를 뜻하지 않는다.
+
+## 실제 렌더 추가 진단과 계약 보완
+
+총괄이 동결된 로컬 원문25건을 정상 브라우저 읽기로 재실행했다. 실제 Canvas 호출30,809개 중 fill19,192개, 초기화 등을 포함한 fillRect269개, stroke11,348개였다. 모든 호출은 source-over·filter 없음·shadow 없음·유한 CTM이었다. fill 계열19,461개는 white/opaque였고, 보이는 stroke9,234개는 round cap이었다. 페이지 전체 diagonal175개는 각각 하나의 실제 opaque solid round stroke와 연결됐으며 실제 CTM은 axis-uniform이었다. 별도 source 진단에서175개 모두 move1·segment1·열린 비곡선 경로였다. 이는 butt 전용 계약을 철회할 근거이며, 실제 승인 증거를 대신하지 않는다.
+
+고정 PDF.js6.3.289의 `getScaleForStroking`/`rescaleAndStroke`는 얇은 선의 최소 장치 선폭 보정을 수행한다. 비균등 보정에서는 `addPath`의 역스케일 경로도 사용하므로 source 좌표에 실제 CTM/선폭만 적용하면 중복 스케일 위험이 있다. 우선 계약은 실제 경로와 보정 상태가 연결된 단일 round line을 다룬다. 지원 밖의 경로는 기존 거부를 유지한다. 실제 AA 영향 경계의 충분성은 선검토에서 확정해야 한다.
+
+375개 고유 blank 연관 fill의 전체 bbox와 이전 잉크를 비교했다. 넓은 source text bbox로는129개가 겹쳤지만 같은 렌더의 실제 glyph bbox로 대조하면0개였다. 연속 round stroke 외곽 후보와의 교차0개, 미분류 이전 stroke0개, 해당 페이지의 image0개였다. 이 진단은 path 내용·clip·래스터 영향의 완전한 검증이 아니며, 흰 fill의 무해성 승인이나 최종 필드 대조가 아니다. 최종 정상 결과는 여전히25건 모두 차단, 성적·출결·활동0개였다. 외부 요청·쓰기 요청·페이지 오류는 모두0이었다.
+
+기존 `rect-clip-observer.ts`의 realm lease·WeakMap path trace·descriptor 복구·clip chain을 재사용하는 방향을 우선 검토한다. 두 번째 전역 Path2D 관측기는 설치하지 않는다. 현재 clip 전용 consumed 상태는 fill→stroke 같은 기대 호출열과 누락/추가 호출 검증으로 확장해야 하며, 경로/좌표/파생 path/호출 예산을 명시한다. caller의 verified 플래그나 공개 path 증명 DTO를 받지 않는다.
+
+빈 영역 B에 한정한 흰색 유지 증명은 전역 paint 승인과 분리한다. B가 흰색이어도 같은 fill이 B 밖의 표 테두리를 지우면 source rules가 실제로 사라진 닫힌 셀을 제공할 수 있다. 따라서 B query만으로 paint/hazard/protected 영역 검사를 제거하지 않는다. 전역 예외에는 문자뿐 아니라 구조적으로 사용한 선·테두리의 후속 가림도 별도로 증명해야 한다.
+
+추가 필수 회귀: round 끝점과 AA만 침범하는 경우, 보정된 최소 선폭, dash/offset과 연속 외곽, 초기 page fillRect와 문서 중간 fillRect 구별, B 안/밖의 지워진 glyph, B 밖 지워진 테두리, 다른 인스턴스 path/clip 혼용, fillStroke 기대 재사용과 추가 호출, 정리 실패 뒤 realm 재사용 거부. 원본 native 호출의 this/args/result와 복구 순서를 보존한다.
