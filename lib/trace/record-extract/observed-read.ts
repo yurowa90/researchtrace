@@ -38,7 +38,7 @@ export type VerifiedPageInk = {
   readonly opaque: InkOcclusionIndex;
   readonly visibleText: InkOcclusionIndex;
   readonly budget: InkGeometryBudget;
-  hasOccludedGlyph(protectedBoxes: readonly (readonly number[])[]): boolean;
+  hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean;
 };
 export type ObservedReadResult = ParseResult & {
   diagnostics: ReturnType<typeof buildDiagnostics>;
@@ -344,15 +344,23 @@ export function createObservedRecordReader(
     const index = (rows: readonly InkOcclusionRow[]): InkOcclusionIndex => {
       if (++indexes > 160) throw new Error("PDF_INK_GEOMETRY_LIMIT");
       const geometry = createInkOcclusionIndex(rows, budget);
+      const query = (box: readonly number[], afterOrder: number | undefined, source: boolean) => {
+        try {
+          check();
+          if (++queries > 100_000) throw new Error("PDF_INK_GEOMETRY_LIMIT");
+          return source
+            ? geometry.intersectsAnySource(box, afterOrder)
+            : geometry.intersectsAny(box, afterOrder);
+        } catch (error) {
+          throw scrub(error);
+        }
+      };
       return Object.freeze({
         intersectsAny(box: readonly number[], afterOrder?: number) {
-          try {
-            check();
-            if (++queries > 100_000) throw new Error("PDF_INK_GEOMETRY_LIMIT");
-            return geometry.intersectsAny(box, afterOrder);
-          } catch (error) {
-            throw scrub(error);
-          }
+          return query(box, afterOrder, false);
+        },
+        intersectsAnySource(box: readonly number[], afterOrder?: number) {
+          return query(box, afterOrder, true);
         },
       });
     };
@@ -454,7 +462,8 @@ export function createObservedRecordReader(
         layoutPages.push(output.layoutItems);
         const numeric = numericInk(output.glyphs, captured);
         const actualInk = index(numeric.rows);
-        const opaque = index(structure.paints);
+        const sourcePaints = owned(structure.paints);
+        const opaque = index(sourcePaints);
         const visibleText = index((structure.textPaints ?? []).filter((paint) => paint.visible));
         let occlusionAttempted = false;
         const ink = Object.freeze({
@@ -463,7 +472,7 @@ export function createObservedRecordReader(
           opaque,
           visibleText,
           budget,
-          hasOccludedGlyph(protectedBoxes: readonly (readonly number[])[]): boolean {
+          hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean {
             try {
               // Every attempt is consumed before validating inputs or session state.
               if (occlusionAttempted) reject();
@@ -472,6 +481,12 @@ export function createObservedRecordReader(
               if (!Array.isArray(protectedBoxes) || protectedBoxes.length > 4000) reject();
               const boxes = owned(protectedBoxes);
               const protectedIndex = index(boxes.map((bbox) => ({ order: 0, bbox })));
+              for (const paint of sourcePaints)
+                if (
+                  protectedIndex.intersectsAnySource(paint.bbox) &&
+                  !visibleText.intersectsAnySource(paint.bbox)
+                )
+                  return true;
               for (const glyph of numeric.glyphs)
                 for (const paint of glyph.paints)
                   if (

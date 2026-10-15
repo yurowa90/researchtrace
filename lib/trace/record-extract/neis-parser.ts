@@ -1688,7 +1688,9 @@ export function parseNativeRecord(
   for (const page of pages) {
     const permitted = [...protectedCells].filter((cell) => cell.page === page.page).map(cellBox);
     const structure = page.structure!;
+    const pageInk = observedByPage.get(page);
     if (
+      !pageInk &&
       structure.paints.some(
         (paint) =>
           permitted.some((box) => intersects(box, paint.bbox)) &&
@@ -1698,8 +1700,7 @@ export function parseNativeRecord(
       )
     )
       return fail("UNSUPPORTED_CONTENT");
-    const pageInk = observedByPage.get(page);
-    const occludedGlyph = pageInk?.hasOccludedGlyph(permitted) ?? false;
+    const unsupportedProtectedPaint = pageInk?.hasUnsupportedProtectedPaint(permitted) ?? false;
     if (
       structure.hazards.some((hazard) => permitted.some((box) => intersects(box, hazard.bbox))) ||
       (structure.textPaints ?? []).some(
@@ -1711,7 +1712,7 @@ export function parseNativeRecord(
                 (paint) => paint.order > text.order && intersects(paint.bbox, text.bbox),
               ))),
       ) ||
-      occludedGlyph
+      unsupportedProtectedPaint
     )
       return fail("UNSUPPORTED_CONTENT");
   }

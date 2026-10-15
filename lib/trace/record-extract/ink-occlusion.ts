@@ -9,6 +9,7 @@ export type InkGeometryLimits = {
 export type InkOcclusionRow = { order: number; bbox: readonly number[] };
 export type InkOcclusionIndex = {
   intersectsAny(box: readonly number[], afterOrder?: number): boolean;
+  intersectsAnySource(box: readonly number[], afterOrder?: number): boolean;
 };
 type BudgetState = { remaining: InkGeometryLimits; exhausted: boolean };
 type Box = [number, number, number, number];
@@ -133,38 +134,53 @@ export function createInkOcclusionIndex(
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) buckets[y * GRID + x].push(id);
     }
     const shared = state;
+    const queryIndex = (
+      input: readonly number[],
+      afterOrder: number | undefined,
+      source: boolean,
+    ): boolean => {
+      try {
+        checkBudget(shared);
+        const query = box(input);
+        const after = afterOrder === undefined ? undefined : order(afterOrder);
+        const [x0, y0, x1, y1] = cells(query);
+        const seen = new Set<number>();
+        for (let y = y0; y <= y1; y++)
+          for (let x = x0; x <= x1; x++)
+            for (const id of buckets[y * GRID + x]) {
+              // Every bucket entry counts, including duplicates and old rows.
+              charge(shared, "visits");
+              if (seen.has(id)) continue;
+              seen.add(id);
+              const candidate = owned[id];
+              if (after !== undefined && candidate.order <= after) continue;
+              charge(shared, "comparisons");
+              const target = candidate.box;
+              if (
+                source
+                  ? target[0] < query[2] - 1e-7 &&
+                    target[2] > query[0] + 1e-7 &&
+                    target[1] < query[3] - 1e-7 &&
+                    target[3] > query[1] + 1e-7
+                  : query[0] < target[2] &&
+                    target[0] < query[2] &&
+                    query[1] < target[3] &&
+                    target[1] < query[3]
+              )
+                return true;
+            }
+        checkBudget(shared);
+        return false;
+      } catch {
+        return sanitized(shared);
+      }
+    };
     return Object.freeze({
       intersectsAny(input: readonly number[], afterOrder?: number): boolean {
-        try {
-          checkBudget(shared);
-          const query = box(input);
-          const after = afterOrder === undefined ? undefined : order(afterOrder);
-          const [x0, y0, x1, y1] = cells(query);
-          const seen = new Set<number>();
-          for (let y = y0; y <= y1; y++)
-            for (let x = x0; x <= x1; x++)
-              for (const id of buckets[y * GRID + x]) {
-                // Every bucket entry counts, including duplicates and old rows.
-                charge(shared, "visits");
-                if (seen.has(id)) continue;
-                seen.add(id);
-                const candidate = owned[id];
-                if (after !== undefined && candidate.order <= after) continue;
-                charge(shared, "comparisons");
-                const target = candidate.box;
-                if (
-                  query[0] < target[2] &&
-                  target[0] < query[2] &&
-                  query[1] < target[3] &&
-                  target[1] < query[3]
-                )
-                  return true;
-              }
-          checkBudget(shared);
-          return false;
-        } catch {
-          return sanitized(shared);
-        }
+        return queryIndex(input, afterOrder, false);
+      },
+      intersectsAnySource(input: readonly number[], afterOrder?: number): boolean {
+        return queryIndex(input, afterOrder, true);
       },
     });
   } catch {
