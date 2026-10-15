@@ -49,7 +49,7 @@ Astra의 공개 소스 독립 검토에 따른 구현 전 계약이다. 실제 c
 
 누락/초과/역순/다른문자·위치·문맥, callback전 호출, non-showText, FontFace 교체/중복/미로드, cmap 미포함, fallback, maxWidth/효과/패턴/비유한 측정, 지원 밖 스타일은 거부한다. 같은 dependency order 재진입과 실제 showText 재실행을 구분한다. 별도 임시 canvas로 렌더링한 호출은 원래 context의 측정으로 대체하지 않는다. 원본 예외/측정 예외/렌더거절/취소에서 복구 및 부분 증거 미반환, 관측·기대·문자·폰트·바이트 상한과 한 개 초과를 검증한다. 잉크는 clip 전이며 실제 clip 전체 포함 판정을 별도로 유지한다.
 
-## 2026-10-16 미포함 공백의 무호출 선 계약 · 미구현
+## 2026-10-16 미포함 공백의 무호출 계약 · callback 구현/observer 미구현
 
 실문서 선 진단과 고정 renderer 공개 소스 재검토에 따라, 위의 공백 전체에 `isInFont=true`와 실제 호출을 요구하는 관측 계약을 수정해야 한다. PDF.js는 `contentVisible && (glyph.isInFont || font.missingFile)`일 때만 그리며, 호출 여부와 무관하게 advance를 적용한다. `isSpace`는 wordSpacing 선택에만 사용한다. 기존5인자 경로는 그대로 유지하고 선택 callback의 미연결 계약만 후속 RED로 갱신한다.
 
@@ -62,6 +62,8 @@ observer는 원본 snapshot의 모든 비숫자 glyph와 이벤트를 열거 대
 첫 observer는 내부 생성 새 canvas의 초기 clip만 지원하는 foundation으로 시작할 수 있다. 실제 ctx.clip/form/group/annotation은 거부한다. 후속 직사각형 clip은 기존 구조 반복문에서 declaration/consumePath 시점·원래 좌표·save/restore를 보존하고 실제 ctx.clip order/CTM/Path2D 연결과 전체 ink 포함을 대조해야 한다. 표 셀을 clip으로 간주하거나 bbox를 잘라 허용하지 않는다. 이 제한은 P8 전체 목표를 축소하지 않는다.
 
 실제 fillText의 같은 this/인수/반환값·정확한1회 호출을 보존하고 예외·취소·실패에도 descriptor를 복구한다. 문서 로드 전 FontFaceSet, 같은 embedded data/loadedName/새 loaded face/첫 CSS family/cmap/실제 context 측정의 연결은 observer 내부에서 확인한다. actualBoundingBox와 실제 CTM을 사용하고 viewport를 분모로 삼는다. 원본 호출·순서·폰트·source/event·초기 clip·효과 상태·취소/복구·상한을 spy 선 테스트와 공개 합성 폰트 실제 브라우저에서 각각 검증해야 한다. 이 설계는 구현·공식 Opus 승인 또는 실제 잉크 검증 완료가 아니다.
+
+callback 체크포인트: `52dca47`의 기존/신규107개에서71 PASS/36 RED를 확인하고 `5241d9c`에서 fill/no-draw union과 두 ordinal을 구현했다. 총괄 P8 471/471·전체 서버2,062/2,062 통과, Sol lint/format/typecheck 통과, Astra 후속 정적 검토에서 추가 차단 없음이다. 실제 observer는 연결하지 않았다. 총괄 비공개 재진단에서25개/269쪽 중167쪽의 callback이 성공했고102쪽은 strict 단순 fill 모드에서 거부됐다. 기존5인자 경로는269쪽 모두 통과한다. 성공한 잠정 이벤트352,112개 중 공백83,409개를 포함하지만 실제 호출·잉크·clip의 증명이 아니다. 제품 오류 문구·실패 시 전체 폐기·기존 차단 정책은 유지한다.
 
 ## 2026-10-15 기대 글리프·대각선 체크포인트
 
