@@ -198,12 +198,59 @@ for (const name of [
               methodsRestored:
                 !Object.hasOwn(observedContext, "fillText") &&
                 !Object.hasOwn(observedContext, "clip") &&
-                !Object.hasOwn(observedContext, "strokeText"),
+                !Object.hasOwn(observedContext, "strokeText") &&
+                !Object.hasOwn(observedContext, "letterSpacing") &&
+                !Object.hasOwn(observedContext, "wordSpacing"),
               canvasReleased:
                 observedContext.canvas.width === 0 && observedContext.canvas.height === 0,
             });
             // A real RenderTask is suspended/cancelled before its next paint.
             if (number === 1) {
+              for (const spacing of ["letterSpacing", "wordSpacing"]) {
+                let refusedContext,
+                  forbiddenProof = 0,
+                  failure;
+                phase = "nonzero-spacing";
+                try {
+                  await observer.observePage({
+                    operators: source,
+                    viewport,
+                    OPS: pdfjs.OPS,
+                    resolveFont: (id) => sourcePage.commonObjs.get(id),
+                    signal: new AbortController().signal,
+                    render({ canvas, context: target, operationsFilter }) {
+                      refusedContext = target;
+                      target[spacing] = "3px";
+                      target.save();
+                      // Some engines now report an empty getter, while the
+                      // nonzero spacing still changes measurements. It is not zero proof.
+                      return sourcePage.render({
+                        canvas,
+                        canvasContext: target,
+                        viewport,
+                        operationsFilter,
+                      });
+                    },
+                    getTextPaints() {
+                      forbiddenProof++;
+                      return [];
+                    },
+                  });
+                } catch (error) {
+                  failure = error.message;
+                }
+                if (
+                  failure !== "PDF_GLYPH_INK_NOT_VERIFIED" ||
+                  !refusedContext ||
+                  forbiddenProof !== 0 ||
+                  Object.hasOwn(refusedContext, "fillText") ||
+                  Object.hasOwn(refusedContext, "letterSpacing") ||
+                  Object.hasOwn(refusedContext, "wordSpacing") ||
+                  refusedContext.canvas.width !== 0 ||
+                  refusedContext.canvas.height !== 0
+                )
+                  throw new Error("NONZERO_NATIVE_SPACING_NOT_REJECTED");
+              }
               const controller = new AbortController();
               let cancelledContext,
                 continues = 0,
@@ -254,6 +301,8 @@ for (const name of [
                 forbiddenProof !== 0 ||
                 !cancelledContext ||
                 Object.hasOwn(cancelledContext, "fillText") ||
+                Object.hasOwn(cancelledContext, "letterSpacing") ||
+                Object.hasOwn(cancelledContext, "wordSpacing") ||
                 cancelledContext.canvas.width !== 0 ||
                 cancelledContext.canvas.height !== 0
               )
