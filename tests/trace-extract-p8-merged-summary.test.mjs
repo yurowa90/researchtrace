@@ -429,3 +429,17 @@ test("P8 merged-summary main registration cannot propagate into a valid 2015 ran
   );
   assertRejected(f, { reference });
 });
+
+for (const continued of [false, true])
+  test(`P8 merged-summary rejects fill crossing numeric and blank cells before visible credit (${continued ? "continued" : "single"})`, () => {
+    const f = fixture({ continued }),
+      p = f.pages[continued ? 2 : 1],
+      top = continued ? 0.19 : 0.27;
+    p.structure.paints.push({ bbox: [mainXs[3], top, mainXs[8] - mainXs[3], 0.02], order: 98 });
+    p.structure.textPaints.push({
+      bbox: [mainXs[3] + 0.006, top + 0.0045, 0.025, 0.011],
+      order: 99,
+      visible: true,
+    });
+    assertRejected(f, { continued, documentFailure: true });
+  });
