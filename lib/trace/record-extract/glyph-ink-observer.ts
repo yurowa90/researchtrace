@@ -1074,9 +1074,10 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 /* private render errors stay private */
               }
             }
-            let restorationFailed = clipRestorationFailed;
-            if (clipObserver && !clipObserver.restore()) {
-              restorationFailed = true;
+            if (clipRestorationFailed) failed = true;
+            try {
+              if (clipObserver && !clipObserver.restore()) failed = true;
+            } catch {
               failed = true;
             }
             if (context)
@@ -1085,19 +1086,18 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                   if (descriptor) Object.defineProperty(context, method, descriptor);
                   else if (!Reflect.deleteProperty(context, method)) reject();
                 } catch {
-                  restorationFailed = true;
                   failed = true;
                 }
               }
-            // Never reset a bitmap while any instrumentation remains installed.
-            try {
-              if (canvas && !restorationFailed) {
-                canvas.width = 0;
-                canvas.height = 0;
+            // Release the bitmap after every descriptor restoration attempt, even on failure.
+            if (canvas)
+              for (const dimension of ["width", "height"] as const) {
+                try {
+                  canvas[dimension] = 0;
+                } catch {
+                  failed = true;
+                }
               }
-            } catch {
-              failed = true;
-            }
             try {
               input.signal?.removeEventListener("abort", cancel);
             } catch {
