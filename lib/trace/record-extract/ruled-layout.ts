@@ -54,6 +54,30 @@ const singleLine = (items: readonly TextItem[]) => {
     )
   );
 };
+const verticalBounds = (items: readonly TextItem[]) => {
+  const top = Math.min(...items.map((item) => item.y)),
+    bottom = Math.max(...items.map((item) => item.y + item.height));
+  return { top, height: bottom - top, center: (top + bottom) / 2 };
+};
+const alignedGroup = (page: number, items: readonly TextItem[], anchor: readonly TextItem[]) => {
+  const lines = linesForPage(page, items);
+  if (!lines.length || lines.length > 2 || lines.some((line) => !singleLine(line.items)))
+    return false;
+  const subject = verticalBounds(anchor),
+    group = verticalBounds(items),
+    bounds = lines.map((line) => verticalBounds(line.items));
+  if (
+    Math.abs(group.center - subject.center) >
+    Math.min(subject.height, ...bounds.map((line) => line.height)) * 0.3 + EPS
+  )
+    return false;
+  if (bounds.length === 2) {
+    const gap = bounds[1].top - bounds[0].top,
+      height = Math.max(...bounds.map((line) => line.height));
+    if (gap < height - EPS || gap > height * 1.5 + EPS) return false;
+  }
+  return true;
+};
 
 /** Partition text only, inside existing closed columns and an explicit semester span. */
 export function logicalCourseRows(
@@ -100,6 +124,7 @@ export function logicalCourseRows(
     if (
       selections[2].items.length !== anchor.items.length ||
       selections.some((selection, column) => {
+        if (column === 1) return !alignedGroup(subject.page, selection.items, anchor.items);
         if (column === 0 || column === distributionColumn || !selection.items.length) return false;
         const all = [...anchor.items, ...selection.items];
         return (
