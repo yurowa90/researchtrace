@@ -38,6 +38,7 @@ export type VerifiedPageInk = {
   readonly opaque: InkOcclusionIndex;
   readonly visibleText: InkOcclusionIndex;
   readonly budget: InkGeometryBudget;
+  hasOccludedGlyph(protectedBoxes: readonly (readonly number[])[]): boolean;
 };
 export type ObservedReadResult = ParseResult & {
   diagnostics: ReturnType<typeof buildDiagnostics>;
@@ -336,10 +337,12 @@ export function createObservedRecordReader(
       layoutPages: TextItem[][] = [];
     const registrations: Omit<Registration, "session" | "generation" | "document">[] = [];
     const budget = createInkGeometryBudget();
-    let queries = 0;
-    // At most 3 indexes per page (40 pages), and a finite document-wide query
+    let queries = 0,
+      indexes = 0;
+    // At most 4 indexes per page (40 pages), and a finite document-wide query
     // count bound the grid helper's additional 1024-cell overhead as well.
     const index = (rows: readonly InkOcclusionRow[]): InkOcclusionIndex => {
+      if (++indexes > 160) throw new Error("PDF_INK_GEOMETRY_LIMIT");
       const geometry = createInkOcclusionIndex(rows, budget);
       return Object.freeze({
         intersectsAny(box: readonly number[], afterOrder?: number) {
@@ -450,12 +453,38 @@ export function createObservedRecordReader(
         if (!structure) reject();
         layoutPages.push(output.layoutItems);
         const numeric = numericInk(output.glyphs, captured);
+        const actualInk = index(numeric.rows);
+        const opaque = index(structure.paints);
+        const visibleText = index((structure.textPaints ?? []).filter((paint) => paint.visible));
+        let occlusionAttempted = false;
         const ink = Object.freeze({
           glyphs: numeric.glyphs,
-          ink: index(numeric.rows),
-          opaque: index(structure.paints),
-          visibleText: index(numeric.rows),
+          ink: actualInk,
+          opaque,
+          visibleText,
           budget,
+          hasOccludedGlyph(protectedBoxes: readonly (readonly number[])[]): boolean {
+            try {
+              // Every attempt is consumed before validating inputs or session state.
+              if (occlusionAttempted) reject();
+              occlusionAttempted = true;
+              check();
+              if (!Array.isArray(protectedBoxes) || protectedBoxes.length > 4000) reject();
+              const boxes = owned(protectedBoxes);
+              const protectedIndex = index(boxes.map((bbox) => ({ order: 0, bbox })));
+              for (const glyph of numeric.glyphs)
+                for (const paint of glyph.paints)
+                  if (
+                    paint.bbox !== null &&
+                    protectedIndex.intersectsAny(paint.bbox) &&
+                    opaque.intersectsAny(paint.bbox, glyph.order)
+                  )
+                    return true;
+              return false;
+            } catch (error) {
+              throw scrub(error);
+            }
+          },
         });
         registrations.push({ originalPage: page, number, source: captured, viewport, ink });
       } else if (structured) {

@@ -3,6 +3,7 @@ import type { AttendanceRow, GradeRow, ReviewActivity } from "../review-model";
 import type { ExtractionIssueCode, SourceRef, ValueState } from "./types";
 import type { PageStructure } from "./pdf-structure";
 import type { TextItem, TextLine } from "./layout";
+import { requireObservedInk, assertObservedPageSet } from "./observed-read";
 import {
   boundingBox,
   fragments,
@@ -235,6 +236,9 @@ export function parseNativeRecord(
     !/^[A-Za-z0-9_.-]{1,80}$/u.test(context.extractorVersion)
   )
     return fail("UNKNOWN_LAYOUT");
+  const observed = pages.map((page) => requireObservedInk(page));
+  if (observed.some((ink) => ink !== undefined)) assertObservedPageSet(pages);
+  const observedByPage = new Map(pages.map((page, index) => [page, observed[index]]));
   result.data.sourceVersion = context.sha256;
   result.data.courseBasis =
     context.curriculum === 2022
@@ -1036,7 +1040,9 @@ export function parseNativeRecord(
         )
       )
         return null;
-      const structure = pages.find((page) => page.page === header.page)!.structure!;
+      const sourcePage = pages.find((page) => page.page === header.page)!;
+      const structure = sourcePage.structure!;
+      const pageInk = observedByPage.get(sourcePage);
       // The adjacent closed columns must cover the entire blank body and summary spans.
       const boxes = [
         [columns[0].x0, header.y1, columns[5].x1 - columns[0].x0, label.y0 - header.y1],
@@ -1044,9 +1050,12 @@ export function parseNativeRecord(
       ];
       // Empty means no drawn evidence, even when no extraction item was recovered.
       if (
-        [...structure.paints, ...structure.hazards, ...(structure.textPaints ?? [])].some(
-          (evidence) => boxes.some((box) => intersects(box, evidence.bbox)),
-        ) ||
+        [
+          ...structure.paints,
+          ...structure.hazards,
+          ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
+        ].some((evidence) => boxes.some((box) => intersects(box, evidence.bbox))) ||
+        (pageInk !== undefined && boxes.some((box) => pageInk.ink.intersectsAny(box))) ||
         structure.images.some((image) =>
           boxes.some((box) => intersects(box, [image.x, image.y, image.width, image.height])),
         )
@@ -1453,12 +1462,17 @@ export function parseNativeRecord(
           const total = parseNumericCell(cellText(summary[1]), intRule(6000));
           const courses = result.data.grades.slice(group.scopeStart);
           const blankBoxes = summary.slice(2).map(cellBox);
-          const structure = pages.find((page) => page.page === label.page)!.structure!;
+          const sourcePage = pages.find((page) => page.page === label.page)!;
+          const structure = sourcePage.structure!;
+          const pageInk = observedByPage.get(sourcePage);
           // A visible number elsewhere cannot exempt drawing inside a registered blank cell.
           const markedBlank =
-            [...structure.paints, ...structure.hazards, ...(structure.textPaints ?? [])].some(
-              (evidence) => blankBoxes.some((box) => intersects(box, evidence.bbox)),
-            ) ||
+            [
+              ...structure.paints,
+              ...structure.hazards,
+              ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
+            ].some((evidence) => blankBoxes.some((box) => intersects(box, evidence.bbox))) ||
+            (pageInk !== undefined && blankBoxes.some((box) => pageInk.ink.intersectsAny(box))) ||
             structure.images.some((image) =>
               blankBoxes.some((box) =>
                 intersects(box, [image.x, image.y, image.width, image.height]),
@@ -1684,16 +1698,20 @@ export function parseNativeRecord(
       )
     )
       return fail("UNSUPPORTED_CONTENT");
+    const pageInk = observedByPage.get(page);
+    const occludedGlyph = pageInk?.hasOccludedGlyph(permitted) ?? false;
     if (
       structure.hazards.some((hazard) => permitted.some((box) => intersects(box, hazard.bbox))) ||
       (structure.textPaints ?? []).some(
         (text) =>
           permitted.some((box) => intersects(box, text.bbox)) &&
           (!text.visible ||
-            structure.paints.some(
-              (paint) => paint.order > text.order && intersects(paint.bbox, text.bbox),
-            )),
-      )
+            (!pageInk &&
+              structure.paints.some(
+                (paint) => paint.order > text.order && intersects(paint.bbox, text.bbox),
+              ))),
+      ) ||
+      occludedGlyph
     )
       return fail("UNSUPPORTED_CONTENT");
   }
