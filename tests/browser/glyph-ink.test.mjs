@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+
+// Standalone public-module integration, not the school UI or live Google.
+const root = fileURLToPath(new URL("../../", import.meta.url));
+let server, browser, origin, cache;
+before(async () => {
+  await mkdir(resolve(root, "work"), { recursive: true });
+  cache = await mkdtemp(resolve(root, "work/ink-browser-cache-"));
+  server = await createServer({
+    configFile: false,
+    root,
+    cacheDir: cache,
+    optimizeDeps: { noDiscovery: true },
+    server: { host: "127.0.0.1", port: 0 },
+    logLevel: "error",
+  });
+  await server.listen();
+  origin = server.resolvedUrls.local[0];
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (cache) await rm(cache, { recursive: true, force: true });
+});
+
+for (const name of ["synthetic-native-2022.pdf", "synthetic-native-empty-liberal-2022.pdf"])
+  test(`P8 actual glyph observer preserves native PDF calls and pixels (${name})`, async () => {
+    const page = await browser.newPage();
+    try {
+      await page.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== new URL(origin).origin) return route.abort();
+        if (url.pathname === "/")
+          return route.fulfill({
+            contentType: "text/html",
+            body: "<!doctype html><title>Public synthetic glyph integration</title>",
+          });
+        const allowed = [
+          "/lib/trace/record-extract/",
+          "/trace-pdfjs/6.3.289/",
+          "/tests/fixtures/record-extract/pdf/",
+          "/node_modules/",
+          "/@vite/",
+          "/@id/",
+        ];
+        return allowed.some((prefix) => url.pathname.startsWith(prefix))
+          ? route.continue()
+          : route.abort();
+      });
+      await page.goto(origin);
+      const rows = await page.evaluate(async (pdfName) => {
+        const { createGlyphInkDocument } =
+          await import("/lib/trace/record-extract/glyph-ink-observer.ts");
+        const { collectPageStructure } = await import("/lib/trace/record-extract/pdf-structure.ts");
+        const { snapshotPdfOperators } = await import("/lib/trace/record-extract/read-adapter.ts");
+        const pdfjs = await import("/trace-pdfjs/6.3.289/pdf.mjs");
+        const assets = "/trace-pdfjs/6.3.289/";
+        pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+        const observer = createGlyphInkDocument(document);
+        const data = new Uint8Array(
+          await (await fetch("/tests/fixtures/record-extract/pdf/" + pdfName)).arrayBuffer(),
+        );
+        const loading = pdfjs.getDocument({
+          data,
+          fontExtraProperties: true,
+          isEvalSupported: false,
+          verbosity: 0,
+          standardFontDataUrl: assets + "standard_fonts/",
+          cMapUrl: assets + "cmaps/",
+          cMapPacked: true,
+          wasmUrl: assets + "wasm/",
+        });
+        const native = CanvasRenderingContext2D.prototype.fillText;
+        let phase = "baseline",
+          calls = [],
+          observedContext;
+        CanvasRenderingContext2D.prototype.fillText = function (...args) {
+          calls.push({ phase, context: this, args });
+          return Reflect.apply(native, this, args);
+        };
+        const results = [];
+        try {
+          const pdf = await loading.promise;
+          for (let number = 1; number <= pdf.numPages; number++) {
+            const sourcePage = await pdf.getPage(number);
+            const operators = await sourcePage.getOperatorList();
+            const source = snapshotPdfOperators(operators, pdfjs.OPS.constructPath);
+            const viewport = sourcePage.getViewport({ scale: 1 });
+            const references = new Set();
+            operators.fnArray.forEach((op, index) => {
+              if (op === pdfjs.OPS.setFont) references.add(operators.argsArray[index][0]);
+              if (op === pdfjs.OPS.setGState)
+                for (const pair of operators.argsArray[index][0])
+                  if (pair[0] === "Font") references.add(pair[1][0]);
+            });
+            await Promise.all(
+              [...references].map(
+                (ref) => new Promise((done) => sourcePage.commonObjs.get(ref, done)),
+              ),
+            );
+            const baseline = document.createElement("canvas");
+            baseline.width = Math.ceil(viewport.width);
+            baseline.height = Math.ceil(viewport.height);
+            const context = baseline.getContext("2d");
+            context.textAlign = "left";
+            context.direction = "ltr";
+            calls = [];
+            phase = "baseline";
+            // No stale recordedBBoxes may be reused by the observed render.
+            await sourcePage.render({
+              canvas: baseline,
+              canvasContext: context,
+              viewport,
+              recordOperations: false,
+            }).promise;
+            if (sourcePage.recordedBBoxes) throw new Error("BASELINE_CREATED_PAINT_PROOF");
+            const baselinePixels = context.getImageData(0, 0, baseline.width, baseline.height).data;
+            const baselineCalls = calls.filter((call) => call.phase === "baseline");
+            phase = "observed";
+            let observedPixels,
+              proofReads = 0;
+            const output = await observer.observePage({
+              operators: source,
+              viewport,
+              OPS: pdfjs.OPS,
+              resolveFont: (id) => sourcePage.commonObjs.get(id),
+              signal: new AbortController().signal,
+              render({ canvas, context: actualContext, operationsFilter }) {
+                observedContext = actualContext;
+                const task = sourcePage.render({
+                  canvas,
+                  canvasContext: actualContext,
+                  viewport,
+                  recordOperations: true,
+                  operationsFilter,
+                });
+                return {
+                  cancel: () => task.cancel(),
+                  promise: task.promise.then(() => {
+                    observedPixels = actualContext.getImageData(
+                      0,
+                      0,
+                      canvas.width,
+                      canvas.height,
+                    ).data;
+                  }),
+                };
+              },
+              getTextPaints() {
+                proofReads++;
+                if (!sourcePage.recordedBBoxes) throw new Error("CURRENT_PAINT_PROOF_MISSING");
+                return (
+                  collectPageStructure(
+                    source,
+                    {
+                      page: number,
+                      width: viewport.width,
+                      height: viewport.height,
+                      transform: viewport.transform,
+                    },
+                    pdfjs.OPS,
+                    sourcePage.recordedBBoxes,
+                  ).textPaints ?? []
+                );
+              },
+            });
+            const actualCalls = calls.filter((call) => call.phase === "observed");
+            let pixelDifferences = baselinePixels.length !== observedPixels.length ? 1 : 0;
+            for (let i = 0; i < baselinePixels.length; i++)
+              if (baselinePixels[i] !== observedPixels[i]) pixelDifferences++;
+            results.push({
+              page: number,
+              glyphs: output.glyphs.length,
+              baselineCalls: baselineCalls.length,
+              actualCalls: actualCalls.length,
+              sameContext: actualCalls.every((call) => call.context === observedContext),
+              sameArguments:
+                JSON.stringify(actualCalls.map((c) => c.args)) ===
+                JSON.stringify(baselineCalls.map((c) => c.args)),
+              pixelDifferences,
+              proofReads,
+              methodsRestored:
+                !Object.hasOwn(observedContext, "fillText") &&
+                !Object.hasOwn(observedContext, "clip") &&
+                !Object.hasOwn(observedContext, "strokeText"),
+              canvasReleased:
+                observedContext.canvas.width === 0 && observedContext.canvas.height === 0,
+            });
+            baseline.width = 0;
+            baseline.height = 0;
+          }
+          return results;
+        } finally {
+          CanvasRenderingContext2D.prototype.fillText = native;
+          observer.dispose();
+          await loading.destroy();
+        }
+      }, name);
+      assert.equal(rows.length, 3);
+      for (const row of rows) {
+        assert.ok(row.glyphs > 0);
+        assert.equal(row.glyphs, row.baselineCalls);
+        assert.equal(row.actualCalls, row.baselineCalls);
+        assert.equal(row.pixelDifferences, 0);
+        assert.equal(row.proofReads, 1);
+        for (const key of ["sameContext", "sameArguments", "methodsRestored", "canvasReleased"])
+          assert.equal(row[key], true, key);
+      }
+    } finally {
+      await page.close();
+    }
+  });
