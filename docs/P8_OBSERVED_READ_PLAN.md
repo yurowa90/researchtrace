@@ -33,3 +33,11 @@ source graphics paints·hazards·images와 hidden text 차단은 유지한다. a
 ## pure 계산 검증 체크포인트
 
 `0f33733`은 독립67개 및 총괄 전체 서버2,487개를 통과했다. 이 helper는 관측 증거를 승인하지 않는다. 정적 후속검토에서 복잡도는 O(등록 + 방문 + 1024×(index 수 + query 수))로 확인했으며, 닫힌 reader는 index/query 호출 수도 유한하게 제한해야 한다.
+
+## parser 소비 · 독립 선 계약
+
+`visibleText`는 초기 source association용 visible broad text index로 유지한다. 관측된 실제 ink와 구분한다. 두 빈 셀 검사에서는 source graphics/hazards/images/hidden text를 유지하고 visible broad text만 actual ink로 바꾼다. 최종 visible text 가림은 모든 glyph fill/stroke의 실제 bbox로 검사한다.
+
+sidecar의 `hasOccludedGlyph(protectedBoxes)`는 페이지당 호출 시도 1회만 허용하고 빈/실패 입력도 회수를 소비한다. reader 내부에서 보호 영역 index를 만들며 4개/page·160개/doc와 기존 공통100,000 query·공유 geometry budget을 적용한다. glyph/order/bbox를 합치거나 첫 paint만 남기지 않는다. strict positive 교차를 사용하고 plain fixture 기존 경로는 유지한다. caller textInk·mixed/stale/누락 집합·관측 실패를 legacy로 재시도하지 않는다.
+
+공개 실제 브라우저 선 회귀에서 native 원본/빈 표/canonical/실제 glyph cover 차단/픽셀 oracle은 통과하고 gap fixture는 grade[]로 RED다. gap은 원본 픽셀과 동일하고 cover는 실제 픽셀이 다르다는 별도 oracle을 통과했다. mode2 stroke-only·두 번째 glyph 가림·정확 경계/극소 교차·빈 셀 ink 침범·단일 query 재호출 및 공유 예산의 추가 회귀를 통합 검토에 포함한다. 이 계약은 학교 UI나 실제25건 대조 완료를 뜻하지 않는다.
