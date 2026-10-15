@@ -258,6 +258,40 @@ function fontReady(
     }
   });
 }
+/** Only non-render protocol waits may finish before their original promise. */
+function abortable<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, rejectPromise) => {
+    let finished = false;
+    const settle = (failed: boolean, value: unknown) => {
+      if (finished) return;
+      finished = true;
+      try {
+        signal.removeEventListener("abort", abort);
+      } catch {
+        rejectPromise(new Error(ERROR));
+        return;
+      }
+      if (failed) rejectPromise(value);
+      else resolve(value as T);
+    };
+    const abort = () => settle(true, new Error(ERROR));
+    // Keep both handlers attached after cancellation so late rejection is owned.
+    Promise.resolve(pending).then(
+      (value) => {
+        if (finished) return;
+        if (signal.aborted) abort();
+        else settle(false, value);
+      },
+      (error) => {
+        if (finished) return;
+        if (signal.aborted) abort();
+        else settle(true, error);
+      },
+    );
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+  });
+}
 function numericInk(
   glyphs: readonly PaintedGlyphInk[],
   source: Operators,
@@ -387,15 +421,18 @@ export function createObservedRecordReader(
     );
     for (let number = 1; number <= count; number++) {
       check();
-      const page = await document.getPage(number);
+      const page = await abortable(document.getPage(number), signal);
       check();
       if (page.pageNumber !== number) reject();
-      const operators = await page.getOperatorList();
+      const operators = await abortable(page.getOperatorList(), signal);
       check();
       const captured = owned(snapshotPdfOperators(operators, OPS.constructPath));
       const hasImages = captured.fnArray.some((op) => images.has(op as number));
       if (hasImages && !structured) reject();
-      const content = await page.getTextContent({ disableNormalization: structured });
+      const content = await abortable(
+        page.getTextContent({ disableNormalization: structured }),
+        signal,
+      );
       check();
       if (!Array.isArray(content.items)) reject();
       itemCount += content.items.length;
