@@ -5287,14 +5287,16 @@ async function openRecordExtraction(page, alreadyOnFiles = false) {
   return panel;
 }
 
-for (const empty of [false, true])
+for (const [empty, pdfName, label] of [
+  [false, "synthetic-native-2022.pdf", "courses"],
+  [true, "synthetic-native-empty-liberal-2022.pdf", "empty liberal"],
+  [false, "synthetic-native-ink-gap.pdf", "ink gap"],
+])
   test(
-    `P8 native synthetic PDF completes the real browser read and keeps draft unsaved (${empty ? "empty liberal" : "courses"})`,
+    `P8 native synthetic PDF completes the real browser read and keeps draft unsaved (${label})`,
     { timeout: 90000 },
     async (t) => {
-      const { f } = await recordExtractionFixture(
-        empty ? "synthetic-native-empty-liberal-2022.pdf" : "synthetic-native-2022.pdf",
-      );
+      const { f } = await recordExtractionFixture(pdfName);
       const u = await ui(f, f.admin);
       t.after(() => u.page.close());
       const panel = await openRecordExtraction(u.page);
@@ -5320,7 +5322,7 @@ for (const empty of [false, true])
       );
       assert.deepEqual(u.errors, []);
       await u.page.screenshot({
-        path: resolve(root, `work/p8-review/native-read-${empty ? "empty" : "courses"}-ui.png`),
+        path: resolve(root, `work/p8-review/native-read-${label.replaceAll(" ", "-")}-ui.png`),
         fullPage: true,
       });
       await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
