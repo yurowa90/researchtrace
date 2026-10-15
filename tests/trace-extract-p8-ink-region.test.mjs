@@ -131,3 +131,31 @@ for (const [box, lineWidth, share] of [
   test(`P8 ink capsule w=${lineWidth} vs ${box} shares=${share}`, () => {
     assert.equal(mayShareCapsuleBox(region({ lineWidth }), box), share);
   });
+
+for (const length of [-1, NaN, 1.5, 257])
+  test(`P8 ink dash rejects malformed captured length ${length}`, () => {
+    const lineDash = new Proxy([], {
+      get(target, key, receiver) {
+        return key === "length" ? length : Reflect.get(target, key, receiver);
+      },
+    });
+    assert.equal(region({ lineDash }), null);
+  });
+
+test("P8 ink dash uses one captured bound despite a changing length getter", () => {
+  let lengthReads = 0;
+  let entryReads = 0;
+  const lineDash = new Proxy([], {
+    get(target, key, receiver) {
+      if (key === "length") return lengthReads++ === 0 ? 0 : 257;
+      if (typeof key === "string" && /^\d+$/u.test(key)) {
+        entryReads++;
+        return 0;
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  assert.notEqual(region({ lineDash }), null);
+  assert.equal(lengthReads, 1);
+  assert.equal(entryReads, 0);
+});
