@@ -277,6 +277,8 @@ for (const name of [
               methodsRestored:
                 !Object.hasOwn(observedContext, "fillText") &&
                 !Object.hasOwn(observedContext, "clip") &&
+                !Object.hasOwn(observedContext, "save") &&
+                !Object.hasOwn(observedContext, "restore") &&
                 !Object.hasOwn(observedContext, "strokeText") &&
                 !Object.hasOwn(observedContext, "letterSpacing") &&
                 !Object.hasOwn(observedContext, "wordSpacing"),
