@@ -13,15 +13,23 @@ export type TextLayoutFont = {
 };
 type PaintProof = { order: number; visible: boolean; bbox: readonly number[] };
 export type TextLayoutItem = TextItem & { operatorOrder: number };
-export type ExpectedGlyph = {
+type ExpectedGlyphCommon = {
   operatorOrder: number;
   glyphOrdinal: number;
   fontRef: string;
-  fontChar: string;
   unicode: string;
   fontSize: number;
   baseline: [number, number];
 };
+export type ExpectedGlyph = ExpectedGlyphCommon &
+  (
+    | { kind: "fill"; callOrdinal: number; fontChar: string }
+    | {
+        kind: "no-draw-whitespace";
+        callOrdinal: null;
+        reason: "pdfjs-isInFont-false";
+      }
+  );
 type Font = { matrix: Matrix; reference: string };
 type State = {
   ctm: Matrix;
@@ -328,7 +336,8 @@ export function collectTextLayouts(
         let progress = 0,
           left = Infinity,
           right = -Infinity,
-          glyphOrdinal = 0;
+          glyphOrdinal = 0,
+          callOrdinal = 0;
         const expectedMatrix = onExpectedGlyph
           ? multiply(multiply(view, state.ctm, true), state.textMatrix, true)
           : null;
@@ -372,31 +381,45 @@ export function collectTextLayouts(
           left = Math.min(left, start, end);
           right = Math.max(right, start, end);
           if (onExpectedGlyph && expectedMatrix) {
-            const fontChar = g.fontChar;
+            const noDraw = blank && g.isInFont === false,
+              fontChar = g.fontChar;
             if (
               state.mode !== 0 ||
               state.fillAlpha !== 1 ||
-              g.isInFont !== true ||
+              (!noDraw && g.isInFont !== true) ||
               typeof fontChar !== "string" ||
-              fontChar.length < 1 ||
               fontChar.length > 2 ||
-              Array.from(fontChar).length !== 1
+              (fontChar.length === 0 ? !noDraw : Array.from(fontChar).length !== 1)
             )
               fail();
-            const scalar = (fontChar as string).codePointAt(0)!;
-            if (scalar >= 0xd800 && scalar <= 0xdfff) fail();
-            onExpectedGlyph({
+            const scalar = (fontChar as string).codePointAt(0);
+            if (scalar !== undefined && scalar >= 0xd800 && scalar <= 0xdfff) fail();
+            const common: ExpectedGlyphCommon = {
               operatorOrder: order,
               glyphOrdinal: glyphOrdinal++,
               fontRef: state.font!.reference,
-              fontChar: fontChar as string,
               unicode: text,
               fontSize: state.fontSize,
               baseline: [
                 number(expectedMatrix[0] * start + expectedMatrix[4]),
                 number(expectedMatrix[3] * number(state.y + state.rise) + expectedMatrix[5]),
               ],
-            });
+            };
+            onExpectedGlyph(
+              noDraw
+                ? {
+                    ...common,
+                    kind: "no-draw-whitespace",
+                    callOrdinal: null,
+                    reason: "pdfjs-isInFont-false",
+                  }
+                : {
+                    ...common,
+                    kind: "fill",
+                    callOrdinal: callOrdinal++,
+                    fontChar: fontChar as string,
+                  },
+            );
           }
           progress = number(
             progress + advance + state.charSpacing + (g.isSpace ? state.wordSpacing : 0),
