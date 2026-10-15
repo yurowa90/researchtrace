@@ -8,7 +8,7 @@
 
 현재 `pdf-structure.ts`는 CTM·clip·alpha를 보존하지만 linewidth/cap/join/miter/dash/color는 상태로 보존하지 않는다. `paints`의 bbox/order에는 실제 색·복합 경로의 내부·정상 합성 증거가 없다. `constructPath` bounds 또한 stroke 외곽이라는 보장이 없다.
 
-총괄이 승인된 비공개 로컬25건의 정상 읽기를 진단 계측으로 재실행했다. 25건 모두 PAGE diagonal과 blank graphics를 포함했다. 성적 합계150개 그룹 모두 graphics/hazard 교차가 있었고 실제 glyph 침범은0개였다. diagonal hazard는175개, blank와 교차한 fill 인스턴스는375개였다(빈 영역 전체 포함205·내부128·부분 교차42). 동일 fill이 여러 영역과 교차하면 중복 집계될 수 있으므로 고유 도형 수가 아니다. 이 계측은 거부 조건을 변경하지 않았고 외부/쓰기 요청0이었다. 필드 정확성·무해한 배경·실시간 권한을 증명하는 수치가 아니다.
+총괄이 승인된 비공개 로컬25건의 정상 읽기를 진단 계측으로 재실행했다. 25건 모두 PAGE diagonal과 blank graphics를 포함했다. 성적 합계150개 그룹 모두 graphics/hazard 교차가 있었고 실제 glyph 침범은0개였다. diagonal hazard는175개, blank와 교차한 fill 인스턴스는375개였다(빈 영역 전체 포함205·내부128·부분 교차42). 이 첫 집계는 blank 그룹별 연관 인스턴스 단위다. 후속 전체 bbox 대조에서는 문서·페이지·source order로 중복을 제거했고 결과도375개였다. PDF 전체 fill 수와는 다른 단위다. 이 계측은 거부 조건을 변경하지 않았고 외부/쓰기 요청0이었다. 필드 정확성·무해한 배경·실시간 권한을 증명하는 수치가 아니다.
 
 별도의 원시 PDF content 연산 진단에서는25건3,984,412개 연산 안의 fill19,192개가 모두 흰색·단일 `re` 직사각형 경로였다. 이는 pypdf 기반 원시 연산 분류다. PDF.js의 실제 fill 호출·색·투명도·합성·clip·전체 도형 순서와 연결한 증거가 아니며, 앞 집계375개와도 범위/중복 단위가 다르다. 흰 직사각형이라는 이유로 배경 승인이나 blank 예외를 추가하지 않았다.
 
@@ -50,6 +50,8 @@
 ## fill 판정에 부족한 증거
 
 같은 렌더의 색 공간·실제 fillStyle·alpha·합성·clip·단순 경로와 순서가 필요하다. 과거 도형이나 문자를 지우지 않았다는 증거도 필요하며 fill끼리 서로 승인해서는 안 된다. 초기 후보에서 테두리에 영향을 주는 fill은 거부한다. 기존 `P8_INK_PROOF_DESIGN.md`의 미구현 계약을 유지한다.
+
+합성 선 회귀의 구체적 입력과 판정은 [독립 명세](P8_GRAPHICS_SYNTHETIC_PRETESTS.md)에 기록한다. 이 명세도 공식 Opus 승인·실행 결과가 아니다.
 
 ## 다음 게이트
 
