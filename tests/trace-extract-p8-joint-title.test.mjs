@@ -312,7 +312,7 @@ test("A-C1 strict review schema accepts joint row; 121-unit subject is schema-re
     [[JOINT, "수학", 1, null]],
   );
   const tooLong = structuredClone(r.data);
-  subjects(tooLong)[0].subject = "가".repeat(121);
+  subjects({ data: tooLong })[0].subject = "가".repeat(121);
   assert.equal(reviewDataSchema.safeParse(tooLong).success, false);
 });
 test("A-C2 search/full-title grouping: findable by each component, grouped only by full title", () => {
