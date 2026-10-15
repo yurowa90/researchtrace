@@ -459,13 +459,65 @@ test("P8 stroke missing space emits no paint but keeps later baseline", async ()
   );
   assert.deepEqual(
     result.glyphs.map((e) => e.glyphOrdinal),
+    [0, 1, 2],
+  );
+  assert.equal(result.glyphs[1].operatorOrder, result.glyphs[0].operatorOrder);
+  assert.equal(result.glyphs[1].fontRef, "F");
+  assert.equal(result.glyphs[1].unicode, " ");
+  assert.deepEqual(result.glyphs[1].paints, []);
+  assert.deepEqual(
+    result.glyphs[2].paints.map((p) => p.callOrdinal),
+    [2, 3],
+  );
+  near(result.glyphs[2].paints[1].bbox, normalize([26.4, 73, 10, 11]));
+});
+
+for (const mode of [0, 1, 2]) {
+  test(`P8 stroke no-draw manifest retains whitespace-only mode ${mode}`, async () => {
+    const h = harness({ rows: rows(mode, [missingSpace(), missingSpace()]), calls: [] });
+    const result = await observe(h);
+    assert.equal(h.renderCount, 1);
+    assert.equal(h.cancelCount, 0);
+    assert.deepEqual(h.nativeCalls, [], "no-draw glyphs must not invent native paint calls");
+    assert.deepEqual(result.layoutItems, []);
+    assert.deepEqual(
+      result.glyphs.map(({ operatorOrder, glyphOrdinal, fontRef, unicode, paints }) => ({
+        operatorOrder,
+        glyphOrdinal,
+        fontRef,
+        unicode,
+        paints,
+      })),
+      [
+        { operatorOrder: 9, glyphOrdinal: 0, fontRef: "F", unicode: " ", paints: [] },
+        { operatorOrder: 9, glyphOrdinal: 1, fontRef: "F", unicode: " ", paints: [] },
+      ],
+    );
+    for (const context of h.contexts) {
+      assert.equal(context.canvas.width, 0);
+      assert.equal(context.canvas.height, 0);
+    }
+  });
+}
+
+test("P8 stroke legacy no-draw preserves the default fill-only DTO", async () => {
+  const h = harness({
+    legacy: true,
+    rows: rows(0, [A(), 100, missingSpace(), B()]),
+    calls: calls(["fill", "A"], ["fill", "B", 10.4]),
+  });
+  const result = await observe(h);
+  assert.equal(h.nativeCalls.length, 2);
+  assert.deepEqual(
+    result.glyphs.map((glyph) => glyph.glyphOrdinal),
     [0, 2],
   );
   assert.deepEqual(
-    result.glyphs[1].paints.map((p) => p.callOrdinal),
-    [2, 3],
+    result.glyphs.map((glyph) => glyph.callOrdinal),
+    [0, 1],
   );
-  near(result.glyphs[1].paints[1].bbox, normalize([26.4, 73, 10, 11]));
+  assert.ok(result.glyphs.every((glyph) => !("paints" in glyph)));
+  near(result.glyphs[1].bbox, normalize([29.4, 76, 4, 5]));
 });
 
 for (const [name, scripted, count] of [
