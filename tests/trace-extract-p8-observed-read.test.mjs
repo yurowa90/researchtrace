@@ -123,6 +123,7 @@ function harness(options = {}) {
     font: 0,
     proof: 0,
     pdfDestroy: 0,
+    errorMessageReads: 0,
   };
   function mark(name) {
     events.push(name);
@@ -276,6 +277,17 @@ function harness(options = {}) {
         counters.text++;
         mark(`text:${pageIndex + 1}`);
         if (options.fail === "text") throw new Error(LEAK);
+        if (options.fail === "text-changing-message") {
+          const error = new Error();
+          error.stack = "SYNTHETIC_FOREIGN_ERROR_STACK";
+          Object.defineProperty(error, "message", {
+            get() {
+              counters.errorMessageReads++;
+              return counters.errorMessageReads === 1 ? "PDF_TEXT_LIMIT" : LEAK;
+            },
+          });
+          throw error;
+        }
         return content;
       },
       getViewport() {
@@ -548,6 +560,38 @@ for (const stage of ["getPage", "operators", "text", "render"]) {
     });
   });
 }
+
+test("changing foreign error message is read once before sanitization", async () => {
+  await withReader({ fail: "text-changing-message" }, async (h, reader) => {
+    let caught;
+    await assert.rejects(reader.read(h.pdfDoc, h.context, signal()), (error) => {
+      caught = error;
+      return error instanceof Error;
+    });
+    assert.equal(h.counters.getPage, 1);
+    assert.equal(h.counters.operators, 1);
+    assert.equal(h.counters.text, 1, "the changing getter originates at getTextContent");
+    assert.equal(h.counters.render, 0);
+    assert.deepEqual(
+      {
+        getterReads: h.counters.errorMessageReads,
+        message: caught.message,
+        leakedInString: String(caught).includes(LEAK),
+        leakedInStack: String(caught.stack ?? "").includes(LEAK),
+        leakedInJSON: JSON.stringify(caught).includes(LEAK),
+        cause: caught.cause,
+      },
+      {
+        getterReads: 1,
+        message: "PDF_TEXT_LIMIT",
+        leakedInString: false,
+        leakedInStack: false,
+        leakedInJSON: false,
+        cause: undefined,
+      },
+    );
+  });
+});
 
 test("an already aborted read never touches the PDF document", async () => {
   await withReader({}, async (h, reader) => {

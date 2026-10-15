@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
@@ -10,9 +10,10 @@ import { ruledRecordFixture } from "../fixtures/record-extract/ruled-corpus.mjs"
 
 // Public synthetic document -> closed reader -> parser. No school or remote data.
 const root = fileURLToPath(new URL("../../", import.meta.url));
-let server, browser, origin, cache;
+let server, browser, origin, cache, dependencyPrefix;
 before(async () => {
   await mkdir(resolve(root, "work"), { recursive: true });
+  dependencyPrefix = "/@fs" + (await realpath(resolve(root, "node_modules"))) + "/";
   cache = await mkdtemp(resolve(root, "work/observed-read-browser-"));
   server = await createServer({
     configFile: false,
@@ -64,7 +65,8 @@ for (const [name, native, curriculum] of [
         "/@vite/",
         "/@id/",
       ];
-      return allowed.some((prefix) => url.pathname.startsWith(prefix))
+      return url.pathname.startsWith(dependencyPrefix) ||
+        allowed.some((prefix) => url.pathname.startsWith(prefix))
         ? route.continue()
         : route.abort();
     });
@@ -116,10 +118,10 @@ for (const [name, native, curriculum] of [
               }
               return current;
             };
-            const destroy = pdf.destroy.bind(pdf);
+            const destroy = typeof pdf.destroy === "function" ? pdf.destroy.bind(pdf) : undefined;
             pdf.destroy = (...args) => {
               destroyCalls++;
-              return destroy(...args);
+              return destroy?.(...args);
             };
             const result = await reader.read(
               pdf,
