@@ -214,5 +214,32 @@ test("P8 stroke hazard saturation retains a whole-page failure within the output
       (hazard) => hazard.reason === "output_limit" && JSON.stringify(hazard.bbox) === "[0,0,1,1]",
     ),
   );
+  assert.deepEqual(result.hazards.at(-1), { bbox: [0, 0, 1, 1], reason: "output_limit" });
   assert.deepEqual(result.rules, []);
+});
+
+test("P8 stroke hazard exact cap and immediately preceding diagonal preserve their evidence", () => {
+  const rows = Array.from({ length: 100_000 }, () => path(OPS.fill, [99], [1, 1, 2, 2]));
+  const exact = collect(...rows);
+  assert.equal(exact.hazards.length, 200_000);
+  assert.ok(exact.hazards.every((hazard) => hazard.reason !== "output_limit"));
+  rows.pop();
+  rows.push(path(OPS.stroke, diagonal, diagonalBounds));
+  const before = collect(...rows);
+  assert.equal(before.hazards.length, 199_999);
+  assert.deepEqual(before.hazards.at(-1), expectedHazard);
+});
+
+test("P8 stroke saturated PAGE evidence survives repeated truncation and caller mutation", () => {
+  const rows = Array.from({ length: 100_000 }, () => path(OPS.fill, [99], [1, 1, 2, 2]));
+  // The loop guard and broken-stack cleanup both call hazard() after saturation.
+  // Neither may lose PAGE protection or share the module's PAGE array.
+  rows.push(path(OPS.stroke, diagonal, diagonalBounds));
+  const first = collect(...rows);
+  assert.equal(first.hazards.length, 200_000);
+  assert.deepEqual(first.hazards.at(-1), { bbox: [0, 0, 1, 1], reason: "output_limit" });
+  first.hazards.at(-1).bbox.fill(0);
+  const next = collect(...rows);
+  assert.deepEqual(next.hazards.at(-1), { bbox: [0, 0, 1, 1], reason: "output_limit" });
+  assert.ok(next.hazards.every((hazard) => hazard.bbox.every(Number.isFinite)));
 });
