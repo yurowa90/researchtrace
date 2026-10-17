@@ -80,7 +80,7 @@ async function inPage() {
     f(context);
     return alpha(rgba(context));
   };
-  const open = (limits) => {
+  const open = (limits, roiHint) => {
     const { canvas, context } = fresh();
     const state = { order: -1 },
       controller = new AbortController();
@@ -90,12 +90,13 @@ async function inPage() {
       order: () => state.order,
       signal: controller.signal,
       ...(limits ? { limits } : {}),
+      ...(roiHint ? { roiHint } : {}),
     });
     observer.install();
     return { canvas, context, state, controller, observer };
   };
-  const observe = (steps, { limits, background = true, between } = {}) => {
-    const s = open(limits);
+  const observe = (steps, { limits, roiHint, background = true, between } = {}) => {
+    const s = open(limits, roiHint);
     if (background) bg(s.context);
     const installed = own(s.context);
     const diffs = [];
@@ -690,6 +691,117 @@ async function inPage() {
   out.markerOverGlyph = marker([[6, diag]], {}, inA);
   out.markerMissingBorder = marker([[6, diag]], { borders: [1, 3, 4, 5] });
 
+  // Astra independent counterexamples: a hint is not a support-completeness certificate.
+  const disconnected = (c) => {
+    c.fillStyle = "#000000";
+    const path = new Path2D();
+    path.rect(20, 20, 8, 8);
+    path.rect(120, 90, 8, 8);
+    c.fill(path);
+  };
+  const hiddenSteps = [
+    [0, rect(120, 90, 8, 8, "#000000")],
+    [1, disconnected],
+  ];
+  const hint = () => [18, 18, 32, 32];
+  {
+    const o = observe(hiddenSteps, { roiHint: hint });
+    out.disconnectedHidden = {
+      ...fail(o),
+      supportExact: !!o.e && same(P.supportPixels(o.e, 2), reference(disconnected)),
+    };
+  }
+  out.disconnectedBudget = fail(
+    observe(hiddenSteps, { roiHint: hint, limits: { readBytes: 4096 } }),
+  );
+
+  // Prove the canary pixel belongs to the opaque intersection of BOTH native glyphs.
+  {
+    const first = text("M", 30, 80, "40px serif"),
+      second = text("M", 30.5, 80, "40px serif");
+    const a = fresh(),
+      b = fresh();
+    first(a.context);
+    second(b.context);
+    const aa = rgba(a.context),
+      bb = rgba(b.context);
+    const common = Array.from({ length: W * H }, (_, i) => i).find(
+      (i) => aa[i * 4 + 3] === 255 && bb[i * 4 + 3] === 255,
+    );
+    if (common === undefined) throw Error("PUBLIC_SHARED_INK_CANARY_MISSING");
+    const o = observe([
+      [0, rect(common % W, Math.floor(common / W), 1, 1, "#000000")],
+      [1, first],
+      [2, second],
+    ]);
+    out.sharedInkOverFill = {
+      ...fail(o),
+      canaryOpaqueInBoth: true,
+      a: info(o.e, 2),
+      b: info(o.e, 3),
+    };
+  }
+  {
+    const o = observe([
+      [0, text("M", 30, 80)],
+      [1, (c) => c.clearRect(35.25, 50.25, 10.5, 20.5)],
+    ]);
+    out.clearCoverage = { ...fail(o), first: info(o.e, 1), erase: info(o.e, 2) };
+  }
+  {
+    const o = observe([
+      [
+        0,
+        (c) => {
+          const clip = new Path2D();
+          clip.rect(0, 0, 20, 20);
+          c.save();
+          c.translate(10, 10);
+          c.clip(clip, "nonzero");
+          clip.rect(0, 0, 140, 110);
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          text("M", 70, 80)(c);
+          c.restore();
+          text("N", 90, 100)(c);
+        },
+      ],
+    ]);
+    out.clipPathSnapshot = { ...fail(o), first: info(o.e, 1), last: info(o.e, 2) };
+  }
+  {
+    const make = () => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 800 });
+      return { canvas, context: canvas.getContext("2d", { willReadFrequently: true }) };
+    };
+    const actual = make(),
+      expected = make();
+    let order = -1;
+    const observer = P.createPixelObserver({
+      ...actual,
+      order: () => order,
+      signal: new AbortController().signal,
+      limits: { roiPixels: 4096 },
+    });
+    observer.install();
+    for (const target of [actual, expected]) {
+      target.context.fillStyle = "#ffffff";
+      target.context.fillRect(0, 0, 640, 800);
+    }
+    order = 0;
+    text("M", 40, 80)(actual.context);
+    text("M", 40, 80)(expected.context);
+    const done = attempt(() => observer.finish());
+    const a = nativeGet.call(actual.context, 0, 0, 640, 800).data;
+    const b = nativeGet.call(expected.context, 0, 0, 640, 800).data;
+    out.largeBackground = {
+      ok: done.ok,
+      message: done.message,
+      native: same(a, b),
+      own: own(actual.context),
+      text: info(done.ok ? done.value : null, 1),
+    };
+  }
+
   out.retainedAtEnd = P.pixelObserverRetainedBytes();
   return out;
 }
@@ -902,3 +1014,46 @@ for (const name of [
     assert.equal(r[name].admitted, false);
   });
 test("P8 nothing retained after all sessions", () => assert.equal(r.retainedAtEnd, 0));
+
+test("P8 incorrect ROI hint cannot hide disconnected same-colour support", () => {
+  assert.equal(r.disconnectedHidden.ok, true);
+  nativeKept(r.disconnectedHidden);
+  assert.equal(r.disconnectedHidden.supportExact, true);
+});
+test("P8 hidden support observation reports budget exhaustion, keeping native output", () => {
+  refused(r.disconnectedBudget, LIMIT);
+  nativeKept(r.disconnectedBudget);
+});
+test("P8 shared text cannot launder an earlier same-colour fill", () => {
+  const v = r.sharedInkOverFill;
+  assert.equal(v.ok, true);
+  nativeKept(v);
+  assert.equal(v.canaryOpaqueInBoth, true);
+  assert.ok(v.a.occludedSameColor > 0);
+  assert.equal(v.a.verified, false);
+  assert.equal(v.b.verified, false);
+});
+test("P8 clearRect has erase coverage and disturbs earlier ink", () => {
+  const v = r.clearCoverage;
+  assert.equal(v.ok, true);
+  nativeKept(v);
+  assert.ok(v.erase.changed > 0);
+  assert.equal(v.erase.changedInSupport, true);
+  assert.equal(v.first.disturbedAt, 1);
+  assert.equal(v.first.verified, false);
+});
+test("P8 clip path snapshot survives later mutation and restores the original stack", () => {
+  const v = r.clipPathSnapshot;
+  assert.equal(v.ok, true);
+  nativeKept(v);
+  assert.ok(v.first.support > 0);
+  assert.equal(v.first.clipLoss, v.first.support);
+  assert.equal(v.first.verified, false);
+  assert.equal(v.last.verified, true);
+});
+test("P8 large page background is observed with bounded tile area", () => {
+  const v = r.largeBackground;
+  assert.equal(v.ok, true);
+  nativeKept(v);
+  assert.equal(v.text.verified, true);
+});
