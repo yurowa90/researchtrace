@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { createServer } from "vite";
@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 
 test("P8 independent graphics observer adapter pretests", async (t) => {
   const root = fileURLToPath(new URL("../../", import.meta.url));
+  await mkdir(resolve(root, "work"), { recursive: true });
   const cache = await mkdtemp(resolve(root, "work/graphics-browser-cache-"));
   let server, browser;
   try {
