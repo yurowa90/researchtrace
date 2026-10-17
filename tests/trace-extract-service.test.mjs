@@ -704,6 +704,57 @@ test("P8-S5 current unresolved metadata independently hides a stale published pr
   assert.deepEqual(snapshot(f), before);
 });
 
+test("P8-R4 source-reviewed plain re-extraction restores student publication after held remarks", async () => {
+  const f = await setup(),
+    grades = new StudentGradeService(f.store);
+  await f.write(await remarkInput(f, {}));
+  await publish(f);
+  const published = (await f.store.get("review-data/" + f.sid)).value;
+  await f.write(await remarkInput(f, BOTH, { revision: 1, prior: published }));
+  const held = (await f.store.get("review-data/" + f.sid)).value;
+  assert.equal((await grades.manage(f.admin, f.sid)).summary.cumulative.held, true);
+  assert.equal((await f.store.get("student-grade-publication/" + f.sid)).value.state, "withdrawn");
+  assert.equal((await grades.view(f.student.account, f.sid)).publication, null);
+  await assert.rejects(
+    () => publish(f),
+    (error) => {
+      assert.equal(error.status, 400);
+      assert.equal(inspect(error, { depth: null }).includes(CANARY), false);
+      return true;
+    },
+  );
+
+  // The teacher compared a fresh synthetic source and explicitly confirms replacement.
+  // This does not establish detection of simultaneous source/state/issue deletion.
+  const replacement = await remarkInput(f, {}, { revision: 2, prior: held });
+  assert.deepEqual(replacement.extraction.review.removedRows, [
+    "grades/grade-test",
+    "grades/grade-test-2",
+  ]);
+  replacement.extraction.review.removedRows = [];
+  await refresh(replacement);
+  const before = snapshot(f);
+  await assert.rejects(
+    () => f.write(replacement),
+    (error) => {
+      assert.equal(inspect(error, { depth: null }).includes(CANARY), false);
+      return true;
+    },
+  );
+  assert.deepEqual(snapshot(f), before);
+  replacement.extraction.review.removedRows = removedExtractionRows(held, replacement.data);
+  await acknowledge(replacement);
+  await f.write(replacement);
+  assert.equal((await grades.manage(f.admin, f.sid)).summary.cumulative.held, false);
+  assert.equal((await grades.view(f.student.account, f.sid)).publication, null);
+  assert.deepEqual(await publish(f), { state: "published" });
+  const view = await grades.view(f.student.account, f.sid);
+  assert.deepEqual(view.publication.rows, projectStudentGrades(replacement.data.grades));
+  assert.equal(view.publication.rows.length, 2);
+  assert.equal(inspect(view, { depth: null }).includes(CANARY), false);
+  assert.equal(inspect(view, { depth: null }).includes("remarkState"), false);
+});
+
 test("P8-S6 re-extraction with a changed remark or base revision invalidates old acks", async () => {
   const f = await setup(),
     first = await remarkInput(f);
