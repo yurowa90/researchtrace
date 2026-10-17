@@ -14,6 +14,8 @@ import {
   warningConfirmationKeys,
   extractionCandidateDigest,
   removedExtractionRows,
+  remarkAcknowledgementKeys,
+  changedRemarkRows,
 } from "@/lib/trace/record-extract/review";
 import { reviewDataSchema } from "@/lib/trace/record-extract/schemas";
 import type { ParseResult } from "@/lib/trace/record-extract/parse";
@@ -161,6 +163,10 @@ function ExtractionPanel({
     kinds: string[];
   } | null>(null);
   const [requiredSamples, setRequiredSamples] = useState<string[]>([]);
+  const [remarkKeys, setRemarkKeys] = useState<{ binding: string; keys: string[] }>({
+    binding: "",
+    keys: [],
+  });
   const [identity, setIdentity] = useState(false),
     [busy, setBusy] = useState(false),
     [cleanupWaiting, setCleanupWaiting] = useState(false),
@@ -225,6 +231,34 @@ function ExtractionPanel({
       active = false;
     };
   }, [candidate]);
+  const remarkBinding = JSON.stringify({
+    data: candidate?.data,
+    baseDataRevision: candidate?.current.dataRevision,
+  });
+  useEffect(() => {
+    let active = true;
+    if (candidate?.data.extractionProvenance) {
+      const input = {
+        ...candidate.data.extractionProvenance,
+        baseDataRevision: candidate.current.dataRevision,
+      };
+      void remarkAcknowledgementKeys(candidate.data, input)
+        .then((keys) => {
+          if (active) {
+            setRemarkKeys({ binding: remarkBinding, keys });
+            setWarnings((previous) =>
+              previous.filter((key) => !key.startsWith("remark/") || keys.includes(key)),
+            );
+          }
+        })
+        .catch(() => {
+          if (active) setRemarkKeys({ binding: "", keys: [] });
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [candidate, remarkBinding]);
   useEffect(() => {
     if (!candidate || !session.current || !canvas.current) return;
     let active = true;
@@ -344,7 +378,11 @@ function ExtractionPanel({
     }
   }
   const fields = candidate ? requiredExtractionFields(candidate.data) : [];
-  const warningKeys = candidate ? warningConfirmationKeys(candidate) : [];
+  const currentRemarkKeys = remarkKeys.binding === remarkBinding ? remarkKeys.keys : [];
+  const warningKeys = candidate
+    ? [...warningConfirmationKeys(candidate), ...currentRemarkKeys]
+    : [];
+  const changedRemarks = candidate ? changedRemarkRows(candidate.current.data, candidate.data) : [];
   const clearKinds = candidate
     ? kinds.filter(
         (kind) => candidate.current.data[kind].length > 0 && !candidate.data[kind].length,
@@ -386,6 +424,7 @@ function ExtractionPanel({
     fields.length > 0 &&
     fields.every((field) => confirmed.includes(field)) &&
     warningKeys.every((key) => warnings.includes(key)) &&
+    currentRemarkKeys.length === candidate.data.grades.filter((row) => row.remarkState).length &&
     requiredSamples.length > 0 &&
     requiredSamples.every((key) => samples.includes(key)) &&
     clearKinds.every((kind) => cleared.includes(kind)) &&
@@ -404,7 +443,7 @@ function ExtractionPanel({
         review: {
           identityConfirmed: true as const,
           confirmedFields: confirmed,
-          acknowledgedWarnings: warnings,
+          acknowledgedWarnings: warnings.filter((key) => warningKeys.includes(key)),
           sampledRows: samples,
           excludedRows: excluded,
           removedRows: removedRows.filter((key) =>
@@ -660,7 +699,17 @@ function ExtractionPanel({
             </div>
             <div style={{ minWidth: 0 }}>
               {extractionRows(candidate.data).map(({ key, row }) => (
-                <fieldset key={key} disabled={busy} style={{ marginBottom: 16 }}>
+                <fieldset
+                  key={key}
+                  disabled={busy}
+                  data-extract-remark-changed={changedRemarks.includes(key) || undefined}
+                  style={{
+                    marginBottom: 16,
+                    ...(changedRemarks.includes(key)
+                      ? { borderColor: "#b7791f", background: "#fff9eb" }
+                      : {}),
+                  }}
+                >
                   <legend>
                     {labels[key.split("/")[0]]} · {row.grade}학년 ·{" "}
                     {"subject" in row ? row.subject || ("area" in row ? row.area : "") : "출결"}
@@ -675,6 +724,26 @@ function ExtractionPanel({
                       이 행 제외
                     </button>
                   </p>
+                  {"remarkState" in row && row.remarkState === "unresolved" && (
+                    <div>
+                      <p style={{ whiteSpace: "pre-wrap" }}>{row.rawValues?.remark}</p>
+                      {currentRemarkKeys
+                        .filter((ack) => ack.startsWith(`remark/${row.id}/`))
+                        .map((ack) => (
+                          <label key={ack}>
+                            <input
+                              type="checkbox"
+                              data-extract-remark-ack={ack}
+                              checked={warnings.includes(ack)}
+                              onChange={(event) =>
+                                toggle(warnings, setWarnings, ack, event.target.checked)
+                              }
+                            />{" "}
+                            비고 원문 표기 대조 확인 · 의미 미분류
+                          </label>
+                        ))}
+                    </div>
+                  )}
                   {fields
                     .filter((path) => path.startsWith(key + "/"))
                     .map((path) => {
@@ -774,6 +843,7 @@ function ExtractionPanel({
             </div>
           </div>
           {candidate.issues.map((issue, index) => {
+            if (issue.code === "REMARK_UNRESOLVED") return null;
             const key = `${index}/${issue.code}/${issue.path}`;
             return (
               <p key={key} role={issue.severity === "blocking" ? "alert" : undefined}>

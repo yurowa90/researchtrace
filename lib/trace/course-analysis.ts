@@ -40,6 +40,7 @@ export function updateCourseSelection(
 }
 export type AnalyzedCourse = {
   row: GradeRow;
+  held: boolean;
   unit: CourseUnit | null;
   related: boolean;
   creditExclusion: string;
@@ -75,6 +76,7 @@ function analyzeRow(row: GradeRow, config: CourseConfig): AnalyzedCourse {
             : "");
   return {
     row,
+    held: row.remarkState === "unresolved",
     unit,
     related: config.groups.includes(row.subjectGroup),
     creditExclusion,
@@ -138,7 +140,9 @@ function courseMetrics(rows: AnalyzedCourse[], config: CourseConfig) {
   const rounded = denominator
     ? (numerator * BigInt(200) + denominator) / (denominator * BigInt(2))
     : null;
+  const held = rows.some((r) => r.held);
   return {
+    held,
     mean: denominator
       ? Number.isFinite(Number(numerator)) && Number.isFinite(Number(denominator))
         ? Number(numerator) / Number(denominator)
@@ -153,17 +157,30 @@ function courseMetrics(rows: AnalyzedCourse[], config: CourseConfig) {
     totalCredits: completed.length ? decimalSum(completed).value : null,
     averageCredits: graded.length ? credits.value : null,
     averageCount: graded.length,
+    ...(held
+      ? {
+          mean: null,
+          display: "보류",
+          exactNumerator: null,
+          exactDenominator: null,
+          totalCredits: null,
+          averageCredits: null,
+        }
+      : {}),
   };
 }
 function totals(rows: AnalyzedCourse[], unit: CourseUnit) {
   const completed = rows.filter((r) => !r.creditExclusion && r.unit === unit);
   const total = completed.length ? decimalSum(completed).value : null;
   const related = total === null ? null : decimalSum(completed.filter((r) => r.related)).value;
+  const held = rows.some((r) => r.held);
   return {
+    held,
     total,
     related,
     share: total === null ? null : (related! / total) * 100,
     count: completed.length,
+    ...(held ? { total: null, related: null, share: null } : {}),
   };
 }
 export function projectCourseAnalysis(source: GradeRow[], config: CourseConfig) {
@@ -186,11 +203,12 @@ export function projectCourseAnalysis(source: GradeRow[], config: CourseConfig) 
         grade,
         totals: unitTotals(items),
         groups: groups.map((group) => {
-          const completed = items.filter((r) => r.row.subjectGroup === group && !r.creditExclusion);
+          const members = items.filter((r) => r.row.subjectGroup === group);
           return {
             group,
-            credit: totals(completed, "credit").total,
-            unit: totals(completed, "unit").total,
+            held: members.some((r) => r.held),
+            credit: totals(members, "credit").total,
+            unit: totals(members, "unit").total,
           };
         }),
       };
@@ -226,6 +244,7 @@ export function projectCourseAnalysis(source: GradeRow[], config: CourseConfig) 
     years,
     semesters,
     totals: unitTotals(rows),
+    heldCount: rows.filter((r) => r.held).length,
     excludedCount: rows.filter((r) => r.creditExclusion).length,
   };
 }
@@ -298,7 +317,7 @@ export function courseAnalysisCsv(projection: CourseProjection, metadata?: Cours
       s.related.mean === null ? null : s.related.display,
       s.inScope ? "예" : "아니오",
       s.provided ? "예" : "아니오",
-      !s.inScope ? "선택 학년 밖" : s.provided ? "제공 기록" : "미제공",
+      !s.inScope ? "선택 학년 밖" : s.all.held ? "보류" : s.provided ? "제공 기록" : "미제공",
     ]);
   data.push([], ["학기", "교과군", "평균", "산정 이수", "전체 이수", "산정 과목 수", "표시 평균"]);
   for (const s of p.semesters)

@@ -1237,9 +1237,34 @@ export function parseNativeRecord(
           ),
           path = `grades/${result.data.grades.length}`;
         const remark = labelKey(raw.at(-1)!);
+        let unresolvedRemark: string | undefined;
         if (!["", "복학", "미이수"].includes(remark)) {
-          issue("TABLE_UNRECOGNIZED");
-          continue;
+          const { owner, items } = selection[selection.length - 1];
+          const lines = linesForPage(owner.page, items);
+          const transcription = lines
+            .map((line) => line.items.map((item) => item.text).join(""))
+            .join("\n");
+          if (
+            lines.length < 1 ||
+            lines.length > 2 ||
+            lines.some((line) => line.items.length !== 1) ||
+            items.some(
+              (item) =>
+                item.x < owner.x0 ||
+                item.y < owner.y0 ||
+                item.x + item.width > owner.x1 ||
+                item.y + item.height > owner.y1 ||
+                item.text !== item.text.normalize("NFC") ||
+                !/\S/u.test(item.text),
+            ) ||
+            transcription.length > 100 ||
+            /[\u0000-\u0009\u000b-\u001f\ud800-\udfff]/u.test(transcription) ||
+            /복학|미이수|재이수/u.test(transcription.replace(/\s+/gu, ""))
+          ) {
+            issue("TABLE_UNRECOGNIZED");
+            continue;
+          }
+          unresolvedRemark = transcription;
         }
         if (remark === "미이수" && /^[･·]$/u.test(raw[3])) {
           if (!result.lossCodes.includes("MIISU_CREDITS_MISSING"))
@@ -1389,7 +1414,9 @@ export function parseNativeRecord(
           sourcePage: String(header.page),
           sourceRef: refs,
           ...(distribution ? { achievementDistribution: distribution } : {}),
+          ...(unresolvedRemark !== undefined ? { remarkState: "unresolved" as const } : {}),
           rawValues: {
+            ...(unresolvedRemark !== undefined ? { remark: unresolvedRemark } : {}),
             credits: raw[3],
             rank: rankRaw,
             achievement: achievementRaw,
@@ -1410,6 +1437,8 @@ export function parseNativeRecord(
             achievementDistribution: distributionRaw ? "value" : "not-applicable",
           },
         };
+        if (unresolvedRemark !== undefined)
+          issue("REMARK_UNRESOLVED", "warning", `grades/${row.id}/remark`, refs);
         gradeKinds.set(row, kind);
         result.data.grades.push(row);
         if (scale.warning) issue("ROW_SCALE_EXCEPTION", "warning", path, refs);
