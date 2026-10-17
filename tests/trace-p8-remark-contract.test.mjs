@@ -381,3 +381,19 @@ test("P8-C7 group totals remain held when an unresolved member has unknown credi
   assert.equal(science.held, false);
   assert.equal(science.credit, 3);
 });
+
+test("P8 remark acknowledgement matches schema-normalized row text without trimming raw remark", async () => {
+  const dirty = v2([{ ...A, subject: ` ${A.subject} `, sourcePage: " 1 " }]);
+  const clean = reviewDataSchema.parse(dirty);
+  assert.equal(clean.grades[0].subject, A.subject);
+  assert.deepEqual(
+    await reviewApi.remarkAcknowledgementKeys(dirty, ACK_INPUT),
+    await reviewApi.remarkAcknowledgementKeys(clean, ACK_INPUT),
+  );
+  const rawChange = structuredClone(clean);
+  rawChange.grades[0].rawValues.remark += " ";
+  assert.notDeepEqual(
+    await reviewApi.remarkAcknowledgementKeys(clean, ACK_INPUT),
+    await reviewApi.remarkAcknowledgementKeys(rawChange, ACK_INPUT),
+  );
+});
