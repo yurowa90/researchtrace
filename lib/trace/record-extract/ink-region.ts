@@ -174,3 +174,46 @@ export function lineStrokeRegion(value: unknown): Capsule | null {
     return null;
   }
 }
+
+/** Closed-pixel source geometry candidate only; never native raster evidence. */
+export function capsulePixelsWithin(value: unknown, allowed: unknown): boolean {
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const source = value as Record<string, unknown>;
+    const p = vector(source.p, 2) as Point | null;
+    const q = vector(source.q, 2) as Point | null;
+    const r = source.r;
+    if (!p || !q || !number(r) || r <= 0 || !Array.isArray(allowed)) return false;
+    const count = allowed.length;
+    if (!Number.isInteger(count) || count < 1 || count > 256) return false;
+    const spans: Box[] = [];
+    for (let i = 0; i < count; i++) {
+      const bounds = span(allowed[i]);
+      if (!bounds) return false;
+      spans.push(bounds);
+    }
+    const bounds = span([
+      Math.min(p[0], q[0]) - r,
+      Math.min(p[1], q[1]) - r,
+      Math.max(p[0], q[0]) + r,
+      Math.max(p[1], q[1]) + r,
+    ]);
+    if (!bounds) return false;
+    const area = (bounds[2] - bounds[0] + 1) * (bounds[3] - bounds[1] + 1);
+    if (!Number.isSafeInteger(area) || area > 262_144 || area * spans.length > 262_144)
+      return false;
+    const capsule = { p, q, r };
+    for (let y = bounds[1]; y <= bounds[3]; y++) {
+      for (let x = bounds[0]; x <= bounds[2]; x++) {
+        if (
+          mayShareCapsuleBox(capsule, [x + 0.5, y + 0.5, x + 0.5, y + 0.5]) &&
+          !spans.some((b) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3])
+        )
+          return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
