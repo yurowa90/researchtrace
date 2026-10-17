@@ -1,5 +1,11 @@
 # P8 학생부 원문 대조와 추출 서식 보완
 
+## 2026-10-17 비고 범위 공식 재검토 PASS
+
+`ca58bcf`에 대해 공식 Opus5.5 비고 구현 재검토1을 실행했다. 실제 응답 modelUsage `claude-opus-5-5`·provider firstParty·is_error false이며 B1/B2/N2 범위 PASS다. 재검토는 전체 UI 소스에서 일괄 확인 제어가 없고 일반 경고/행별 비고 gate가 분리됨, row.sourceRef 버튼과 source(ref)의 page/highlight 연결, 명시적 제외 후 서버 저장, 정규화된 hash와 raw 공백 보존을 확인했다. 공개 테스트/실행 로그에 대한 정적 검토이며 Opus가 브라우저를 재실행한 것은 아니다.
+
+두 원문 버튼이 같은 페이지를 가리키므로 브라우저의 페이지 label 검사만으로 두 번째 bbox 강조 이동을 증명하지 못한다는 제한을 수용한다. 전체25건·픽셀 관측·최종 전체 Opus·최종 CI를 승인한 결과가 아니다. 새로운 Unicode 거부 정책·전체 CSV 표시 개선 등 비차단 제안은 보류한다. PR39 초안 브랜치에 `ca58bcf`를 push했으며 기존 원격CI `6818d0e` SUCCESS를 새HEAD의 성공으로 재사용하지 않는다. 픽셀 관측 추가 설계 검토는 여전히 사용자 승인 대기다.
+
 ## 2026-10-17 공식 비고 구현 검토와 보완1
 
 사용자 재로그인 후 실제 공식 CLI2.1.302의 Claude Max·추가 usage credits OFF·주간 사용94%를 확인했다. 공개 코드와 가상 테스트만으로 첫 비고 구현 검토를 실행했고 응답 modelUsage는 `claude-opus-5-5`, provider firstParty, is_error false였다. 입력·출력 usage는 비공개 실행 manifest에 기록했으며 list-price 비용값을 실제 청구액으로 해석하지 않는다.
