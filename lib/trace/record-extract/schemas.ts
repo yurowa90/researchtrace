@@ -210,7 +210,23 @@ const extendedGrade = gradeSchema
       .optional(),
     creditUnit: z.enum(["unit", "credit"]).nullable().optional(),
     schoolYear: z.number().int().min(2000).max(2100).optional(),
-    rawValues: values(gradeFields),
+    rawValues: z
+      .object({
+        ...Object.fromEntries(gradeFields.map((k) => [k, z.string().max(100).optional()])),
+        remark: z
+          .string()
+          .min(1)
+          .max(100)
+          .regex(/\S/u)
+          .refine(
+            (v) => !/[\u0000-\u0009\u000b-\u001f\ud800-\udfff]/u.test(v),
+            "비고 원문 표기를 확인하세요.",
+          )
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    remarkState: z.literal("unresolved").optional(),
     valueStates: states(gradeFields),
   })
   .strict()
@@ -221,7 +237,16 @@ const extendedGrade = gradeSchema
         : v.rank === null || v.rank <= (v.scale === "rank5" ? 5 : 9),
     "성적 체계를 확인하세요.",
   )
-  .superRefine(consistentValueStates);
+  .superRefine(consistentValueStates)
+  .superRefine((v, ctx) => {
+    const raw = v.rawValues?.remark !== undefined;
+    if (raw !== (v.remarkState === "unresolved") || (raw && !v.sourceRef?.length))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["remarkState"],
+        message: "비고 원문과 미확인 상태를 확인하세요.",
+      });
+  });
 const reason = z
   .object({ illness: count.nullable(), unexcused: count.nullable(), other: count.nullable() })
   .strict();

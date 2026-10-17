@@ -2,13 +2,14 @@ import type { GradeRow, GradeScope } from "./review-model";
 import { TraceError } from "./model";
 
 export type GradePoint = {
-  numerator: number;
-  denominator: number;
-  exactNumerator: string;
-  exactDenominator: string;
+  numerator: number | null;
+  denominator: number | null;
+  exactNumerator: string | null;
+  exactDenominator: string | null;
   average: number | null;
   display: string;
-  totalCredits: number;
+  totalCredits: number | null;
+  held: boolean;
   excludedCount: number;
 };
 const invalid = () => new TraceError("성적 계산 입력을 확인하세요.", 400);
@@ -78,7 +79,9 @@ export function summarizeGrades(rows: GradeRow[], scope: GradeScope = "all") {
         d += c;
       } else excludedCount++;
     }
+    const held = items.some((p) => p.row.remarkState === "unresolved");
     return {
+      held,
       numerator: Number(`${n}e-${places}`),
       denominator: Number(`${d}e-${places}`),
       exactNumerator: String(n),
@@ -87,10 +90,22 @@ export function summarizeGrades(rows: GradeRow[], scope: GradeScope = "all") {
       display: ratio(n, d),
       totalCredits: Number(`${total}e-${places}`),
       excludedCount,
+      ...(held
+        ? {
+            numerator: null,
+            denominator: null,
+            exactNumerator: null,
+            exactDenominator: null,
+            average: null,
+            totalCredits: null,
+            display: "보류",
+          }
+        : {}),
     };
   };
   return {
     scale,
+    heldCount: selected.filter((row) => row.remarkState === "unresolved").length,
     rows: selected,
     semesters: Array.from({ length: 6 }, (_, index) => {
       const grade = Math.floor(index / 2) + 1,

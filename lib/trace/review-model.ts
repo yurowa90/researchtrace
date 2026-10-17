@@ -39,6 +39,7 @@ export type GradeRow = {
   achievementDistribution?: Partial<Record<"A" | "B" | "C" | "D" | "E", number>>;
   creditUnit?: "unit" | "credit" | null;
   schoolYear?: number;
+  remarkState?: "unresolved";
   sourceRef?: SourceRef[];
   rawValues?: Partial<
     Record<
@@ -49,7 +50,8 @@ export type GradeRow = {
       | "subjectMean"
       | "stdDev"
       | "enrollmentCount"
-      | "achievementDistribution",
+      | "achievementDistribution"
+      | "remark",
       string
     >
   >;

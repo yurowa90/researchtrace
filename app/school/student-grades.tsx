@@ -9,13 +9,14 @@ type Publication = NonNullable<GradeView["publication"]>;
 type Management = Awaited<ReturnType<StudentGradeService["manage"]>>;
 const finite = z.number().finite();
 const pointSchema = z.object({
-  numerator: finite.nonnegative(),
-  denominator: finite.nonnegative(),
-  exactNumerator: z.string().regex(/^\d+$/),
-  exactDenominator: z.string().regex(/^\d+$/),
+  numerator: finite.nonnegative().nullable(),
+  denominator: finite.nonnegative().nullable(),
+  exactNumerator: z.string().regex(/^\d+$/).nullable(),
+  exactDenominator: z.string().regex(/^\d+$/).nullable(),
   average: finite.nullable(),
-  display: z.string().regex(/^(?:[1-9]\.\d{2}|자료 없음)$/),
-  totalCredits: finite.nonnegative(),
+  display: z.string().regex(/^(?:[1-9]\.\d{2}|자료 없음|보류)$/),
+  totalCredits: finite.nonnegative().nullable(),
+  held: z.boolean().default(false),
   excludedCount: z.number().int().nonnegative(),
 });
 const summarySchema = z.object({

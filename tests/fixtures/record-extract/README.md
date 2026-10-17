@@ -33,3 +33,33 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 ```
 
 글꼴과 렌더러 환경에 따라 PDF 바이트 크기는 달라질 수 있다. 재생성 뒤 한글 누락·줄바꿈·쪽 배치와 정답 귀속을 다시 확인한다. 도구는 현재 PDF 두 파일을 다시 쓰므로 의도한 fixture 갱신일 때만 실행한다. 미리보기는 Git 제외 경로에 기록하며 실제 자료를 입력하지 않는다.
+
+## 출결 불일치 실 PDF 회귀
+
+`pdf/synthetic-2022-inconsistent-attendance.pdf`는 기존 가상 2022 PDF의 출결 필수 14칸을 다음 줄에 복제하고 수업일수만 0으로 바꾼 3쪽 가상 문서다. 첫 유효 출결 행은 남고 둘째 행은 `INCONSISTENT_TOTAL · attendance/1`로 차단돼야 한다. 글자층만 조작하지 않으므로 PDF 문자/그리기 일치 검사도 적용한다. 기존 가상 출결 특기사항 카나리는 원본 행에만 둔다.
+
+`rebuild-inconsistent-attendance.py`로 재생성한다(pypdf 필요). 생성기는 기준 PDF SHA-256을 확인하고 입력 경로나 실제 자료를 받지 않는다.
+
+## P8 native 가상 PDF
+
+`pdf/synthetic-native-2022.pdf`는 `ruled-corpus.mjs`의 손으로 만든 가상 표선·본문만 PDF로 그린 3쪽 fixture다. 실제 학생부에서 가져오지 않았다. 표선을 글자보다 먼저 그리며 본문·신원·카나리는 모두 기존 가상 코퍼스를 따른다. 기존 canonical PDF 두 개는 변경하지 않는다.
+
+생성기는 `scripts/generate-synthetic-native-pdf.mjs`이며 로컬 Python의 reportlab과 모든 글자를 지원하는 TrueType 한글 폰트가 필요하다. 이 맥에서는 NanumGothicCoding-Regular.ttf를 확인했다. `TRACE_SYNTHETIC_PYTHON`과 `TRACE_SYNTHETIC_FONT`로 사용 가능한 실행 파일과 폰트를 지정한다. 패키지를 자동 설치하지 않으며 없는 글리프는 생성을 거부한다. 재생성 후 실제 브라우저의 native PDF 읽기 검사를 다시 실행한다.
+
+`pdf/synthetic-native-empty-liberal-2022.pdf`는 같은 공개 코퍼스의 교양 body 내용을 비우고 실제 닫힌6칸과 빈 합계4칸을 유지하는 별도3쪽 가상 PDF다. 생성기는 두 native fixture를 생성하며 canonical 자료는 변경하지 않는다. 숫자0이나 P과목을 합성하지 않고 실제 브라우저에서 과목3건·기존 성적/출결 및 확인 전 저장 차단·취소를 검사한다. 원문 실제 빈 표가 배경/글자 가림 검사까지 통과한다는 의미는 아니다.
+
+## 실제 문자 관측 · 크기 clamp 합성 PDF
+
+`pdf/synthetic-glyph-clamp.pdf`는 기존 공개 `synthetic-native-2022.pdf`의 내장 폰트 자원만 재사용하고 본문을 가상 `ABC` 두 줄로 교체한 1쪽 PDF다. 원본 학생 자료나 로컬 학생 파일을 사용하지 않는다. fontSize 10/200을 요청해 pinned PDF.js의 실제 canvas fontSize 16/100 및 문자 호출·픽셀 보존을 검증한다. 성적·출결 파서 fixture가 아니다.
+
+재생성은 `TRACE_SYNTHETIC_PYTHON=<기존 pypdf 사용 가능한 Python> fnm exec --using=.node-version node scripts/generate-synthetic-glyph-pdf.mjs`로 한다. 패키지는 자동 설치하지 않는다. 실브라우저 검사는 `fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/glyph-ink.test.mjs`이며 실제 학교 UI/Google·실자료 검증과 구분한다.
+
+`pdf/synthetic-glyph-stroke.pdf`는 같은 공개 합성 폰트에 가상 ABC 세 줄만 넣은1쪽 자료다. source mode1/font10, mode2/font32, mode2/font200과 양수 선폭을 사용한다. 동일 생성기가 만들며 실제 학생부를 읽지 않는다. 관측 전후 같은 문자9개·paint15회의 종류/순서/인수·픽셀 보존을 실제 Chromium에서 검사하기 위한 fixture다. 기존 세 PDF의3/3 통과와 신규 stroke 사례의 거부를 구현 전 RED로 확인했다. 이것은 stroke 구현 성공이나 실제 원문 검증 완료가 아니다.
+
+`pdf/synthetic-glyph-clip.pdf`는 같은 공개 가상 폰트와 ABC 세 줄에 nonzero/evenodd 중첩 직사각형 clip 및 q/Q 복원을 더한1쪽 자료다. source font32/32/10, mode0/2/1을 사용하며9glyph/12paint를 검사한다. 같은 생성기가 만들고 실제 학생 자료를 사용하지 않는다. 브라우저 baseline은 별도 PDF 문서로 읽어 서로 다른 intent/cache의 Path2D를 같은 객체로 오인하지 않는다. 구현 전 기존4개 PASS·신규clip1개 RED를 확인했으며 clip 지원 완료가 아니다.
+
+`pdf/synthetic-glyph-dash-state.pdf`는 같은 공개 합성 폰트와 ABC 세 줄에 점선 그림, 점선 상태의 fill 문자, solid로 복원한 mode2 문자와 q/Q 뒤 mode1 문자를 포함한1쪽 자료다. 본문은9glyph/12paint이며 실제 학생 자료를 사용하지 않는다. 같은 생성기로 만들고 실제 Chromium에서 호출·인수·픽셀 보존을 비교한다. 구현 전 기존5개 PASS·신규dash1개 RED를 확인했다.
+
+## P8 실제 빈 공간과 가림의 native 대조 PDF
+
+`pdf/synthetic-native-ink-gap.pdf`와 `pdf/synthetic-native-ink-cover.pdf`는 공개 native2022 합성 원본의 둘째 쪽에 흰색 사각형 하나만 추가한다. 선택 가능한 텍스트·성적·출결은 바꾸지 않는다. gap은 가상 세특 제목의 공백 안, cover는 첫 가상 과목 글자 위에 둔다. 일반 pinned renderer의 픽셀 비교에서 gap은 원본과 동일하고 cover는 픽셀이 달라지는 것을 별도 확인한다. 생성기 `scripts/generate-synthetic-native-ink-cases.mjs`는 기존 합성 PDF의 실제 Tf/Tz 상태와 subset 폭·ToUnicode만 사용하며 외부 폰트·학생 자료를 읽지 않는다. 독립 픽셀 oracle은 첫 좌표의 가림을 발견해 수정한 뒤 통과했다. closed reader와 가림 소비 성공을 의미하지는 않는다.

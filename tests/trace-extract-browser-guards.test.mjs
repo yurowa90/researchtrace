@@ -186,3 +186,25 @@ test("PDF client rejects size, magic and digest mismatches before loading the PD
     fetch.mock.restore();
   }
 });
+
+test("PDF preview cannot steal an active extraction render slot", async (t) => {
+  const { context, file } = fixture();
+  let rejectFetch;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    () =>
+      new Promise((_, reject) => {
+        rejectFetch = reject;
+      }),
+  );
+  const session = browserRecordSession(context.studentId, file),
+    reading = session.read(context);
+  try {
+    await assert.rejects(session.render({}, 1), /PDF_READ_PENDING/);
+  } finally {
+    rejectFetch(new Error("synthetic transport cancellation"));
+    await assert.rejects(reading);
+    await session.destroy();
+  }
+});

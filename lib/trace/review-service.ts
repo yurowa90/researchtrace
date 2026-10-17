@@ -6,6 +6,7 @@ import { reviewDataSchema, extractionSaveSchema } from "./record-extract/schemas
 export { reviewDataSchema } from "./record-extract/schemas";
 import {
   losesExtendedFields,
+  changesUnresolvedRemark,
   validateExtractionReview,
   hasUnreviewedSources,
   removedExtractionRows,
@@ -396,6 +397,12 @@ export class ReviewService {
         !request.input.allowExtendedFieldLoss
       )
         throw new TraceError("CSV 교체로 사라지는 확장 필드를 명시적으로 확인하세요.");
+      if (
+        row.value &&
+        !request.input.extraction &&
+        changesUnresolvedRemark(row.value, request.input.data)
+      )
+        throw new TraceError("미확인 비고 원문을 변경하거나 제거할 수 없습니다.");
       let saved: ReviewData = request.input.data;
       if (!request.input.extraction && hasUnreviewedSources(row.value, saved))
         throw new TraceError("원문 출처가 있는 새 자료 또는 수정 자료는 추출 대조를 완료하세요.");
@@ -607,7 +614,8 @@ export class ReviewService {
     changes: Change[],
   ) {
     const unchanged =
-      JSON.stringify(projectStudentGrades(before)) === JSON.stringify(projectStudentGrades(after));
+      JSON.stringify(projectStudentGrades(before)) ===
+        JSON.stringify(projectStudentGrades(after)) && !after.some((row) => row.remarkState);
     if (!unchanged) {
       const publication = await this.store.get<{ state: string }>(
         "student-grade-publication/" + sid,

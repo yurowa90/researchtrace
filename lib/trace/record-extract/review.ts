@@ -15,7 +15,7 @@ export function removedExtractionRows(before: ReviewData | null, after: ReviewDa
   const semantic = ({ key, row }: ReturnType<typeof extractionRows>[number]) =>
     JSON.stringify(
       key.startsWith("grades/") && "scale" in row
-        ? ["grades", row.grade, row.semester, row.subject, row.scale]
+        ? ["grades", row.grade, row.semester, row.subject, row.scale, row.remarkState ?? null]
         : key.startsWith("activities/") && "kind" in row
           ? ["activities", row.kind, row.grade, row.semester, row.subject, row.area]
           : ["attendance", row.grade],
@@ -56,7 +56,10 @@ export function requiredExtractionFields(data: ReviewData): string[] {
   const visit = (value: unknown, path: string) => {
     if (value && typeof value === "object") {
       for (const [key, item] of Object.entries(value)) {
-        if (["id", "sourceRef", "sourcePage", "rawValues", "valueStates"].includes(key)) continue;
+        if (
+          ["id", "sourceRef", "sourcePage", "rawValues", "valueStates", "remarkState"].includes(key)
+        )
+          continue;
         visit(item, `${path}/${key}`);
       }
     } else fields.push(path);
@@ -83,7 +86,9 @@ export async function requiredSampleRows(data: ReviewData): Promise<string[]> {
 }
 export const warningConfirmationKeys = (input: Pick<ExtractionSaveInput, "issues">) =>
   input.issues.flatMap((issue, index) =>
-    issue.severity === "warning" ? [`${index}/${issue.code}/${issue.path}`] : [],
+    issue.severity === "warning" && issue.code !== "REMARK_UNRESOLVED"
+      ? [`${index}/${issue.code}/${issue.path}`]
+      : [],
   );
 const canonical = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(canonical);
@@ -96,6 +101,64 @@ const canonical = (value: unknown): unknown => {
     );
   return value;
 };
+export const remarkIssues = (data: ReviewData) =>
+  data.grades
+    .filter((row) => row.remarkState === "unresolved")
+    .map((row) => ({
+      code: "REMARK_UNRESOLVED" as const,
+      severity: "warning" as const,
+      path: `grades/${row.id}/remark`,
+      sources: row.sourceRef || [],
+    }));
+export async function remarkAcknowledgementKeys(
+  data: ReviewData,
+  input: Pick<
+    ExtractionSaveInput,
+    "attachmentId" | "sha256" | "extractorVersion" | "layoutVersion" | "baseDataRevision"
+  >,
+) {
+  const { attachmentId, sha256, extractorVersion, layoutVersion, baseDataRevision } = input;
+  return (
+    await Promise.all(
+      reviewDataSchema
+        .parse(data)
+        .grades.filter((row) => "remarkState" in row && row.remarkState === "unresolved")
+        .map(
+          async (row) =>
+            `remark/${row.id}/${await hash(JSON.stringify(canonical({ v: "TRACE-remark-ack-v1", row, attachmentId, sha256, extractorVersion, layoutVersion, baseDataRevision })))}`,
+        ),
+    )
+  ).sort();
+}
+export function changedRemarkRows(before: ReviewData | null, after: ReviewData) {
+  return after.grades
+    .filter(
+      (row) =>
+        row.remarkState &&
+        (!before?.grades.find((old) => old.id === row.id)?.remarkState ||
+          before?.grades.find((old) => old.id === row.id)?.rawValues?.remark !==
+            row.rawValues?.remark),
+    )
+    .map((row) => `grades/${row.id}`)
+    .sort();
+}
+export function changesUnresolvedRemark(before: ReviewData, after: ReviewData) {
+  return before.grades.some((row) => {
+    if (!row.remarkState) return false;
+    const next =
+      after.grades.find((item) => item.id === row.id) ||
+      after.grades.find(
+        (item) =>
+          item.grade === row.grade &&
+          item.semester === row.semester &&
+          item.subject === row.subject,
+      );
+    return (
+      !!next &&
+      (next.remarkState !== row.remarkState || next.rawValues?.remark !== row.rawValues?.remark)
+    );
+  });
+}
 /** Digest binds final values, source locations, warnings and review/exclusion state. */
 export async function extractionCandidateDigest(
   data: ReviewData,
@@ -116,6 +179,23 @@ export async function validateExtractionReview(data: ReviewData, input: Extracti
     extractionRows(data).some(({ row }) => Object.values(row.valueStates || {}).includes("invalid"))
   )
     throw new TraceError("인식 실패한 필드를 수정하거나 제외하세요.");
+  const derived = remarkIssues(data);
+  const submitted = input.issues.filter((issue) => issue.code === "REMARK_UNRESOLVED");
+  if (
+    derived.some(
+      (issue) =>
+        submitted.filter(
+          (item) => JSON.stringify(canonical(item)) === JSON.stringify(canonical(issue)),
+        ).length !== 1,
+    ) ||
+    submitted.some(
+      (issue) =>
+        !derived.some((item) => item.path === issue.path) &&
+        !input.review.excludedRows.some((key) => issue.path === `${key}/remark`),
+    ) ||
+    new Set(submitted.map((issue) => issue.path)).size !== submitted.length
+  )
+    throw new TraceError("비고 원문 경고를 확인하세요.");
   const required = requiredExtractionFields(data),
     confirmed = new Set(input.review.confirmedFields);
   if (
@@ -123,7 +203,10 @@ export async function validateExtractionReview(data: ReviewData, input: Extracti
     input.review.confirmedFields.some((field) => !required.includes(field))
   )
     throw new TraceError("모든 필수 필드를 원문과 대조하세요.");
-  const warnings = warningConfirmationKeys(input),
+  const warnings = [
+      ...warningConfirmationKeys(input),
+      ...(await remarkAcknowledgementKeys(data, input)),
+    ],
     acknowledged = new Set(input.review.acknowledgedWarnings);
   if (
     warnings.some((key) => !acknowledged.has(key)) ||
@@ -182,6 +265,7 @@ export function hasUnreviewedSources(before: ReviewData | null, after: ReviewDat
 export function losesExtendedFields(before: ReviewData, after: ReviewData): boolean {
   if (before.format !== "TRACE-review-data-v2") return false;
   const extended = [
+    "remarkState",
     "subjectMean",
     "stdDev",
     "enrollmentCount",

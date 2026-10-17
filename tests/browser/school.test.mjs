@@ -5240,7 +5240,7 @@ for (const timing of ["before preview", "after preview"])
 
 // Extraction acceptance contracts were written before the extraction UI.
 // Real PDF.js/parser and real service calls; only Google I/O uses synthetic data.
-async function recordExtractionFixture() {
+async function recordExtractionFixture(pdfName = "synthetic-2022.pdf") {
   const f = await fixture();
   const student = await f.register("합성학생가", "student", {
     number: "20101",
@@ -5251,7 +5251,7 @@ async function recordExtractionFixture() {
   const teacher = await f.register("합성추출교사", "teacher");
   await f.group([teacher], [student]);
   const bytes = new Uint8Array(
-    await readFile(resolve(root, "tests/fixtures/record-extract/pdf/synthetic-2022.pdf")),
+    await readFile(resolve(root, "tests/fixtures/record-extract/pdf", pdfName)),
   );
   await f.service.attach(
     f.admin.id,
@@ -5286,6 +5286,60 @@ async function openRecordExtraction(page, alreadyOnFiles = false) {
     });
   return panel;
 }
+
+for (const [empty, pdfName, label] of [
+  [false, "synthetic-native-2022.pdf", "courses"],
+  [true, "synthetic-native-empty-liberal-2022.pdf", "empty liberal"],
+  [false, "synthetic-native-ink-gap.pdf", "ink gap"],
+  [false, "synthetic-native-pending-title-2022.pdf", "pending title"],
+])
+  test(
+    `P8 native synthetic PDF completes the real browser read and keeps draft unsaved (${label})`,
+    { timeout: 90000 },
+    async (t) => {
+      const { f } = await recordExtractionFixture(pdfName);
+      const u = await ui(f, f.admin);
+      t.after(() => u.page.close());
+      const panel = await openRecordExtraction(u.page);
+      assert.deepEqual(
+        await panel
+          .locator('[data-extract-field$="/rawScore"]')
+          .evaluateAll((fields) => fields.map((field) => field.value)),
+        empty ? ["90", "82", ""] : ["90", "82", "", ""],
+      );
+      assert.deepEqual(
+        await panel
+          .locator('[data-extract-field$="/schoolDays"]')
+          .evaluateAll((fields) => fields.map((field) => field.value)),
+        ["190", "110"],
+      );
+      if (label === "pending title") {
+        const texts = await panel
+          .locator('[data-extract-field$="/text"]')
+          .evaluateAll((fields) => fields.map((field) => field.value));
+        assert.ok(texts.includes("자료를 비교함.\n결론: 결과를 설명함."), JSON.stringify(texts));
+        assert.equal(
+          texts.some((text) => text.includes("가상 수학:")),
+          false,
+        );
+      }
+      assert.equal(
+        await panel.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+        true,
+      );
+      assert.equal(
+        u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+        0,
+      );
+      assert.deepEqual(u.errors, []);
+      await u.page.screenshot({
+        path: resolve(root, `work/p8-review/native-read-${label.replaceAll(" ", "-")}-ui.png`),
+        fullPage: true,
+      });
+      await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+      assert.equal(await u.page.locator("[data-extract-field]").count(), 0);
+    },
+  );
 
 test(
   "record extraction: actual synthetic PDF needs source review and cancel discards the draft",
@@ -5490,8 +5544,8 @@ test(
         assert.equal(source.attachmentId, attachment.id);
         assert.equal(source.sha256, attachment.sha256);
         assert.equal(source.method, "pdf-text");
-        assert.equal(source.extractorVersion, "TRACE-extract-1");
-        assert.equal(source.layoutVersion, "TRACE-nais-1");
+        assert.equal(source.extractorVersion, "TRACE-extract-2");
+        assert.equal(source.layoutVersion, "TRACE-nais-2");
         assert.ok(source.page >= 1 && source.page <= 3);
         assert.equal(source.bbox.length, 4);
         assert.ok(source.bbox.every((value) => Number.isFinite(value) && value >= 0 && value <= 1));
@@ -6039,6 +6093,187 @@ export function getDocument(...args) {
   },
 );
 
+test(
+  "P8 extraction disposal barrier waits before a reopened PDF read starts",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture();
+    const u = await ui(f, f.admin),
+      page = u.page;
+    t.after(async () => {
+      if (!page.isClosed()) {
+        await page.evaluate(() => window.__extractionDisposalRace?.release()).catch(() => {});
+        await page.close();
+      }
+    });
+    const originalModule = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
+    await page.route("**/trace-pdfjs/6.3.289/pdf-disposal-original.mjs", (route) =>
+      route.fulfill({ status: 200, contentType: "text/javascript", body: originalModule }),
+    );
+    // Keep the actual module, worker, synthetic PDF, parser and native rendering.
+    // Only the first loading task's destroy return is held, after its real
+    // destruction has completed. The same-origin alias prevents self-import.
+    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: `
+export * from "./pdf-disposal-original.mjs";
+import * as actual from "./pdf-disposal-original.mjs";
+const race = {
+  armed: false, held: false, released: false, cleanupReturned: false,
+  documents: 0, actualDestroyed: 0, startsBeforeCleanup: 0, events: []
+};
+window.__extractionDisposalRace = race;
+let release;
+const gate = new Promise(resolve => { release = resolve; });
+race.release = () => {
+  if (race.released) return;
+  race.released = true;
+  race.events.push("release");
+  release();
+};
+export function getDocument(...args) {
+  const number = ++race.documents;
+  race.events.push("getDocument:" + number);
+  if (number > 1 && !race.cleanupReturned) race.startsBeforeCleanup++;
+  const loading = actual.getDocument(...args);
+  const actualDestroy = loading.destroy.bind(loading);
+  let closing;
+  const destroy = (...destroyArgs) => {
+    if (!closing) closing = (async () => {
+      await actualDestroy(...destroyArgs);
+      race.actualDestroyed++;
+      race.events.push("actual-destroy:" + number);
+      if (number === 1 && race.armed) {
+        race.held = true;
+        race.events.push("held");
+        await gate;
+        race.cleanupReturned = true;
+        race.events.push("cleanup-return");
+      }
+    })();
+    return closing;
+  };
+  return new Proxy(loading, {
+    get(target, key) {
+      if (key === "destroy") return destroy;
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    }
+  });
+}
+`,
+      }),
+    );
+    const panel = await openRecordExtraction(page);
+    const firstScore = panel.locator('[data-extract-field$="/rawScore"]').first();
+    const originalScore = await firstScore.inputValue();
+    assert.equal(originalScore, "90", "the first actual synthetic extraction completed");
+    await firstScore.fill("91");
+    await panel.locator("[data-extract-confirm]").first().check();
+    await page.evaluate(() => {
+      window.__extractionDisposalRace.armed = true;
+    });
+    await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
+    await page.waitForFunction(() => window.__extractionDisposalRace.held);
+    assert.equal(
+      await page.getByRole("region", { name: "학생부 추출 검토", exact: true }).count(),
+      0,
+    );
+    assert.equal(await page.locator("[data-extract-field]").count(), 0);
+
+    await page.getByRole("button", { name: "성적·활동 추출", exact: true }).click();
+    const reopened = page.getByRole("region", { name: "학생부 추출 검토", exact: true });
+    assert.equal(await reopened.locator("[data-extract-field]").count(), 0);
+    await reopened.getByRole("combobox", { name: "교육과정", exact: true }).selectOption("2022");
+    await reopened.getByRole("button", { name: "PDF 읽기", exact: true }).click();
+    const waiting = reopened.getByText("이전 작업을 마치는 중…", { exact: true });
+    await waiting.waitFor({ state: "visible", timeout: 10000 });
+    // The explicit waiting phase and held destroy gate are causal checkpoints.
+    // Two animation frames observe that phase across UI commits; they are not
+    // a claim to prove arbitrary async scheduling. Review of the real await
+    // barrier complements this assertion. No timer sleep or network-idle wait.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    assert.equal(await waiting.isVisible(), true);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const state = window.__extractionDisposalRace;
+        return {
+          held: state.held,
+          released: state.released,
+          cleanupReturned: state.cleanupReturned,
+          actualDestroyed: state.actualDestroyed,
+          documents: state.documents,
+          startsBeforeCleanup: state.startsBeforeCleanup,
+        };
+      }),
+      {
+        held: true,
+        released: false,
+        cleanupReturned: false,
+        actualDestroyed: 1,
+        documents: 1,
+        startsBeforeCleanup: 0,
+      },
+    );
+    assert.equal(await reopened.locator("[data-extract-field]").count(), 0);
+    await page.evaluate(() => window.__extractionDisposalRace.release());
+    await page.waitForFunction(() => {
+      const state = window.__extractionDisposalRace;
+      return state.cleanupReturned && state.documents === 2;
+    });
+    await reopened.locator('[data-extract-field$="/rawScore"]').first().waitFor({ timeout: 30000 });
+    await waiting.waitFor({ state: "hidden" });
+    assert.equal(
+      await reopened.locator('[data-extract-field$="/rawScore"]').first().inputValue(),
+      originalScore,
+      "the reopened candidate must not recover the cancelled 91-point edit",
+    );
+    assert.equal(await reopened.locator("[data-extract-confirm]").first().isChecked(), false);
+    assert.equal(
+      await reopened.getByRole("button", { name: "확인한 자료 반영", exact: true }).isDisabled(),
+      true,
+    );
+    assert.equal(await reopened.getByRole("alert").count(), 0);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const state = window.__extractionDisposalRace;
+        return {
+          documents: state.documents,
+          startsBeforeCleanup: state.startsBeforeCleanup,
+          firstDestroyedBeforeHold:
+            state.events.indexOf("actual-destroy:1") < state.events.indexOf("held"),
+          releasedBeforeCleanupReturn:
+            state.events.indexOf("release") < state.events.indexOf("cleanup-return"),
+          cleanupBeforeSecondStart:
+            state.events.indexOf("cleanup-return") < state.events.indexOf("getDocument:2"),
+        };
+      }),
+      {
+        documents: 2,
+        startsBeforeCleanup: 0,
+        firstDestroyedBeforeHold: true,
+        releasedBeforeCleanupReturn: true,
+        cleanupBeforeSecondStart: true,
+      },
+    );
+    assert.equal(
+      u.requests.filter(
+        (request) => request.path === "/api/trace/review" && request.method === "POST",
+      ).length,
+      0,
+    );
+    assert.equal((await f.store.get("review-data/" + student.student.id)).revision, 0);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
 // Official Opus UI review: independent regressions, without changing earlier expectations.
 test(
   "Opus UI regression: clearing an edited null field retains the extracted value state",
@@ -6241,6 +6476,9 @@ test(
     assert.ok(await canvas.evaluate((element) => element.width * element.height > 0));
     await panel.getByRole("button", { name: "추출 취소", exact: true }).click();
     assert.equal(await panel.count(), 0);
+    // The panel disappears immediately; bitmap release must wait for native
+    // render settlement. Retaining this handle also rules out GC as the cleanup.
+    await page.waitForFunction((element) => element.width === 0 && element.height === 0, canvas);
     assert.deepEqual(
       await canvas.evaluate((element) => ({ width: element.width, height: element.height })),
       { width: 0, height: 0 },
@@ -6489,57 +6727,14 @@ test(
   "Opus UI r1 regression: excluding a retained attendance row cannot erase a document blocker",
   { timeout: 90000 },
   async (t) => {
-    const { f } = await recordExtractionFixture();
+    const { f } = await recordExtractionFixture("synthetic-2022-inconsistent-attendance.pdf");
     const u = await ui(f, f.admin),
       page = u.page;
     t.after(() => page.close());
-    const original = await readFile(resolve(root, "public/trace-pdfjs/6.3.289/pdf.mjs"));
-    await page.route("**/trace-pdfjs/6.3.289/pdf-r1-attendance-original.mjs", (route) =>
-      route.fulfill({ status: 200, contentType: "text/javascript", body: original }),
-    );
-    // Keep PDF.js and the parser real. Duplicate the fixture's normal attendance
-    // line at the next baseline and change only its schoolDays from 190 to 0.
-    // The parser retains the first valid attendance/1 row and rejects the later
-    // inconsistent row with an independently emitted blocking attendance/1 issue.
-    await page.route("**/trace-pdfjs/6.3.289/pdf.mjs", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/javascript",
-        body: `
-export * from "./pdf-r1-attendance-original.mjs";
-import * as actual from "./pdf-r1-attendance-original.mjs";
-export function getDocument(...args) {
-  const loading = actual.getDocument(...args);
-  const ready = loading.promise.then(document => {
-    const getPage = document.getPage.bind(document), wrapped = new WeakSet();
-    document.getPage = async number => {
-      const page = await getPage(number);
-      if (number === 1 && !wrapped.has(page)) {
-        wrapped.add(page);
-        const getTextContent = page.getTextContent.bind(page);
-        page.getTextContent = async (...textArgs) => {
-          const content = await getTextContent(...textArgs);
-          const anchor = content.items.find(item => item.str === "190");
-          if (!anchor) throw new Error("Synthetic attendance anchor missing");
-          const row = content.items.filter(item => item.transform && Math.abs(item.transform[5] - anchor.transform[5]) < 1);
-          if (row.filter(item => item.str.trim()).length !== 15) throw new Error("Synthetic attendance cell count changed");
-          const duplicate = row.map(item => ({ ...item, str: item === anchor ? "0" : item.str,
-            transform: item.transform.map((value, i) => i === 5 ? value - (page.view[3] - page.view[1]) * 25 / 1400 : value) }));
-          return { ...content, items: [...content.items, ...duplicate] };
-        };
-      }
-      return page;
-    };
-    return document;
-  });
-  return new Proxy(loading, { get(target, key) {
-    if (key === "promise") return ready;
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-}`,
-      }),
-    );
+    // This real synthetic PDF duplicates the 14 required attendance cells;
+    // its second schoolDays is 0. PDF text and paint remain consistent, so
+    // the real parser's document blocker can be tested without bypassing
+    // the new text/paint coverage guard.
     const panel = await openRecordExtraction(page);
     const blocker = panel
       .getByRole("alert")
@@ -8050,5 +8245,93 @@ test(
     assert.ok(csv.includes("성취도·P 과목"));
     assert.deepEqual(u.errors, []);
     await page.close();
+  },
+);
+
+test(
+  "P8 unresolved remarks require separate row confirmations and reset after edits",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture("synthetic-native-unresolved-remark-2022.pdf");
+    const u = await ui(f, f.admin);
+    t.after(() => u.page.close());
+    const panel = await openRecordExtraction(u.page);
+    const acknowledgements = panel.locator("[data-extract-remark-ack]");
+    await acknowledgements.first().waitFor();
+    assert.equal(await acknowledgements.count(), 2);
+    const rows = panel.locator("fieldset:has([data-extract-remark-ack])");
+    assert.equal(await rows.count(), 2);
+    assert.match(await rows.first().innerText(), /가상\s+표기/);
+    await rows
+      .first()
+      .screenshot({ path: resolve(root, "work/p8-review/unresolved-remark-row-ui.png") });
+    assert.equal(await panel.locator('[data-extract-field$="/remark"]').count(), 0);
+    await confirmExistingExtractionGates(panel);
+    assert.deepEqual(
+      await acknowledgements.evaluateAll((inputs) => inputs.map((input) => input.checked)),
+      [false, false],
+    );
+    assert.equal(await panel.getByRole("button", { name: /모두 확인|전체 확인/ }).count(), 0);
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await acknowledgements.first().check();
+    assert.equal(await save.isDisabled(), true);
+    await acknowledgements.nth(1).check();
+    assert.equal(await save.isDisabled(), false);
+    const bound = await acknowledgements.first().getAttribute("data-extract-remark-ack");
+    await panel.locator('[data-extract-field$="/rawScore"]').first().fill("89");
+    await u.page.waitForFunction((old) => {
+      const input = document.querySelector("[data-extract-remark-ack]");
+      return input && input.getAttribute("data-extract-remark-ack") !== old && !input.checked;
+    }, bound);
+    assert.equal(await save.isDisabled(), true);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+    await u.page.screenshot({
+      path: resolve(root, "work/p8-review/unresolved-remark-ui.png"),
+      fullPage: true,
+    });
+  },
+);
+
+test(
+  "P8 unresolved remark row source and explicit exclusion remain saveable",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture(
+      "synthetic-native-unresolved-remark-2022.pdf",
+    );
+    const u = await ui(f, f.admin);
+    t.after(() => u.page.close());
+    const panel = await openRecordExtraction(u.page);
+    const rows = panel.locator("fieldset:has([data-extract-remark-ack])");
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 2);
+    for (const row of await rows.all()) {
+      await row.getByRole("button", { name: "원문 2쪽 확인", exact: true }).click();
+      await panel.locator('canvas[aria-label="학생부 원문 2쪽"]').waitFor();
+    }
+    await rows.first().getByRole("button", { name: "이 행 제외", exact: true }).click();
+    assert.equal(await panel.locator("[data-extract-remark-ack]").count(), 1);
+    await confirmExistingExtractionGates(panel);
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await panel.locator("[data-extract-remark-ack]").check();
+    assert.equal(await save.isDisabled(), false);
+    await extractionReviewPost(u.page, () => save.click());
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const saved = await new ReviewService(f.store, f.secret).view(f.admin, student.student.id);
+    assert.equal(saved.dataRevision, 1);
+    assert.equal(
+      saved.data.grades.some((g) => g.subject === "가상 수학"),
+      false,
+    );
+    const remaining = saved.data.grades.find((g) => g.subject === "가상 과학");
+    assert.equal(remaining.remarkState, "unresolved");
+    assert.equal(remaining.rawValues.remark, "확인\n필요");
+    assert.deepEqual(u.errors, []);
   },
 );

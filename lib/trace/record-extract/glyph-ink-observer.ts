@@ -1,0 +1,1131 @@
+import { createRectClipObserver, type RectClipObserver } from "./rect-clip-observer";
+import { createFontCmap, type FontCmap } from "./font-cmap";
+import {
+  collectTextLayouts,
+  type ExpectedGlyph,
+  type ExpectedPaintGlyph,
+  type ExpectedStrokeState,
+  type TextLayoutItem,
+} from "./pdf-text-layout";
+
+type Operators = { fnArray: readonly unknown[]; argsArray: readonly unknown[] };
+type Viewport = { width: number; height: number; transform: ArrayLike<number> };
+type PaintProof = { order: number; visible: boolean; bbox: readonly number[] };
+export type GlyphInk = {
+  operatorOrder: number;
+  glyphOrdinal: number;
+  callOrdinal: number;
+  fontRef: string;
+  unicode: string;
+  fontChar: string;
+  bbox: [number, number, number, number] | null;
+};
+export type PaintedGlyphInk = Omit<GlyphInk, "callOrdinal" | "bbox"> & {
+  paints: { kind: "fill" | "stroke"; callOrdinal: number; bbox: GlyphInk["bbox"] }[];
+};
+type RenderTask = { promise: Promise<unknown>; cancel(): void };
+type PageInput = {
+  supportedClips?: "rectangular-end-path";
+  supportedPaints?: "fill-and-stroke";
+  operators: Operators;
+  viewport: Viewport;
+  OPS: Readonly<Record<string, number>>;
+  resolveFont(reference: string): unknown;
+  signal: AbortSignal;
+  render(input: {
+    canvas: HTMLCanvasElement;
+    context: CanvasRenderingContext2D;
+    operationsFilter(index: number): boolean;
+  }): RenderTask;
+  getTextPaints(): readonly PaintProof[];
+};
+export type GlyphInkDocument = {
+  observePage(
+    input: PageInput & { supportedPaints: "fill-and-stroke" },
+  ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: PaintedGlyphInk[] }>;
+  observePage(
+    input: PageInput & { supportedPaints?: undefined },
+  ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: GlyphInk[] }>;
+  observePage(
+    input: PageInput,
+  ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: (GlyphInk | PaintedGlyphInk)[] }>;
+  dispose(): void;
+};
+type Binding = {
+  object: Record<string, unknown>;
+  name: string;
+  range: { buffer: ArrayBufferLike; offset: number; length: number };
+  bytes: Uint8Array;
+  cmap: FontCmap;
+  matrix: number[];
+  face?: FontFace;
+};
+type SourceGlyph = {
+  order: number;
+  ordinal: number;
+  rawIndex: number;
+  fontRef: string;
+  fontSize: number;
+  unicode: string;
+  fontChar: string;
+  noDraw: boolean;
+  mode: number;
+};
+type Actual = {
+  kind: "fill" | "stroke";
+  sourceOrdinal: number;
+  transform: number[];
+  position: [number, number];
+  fontCSS: string;
+  stroke?: ExpectedStrokeState & { strokeStyle: string; fillStyle: string };
+  order: number;
+  ordinal: number;
+  fontRef: string;
+  text: string;
+  baseline: [number, number];
+  bbox: GlyphInk["bbox"];
+};
+const ERROR = "PDF_GLYPH_INK_NOT_VERIFIED";
+const GLYPHS = 50_000;
+const FONT_BYTES = 4 * 1024 * 1024;
+const METHODS = ["fillText", "measureText", "clip", "strokeText"] as const;
+const SPACING = ["letterSpacing", "wordSpacing"] as const;
+// PDF.js FontInfo.data returns a fresh view on every access. Capture native
+// accessors so own properties cannot disguise a different backing range.
+const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+const intrinsicBuffer = Object.getOwnPropertyDescriptor(typedArrayPrototype, "buffer")!.get!;
+const intrinsicOffset = Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteOffset")!.get!;
+const intrinsicLength = Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteLength")!.get!;
+function dataRange(data: Uint8Array): Binding["range"] {
+  return {
+    buffer: intrinsicBuffer.call(data),
+    offset: intrinsicOffset.call(data),
+    length: intrinsicLength.call(data),
+  };
+}
+function reject(): never {
+  throw new Error(ERROR);
+}
+function finite(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) reject();
+  return value as number;
+}
+function family(value: unknown): string {
+  if (typeof value !== "string") reject();
+  const text = (value as string).trim().replace(/^(["'])(.*)\1$/, "$2");
+  if (!/^[A-Za-z_][A-Za-z0-9_-]{0,199}$/.test(text)) reject();
+  return text;
+}
+// Unrelated document faces may have ordinary CSS names containing spaces.
+function faceFamily(value: unknown): string {
+  if (typeof value !== "string" || value.length > 1024) reject();
+  return value.trim().replace(/^(["'])(.*)\1$/, "$2");
+}
+function byteLength(bytes: Uint8Array): number {
+  return Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(Uint8Array.prototype),
+    "byteLength",
+  )!.get!.call(bytes);
+}
+// An explicit, capped association budget for device baselines. This is not a
+// mathematical bound on Canvas errors and never expands measured ink or clips.
+function baselineMatches(actual: number, expected: number): boolean {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
+  const ulp32 = (value: number): number => {
+    const magnitude = Math.abs(value);
+    if (magnitude < 2 ** -126) return 2 ** -149;
+    let exponent = Math.floor(Math.log2(magnitude));
+    // log2 can round a binary64 neighbor below a power of two up to that power.
+    if (magnitude < 2 ** exponent) exponent--;
+    return 2 ** (exponent - 23);
+  };
+  const budget = Math.min(2 ** -10, Math.max(1e-6, ulp32(actual), ulp32(expected)));
+  return Math.abs(actual - expected) <= budget;
+}
+// Native Canvas may retain exactly the single-float representation of a PDF
+// double. Only this final source association permits that representation; state
+// continuity remains exact and geometry always uses the observed native value.
+function strokeNumberMatches(actual: number, expected: number): boolean {
+  return (
+    Number.isFinite(actual) &&
+    actual > 0 &&
+    Number.isFinite(expected) &&
+    expected > 0 &&
+    (actual === expected || actual === Math.fround(expected))
+  );
+}
+function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (byteLength(a) !== b.length) return false;
+  for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** Bounded owned evidence; no source getter is used again by the collector. */
+function snapshot(value: unknown): unknown {
+  let entries = 0,
+    bytes = 0;
+  const copy = (input: unknown, depth: number): unknown => {
+    if (++entries > 2_000_000 || depth > 32) reject();
+    if (
+      input === null ||
+      typeof input === "boolean" ||
+      typeof input === "number" ||
+      input === undefined
+    )
+      return input;
+    if (typeof input === "string") {
+      bytes += input.length * 2;
+      if (bytes > 32 * 1024 * 1024) reject();
+      return input;
+    }
+    if (Array.isArray(input)) {
+      if (input.length > 200_000) reject();
+      return input.map((item) => copy(item, depth + 1));
+    }
+    if (ArrayBuffer.isView(input) && !(input instanceof DataView)) {
+      bytes += input.byteLength;
+      if (bytes > 32 * 1024 * 1024) reject();
+      return Array.from(input as unknown as ArrayLike<number>, (item) => copy(item, depth + 1));
+    }
+    if (!input || typeof input !== "object") reject();
+    const keys = Object.keys(input);
+    if (keys.length > 2048) reject();
+    const result: Record<string, unknown> = Object.create(null);
+    for (const key of keys) result[key] = copy((input as Record<string, unknown>)[key], depth + 1);
+    return result;
+  };
+  return copy(value, 0);
+}
+function same(source: unknown, owned: unknown): boolean {
+  if (source === owned) return true;
+  if (typeof source === "number" && typeof owned === "number") return Object.is(source, owned);
+  if (Array.isArray(owned)) {
+    if (!Array.isArray(source) && !ArrayBuffer.isView(source)) return false;
+    const array = source as ArrayLike<unknown>;
+    return array.length === owned.length && owned.every((v, i) => same(array[i], v));
+  }
+  if (!source || !owned || typeof source !== "object" || typeof owned !== "object") return false;
+  const keys = Object.keys(owned),
+    actual = Object.keys(source);
+  return (
+    keys.length === actual.length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(source, key) &&
+        same((source as Record<string, unknown>)[key], (owned as Record<string, unknown>)[key]),
+    )
+  );
+}
+function faces(set: FontFaceSet): FontFace[] {
+  const result: FontFace[] = [];
+  for (const face of set) {
+    if (result.length >= 2048) reject();
+    result.push(face);
+  }
+  return result;
+}
+function validateFont(object: Record<string, unknown>): void {
+  if (object.vertical !== false || object.isType3Font !== false) reject();
+  for (const key of [
+    "remeasure",
+    "isInvalidPDFjsFont",
+    "missingFile",
+    "disableFontFace",
+    "bold",
+    "black",
+    "italic",
+  ])
+    if (object[key] !== false && object[key] !== undefined) reject();
+  for (const key of ["systemFontInfo", "cssFontInfo"])
+    if (object[key] !== null && object[key] !== undefined) reject();
+  if (!(object.data instanceof Uint8Array)) reject();
+  family(object.loadedName);
+}
+function opaqueColor(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const color = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(color) || /^#[0-9a-f]{3}$/.test(color)) return true;
+  if (/^#[0-9a-f]{6}ff$/.test(color) || /^#[0-9a-f]{3}f$/.test(color)) return true;
+  const rgb = /^rgb\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*\)$/.exec(
+    color,
+  );
+  if (rgb) return rgb.slice(1).every((v) => Number(v) <= 255);
+  const rgba =
+    /^rgba\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*1(?:\.0+)?\s*\)$/.exec(
+      color,
+    );
+  return !!rgba && rgba.slice(1).every((v) => Number(v) <= 255);
+}
+function textState(
+  context: CanvasRenderingContext2D,
+  binding: Binding,
+  size: number,
+  checkSpacing: () => void,
+): void {
+  const font = /^(\d+(?:\.\d+)?)px\s+("[^"]+"|'[^']+'|[^,\s]+)(?:\s*,\s*.+)?$/.exec(context.font);
+  if (
+    !font ||
+    Number(font[1]) !== Math.max(16, Math.min(100, size)) ||
+    family(font[2]) !== binding.name
+  )
+    reject();
+  if (
+    context.textBaseline !== "alphabetic" ||
+    context.textAlign !== "left" ||
+    context.direction !== "ltr" ||
+    context.globalAlpha !== 1 ||
+    context.globalCompositeOperation !== "source-over" ||
+    context.filter !== "none"
+  )
+    reject();
+  if (
+    !/^(?:rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\)|#00000000|#0000|transparent)$/i.test(
+      context.shadowColor,
+    ) ||
+    context.shadowBlur !== 0 ||
+    context.shadowOffsetX !== 0 ||
+    context.shadowOffsetY !== 0 ||
+    !opaqueColor(context.fillStyle)
+  )
+    reject();
+  checkSpacing();
+  if (
+    context.fontStretch !== "normal" ||
+    context.fontVariantCaps !== "normal" ||
+    context.fontKerning !== "auto" ||
+    context.textRendering !== "auto"
+  )
+    reject();
+}
+
+/** Connects the pinned loader's font evidence to actual calls on one owned context.
+ * It does not establish the honesty of an arbitrary caller-provided render adapter,
+ * nor does it prove occlusion, arbitrary clipping, or stroke ink.
+ * The fixed adapter must prepare font dependencies before observePage; synchronous
+ * resolveFont calls do not initiate or await PDF.js dependency loading.
+ */
+export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocument {
+  try {
+    const fontSet = ownerDocument.fonts;
+    const initialFaces = faces(fontSet);
+    const initialFamilies = new Set(initialFaces.map((face) => faceFamily(face.family)));
+    const bindings = new Map<string, Binding>();
+    let totalBytes = 0,
+      disposed = false;
+    let active: { cancel(): void } | undefined;
+    const assertDocument = () => {
+      if (disposed || ownerDocument.fonts !== fontSet) reject();
+    };
+    const bind = (
+      reference: string,
+      resolve: PageInput["resolveFont"],
+      checkBytes = true,
+    ): Binding => {
+      const object = resolve(reference);
+      if (!object || typeof object !== "object") reject();
+      const font = object as Record<string, unknown>;
+      validateFont(font);
+      const data = font.data as Uint8Array;
+      const range = dataRange(data);
+      const name = family(font.loadedName);
+      if (!Array.isArray(font.fontMatrix) && !ArrayBuffer.isView(font.fontMatrix)) reject();
+      const matrix = Array.from(font.fontMatrix as ArrayLike<unknown>, finite);
+      if (
+        matrix.length !== 6 ||
+        matrix[0] <= 0 ||
+        matrix[3] <= 0 ||
+        matrix[1] !== 0 ||
+        matrix[2] !== 0 ||
+        matrix[4] !== 0 ||
+        matrix[5] !== 0
+      )
+        reject();
+      let binding = bindings.get(reference);
+      if (binding) {
+        if (
+          binding.object !== object ||
+          binding.name !== name ||
+          binding.range.buffer !== range.buffer ||
+          binding.range.offset !== range.offset ||
+          binding.range.length !== range.length ||
+          matrix.some((value, index) => value !== binding!.matrix[index]) ||
+          (checkBytes && !equalBytes(data, binding.bytes))
+        )
+          reject();
+      } else {
+        const size = byteLength(data);
+        if (
+          bindings.size >= 64 ||
+          size < 12 ||
+          size > FONT_BYTES ||
+          totalBytes + size > 32 * 1024 * 1024 ||
+          [...bindings.values()].some((other) => other.name === name)
+        )
+          reject();
+        const bytes = new Uint8Array(data);
+        binding = { object: font, name, range, bytes, cmap: createFontCmap(bytes), matrix };
+        bindings.set(reference, binding);
+        totalBytes += size;
+      }
+      return binding;
+    };
+    const loadedFace = (binding: Binding): void => {
+      assertDocument();
+      if (initialFamilies.has(binding.name)) reject();
+      const matching = faces(fontSet).filter((face) => faceFamily(face.family) === binding.name);
+      if (
+        matching.length !== 1 ||
+        matching[0].status !== "loaded" ||
+        initialFaces.includes(matching[0])
+      )
+        reject();
+      const face = matching[0];
+      if (
+        face.style !== "normal" ||
+        !["normal", "400"].includes(face.weight) ||
+        face.stretch !== "normal" ||
+        (binding.face && binding.face !== face)
+      )
+        reject();
+      binding.face = face;
+    };
+    return {
+      async observePage(input: PageInput) {
+        let canvas: HTMLCanvasElement | undefined, context: CanvasRenderingContext2D | undefined;
+        let clipObserver: RectClipObserver | undefined,
+          clipRestorationFailed = false;
+        let task: RenderTask | undefined,
+          taskSettled = false,
+          taskFulfilled = false,
+          cancelled = false,
+          cancelRequested = false;
+        let failed = false,
+          claimed = false;
+        const descriptors = new Map<string, PropertyDescriptor | undefined>();
+        const originals = new Map<string, (...args: unknown[]) => unknown>();
+        const wrappers = new Map<string, (...args: unknown[]) => unknown>();
+        const latch = () => {
+          failed = true;
+        };
+        const cancel = () => {
+          cancelRequested = true;
+          latch();
+          if (task && !taskFulfilled && !cancelled) {
+            cancelled = true;
+            try {
+              task.cancel();
+            } catch {
+              latch();
+            }
+          }
+        };
+        const alive = () => {
+          assertDocument();
+          if (input.signal.aborted || cancelRequested) reject();
+        };
+        try {
+          assertDocument();
+          if (
+            active ||
+            !input ||
+            typeof input.render !== "function" ||
+            typeof input.resolveFont !== "function" ||
+            typeof input.getTextPaints !== "function" ||
+            !input.signal ||
+            typeof input.signal.addEventListener !== "function"
+          )
+            reject();
+          if (input.supportedPaints !== undefined && input.supportedPaints !== "fill-and-stroke")
+            reject();
+          if (input.supportedClips !== undefined && input.supportedClips !== "rectangular-end-path")
+            reject();
+          const clipPolicy = input.supportedClips === "rectangular-end-path";
+          const strokePolicy = input.supportedPaints === "fill-and-stroke";
+          const paintLimit = strokePolicy ? 100_000 : GLYPHS;
+          active = { cancel };
+          claimed = true;
+          alive();
+          input.signal.addEventListener("abort", cancel, { once: true });
+          const width = finite(input.viewport?.width),
+            height = finite(input.viewport?.height);
+          if (
+            width <= 0 ||
+            height <= 0 ||
+            width > 8192 ||
+            height > 8192 ||
+            width * height > 16_777_216
+          )
+            reject();
+          if (
+            !Array.isArray(input.operators?.fnArray) ||
+            !Array.isArray(input.operators?.argsArray) ||
+            input.operators.fnArray.length !== input.operators.argsArray.length ||
+            input.operators.fnArray.length > 200_000
+          )
+            reject();
+          const source = snapshot(input.operators) as Operators;
+          const OPS = snapshot(input.OPS) as Readonly<Record<string, number>>;
+          const viewport = { width, height, transform: Array.from(input.viewport.transform) };
+          const is = (index: number, name: string) =>
+            typeof OPS[name] === "number" && source.fnArray[index] === OPS[name];
+          const sourceGlyphs: SourceGlyph[] = [],
+            shows = new Map<number, SourceGlyph[]>();
+          const fills = new Map<number, { row: SourceGlyph; kind: "fill" | "stroke" }[]>();
+          let mode = 0;
+          const modeStack: number[] = [];
+          let selection: { reference: string; size: number } | null = null;
+          const stack: (typeof selection)[] = [];
+          let rawCount = 0,
+            characters = 0;
+          const select = (args: unknown) => {
+            if (
+              !Array.isArray(args) ||
+              args.length !== 2 ||
+              typeof args[0] !== "string" ||
+              !args[0].length ||
+              args[0].length > 200 ||
+              finite(args[1]) <= 0
+            )
+              reject();
+            selection = { reference: args[0], size: args[1] as number };
+            bind(selection.reference, input.resolveFont, false);
+          };
+          for (let order = 0; order < source.fnArray.length; order++) {
+            if (!Number.isInteger(source.fnArray[order])) reject();
+            if (
+              [
+                ...(!clipPolicy ? ["clip", "eoClip"] : []),
+                "paintFormXObjectBegin",
+                "paintFormXObjectEnd",
+                "beginGroup",
+                "endGroup",
+                "beginAnnotation",
+                "endAnnotation",
+                "beginAnnotations",
+                "endAnnotations",
+              ].some((name) => is(order, name))
+            )
+              reject();
+            const args = source.argsArray[order];
+            if (is(order, "save")) {
+              if (stack.length >= 64) reject();
+              stack.push(selection);
+              modeStack.push(mode);
+            } else if (is(order, "restore")) {
+              if (!stack.length) reject();
+              selection = stack.pop()!;
+              mode = modeStack.pop()!;
+            } else if (is(order, "setFont")) select(args);
+            else if (is(order, "setGState")) {
+              if (!Array.isArray(args) || !Array.isArray(args[0])) reject();
+              for (const pair of args[0])
+                if (Array.isArray(pair) && pair[0] === "Font") select(pair[1]);
+            } else if (is(order, "setTextRenderingMode")) {
+              if (
+                !Array.isArray(args) ||
+                args.length !== 1 ||
+                !Number.isInteger(args[0]) ||
+                (args[0] as number) < 0 ||
+                (args[0] as number) > (strokePolicy ? 2 : 0)
+              )
+                reject();
+              mode = args[0] as number;
+            } else if (is(order, "showText")) {
+              if (
+                !selection ||
+                !Array.isArray(args) ||
+                args.length !== 1 ||
+                !Array.isArray(args[0])
+              )
+                reject();
+              const chosen = selection as { reference: string; size: number };
+              const rows: SourceGlyph[] = [];
+              rawCount += args[0].length;
+              if (rawCount > GLYPHS) reject();
+              for (let rawIndex = 0; rawIndex < args[0].length; rawIndex++) {
+                const value = args[0][rawIndex];
+                if (typeof value === "number") {
+                  finite(value);
+                  continue;
+                }
+                if (!value || typeof value !== "object") reject();
+                const g = value as Record<string, unknown>;
+                if (
+                  typeof g.unicode !== "string" ||
+                  !g.unicode.length ||
+                  typeof g.fontChar !== "string" ||
+                  g.fontChar.length > 2
+                )
+                  reject();
+                characters += g.unicode.length;
+                if (characters > GLYPHS || sourceGlyphs.length >= GLYPHS) reject();
+                const noDraw = !g.unicode.trim() && g.isInFont === false;
+                if (!noDraw && g.isInFont !== true) reject();
+                const row = {
+                  order,
+                  ordinal: rows.length,
+                  rawIndex,
+                  fontRef: chosen.reference,
+                  fontSize: chosen.size,
+                  unicode: g.unicode,
+                  fontChar: g.fontChar,
+                  noDraw,
+                  mode,
+                };
+                rows.push(row);
+                sourceGlyphs.push(row);
+              }
+              shows.set(order, rows);
+              fills.set(
+                order,
+                rows.flatMap((row) =>
+                  row.noDraw
+                    ? []
+                    : row.mode === 2
+                      ? [
+                          { row, kind: "fill" as const },
+                          { row, kind: "stroke" as const },
+                        ]
+                      : [{ row, kind: row.mode === 1 ? ("stroke" as const) : ("fill" as const) }],
+                ),
+              );
+            }
+          }
+          if (stack.length) reject();
+          canvas = ownerDocument.createElement("canvas");
+          canvas.width = Math.ceil(width);
+          canvas.height = Math.ceil(height);
+          context = canvas.getContext("2d") ?? undefined;
+          if (!context || context.canvas !== canvas || canvas.getContext("2d") !== context)
+            reject();
+          // Normalize only the fresh owned canvas's native defaults, before the
+          // render adapter runs. Unsupported or later text states are never repaired.
+          if (
+            context.textAlign === "start" &&
+            (context.direction === "ltr" || context.direction === "inherit")
+          ) {
+            context.textAlign = "left";
+            context.direction = "ltr";
+          }
+          for (const property of SPACING) {
+            if (context[property] === "") {
+              context[property] = "0px";
+              if (context[property] !== "0px") reject();
+            }
+          }
+          const spacingDescriptors = new Map<(typeof SPACING)[number], PropertyDescriptor>();
+          const inheritedSpacing = SPACING.map((property) => {
+            if (Object.hasOwn(context!, property)) return undefined;
+            for (
+              let prototype = Object.getPrototypeOf(context);
+              prototype;
+              prototype = Object.getPrototypeOf(prototype)
+            ) {
+              const descriptor = Object.getOwnPropertyDescriptor(prototype, property);
+              if (descriptor)
+                return typeof descriptor.get === "function" && typeof descriptor.set === "function"
+                  ? descriptor
+                  : undefined;
+            }
+            return undefined;
+          });
+          if (inheritedSpacing.every((descriptor) => descriptor !== undefined)) {
+            // The fresh canvas has no earlier saved state. From this established
+            // zero state onward every property write must pass through these own
+            // accessors; save/restore can then only save and recover zero spacing.
+            for (const property of SPACING) if (context[property] !== "0px") reject();
+            for (let index = 0; index < SPACING.length; index++) {
+              const property = SPACING[index],
+                inherited = inheritedSpacing[index]!;
+              descriptors.set(property, undefined);
+              const descriptor: PropertyDescriptor = {
+                configurable: true,
+                enumerable: inherited.enumerable,
+                get: function (this: unknown, ...args: unknown[]) {
+                  if (this !== context) latch();
+                  try {
+                    const result = Reflect.apply(inherited.get!, this, args);
+                    if (result !== "0px" && result !== "") latch();
+                    return result;
+                  } catch (error) {
+                    latch();
+                    throw error;
+                  }
+                },
+                set: function (this: unknown, ...args: unknown[]) {
+                  if (this !== context || args.length !== 1 || args[0] !== "0px") latch();
+                  try {
+                    return Reflect.apply(inherited.set!, this, args);
+                  } catch (error) {
+                    latch();
+                    throw error;
+                  }
+                },
+              };
+              Object.defineProperty(context, property, descriptor);
+              spacingDescriptors.set(property, descriptor);
+            }
+          }
+          const checkSpacingDescriptors = () => {
+            for (const [property, installed] of spacingDescriptors) {
+              const current = Object.getOwnPropertyDescriptor(context!, property);
+              if (
+                !current ||
+                current.get !== installed.get ||
+                current.set !== installed.set ||
+                current.enumerable !== installed.enumerable ||
+                current.configurable !== installed.configurable
+              )
+                reject();
+            }
+          };
+          const checkSpacing = () => {
+            checkSpacingDescriptors();
+            for (const property of SPACING) {
+              const value = context![property];
+              if (value !== "0px" && !(value === "" && spacingDescriptors.has(property))) reject();
+            }
+            if (failed) reject();
+          };
+          if (clipPolicy)
+            clipObserver = createRectClipObserver({
+              source,
+              viewport,
+              OPS,
+              ownerDocument,
+              context,
+              fail: latch,
+              restorationFailed() {
+                clipRestorationFailed = true;
+              },
+            });
+          const actual: Actual[] = [];
+          let last = -1,
+            perCall = 0;
+          const finishShow = () => {
+            const expected = shows.get(last);
+            if (expected && perCall !== fills.get(last)!.length) reject();
+          };
+          const stableSource = (index: number) => {
+            if (
+              input.operators.fnArray[index] !== source.fnArray[index] ||
+              !same(input.operators.argsArray[index], source.argsArray[index])
+            )
+              reject();
+          };
+          const operationsFilter = (index: number): boolean => {
+            try {
+              alive();
+              if (failed || !Number.isInteger(index) || index < 0 || index >= source.fnArray.length)
+                reject();
+              if (index === last && is(index, "dependency")) {
+                stableSource(index);
+                return true;
+              }
+              if (index !== last + 1) reject();
+              finishShow();
+              stableSource(index);
+              clipObserver?.beforeOperation(index);
+              last = index;
+              perCall = 0;
+              return true;
+            } catch {
+              latch();
+              return reject();
+            }
+          };
+          const readStroke = (): Actual["stroke"] => {
+            const lineWidth = finite(context!.lineWidth),
+              miterLimit = finite(context!.miterLimit);
+            if (
+              lineWidth <= 0 ||
+              miterLimit <= 0 ||
+              !["butt", "round", "square"].includes(context!.lineCap) ||
+              !["miter", "round", "bevel"].includes(context!.lineJoin) ||
+              context!.lineDashOffset !== 0 ||
+              !opaqueColor(context!.strokeStyle) ||
+              context!.getLineDash !== originals.get("getLineDash")
+            )
+              reject();
+            const dash = Reflect.apply(originals.get("getLineDash")!, context, []);
+            if (!Array.isArray(dash) || dash.length) reject();
+            return {
+              lineWidth,
+              lineCap: context!.lineCap,
+              lineJoin: context!.lineJoin,
+              miterLimit,
+              strokeStyle: context!.strokeStyle as string,
+              fillStyle: context!.fillStyle as string,
+            };
+          };
+          const verifyCall = (kind: "fill" | "stroke", receiver: unknown, args: unknown[]) => {
+            alive();
+            if (
+              failed ||
+              receiver !== context ||
+              !canvas ||
+              canvas.getContext("2d") !== context ||
+              context!.canvas !== canvas ||
+              canvas.width !== Math.ceil(width) ||
+              canvas.height !== Math.ceil(height) ||
+              args.length !== 3 ||
+              typeof args[0] !== "string" ||
+              actual.length >= paintLimit
+            )
+              reject();
+            const paint = fills.get(last)?.[perCall];
+            const row = paint?.row;
+            if (!row || paint!.kind !== kind || args[0] !== row.fontChar) reject();
+            const liveArgs = input.operators.argsArray[last];
+            const ownedArgs = source.argsArray[last] as unknown[][];
+            if (
+              !Array.isArray(liveArgs) ||
+              !Array.isArray(liveArgs[0]) ||
+              !same(liveArgs[0][row.rawIndex], ownedArgs[0][row.rawIndex])
+            )
+              reject();
+            const binding = bind(row.fontRef, input.resolveFont, false);
+            loadedFace(binding);
+            textState(context!, binding, row.fontSize, checkSpacing);
+            for (const [name, wrapper] of wrappers)
+              if ((context as unknown as Record<string, unknown>)[name] !== wrapper) reject();
+            if (context!.measureText !== originals.get("measureText")) reject();
+            const point = row.fontChar.codePointAt(0);
+            if (point === undefined || Array.from(row.fontChar).length !== 1) reject();
+            binding.cmap.glyphId(point);
+            const transform = context!.getTransform();
+            const [a, b, c, d, e, f] = [
+              transform.a,
+              transform.b,
+              transform.c,
+              transform.d,
+              transform.e,
+              transform.f,
+            ].map(finite);
+            if (a <= 0 || d <= 0 || b !== 0 || c !== 0) reject();
+            const x = finite(args[1]),
+              y = finite(args[2]);
+            const baseline: [number, number] = [finite(a * x + e), finite(d * y + f)];
+            const stroke = strokePolicy && row.mode !== 0 ? readStroke() : undefined;
+            const fontCSS = context!.font;
+            if (kind === "stroke" && row.mode === 2) {
+              const previous = actual[actual.length - 1];
+              if (
+                !previous ||
+                previous.kind !== "fill" ||
+                previous.order !== last ||
+                previous.sourceOrdinal !== row.ordinal ||
+                previous.fontCSS !== fontCSS ||
+                previous.position[0] !== x ||
+                previous.position[1] !== y ||
+                previous.transform.some((v, i) => v !== [a, b, c, d, e, f][i]) ||
+                !same(previous.stroke, stroke)
+              )
+                reject();
+            }
+            const measured = Reflect.apply(originals.get("measureText")!, context, [
+              row.fontChar,
+            ]) as TextMetrics;
+            const [left, right, ascent, descent] = [
+              measured.actualBoundingBoxLeft,
+              measured.actualBoundingBoxRight,
+              measured.actualBoundingBoxAscent,
+              measured.actualBoundingBoxDescent,
+            ].map(finite);
+            const w = finite(left + right),
+              h = finite(ascent + descent);
+            let bbox: GlyphInk["bbox"] = null;
+            if (
+              [left, right, ascent, descent].every((value) => value === 0) &&
+              !row.unicode.trim() &&
+              kind === "fill"
+            ) {
+              // A real space call remains in the correspondence, without ink bounds.
+            } else {
+              if (w <= 0 || h <= 0) reject();
+              let radius = 0;
+              if (kind === "stroke") {
+                if (!stroke) reject();
+                const cap = stroke!.lineCap === "square" ? Math.SQRT2 : 1;
+                const join = stroke!.lineJoin === "miter" ? Math.max(1, stroke!.miterLimit) : 1;
+                radius = finite((stroke!.lineWidth / 2) * Math.max(cap, join));
+              }
+              const x0 = finite(a * (x - left - radius) + e),
+                y0 = finite(d * (y - ascent - radius) + f);
+              const dw = finite(a * finite(w + 2 * radius)),
+                dh = finite(d * finite(h + 2 * radius));
+              if (x0 < 0 || y0 < 0 || x0 + dw > width || y0 + dh > height) reject();
+              clipObserver?.assertInk(last, [x0, y0, dw, dh]);
+              bbox = [x0 / width, y0 / height, dw / width, dh / height];
+            }
+            if (bbox === null) clipObserver?.assertInk(last, null);
+            // Measurements must not change the evidence or native text state.
+            bind(row.fontRef, input.resolveFont, false);
+            loadedFace(binding);
+            textState(context!, binding, row.fontSize, checkSpacing);
+            if (stroke && !same(stroke, readStroke())) reject();
+            if (context!.font !== fontCSS) reject();
+            const after = context!.getTransform();
+            if (
+              [after.a, after.b, after.c, after.d, after.e, after.f].some(
+                (v, i) => v !== [a, b, c, d, e, f][i],
+              )
+            )
+              reject();
+            actual.push({
+              kind,
+              sourceOrdinal: row.ordinal,
+              transform: [a, b, c, d, e, f],
+              position: [x, y],
+              fontCSS,
+              stroke,
+              order: last,
+              ordinal: perCall++,
+              fontRef: row.fontRef,
+              text: row.fontChar,
+              baseline,
+              bbox,
+            });
+          };
+          for (const method of [
+            ...METHODS.filter((method) => !clipPolicy || method !== "clip"),
+            ...(strokePolicy ? ["getLineDash" as const] : []),
+          ]) {
+            descriptors.set(method, Object.getOwnPropertyDescriptor(context, method));
+            const original = context[method];
+            if (typeof original !== "function") reject();
+            originals.set(method, original as (...args: unknown[]) => unknown);
+          }
+          for (const method of (["fillText", "clip", "strokeText"] as const).filter(
+            (method) => !clipPolicy || method !== "clip",
+          )) {
+            const original = originals.get(method)!;
+            const wrapper = function (this: unknown, ...args: unknown[]) {
+              try {
+                if (method === "fillText") verifyCall("fill", this, args);
+                else if (method === "strokeText" && strokePolicy) verifyCall("stroke", this, args);
+                else latch();
+              } catch {
+                latch();
+              }
+              // Instrumentation never skips, duplicates or changes the native call.
+              let result;
+              try {
+                result = Reflect.apply(original, this, args);
+              } catch (error) {
+                latch();
+                throw error;
+              }
+              if (method === "fillText" || (method === "strokeText" && strokePolicy)) {
+                try {
+                  checkSpacing();
+                } catch {
+                  latch();
+                }
+              }
+              return result;
+            };
+            Object.defineProperty(context, method, {
+              configurable: true,
+              enumerable: descriptors.get(method)?.enumerable ?? false,
+              writable: true,
+              value: wrapper,
+            });
+            wrappers.set(method, wrapper);
+          }
+          alive();
+          task = input.render({ canvas, context, operationsFilter });
+          if (!task || !task.promise || typeof task.cancel !== "function") reject();
+          if (cancelRequested || disposed || input.signal.aborted) cancel();
+          try {
+            await task.promise;
+            taskFulfilled = true;
+          } finally {
+            taskSettled = true;
+          }
+          alive();
+          const paints = input.getTextPaints();
+          clipObserver?.finish();
+          checkSpacingDescriptors();
+          if (spacingDescriptors.size) checkSpacing();
+          if (failed) reject();
+          finishShow();
+          if (
+            last !== source.fnArray.length - 1 ||
+            !same(input.operators, source) ||
+            !same(input.OPS, OPS) ||
+            !same(input.viewport.transform, viewport.transform) ||
+            input.viewport.width !== width ||
+            input.viewport.height !== height
+          )
+            reject();
+          for (const [reference, binding] of bindings) {
+            bind(reference, input.resolveFont);
+            loadedFace(binding);
+          }
+          const events: (ExpectedGlyph | ExpectedPaintGlyph)[] = [];
+          const layoutItems = collectTextLayouts(
+            source,
+            viewport,
+            OPS,
+            (reference) => bind(reference, input.resolveFont, false).object,
+            paints,
+            strokePolicy
+              ? {
+                  supportedPaints: "fill-and-stroke",
+                  onExpectedGlyph(event) {
+                    if (events.length >= GLYPHS) reject();
+                    events.push(event);
+                  },
+                }
+              : (event) => {
+                  if (events.length >= GLYPHS) reject();
+                  events.push(event);
+                },
+          );
+          if (events.length !== sourceGlyphs.length) reject();
+          const glyphs: (GlyphInk | PaintedGlyphInk)[] = [];
+          let count = 0;
+          for (let i = 0; i < events.length; i++) {
+            const event = events[i],
+              row = sourceGlyphs[i];
+            if (
+              event.operatorOrder !== row.order ||
+              event.glyphOrdinal !== row.ordinal ||
+              event.fontRef !== row.fontRef ||
+              event.unicode !== row.unicode ||
+              event.fontSize !== row.fontSize ||
+              (event.kind === "no-draw-whitespace") !== row.noDraw
+            )
+              reject();
+            if (event.kind === "no-draw-whitespace") {
+              if (event.callOrdinal !== null || event.reason !== "pdfjs-isInFont-false") reject();
+              if (strokePolicy)
+                glyphs.push({
+                  operatorOrder: event.operatorOrder,
+                  glyphOrdinal: event.glyphOrdinal,
+                  fontRef: event.fontRef,
+                  unicode: event.unicode,
+                  fontChar: row.fontChar,
+                  paints: [],
+                });
+              continue;
+            }
+            const expectedPaints =
+              event.kind === "paint"
+                ? event.paints
+                : [{ kind: "fill" as const, callOrdinal: event.callOrdinal }];
+            const paints: PaintedGlyphInk["paints"] = [];
+            for (const paint of expectedPaints) {
+              const call = actual[count++];
+              if (
+                !call ||
+                call.order !== event.operatorOrder ||
+                call.sourceOrdinal !== event.glyphOrdinal ||
+                call.ordinal !== paint.callOrdinal ||
+                call.kind !== paint.kind ||
+                call.fontRef !== event.fontRef ||
+                call.text !== event.fontChar ||
+                event.fontChar !== row.fontChar ||
+                !baselineMatches(call.baseline[0], event.baseline[0]) ||
+                !baselineMatches(call.baseline[1], event.baseline[1])
+              )
+                reject();
+              if (event.kind === "paint" && event.strokeState) {
+                const stroke = call.stroke;
+                if (
+                  !stroke ||
+                  !strokeNumberMatches(stroke.lineWidth, event.strokeState.lineWidth) ||
+                  stroke.lineCap !== event.strokeState.lineCap ||
+                  stroke.lineJoin !== event.strokeState.lineJoin ||
+                  !strokeNumberMatches(stroke.miterLimit, event.strokeState.miterLimit)
+                )
+                  reject();
+              }
+              paints.push({ kind: paint.kind, callOrdinal: paint.callOrdinal, bbox: call.bbox });
+            }
+            const common = {
+              operatorOrder: event.operatorOrder,
+              glyphOrdinal: event.glyphOrdinal,
+              fontRef: event.fontRef,
+              unicode: event.unicode,
+              fontChar: event.fontChar,
+            };
+            if (strokePolicy) glyphs.push({ ...common, paints });
+            else
+              glyphs.push({ ...common, callOrdinal: paints[0].callOrdinal, bbox: paints[0].bbox });
+          }
+          if (
+            count !== actual.length ||
+            canvas.width !== Math.ceil(width) ||
+            canvas.height !== Math.ceil(height) ||
+            !same(input.operators, source)
+          )
+            reject();
+          for (const [reference, binding] of bindings) {
+            bind(reference, input.resolveFont);
+            loadedFace(binding);
+          }
+          checkSpacingDescriptors();
+          if (spacingDescriptors.size) checkSpacing();
+          clipObserver?.finish();
+          alive();
+          return { layoutItems, glyphs };
+        } catch {
+          cancel();
+          return reject();
+        } finally {
+          if (claimed) {
+            // Cancellation must settle before wrappers and the bitmap are released.
+            if (task && !taskSettled) {
+              cancel();
+              try {
+                await task.promise;
+              } catch {
+                /* private render errors stay private */
+              }
+            }
+            if (clipRestorationFailed) failed = true;
+            try {
+              if (clipObserver && !clipObserver.restore()) failed = true;
+            } catch {
+              failed = true;
+            }
+            if (context)
+              for (const [method, descriptor] of descriptors) {
+                try {
+                  if (descriptor) Object.defineProperty(context, method, descriptor);
+                  else if (!Reflect.deleteProperty(context, method)) reject();
+                } catch {
+                  failed = true;
+                }
+              }
+            // Release the bitmap after every descriptor restoration attempt, even on failure.
+            if (canvas)
+              for (const dimension of ["width", "height"] as const) {
+                try {
+                  canvas[dimension] = 0;
+                } catch {
+                  failed = true;
+                }
+              }
+            try {
+              input.signal?.removeEventListener("abort", cancel);
+            } catch {
+              failed = true;
+            }
+            active = undefined;
+            if (failed) reject();
+          }
+        }
+      },
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        active?.cancel();
+      },
+    } as GlyphInkDocument;
+  } catch {
+    return reject();
+  }
+}
