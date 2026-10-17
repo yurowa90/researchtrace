@@ -8267,6 +8267,11 @@ test(
       .screenshot({ path: resolve(root, "work/p8-review/unresolved-remark-row-ui.png") });
     assert.equal(await panel.locator('[data-extract-field$="/remark"]').count(), 0);
     await confirmExistingExtractionGates(panel);
+    assert.deepEqual(
+      await acknowledgements.evaluateAll((inputs) => inputs.map((input) => input.checked)),
+      [false, false],
+    );
+    assert.equal(await panel.getByRole("button", { name: /모두 확인|전체 확인/ }).count(), 0);
     const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
     assert.equal(await save.isDisabled(), true);
     await acknowledgements.first().check();
@@ -8289,5 +8294,44 @@ test(
       path: resolve(root, "work/p8-review/unresolved-remark-ui.png"),
       fullPage: true,
     });
+  },
+);
+
+test(
+  "P8 unresolved remark row source and explicit exclusion remain saveable",
+  { timeout: 90000 },
+  async (t) => {
+    const { f, student } = await recordExtractionFixture(
+      "synthetic-native-unresolved-remark-2022.pdf",
+    );
+    const u = await ui(f, f.admin);
+    t.after(() => u.page.close());
+    const panel = await openRecordExtraction(u.page);
+    const rows = panel.locator("fieldset:has([data-extract-remark-ack])");
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 2);
+    for (const row of await rows.all()) {
+      await row.getByRole("button", { name: "원문 2쪽 확인", exact: true }).click();
+      await panel.locator('canvas[aria-label="학생부 원문 2쪽"]').waitFor();
+    }
+    await rows.first().getByRole("button", { name: "이 행 제외", exact: true }).click();
+    assert.equal(await panel.locator("[data-extract-remark-ack]").count(), 1);
+    await confirmExistingExtractionGates(panel);
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await panel.locator("[data-extract-remark-ack]").check();
+    assert.equal(await save.isDisabled(), false);
+    await extractionReviewPost(u.page, () => save.click());
+    const { ReviewService } = await import("../../lib/trace/review-service.ts");
+    const saved = await new ReviewService(f.store, f.secret).view(f.admin, student.student.id);
+    assert.equal(saved.dataRevision, 1);
+    assert.equal(
+      saved.data.grades.some((g) => g.subject === "가상 수학"),
+      false,
+    );
+    const remaining = saved.data.grades.find((g) => g.subject === "가상 과학");
+    assert.equal(remaining.remarkState, "unresolved");
+    assert.equal(remaining.rawValues.remark, "확인\n필요");
+    assert.deepEqual(u.errors, []);
   },
 );

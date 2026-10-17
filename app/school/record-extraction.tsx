@@ -379,9 +379,9 @@ function ExtractionPanel({
   }
   const fields = candidate ? requiredExtractionFields(candidate.data) : [];
   const currentRemarkKeys = remarkKeys.binding === remarkBinding ? remarkKeys.keys : [];
-  const warningKeys = candidate
-    ? [...warningConfirmationKeys(candidate), ...currentRemarkKeys]
-    : [];
+  // Generic warning controls must never include row-bound remark acknowledgements.
+  const warningKeys = candidate ? warningConfirmationKeys(candidate) : [];
+  const allWarningKeys = [...warningKeys, ...currentRemarkKeys];
   const changedRemarks = candidate ? changedRemarkRows(candidate.current.data, candidate.data) : [];
   const clearKinds = candidate
     ? kinds.filter(
@@ -424,6 +424,7 @@ function ExtractionPanel({
     fields.length > 0 &&
     fields.every((field) => confirmed.includes(field)) &&
     warningKeys.every((key) => warnings.includes(key)) &&
+    currentRemarkKeys.every((key) => warnings.includes(key)) &&
     currentRemarkKeys.length === candidate.data.grades.filter((row) => row.remarkState).length &&
     requiredSamples.length > 0 &&
     requiredSamples.every((key) => samples.includes(key)) &&
@@ -443,7 +444,7 @@ function ExtractionPanel({
         review: {
           identityConfirmed: true as const,
           confirmedFields: confirmed,
-          acknowledgedWarnings: warnings.filter((key) => warningKeys.includes(key)),
+          acknowledgedWarnings: warnings.filter((key) => allWarningKeys.includes(key)),
           sampledRows: samples,
           excludedRows: excluded,
           removedRows: removedRows.filter((key) =>

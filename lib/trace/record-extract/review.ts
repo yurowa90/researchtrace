@@ -120,8 +120,9 @@ export async function remarkAcknowledgementKeys(
   const { attachmentId, sha256, extractorVersion, layoutVersion, baseDataRevision } = input;
   return (
     await Promise.all(
-      data.grades
-        .filter((row) => row.remarkState === "unresolved")
+      reviewDataSchema
+        .parse(data)
+        .grades.filter((row) => "remarkState" in row && row.remarkState === "unresolved")
         .map(
           async (row) =>
             `remark/${row.id}/${await hash(JSON.stringify(canonical({ v: "TRACE-remark-ack-v1", row, attachmentId, sha256, extractorVersion, layoutVersion, baseDataRevision })))}`,
