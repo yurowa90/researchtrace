@@ -39,11 +39,20 @@ for page in payload['pages']:
  c.showPage()
 c.save()
 `;
-const variants = process.argv.includes("--pending-title-only")
-  ? ["native-pending-title"]
-  : ["native", "native-empty-liberal"];
+const variants = process.argv.includes("--unresolved-remark-only")
+  ? ["native-unresolved-remark"]
+  : process.argv.includes("--pending-title-only")
+    ? ["native-pending-title"]
+    : ["native", "native-empty-liberal"];
 for (const variant of variants) {
   const pages = ruledRecordFixture().pages;
+  if (variant === "native-unresolved-remark") {
+    const page = pages[1];
+    ruledText(page, "가상", 0.912, 0.1745, 0.044);
+    ruledText(page, "표기", 0.912, 0.1865, 0.044);
+    ruledText(page, "확인", 0.912, 0.2295, 0.044);
+    ruledText(page, "필요", 0.912, 0.2415, 0.044);
+  }
   if (variant === "native-pending-title") {
     const page = pages[1];
     page.items.find((item) => item.text === "(1학기) 가상 수학: 자료를 비교함.").text =

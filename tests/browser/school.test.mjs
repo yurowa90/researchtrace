@@ -8247,3 +8247,47 @@ test(
     await page.close();
   },
 );
+
+test(
+  "P8 unresolved remarks require separate row confirmations and reset after edits",
+  { timeout: 90000 },
+  async (t) => {
+    const { f } = await recordExtractionFixture("synthetic-native-unresolved-remark-2022.pdf");
+    const u = await ui(f, f.admin);
+    t.after(() => u.page.close());
+    const panel = await openRecordExtraction(u.page);
+    const acknowledgements = panel.locator("[data-extract-remark-ack]");
+    await acknowledgements.first().waitFor();
+    assert.equal(await acknowledgements.count(), 2);
+    const rows = panel.locator("fieldset:has([data-extract-remark-ack])");
+    assert.equal(await rows.count(), 2);
+    assert.match(await rows.first().innerText(), /가상\s+표기/);
+    await rows
+      .first()
+      .screenshot({ path: resolve(root, "work/p8-review/unresolved-remark-row-ui.png") });
+    assert.equal(await panel.locator('[data-extract-field$="/remark"]').count(), 0);
+    await confirmExistingExtractionGates(panel);
+    const save = panel.getByRole("button", { name: "확인한 자료 반영", exact: true });
+    assert.equal(await save.isDisabled(), true);
+    await acknowledgements.first().check();
+    assert.equal(await save.isDisabled(), true);
+    await acknowledgements.nth(1).check();
+    assert.equal(await save.isDisabled(), false);
+    const bound = await acknowledgements.first().getAttribute("data-extract-remark-ack");
+    await panel.locator('[data-extract-field$="/rawScore"]').first().fill("89");
+    await u.page.waitForFunction((old) => {
+      const input = document.querySelector("[data-extract-remark-ack]");
+      return input && input.getAttribute("data-extract-remark-ack") !== old && !input.checked;
+    }, bound);
+    assert.equal(await save.isDisabled(), true);
+    assert.equal(
+      u.requests.filter((r) => r.path === "/api/trace/review" && r.method === "POST").length,
+      0,
+    );
+    assert.deepEqual(u.errors, []);
+    await u.page.screenshot({
+      path: resolve(root, "work/p8-review/unresolved-remark-ui.png"),
+      fullPage: true,
+    });
+  },
+);
