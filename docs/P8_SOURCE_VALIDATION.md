@@ -2,6 +2,8 @@
 
 ## 2026-10-17 비고 UI 실제 브라우저 검증
 
+독립 Astra 읽기 전용 검토는 비고 계약·서버 경고 검증·확인키 수명·계산 보류·학생 공개·CSV 손실 경로에 범위 한정 PASS를 반환했다. 테스트와 브라우저를 재실행한 검토는 아니며 공식 Opus 최종 검토를 대체하지 않는다.
+
 총괄이 샌드박스 밖 로컬 Chromium에서 `node --test --test-name-pattern='P8 unresolved remarks require|P8 native synthetic PDF completes.*courses' tests/browser/school.test.mjs`를 실행해2/2 PASS했다. 공개 가상 PDF2개를 사용했고 운영 Google은 사용하지 않았다. 신규 가상 PDF의 두 비고 행, 읽기 전용 원문, 각 행의 독립 확인, 기존 확인만으로 저장 불가, 두 행 확인 후 저장 가능, 성적 편집 후 확인키 변경·체크 해제 및 저장 차단을 검증했다. 운영 저장 요청0을 확인했고 행 캡처를 총괄이 직접 열어 읽었다. 처음 추가한 테스트의 locator 범위 오류1건은 테스트 내부 수정 후 재검증했다.
 
 전체 서버 검사 `pnpm test`는2,831 중2,830 PASS /1 FAIL이다. 실패는 기존 선 테스트 파일이 아직 없는 `diagonal-marker.ts`를 import하는 모듈 로딩 오류이며 해당 파일 내부 개별 사례는 실행되지 않았다. 이를 전체 검사 성공으로 표시하지 않는다. 별도 래스터 반례2개와 원문25건 전체 정상 추출·최종 Opus·최종 HEAD CI도 남아 있다. 원격 PR39는 OPEN/DRAFT이며 CI SUCCESS는 원격 이전HEAD `6818d0e`에만 해당한다.
