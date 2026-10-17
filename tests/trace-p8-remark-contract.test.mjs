@@ -369,3 +369,15 @@ test("guard: teacher-only course CSV retains the literal raw remark in 원문 �
   assert.ok(record);
   assert.ok(record.includes(JSON.stringify(g.rawValues).replaceAll('"', '""')));
 });
+
+test("P8-C7 group totals remain held when an unresolved member has unknown credits", () => {
+  const unknown = { ...A, creditUnit: null };
+  const sameGroup = { ...C, semester: 1 };
+  const result = projectCourseAnalysis([unknown, sameGroup, B], CONFIG);
+  const math = result.years[0].groups.find((g) => g.group === "수학");
+  const science = result.years[0].groups.find((g) => g.group === "과학");
+  assert.equal(result.rows[0].creditExclusion, "단위·학점 구분 미확인");
+  assert.deepEqual(math, { group: "수학", held: true, credit: null, unit: null });
+  assert.equal(science.held, false);
+  assert.equal(science.credit, 3);
+});

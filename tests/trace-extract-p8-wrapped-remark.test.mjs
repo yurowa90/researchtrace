@@ -371,13 +371,25 @@ test("P8 wrapped remark registered returned label never substitutes for missing 
   f.pages[1].items.find((item) => item.text === "90/70.0(10.5)").text = "90/70.0";
   assertMainRejected(f, "SCALE_CONFLICT");
 });
-test("P8 wrapped remark unknown content is selected intact but blocks the complete main group", () => {
+test("P8 wrapped remark unknown content is retained as unresolved with a row warning", () => {
   const f = fixture(),
     owners = ownersFor(f),
     rows = select(owners);
   assertCoverage(owners, rows);
   assert.equal(text(rows[0], 9), "가상\n메모");
-  assertMainRejected(f, "TABLE_UNRECOGNIZED");
+  const result = runUnchanged(f);
+  assert.equal(blocked(result), false);
+  const math = result.data.grades.find((row) => row.subject === "가상 수학");
+  assert.equal(math.remarkState, "unresolved");
+  assert.equal(math.rawValues.remark, "가상\n메모");
+  assert.ok(
+    result.issues.some(
+      (issue) =>
+        issue.code === "REMARK_UNRESOLVED" &&
+        issue.severity === "warning" &&
+        issue.path === `grades/${math.id}/remark`,
+    ),
+  );
 });
 test("P8 wrapped remark N one parser dispatch rejects three registered-label lines", () => {
   const f = fixture({ merged: false, remarks: ["미\n수", ""] }),
