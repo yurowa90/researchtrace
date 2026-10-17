@@ -185,7 +185,7 @@ test("P8-P1 two rows x two lines: verbatim newline transcription, one warning pe
   const parsed = reviewDataSchema.safeParse(r.data);
   assert.equal(parsed.success, true);
   for (const [subject, l] of Object.entries(lines))
-    assert.equal(row(parsed.data, subject).rawValues.remark, l.join("\n"));
+    assert.equal(row({ data: parsed.data }, subject).rawValues.remark, l.join("\n"));
   assert.equal(logs.includes(CANARY), false);
 });
 test("P8-P2 item strings kept exactly: no trim, no inserted spaces, single line allowed", () => {
