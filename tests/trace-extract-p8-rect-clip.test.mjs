@@ -2522,3 +2522,23 @@ test("candidate glyph path keeps source/native string correspondence", async () 
   await assert.rejects(candidateObserve(h), { message: ERROR });
   assert.equal(h.nativeCalls.filter((c) => c.kind === "fillText").length, 1);
 });
+test("candidate glyph path rejects a valid-receiver native clip ancestry mismatch", async () => {
+  const h = harness({
+    actions: new Map([
+      [
+        1,
+        (env) => {
+          env.context.save();
+          clipAction()(env);
+          env.context.restore();
+        },
+      ],
+      [8, glyphAction()],
+    ]),
+  });
+  await assert.rejects(candidateObserve(h), { message: ERROR });
+  assert.deepEqual(
+    h.nativeCalls.map((c) => c.kind),
+    ["save", "clip", "restore", "fillText"],
+  );
+});

@@ -87,6 +87,28 @@ export type GlyphInkDocument = {
   ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: (GlyphInk | PaintedGlyphInk)[] }>;
   dispose(): void;
 };
+/** Provisional finite device-coordinate measurement, never verified ink evidence. */
+export type GlyphCandidate = Omit<GlyphInk, "bbox"> & {
+  candidateBBox: GlyphInk["bbox"];
+};
+export type PaintedGlyphCandidate = Omit<PaintedGlyphInk, "paints"> & {
+  paints: { kind: "fill" | "stroke"; callOrdinal: number; candidateBBox: GlyphInk["bbox"] }[];
+};
+export type GlyphCandidateDocument = {
+  observeCandidatePage(input: PageInput & { supportedPaints: "fill-and-stroke" }): Promise<{
+    layoutCandidates: TextLayoutItem[];
+    glyphCandidates: PaintedGlyphCandidate[];
+  }>;
+  observeCandidatePage(input: PageInput & { supportedPaints?: undefined }): Promise<{
+    layoutCandidates: TextLayoutItem[];
+    glyphCandidates: GlyphCandidate[];
+  }>;
+  observeCandidatePage(input: PageInput): Promise<{
+    layoutCandidates: TextLayoutItem[];
+    glyphCandidates: (GlyphCandidate | PaintedGlyphCandidate)[];
+  }>;
+  dispose(): void;
+};
 type Binding = {
   object: Record<string, unknown>;
   name: string;
@@ -341,6 +363,39 @@ function textState(
  * resolveFont calls do not initiate or await PDF.js dependency loading.
  */
 export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocument {
+  return createGlyphDocumentCore(ownerDocument, false);
+}
+
+/** Separate admission entry: measurements here still require native raster validation. */
+export function createGlyphCandidateDocument(ownerDocument: Document): GlyphCandidateDocument {
+  const core = createGlyphDocumentCore(ownerDocument, true);
+  return {
+    async observeCandidatePage(input: PageInput) {
+      const result = await core.observePage(input);
+      const glyphCandidates = result.glyphs.map((glyph): GlyphCandidate | PaintedGlyphCandidate => {
+        if ("paints" in glyph) {
+          const { paints, ...source } = glyph;
+          return {
+            ...source,
+            paints: paints.map(({ bbox, ...paint }) => ({ ...paint, candidateBBox: bbox })),
+          };
+        }
+        const { bbox, ...source } = glyph;
+        return { ...source, candidateBBox: bbox };
+      });
+      return { layoutCandidates: result.layoutItems, glyphCandidates };
+    },
+    dispose() {
+      core.dispose();
+    },
+  } as GlyphCandidateDocument;
+}
+
+// Admission mode is lexical factory state, never a caller-controlled page option.
+function createGlyphDocumentCore(
+  ownerDocument: Document,
+  candidateOnly: boolean,
+): GlyphInkDocument {
   try {
     const fontSet = ownerDocument.fonts;
     const initialFaces = faces(fontSet);
@@ -932,9 +987,15 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 y0 = finite(d * (y - ascent - radius) + f);
               const dw = finite(a * finite(w + 2 * radius)),
                 dh = finite(d * finite(h + 2 * radius));
-              if (x0 < 0 || y0 < 0 || x0 + dw > width || y0 + dh > height) reject();
-              clipObserver?.assertInk(last, [x0, y0, dw, dh]);
-              bbox = [x0 / width, y0 / height, dw / width, dh / height];
+              if (candidateOnly) {
+                // Keep source/clip ancestry validation without certifying measured containment.
+                clipObserver?.assertInk(last, null);
+                bbox = [x0, y0, dw, dh];
+              } else {
+                if (x0 < 0 || y0 < 0 || x0 + dw > width || y0 + dh > height) reject();
+                clipObserver?.assertInk(last, [x0, y0, dw, dh]);
+                bbox = [x0 / width, y0 / height, dw / width, dh / height];
+              }
             }
             if (bbox === null) clipObserver?.assertInk(last, null);
             // Measurements must not change the evidence or native text state.
