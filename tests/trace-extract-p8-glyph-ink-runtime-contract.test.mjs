@@ -1,3 +1,4 @@
+import { syntheticFontRealm } from "./fixtures/record-extract/synthetic-font-face.mjs";
 // Runtime contract pretests; PDF.js-style fresh typed-array views and native canvas defaults.
 // Synthetic cmap/maxp bytes are not a loadable browser FontFace. No real browser is used.
 // Independent contract pretests: all text, font bytes and render flows are synthetic.
@@ -83,13 +84,8 @@ function harness(options = {}) {
     resetOrder = [];
   const fonts = new FaceSet(options.preexisting ?? []);
   const font = options.font ?? syntheticInkFont();
-  const face = {
-    family: font.loadedName,
-    status: "loaded",
-    style: "normal",
-    weight: "normal",
-    stretch: "normal",
-  };
+  const realm = options.realm ?? syntheticFontRealm();
+  let face;
   const controller = new AbortController();
   let paintReads = 0,
     cancelCount = 0,
@@ -128,6 +124,7 @@ function harness(options = {}) {
   };
   const methodNames = ["fillText", "measureText", "clip", "strokeText"];
   const ownerDocument = {
+    defaultView: realm.view,
     fonts,
     createElement(name) {
       assert.equal(name, "canvas");
@@ -234,8 +231,17 @@ function harness(options = {}) {
       options.onFactory?.({ controller, renderInput });
       if (options.factoryError) throw options.factoryError;
       const promise = Promise.resolve().then(async () => {
-        if (!options.omitFace) fonts.add(face);
-        options.onStart?.({ fonts, face, font, context: currentContext });
+        if (!options.omitFace) {
+          if (!face) {
+            const env = { view: realm.view, font, fonts };
+            face = options.makeFace
+              ? options.makeFace(env)
+              : new realm.view.FontFace(font.loadedName, font.data, {});
+            options.afterFace?.({ ...env, face });
+          }
+          fonts.add(face);
+        }
+        options.onStart?.({ fonts, face, font, view: realm.view, context: currentContext });
         const env = {
           ...renderInput,
           fonts,
@@ -271,10 +277,13 @@ function harness(options = {}) {
     },
   };
   return {
+    realm,
     ownerDocument,
     input,
     font,
-    face,
+    get face() {
+      return face;
+    },
     fonts,
     controller,
     contexts,

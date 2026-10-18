@@ -1,3 +1,4 @@
+import { syntheticFontRealm } from "./fixtures/record-extract/synthetic-font-face.mjs";
 // Synthetic contract pretests only. No browser, renderer, or private inputs.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -166,6 +167,14 @@ function harness(options = {}) {
     });
   const realmTarget = options.realm ?? { Path2D: NativePath },
     OriginalPath = realmTarget.Path2D;
+  if (!Object.hasOwn(realmTarget, "FontFace")) {
+    Object.defineProperty(
+      realmTarget,
+      "FontFace",
+      Object.getOwnPropertyDescriptor(syntheticFontRealm().view, "FontFace"),
+    );
+  }
+  let fontFace;
   const restoreFault = {
     installed: false,
     blocked: 0,
@@ -325,13 +334,8 @@ function harness(options = {}) {
       renderCount++;
       const promise = Promise.resolve()
         .then(async () => {
-          fonts.add({
-            family: font.loadedName,
-            status: "loaded",
-            style: "normal",
-            weight: "normal",
-            stretch: "normal",
-          });
+          fontFace ??= new realm.FontFace(font.loadedName, font.data, {});
+          fonts.add(fontFace);
           await options.beforeLoop?.();
           for (let order = 0; order < operators.fnArray.length; order++) {
             assert.equal(operationsFilter(order), true);

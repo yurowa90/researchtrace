@@ -1,3 +1,4 @@
+import { syntheticFontRealm } from "./fixtures/record-extract/synthetic-font-face.mjs";
 // Independent contract pretests: all text, font bytes and render flows are synthetic.
 // No PDF loader/browser is used here. Every product test imports its factory first.
 import test from "node:test";
@@ -82,13 +83,8 @@ function harness(options = {}) {
     resetOrder = [];
   const fonts = new FaceSet(options.preexisting ?? []);
   const font = options.font ?? syntheticInkFont();
-  const face = {
-    family: font.loadedName,
-    status: "loaded",
-    style: "normal",
-    weight: "normal",
-    stretch: "normal",
-  };
+  const realm = options.realm ?? syntheticFontRealm();
+  let face;
   const controller = new AbortController();
   let paintReads = 0,
     cancelCount = 0,
@@ -127,6 +123,7 @@ function harness(options = {}) {
   };
   const methodNames = ["fillText", "measureText", "clip", "strokeText"];
   const ownerDocument = {
+    defaultView: realm.view,
     fonts,
     createElement(name) {
       assert.equal(name, "canvas");
@@ -233,8 +230,17 @@ function harness(options = {}) {
       options.onFactory?.({ controller, renderInput });
       if (options.factoryError) throw options.factoryError;
       const promise = Promise.resolve().then(async () => {
-        if (!options.omitFace) fonts.add(face);
-        options.onStart?.({ fonts, face, font, context: currentContext });
+        if (!options.omitFace) {
+          if (!face) {
+            const env = { view: realm.view, font, fonts };
+            face = options.makeFace
+              ? options.makeFace(env)
+              : new realm.view.FontFace(font.loadedName, font.data, {});
+            options.afterFace?.({ ...env, face });
+          }
+          fonts.add(face);
+        }
+        options.onStart?.({ fonts, face, font, view: realm.view, context: currentContext });
         const env = {
           ...renderInput,
           fonts,
@@ -270,10 +276,13 @@ function harness(options = {}) {
     },
   };
   return {
+    realm,
     ownerDocument,
     input,
     font,
-    face,
+    get face() {
+      return face;
+    },
     fonts,
     controller,
     contexts,
@@ -1131,4 +1140,379 @@ test("P8 ink no-draw needs font evidence but never cmap coverage of undrawn whit
     font: syntheticInkFont({ data: new Uint8Array(12) }),
   });
   await rejected(create, invalid);
+});
+
+// S2 independent constructor-byte binding pretests. All inputs are synthetic.
+test("S2 same family and cmap but different constructor bytes reject", async () => {
+  const create = await factory();
+  const font = syntheticInkFont();
+  const before = font.data.slice();
+  const h = harness({
+    font,
+    makeFace({ view, font }) {
+      const wrong = new Uint8Array(font.data.length + 4);
+      wrong.set(font.data);
+      return new view.FontFace(font.loadedName, wrong, {});
+    },
+  });
+  await rejected(create, h);
+  assert.deepEqual(font.data, before);
+  assert.equal(h.realm.calls.length, 1);
+});
+
+test("S2 face constructed before observer but added later rejects", async () => {
+  const create = await factory();
+  const realm = syntheticFontRealm();
+  const font = syntheticInkFont();
+  const earlier = new realm.view.FontFace(font.loadedName, font.data, {});
+  await rejected(create, harness({ realm, font, makeFace: () => earlier }));
+});
+
+test("S2 captured constructor bypass rejects despite exact bytes", async () => {
+  const create = await factory();
+  const realm = syntheticFontRealm();
+  await rejected(
+    create,
+    harness({
+      realm,
+      makeFace({ font }) {
+        return new realm.NativeFontFace(font.loadedName, font.data, {});
+      },
+    }),
+  );
+});
+
+test("S2 later repair of wrong source cannot rewrite constructor snapshot", async () => {
+  const create = await factory();
+  await rejected(
+    create,
+    harness({
+      makeFace({ view, font }) {
+        const wrong = font.data.slice();
+        wrong[0] ^= 1;
+        const face = new view.FontFace(font.loadedName, wrong, {});
+        wrong.set(font.data);
+        return face;
+      },
+    }),
+  );
+});
+
+test("S2 later mutation of separate correct source preserves captured evidence", async () => {
+  const create = await factory();
+  const h = harness({
+    makeFace({ view, font }) {
+      const source = font.data.slice();
+      const face = new view.FontFace(font.loadedName, source, {});
+      source.fill(0);
+      return face;
+    },
+  });
+  assert.equal((await observe(create, h)).glyphs.length, 1);
+});
+
+for (const kind of ["array-buffer", "subarray", "data-view"]) {
+  test(`S2 exact byte range accepts ${kind}`, async () => {
+    const create = await factory();
+    const h = harness({
+      makeFace({ view, font }) {
+        let source;
+        if (kind === "array-buffer") source = font.data.slice().buffer;
+        else {
+          const backing = new Uint8Array(font.data.length + 16).fill(0xa5);
+          backing.set(font.data, 8);
+          source =
+            kind === "subarray"
+              ? backing.subarray(8, 8 + font.data.length)
+              : new DataView(backing.buffer, 8, font.data.length);
+        }
+        return new view.FontFace(font.loadedName, source, {});
+      },
+    });
+    assert.equal((await observe(create, h)).glyphs.length, 1);
+  });
+}
+
+for (const conversion of ["family", "descriptor", "descriptor-repair"]) {
+  test(`S2 native coercion ${conversion} is not trusted byte evidence`, async () => {
+    const create = await factory();
+    const h = harness({
+      makeFace({ view, font }) {
+        const source = font.data.slice();
+        if (conversion === "descriptor-repair") source[0] ^= 1;
+        const family =
+          conversion === "family"
+            ? {
+                toString() {
+                  source[0] ^= 1;
+                  return font.loadedName;
+                },
+              }
+            : font.loadedName;
+        const descriptors =
+          conversion === "family"
+            ? {}
+            : {
+                get style() {
+                  source[0] ^= 1;
+                  return "normal";
+                },
+              };
+        return new view.FontFace(family, source, descriptors);
+      },
+    });
+    await rejected(create, h);
+    assert.equal(h.realm.calls.length, 1, "native semantics still run once");
+  });
+}
+
+for (const sourceKind of ["url", "shared", "resizable", "detached"]) {
+  test(`S2 untrusted ${sourceKind} source cannot provide font evidence`, async () => {
+    const create = await factory();
+    const h = harness({
+      makeFace({ view, font }) {
+        let source;
+        if (sourceKind === "url") source = 'url("synthetic-only.woff")';
+        if (sourceKind === "shared") {
+          source = new Uint8Array(new SharedArrayBuffer(font.data.length));
+          source.set(font.data);
+        }
+        if (sourceKind === "resizable") {
+          const buffer = new ArrayBuffer(font.data.length, { maxByteLength: font.data.length + 4 });
+          source = new Uint8Array(buffer);
+          source.set(font.data);
+        }
+        if (sourceKind === "detached") {
+          const buffer = font.data.slice().buffer;
+          source = new Uint8Array(buffer);
+          structuredClone(buffer, { transfer: [buffer] });
+        }
+        return new view.FontFace(font.loadedName, source, {});
+      },
+    });
+    await rejected(create, h);
+    assert.equal(h.realm.calls.length, 1);
+  });
+}
+
+test("S2 missing realm and locked constructor fail closed", async () => {
+  const create = await factory();
+  const missing = harness();
+  delete missing.ownerDocument.defaultView;
+  assert.throws(() => create(missing.ownerDocument), { message: ERROR });
+  const locked = harness();
+  Object.defineProperty(locked.realm.view, "FontFace", {
+    value: locked.realm.NativeFontFace,
+    configurable: false,
+    writable: false,
+  });
+  const before = Object.getOwnPropertyDescriptor(locked.realm.view, "FontFace");
+  assert.throws(() => create(locked.ownerDocument), { message: ERROR });
+  assert.deepEqual(Object.getOwnPropertyDescriptor(locked.realm.view, "FontFace"), before);
+});
+
+test("S2 constructor preserves arguments, identity, subclass and native call error", async () => {
+  const create = await factory();
+  const h = harness();
+  const before = Object.getOwnPropertyDescriptor(h.realm.view, "FontFace");
+  const doc = create(h.ownerDocument);
+  try {
+    const Wrapped = h.realm.view.FontFace;
+    assert.notEqual(Wrapped, h.realm.NativeFontFace);
+    const source = syntheticInkFont().data;
+    const descriptors = { style: "normal" };
+    class Child extends Wrapped {}
+    const face = new Child("g_test_child", source, descriptors);
+    assert.equal(face instanceof Child, true);
+    assert.equal(face instanceof h.realm.NativeFontFace, true);
+    assert.equal(Object.getPrototypeOf(face), Child.prototype);
+    assert.equal(h.realm.calls.length, 1);
+    assert.equal(h.realm.calls[0].source, source);
+    assert.equal(h.realm.calls[0].descriptors, descriptors);
+    assert.equal(h.realm.calls[0].newTarget, Child);
+    assert.deepEqual(h.realm.calls[0].args, ["g_test_child", source, descriptors]);
+    assert.throws(() => Wrapped("g_test_call", source), TypeError);
+    assert.equal(h.realm.calls.length, 1);
+  } finally {
+    doc.dispose();
+  }
+  assert.deepEqual(Object.getOwnPropertyDescriptor(h.realm.view, "FontFace"), before);
+});
+
+test("S2 native constructor exception identity and single invocation survive wrapper", async () => {
+  const create = await factory();
+  const nativeError = new Error("synthetic-native-error");
+  const realm = syntheticFontRealm({ nativeError });
+  const h = harness({ realm });
+  const doc = create(h.ownerDocument);
+  try {
+    assert.throws(
+      () => new realm.view.FontFace("g_test_error", syntheticInkFont().data, {}),
+      (error) => error === nativeError,
+    );
+    assert.equal(realm.calls.length, 1);
+  } finally {
+    doc.dispose();
+  }
+});
+
+test("S2 same window lease is exclusive, first remains usable and dispose releases it", async () => {
+  const create = await factory();
+  const h = harness();
+  const before = Object.getOwnPropertyDescriptor(h.realm.view, "FontFace");
+  const first = create(h.ownerDocument);
+  const wrapped = h.realm.view.FontFace;
+  try {
+    assert.throws(() => create(h.ownerDocument), { message: ERROR });
+    assert.equal(h.realm.view.FontFace, wrapped);
+    assert.equal((await first.observePage(h.input)).glyphs.length, 1);
+  } finally {
+    first.dispose();
+  }
+  assert.deepEqual(Object.getOwnPropertyDescriptor(h.realm.view, "FontFace"), before);
+  first.dispose();
+  const next = create(h.ownerDocument);
+  next.dispose();
+});
+
+test("S2 separate windows have independent leases", async () => {
+  const create = await factory();
+  const left = harness(),
+    right = harness();
+  const a = create(left.ownerDocument),
+    b = create(right.ownerDocument);
+  try {
+    assert.equal((await a.observePage(left.input)).glyphs.length, 1);
+    a.dispose();
+    assert.equal((await b.observePage(right.input)).glyphs.length, 1);
+  } finally {
+    a.dispose();
+    b.dispose();
+  }
+});
+
+test("S2 foreign constructor replacement rejects without overwriting external change", async () => {
+  const create = await factory();
+  class ForeignFace {}
+  const h = harness({
+    onStart() {
+      Object.defineProperty(h.realm.view, "FontFace", {
+        value: ForeignFace,
+        configurable: true,
+        writable: true,
+      });
+    },
+  });
+  const doc = create(h.ownerDocument);
+  try {
+    await assert.rejects(doc.observePage(h.input), { message: ERROR });
+    assert.throws(() => doc.dispose(), { message: ERROR });
+    assert.equal(h.realm.view.FontFace, ForeignFace);
+    h.assertRestored();
+  } finally {
+    // Synthetic isolated realm: ensure a failing RED assertion still disposes.
+    try {
+      doc.dispose();
+    } catch {
+      /* expected restoration refusal */
+    }
+  }
+});
+
+test("S2 impossible restoration is surfaced and disposed document stays unusable", async () => {
+  const create = await factory();
+  const h = harness();
+  const doc = create(h.ownerDocument);
+  const wrapper = h.realm.view.FontFace;
+  Object.defineProperty(h.realm.view, "FontFace", {
+    value: wrapper,
+    configurable: false,
+    writable: false,
+  });
+  try {
+    assert.throws(() => doc.dispose(), { message: ERROR });
+    assert.equal(h.realm.view.FontFace, wrapper);
+    await assert.rejects(doc.observePage(h.input), { message: ERROR });
+  } finally {
+    try {
+      doc.dispose();
+    } catch {
+      /* isolated poisoned realm */
+    }
+  }
+});
+
+test("S2 disposal cancels pending render and restores constructor immediately", async () => {
+  const create = await factory();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const h = harness({
+    async flow() {
+      await gate;
+    },
+  });
+  const before = Object.getOwnPropertyDescriptor(h.realm.view, "FontFace");
+  const doc = create(h.ownerDocument);
+  const pending = doc.observePage(h.input);
+  const rejection = assert.rejects(pending, { message: ERROR });
+  await Promise.resolve();
+  doc.dispose();
+  assert.deepEqual(Object.getOwnPropertyDescriptor(h.realm.view, "FontFace"), before);
+  release();
+  await rejection;
+  assert.ok(h.cancelCount >= 1);
+  assert.equal(h.paintReads, 0);
+  h.assertRestored();
+  doc.dispose();
+});
+
+test("S2 coercion changes and repairs source between snapshots but remains untrusted", async () => {
+  const create = await factory();
+  let source,
+    before,
+    coercions = 0;
+  const h = harness({
+    makeFace({ view, font }) {
+      source = font.data.slice();
+      before = source.slice();
+      const family = {
+        toString() {
+          coercions++;
+          source[0] ^= 1;
+          return font.loadedName;
+        },
+      };
+      return new view.FontFace(family, source, {
+        get style() {
+          coercions++;
+          source.set(before);
+          return "normal";
+        },
+      });
+    },
+  });
+  await rejected(create, h);
+  assert.deepEqual(source, before, "pre/post comparison alone cannot establish consumption bytes");
+  assert.equal(coercions, 2, "instrumentation must not replay native coercions");
+  assert.equal(h.realm.calls.length, 1);
+});
+
+test("S2 accessor descriptor without mutation is native-preserved but untrusted", async () => {
+  const create = await factory();
+  let reads = 0;
+  const h = harness({
+    makeFace({ view, font }) {
+      return new view.FontFace(font.loadedName, font.data, {
+        get style() {
+          reads++;
+          return "normal";
+        },
+      });
+    },
+  });
+  await rejected(create, h);
+  assert.equal(reads, 1);
+  assert.equal(h.realm.calls.length, 1);
 });

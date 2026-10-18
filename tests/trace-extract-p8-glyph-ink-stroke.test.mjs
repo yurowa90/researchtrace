@@ -1,3 +1,4 @@
+import { syntheticFontRealm } from "./fixtures/record-extract/synthetic-font-face.mjs";
 // Independent stroke contract pretests. All glyphs, font bytes and calls are synthetic.
 // No browser/PDF renderer runs here; the fixed renderer must be checked separately.
 import test from "node:test";
@@ -122,13 +123,8 @@ function near(actual, expected) {
 function harness(options = {}) {
   const f = fixture(options.rows ?? rows(), options.viewport ?? viewport);
   const fonts = new Set();
-  const face = {
-    family: f.font.loadedName,
-    status: "loaded",
-    style: "normal",
-    weight: "normal",
-    stretch: "normal",
-  };
+  const realm = syntheticFontRealm();
+  let face;
   const controller = new AbortController();
   const nativeCalls = [],
     returns = [],
@@ -168,6 +164,7 @@ function harness(options = {}) {
     return TOKEN;
   }
   const ownerDocument = {
+    defaultView: realm.view,
     fonts,
     createElement(name) {
       assert.equal(name, "canvas");
@@ -264,6 +261,7 @@ function harness(options = {}) {
       assert.equal(canvas.getContext("2d"), context);
       const promise = Promise.resolve()
         .then(async () => {
+          face ??= new realm.view.FontFace(f.font.loadedName, f.font.data, {});
           fonts.add(face);
           let showIndex = 0;
           for (let order = 0; order < f.operators.fnArray.length; order++) {

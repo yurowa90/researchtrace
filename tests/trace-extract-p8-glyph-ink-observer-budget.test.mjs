@@ -1,3 +1,4 @@
+import { syntheticFontRealm } from "./fixtures/record-extract/synthetic-font-face.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGlyphInkDocument } from "../lib/trace/record-extract/glyph-ink-observer";
@@ -14,14 +15,10 @@ test("P8 ink repeated font selection does not repeat full-font comparisons", asy
   const fnArray = [OPS.beginText, ...Array(64).fill(OPS.setFont), OPS.endText];
   const argsArray = [null, ...Array.from({ length: 64 }, () => ["F", 10]), null];
   const fonts = new Set();
-  const face = {
-    family: font.loadedName,
-    status: "loaded",
-    style: "normal",
-    weight: "normal",
-    stretch: "normal",
-  };
+  const realm = syntheticFontRealm();
+  let face;
   const ownerDocument = {
+    defaultView: realm.view,
     fonts,
     createElement() {
       const canvas = { width: 0, height: 0, getContext: () => context };
@@ -56,6 +53,7 @@ test("P8 ink repeated font selection does not repeat full-font comparisons", asy
       render({ operationsFilter }) {
         return {
           promise: Promise.resolve().then(() => {
+            face ??= new realm.view.FontFace(font.loadedName, font.data, {});
             fonts.add(face);
             for (let i = 0; i < fnArray.length; i++) operationsFilter(i);
           }),

@@ -1,3 +1,4 @@
+import { syntheticFontRealm } from "./fixtures/record-extract/synthetic-font-face.mjs";
 // Closed-reader protocol pretests. All text is from the public synthetic corpus.
 // The fake PDF protocol supplies legacy operation bboxes, never observed-ink proof.
 // Real native ink, session completeness, mode-2 empty glyphs, and font provenance
@@ -135,7 +136,7 @@ function harness(options = {}) {
     return stages.get(name).promise;
   }
   const ownerDocument = {
-    defaultView: {},
+    defaultView: syntheticFontRealm().view,
     createElement(tag) {
       assert.equal(tag, "canvas");
       const canvas = { width: 300, height: 150, ownerDocument };
