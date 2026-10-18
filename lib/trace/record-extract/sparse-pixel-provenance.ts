@@ -72,10 +72,11 @@ function matches(a: Source, b: Source): boolean {
     a.kind === b.kind
   );
 }
-function packed(data: ArrayLike<number>, offset: number): number {
+function packed(data: ArrayLike<number>, offset: number, afterRead?: () => void): number {
   let value = 0;
   for (let c = 0; c < 4; c++) {
     const part = data[offset + c];
+    afterRead?.();
     if (!integer(part) || part > 255) reject();
     value += part * 2 ** (c * 8);
   }
@@ -139,6 +140,7 @@ export function createSparsePixelProvenance(input: {
     previous = row;
   }
   let state: "open" | "finished" | "failed" | "disposed" = "open";
+  let finishing = false;
   let readBytes = 0,
     memberships = 0,
     currentOriginMemberships = 0,
@@ -206,6 +208,7 @@ export function createSparsePixelProvenance(input: {
     push(packet: Packet): void {
       try {
         guard("open");
+        if (finishing) reject();
         if (!packet) reject();
         const joinedSource = source(packet.source);
         const boundaryContact = packet.boundaryContact;
@@ -351,8 +354,34 @@ export function createSparsePixelProvenance(input: {
         failed(error);
       }
     },
-    finish() {
+    finish(input?: { finalRGBA: ArrayLike<number> }) {
       try {
+        guard("open");
+        if (finishing) reject();
+        finishing = true;
+        if (cursor !== manifest.length) reject();
+        const finalFrameVerified = input !== undefined;
+        if (input !== undefined) {
+          if (!input || typeof input !== "object") reject();
+          // Read the caller property once. This compares supplied arithmetic
+          // bytes, not authenticated renderer evidence; no frame is retained.
+          const frame = input.finalRGBA;
+          guard("open");
+          const length = frame?.length;
+          guard("open");
+          charge("readBytes", count * 4);
+          if (!frame || length !== count * 4) reject();
+          // Borrowed full-D bytes participate in the logical working-buffer
+          // budget during comparison, though they are neither copied nor kept.
+          reserve(length);
+          try {
+            for (let pixel = 0; pixel < count; pixel++)
+              if (packed(frame, pixel * 4, () => guard("open")) !== (latest.get(pixel) ?? initial))
+                reject();
+          } finally {
+            if (state === "open") resident -= length;
+          }
+        }
         guard("open");
         if (cursor !== manifest.length) reject();
         state = "finished";
@@ -378,6 +407,10 @@ export function createSparsePixelProvenance(input: {
           }),
         );
         return Object.freeze({
+          get finalFrameVerified() {
+            checked();
+            return finalFrameVerified;
+          },
           get paints() {
             checked();
             return paints;
@@ -405,6 +438,8 @@ export function createSparsePixelProvenance(input: {
         });
       } catch (error) {
         return failed(error);
+      } finally {
+        finishing = false;
       }
     },
     dispose() {
