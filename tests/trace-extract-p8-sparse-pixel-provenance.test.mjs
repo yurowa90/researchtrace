@@ -546,3 +546,50 @@ test("membership accounting cannot trust length then custom iteration", () => {
     s.dispose();
   }
 });
+
+// Astra bridge pretests: a final full-domain comparison catches paint omitted by both passes.
+test("sparse final-frame comparison covers unchanged pixels and every RGBA channel", () => {
+  const f = fixture([{}]);
+  for (const offset of [0, 1, 2, 3, 19]) {
+    const stream = open(f);
+    for (const e of f.events) stream.push(packet(e));
+    const frame = f.events.at(-1).afterRGBA.slice();
+    frame[offset] ^= 1;
+    reject(() => stream.finish({ finalRGBA: frame }));
+    reject(() => stream.finish());
+    stream.dispose();
+  }
+});
+test("sparse final frame matches reconstruction and is revoked on dispose", () => {
+  const f = fixture([{}, { kind: "clear", color: Z, cleared: [1, 3] }]);
+  const stream = open(f);
+  for (const e of f.events) stream.push(packet(e));
+  const frame = f.events.at(-1).afterRGBA.slice();
+  const result = stream.finish({ finalRGBA: frame });
+  assert.equal(result.finalFrameVerified, true);
+  assert.equal(result.stats.readBytes, f.events.length * 2 * 8 + frame.length);
+  frame[0] ^= 1;
+  assert.equal(result.finalFrameVerified, true);
+  stream.dispose();
+  reject(() => result.finalFrameVerified);
+});
+test("sparse arithmetic-only finish does not claim final frame verification", () => {
+  const f = fixture([]), stream = open(f);
+  const result = stream.finish();
+  assert.equal(result.finalFrameVerified, false);
+  stream.dispose();
+});
+test("sparse final frame rejects incorrect lengths and invalid bytes", () => {
+  const f = fixture([]);
+  for (const frame of [[], [...f.initialRGBA, 0], f.initialRGBA.map((v, i) => i === 2 ? 256 : v)]) {
+    const stream = open(f);
+    reject(() => stream.finish({ finalRGBA: frame }));
+    stream.dispose();
+  }
+});
+test("sparse final frame charges full-domain read before accepting evidence", () => {
+  const f = fixture([]);
+  const stream = createSparsePixelProvenance({ ...f, limits: { ...limits, readBytes: 19 } });
+  assert.throws(() => stream.finish({ finalRGBA: f.initialRGBA }), /PDF_RASTER_LIMIT/);
+  stream.dispose();
+});
