@@ -88,14 +88,18 @@ async function finiteSupportBody() {
       c.globalAlpha = 0.5;
       const partial = lease.capture({ id: 41, ...call });
       c.restore();
+      c.save();
+      c.globalCompositeOperation = "copy";
+      const nonadditive = lease.capture({ id: 42, ...call });
+      c.restore();
       const oracle = fresh();
       oracle.clip(clip);
       oracle.fillRect(...call.args);
       const bytes = oracle.getImageData(0, 0, W, H).data;
       const expected = [];
       for (let i = 0; i < W * H; i++) if (bytes[4 * i + 3] === 255) expected.push(i);
-      const reference = observe([solid, partial, eraser]);
-      const partition = observe([solid, partial, eraser], "partition");
+      const reference = observe([solid, partial, eraser, nonadditive]);
+      const partition = observe([solid, partial, eraser, nonadditive], "partition");
       try {
         const eraseBytes = sentinel.getImageData(0, 0, W, H).data,
           cleared = [];
@@ -249,4 +253,8 @@ test("complete clear coverage uses the sentinel deficit not final opacity", () =
 test("partition preserves full source coverage sidebands", () => {
   assert.deepEqual(r.coverage.partition, r.coverage.reference);
   assert.notEqual(r.coverage.partition[0].opaque, null);
+});
+test("nonadditive alpha cannot certify a source-over opaque overwrite", () => {
+  assert.deepEqual(r.coverage.reference[3].opaque, []);
+  assert.deepEqual(r.coverage.partition[3].opaque, []);
 });
