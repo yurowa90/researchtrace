@@ -1,3 +1,5 @@
+P8 coverage 후속(2026-10-19): `5c6de65`는 실제 clipped scratch leaf의 alpha255/clear sentinel alpha0에서 완전 덮기·지우기 coverage를 관측한다. source-over 아닌 alpha는 opaque 증거로 쓰지 않는다. 총괄의 신규/인접 support Chromium28/28과 기존 별도 인접25/25를 구분한다. 실제 PDF의 private source ticket/native owner 연결과25건 정상 reader 결과 대조는 아직 남았다. [초안 PR #40](https://github.com/yurowa90/researchtrace/pull/40)이며 최종 Opus·최종CI 전 병합/배포하지 않는다.
+
 P8 픽셀 관측·출처 계산 체크포인트(2026-10-19): 별도 `codex/p8-pixel-observation`에서 유한 페이지 support와 bounded reference provenance를 구현했다. 총괄 로컬 Node2,931/2,931·픽셀 Chromium24/24·인접 Chromium25/25·전체 lint/types/format 통과다. 공개0.5Mpx/3,000paint 기준 partition은 독립 reference와 일치하며 약2.80초(기준9.19초)였다. 실제25건/269쪽은 원본 문자층29,104조각과 캐시 문자열/순서·좌표116,416개 일치까지 확인했으며 정상 reader/필드 결과 대조는 아니다. 실제 coverage/private source 결합·세 parser 경로·25건 전체 성적/출결/세특·공식Opus·최종CI는 남았다. 병합/배포하지 않는다. [완료 범위와 다음 연결](P8_PIXEL_OBSERVATION_PLAN.md).
 
 P8 제목 보완 제품 체크포인트: `7875690`의 원격 CI38799724813 SUCCESS를 확인했다(서버2,580·브라우저149 포함). 이후 문서는 도형·비고 선검토와 비공개 진단 집계를 기록한 것이며 P8 최종 완료/최신 문서 HEAD CI로 간주하지 않는다. 실제25건 정상 출력0·공식 Opus 최종 검토 미완료 상태는 유지한다.

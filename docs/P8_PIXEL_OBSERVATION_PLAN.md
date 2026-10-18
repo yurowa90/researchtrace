@@ -41,7 +41,9 @@ Astra가 별도 순수 계산 계약을 제안했고, 총괄이 overwrite 증명
 
 ## 다음 연결 순서와 미완료 게이트
 
-1. 실제 native call 단일 owner 안에서 source key와 capture ticket을 결합하고 clipped coverage/완전 overwrite·clear 증명을 관측한다. synthetic sideband를 실제 증거로 승격하지 않는다.
+`5c6de65` 후속에서 독립 native clipped leaf의 source alpha255와 clear sentinel alpha0을 읽어 두 coverage 배열을 발급하도록 보완했다. 총괄의 공개 원문 oracle3건 동작 RED(`a6db45f`) 뒤 신규/인접 support 테스트28/28이 통과했다. 반투명 alpha 및 nonadditive composite는 opaque overwrite 증거가 아니며, 기존 RGBA read를 재사용한다. 이는 scratch paint의 coverage 관측으로 실제 PDF의 source ticket 인증을 대체하지 않는다.
+
+1. 실제 native call 단일 owner 안에서 source key와 capture ticket을 결합하고 위 clipped coverage를 같은 paint의 private 증거에 연결한다. synthetic sideband나 clone DTO를 실제 증거로 승격하지 않는다.
 2. glyph/rect owner를 중복 wrapping하지 않고 capture→지원 픽셀 관측→검증 render의 trace를 연결한다. 취소 settlement와 private 증거 폐기, sparse streaming 예산을 검사한다.
 3. 빈 성적표·합계 빈칸·최종 보호 셀의 세 parser 경로에 등록 blank/해당 사선/지정 border의 한정 예외를 연결한다. 다른 hazard는 유지한다.
 4. 기존25건 정상 reader를 실행하고 성적·출결·세특 전체를 원문 기준과 대조한다. 기존 성적 기준752행 중727행은 표 캐시의 해당 쪽에 유일한 raw row가 있었고,6열 형식25행은 그 표 캐시만으로 원문 행 연결을 확정하지 못했다. 이25행을 별도 원문 대조 대상으로 유지하며 임의 매칭하거나 기준을 덮어쓰지 않았다. 이는 정상 reader 출력 검증이 아니다.
