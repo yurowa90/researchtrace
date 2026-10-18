@@ -630,3 +630,24 @@ test("sparse final frame cannot resurrect a stream disposed by a byte getter", (
   reject(() => stream.finish({ finalRGBA: frame }));
   reject(() => stream.finish());
 });
+test("sparse final frame rejects disposal from input and length accessors", () => {
+  for (const stage of ["input", "length"]) {
+    const f = fixture([]),
+      stream = open(f);
+    const frame = new Proxy(f.initialRGBA, {
+      get(target, key) {
+        if (stage === "length" && key === "length") stream.dispose();
+        return Reflect.get(target, key);
+      },
+    });
+    reject(() =>
+      stream.finish({
+        get finalRGBA() {
+          if (stage === "input") stream.dispose();
+          return frame;
+        },
+      }),
+    );
+    reject(() => stream.finish());
+  }
+});
