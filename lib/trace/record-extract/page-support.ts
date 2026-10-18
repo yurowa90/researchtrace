@@ -1,0 +1,497 @@
+/** Finite physical-page support. Nothing here certifies pixels outside the page. */
+type Method =
+  "fill" | "stroke" | "fillRect" | "strokeRect" | "clearRect" | "fillText" | "strokeText";
+type Matrix = [number, number, number, number, number, number];
+type Clip = { path: Path2D; rule: CanvasFillRule; matrix: Matrix };
+type State = {
+  matrix: Matrix;
+  properties: Record<string, string | number>;
+  dash: number[];
+  clips: Clip[];
+};
+declare const captureBrand: unique symbol;
+export type PageCapturedPaint = { readonly id: number; readonly [captureBrand]: true };
+type Capture = {
+  width: number;
+  height: number;
+  live: () => boolean;
+  method: Method;
+  args: unknown[];
+  state: State;
+};
+const captures = new WeakMap<PageCapturedPaint, Capture>();
+const ERROR = "PDF_PIXEL_INK_NOT_VERIFIED";
+const LIMIT = "PDF_RASTER_LIMIT";
+const PROPERTIES = [
+  "fillStyle",
+  "strokeStyle",
+  "globalAlpha",
+  "globalCompositeOperation",
+  "lineWidth",
+  "lineCap",
+  "lineJoin",
+  "miterLimit",
+  "lineDashOffset",
+  "font",
+  "textAlign",
+  "textBaseline",
+  "direction",
+  "fontKerning",
+  "fontStretch",
+  "fontVariantCaps",
+  "letterSpacing",
+  "wordSpacing",
+  "textRendering",
+  "shadowBlur",
+  "shadowColor",
+  "shadowOffsetX",
+  "shadowOffsetY",
+  "filter",
+  "imageSmoothingEnabled",
+  "imageSmoothingQuality",
+] as const;
+function fail(): never {
+  throw new Error(ERROR);
+}
+function dimensions(width: number, height: number): void {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1)
+    fail();
+  if (!Number.isSafeInteger(width * height * 4)) fail();
+  if (width > 16384 || height > 16384 || width * height > 32_000_000) throw new Error(LIMIT);
+}
+function matrix(context: CanvasRenderingContext2D): Matrix {
+  const m = context.getTransform();
+  const result: Matrix = [m.a, m.b, m.c, m.d, m.e, m.f];
+  if (!result.every(Number.isFinite)) fail();
+  return result;
+}
+function surface(width: number, height: number): CanvasRenderingContext2D {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) fail();
+  return context;
+}
+function release(context: CanvasRenderingContext2D): void {
+  context.canvas.width = context.canvas.height = 0;
+}
+
+/** Owns a scratch state context. capture() snapshots a call without executing it. */
+export function createPageCapture(input: { width: number; height: number }) {
+  dimensions(input.width, input.height);
+  const width = input.width,
+    height = input.height;
+  const context = surface(width, height);
+  let live = true;
+  let failed = false;
+  let clips: Clip[] = [];
+  const stack: Clip[][] = [];
+  const tokens = new Set<PageCapturedPaint>();
+  const originals = new Map<string, PropertyDescriptor | undefined>();
+  const methods = { save: context.save, restore: context.restore, clip: context.clip };
+  const check = () => {
+    if (!live || failed || context.canvas.width !== width || context.canvas.height !== height)
+      fail();
+  };
+  const wrap = (key: "save" | "restore" | "clip", value: (...args: unknown[]) => unknown) => {
+    originals.set(key, Object.getOwnPropertyDescriptor(context, key));
+    Object.defineProperty(context, key, { configurable: true, writable: true, value });
+  };
+  wrap("save", function (this: unknown, ...args: unknown[]) {
+    const result = Reflect.apply(methods.save, this, args);
+    try {
+      check();
+      if (this !== context) fail();
+      stack.push(clips.slice());
+    } catch {
+      failed = true;
+    }
+    return result;
+  });
+  wrap("restore", function (this: unknown, ...args: unknown[]) {
+    const result = Reflect.apply(methods.restore, this, args);
+    try {
+      check();
+      if (this !== context) fail();
+      if (stack.length) clips = stack.pop()!;
+    } catch {
+      failed = true;
+    }
+    return result;
+  });
+  wrap("clip", function (this: unknown, ...args: unknown[]) {
+    // Preserve native coercion, receiver checks, exception identity and return value.
+    const result = Reflect.apply(methods.clip, this, args);
+    try {
+      check();
+      // Never repeat user-defined rule coercion. Unsupported successful calls poison the mirror.
+      if (this !== context || args.length < 1 || args.length > 2 || !(args[0] instanceof Path2D))
+        fail();
+      const rule = args[1] === undefined ? "nonzero" : args[1];
+      if (rule !== "nonzero" && rule !== "evenodd") fail();
+      clips.push({ path: new Path2D(args[0]), rule, matrix: matrix(context) });
+    } catch {
+      failed = true;
+    }
+    return result;
+  });
+  return {
+    context,
+    capture(call: { id: number; method: Method; args: readonly unknown[] }): PageCapturedPaint {
+      check();
+      if (!Number.isSafeInteger(call.id) || call.id < 0 || !Array.isArray(call.args)) fail();
+      const args: unknown[] = [...call.args];
+      const method = call.method;
+      if (method === "fill" || method === "stroke") {
+        if (!(args[0] instanceof Path2D)) fail();
+        if (method === "stroke" ? args.length !== 1 : args.length < 1 || args.length > 2) fail();
+        if (args.length === 2 && args[1] !== "nonzero" && args[1] !== "evenodd") fail();
+        args[0] = new Path2D(args[0]);
+      } else if (["fillRect", "strokeRect", "clearRect"].includes(method)) {
+        if (args.length !== 4 || !args.every((v) => typeof v === "number" && Number.isFinite(v)))
+          fail();
+      } else if (method === "fillText" || method === "strokeText") {
+        if (
+          args.length < 3 ||
+          args.length > 4 ||
+          typeof args[0] !== "string" ||
+          !args.slice(1).every((v) => typeof v === "number" && Number.isFinite(v)) ||
+          (args.length === 4 && (args[3] as number) <= 0)
+        )
+          fail();
+      } else fail();
+      const properties: State["properties"] = {};
+      for (const key of PROPERTIES) {
+        const value: unknown = context[key];
+        if (value === undefined) continue;
+        if (typeof value === "boolean") {
+          properties[key] = Number(value);
+          continue;
+        }
+        // Gradients/patterns have mutable external state; never pretend to own them.
+        if (typeof value !== "string" && (typeof value !== "number" || !Number.isFinite(value)))
+          fail();
+        properties[key] = value;
+      }
+      const state: State = {
+        matrix: matrix(context),
+        properties,
+        dash: [...context.getLineDash()],
+        clips: clips.slice(),
+      };
+      const token = Object.freeze({ id: call.id }) as PageCapturedPaint;
+      captures.set(token, { width, height, live: () => live && !failed, method, args, state });
+      tokens.add(token);
+      return token;
+    },
+    dispose() {
+      if (!live) return;
+      live = false;
+      clips = [];
+      stack.length = 0;
+      for (const token of tokens) captures.delete(token);
+      tokens.clear();
+      for (const [key, before] of originals) {
+        if (before) Object.defineProperty(context, key, before);
+        else Reflect.deleteProperty(context, key);
+      }
+      release(context);
+    },
+  };
+}
+
+type Tile = { x: number; y: number; width: number; height: number };
+type Support = {
+  id: number;
+  support: readonly number[];
+  clipped: readonly number[];
+  clipLoss: number;
+  pageBoundaryContact: boolean;
+};
+/** Reference probes read all D. Partition probes read only parent-occupied tiles.
+ * Every raster remains full-size at the original origin, including every leaf. */
+export function observePageSupport(input: {
+  width: number;
+  height: number;
+  paints: readonly PageCapturedPaint[];
+  mode: "reference" | "partition";
+  limits: { readBytes: number; peakBytes: number };
+}) {
+  dimensions(input.width, input.height);
+  const { width, height } = input;
+  if (
+    !Array.isArray(input.paints) ||
+    input.paints.length > 100_000 ||
+    (input.mode !== "reference" && input.mode !== "partition")
+  )
+    fail();
+  if (
+    !input.limits ||
+    typeof input.limits !== "object" ||
+    Array.isArray(input.limits) ||
+    Reflect.ownKeys(input.limits).some((key) => key !== "readBytes" && key !== "peakBytes")
+  )
+    fail();
+  const { readBytes, peakBytes } = input.limits;
+  if (![readBytes, peakBytes].every((v) => Number.isSafeInteger(v) && v >= 0)) fail();
+  let reads = 0,
+    peak = 0,
+    resident = 0,
+    drawCalls = 0;
+  const reserve = (bytes: number) => {
+    if (bytes > peakBytes - resident) throw new Error(LIMIT);
+    resident += bytes;
+    peak = Math.max(peak, resident);
+  };
+  const unreserve = (bytes: number) => {
+    resident -= bytes;
+  };
+  const bytes = width * height * 4;
+  const all: Capture[] = [],
+    ids = new Set<number>();
+  for (const token of input.paints) {
+    const captured = captures.get(token);
+    if (
+      !captured ||
+      !captured.live() ||
+      captured.width !== width ||
+      captured.height !== height ||
+      ids.has(token.id)
+    )
+      fail();
+    ids.add(token.id);
+    all.push(captured);
+  }
+  const allocate = () => {
+    reserve(bytes);
+    try {
+      return surface(width, height);
+    } catch (error) {
+      unreserve(bytes);
+      throw error;
+    }
+  };
+  const free = (context: CanvasRenderingContext2D) => {
+    release(context);
+    unreserve(bytes);
+  };
+  const raster = (capture: Capture, clipped: boolean) => {
+    const context = allocate();
+    try {
+      if (capture.method === "clearRect") {
+        context.fillStyle = "#000";
+        drawCalls++;
+        context.fillRect(0, 0, width, height);
+      }
+      if (clipped)
+        for (const clip of capture.state.clips) {
+          context.setTransform(...clip.matrix);
+          context.clip(clip.path, clip.rule);
+        }
+      for (const [key, value] of Object.entries(capture.state.properties))
+        (context as unknown as Record<string, unknown>)[key] =
+          key === "imageSmoothingEnabled" ? !!value : value;
+      context.setLineDash(capture.state.dash);
+      context.setTransform(...capture.state.matrix);
+      drawCalls++;
+      Reflect.apply(context[capture.method], context, capture.args);
+      return context;
+    } catch (error) {
+      free(context);
+      throw error;
+    }
+  };
+  const read = (
+    context: CanvasRenderingContext2D,
+    tile: Tile,
+    erased: boolean,
+    visit: (index: number) => void,
+  ) => {
+    const size = tile.width * tile.height * 4;
+    if (size > readBytes - reads) throw new Error(LIMIT);
+    reads += size;
+    reserve(size);
+    try {
+      const data = context.getImageData(tile.x, tile.y, tile.width, tile.height).data;
+      for (let y = 0; y < tile.height; y++)
+        for (let x = 0; x < tile.width; x++) {
+          const alpha = data[(y * tile.width + x) * 4 + 3];
+          if (erased ? alpha < 255 : alpha > 0) visit((tile.y + y) * width + tile.x + x);
+        }
+    } finally {
+      unreserve(size);
+    }
+  };
+  const full: Tile[] = [{ x: 0, y: 0, width, height }];
+  const results = [all.map(() => [] as number[]), all.map(() => [] as number[])];
+  let retained = 0;
+  const store = (out: number[], index: number) => {
+    reserve(8);
+    retained += 8;
+    out.push(index);
+  };
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      const clipped = pass === 1;
+      if (input.mode === "reference") {
+        for (let i = 0; i < all.length; i++) {
+          const canvas = raster(all[i], clipped);
+          try {
+            read(canvas, full[0], all[i].method === "clearRect", (p) => store(results[pass][i], p));
+          } finally {
+            free(canvas);
+          }
+        }
+      } else {
+        const walk = (start: number, end: number, tiles: Tile[]) => {
+          if (start === end || tiles.length === 0) return;
+          if (end - start === 1) {
+            const canvas = raster(all[start], clipped);
+            try {
+              for (const tile of tiles)
+                read(canvas, tile, all[start].method === "clearRect", (p) =>
+                  store(results[pass][start], p),
+                );
+            } finally {
+              free(canvas);
+            }
+            results[pass][start].sort((a, b) => a - b);
+            return;
+          }
+          const parent = allocate();
+          const occupied = new Set<number>();
+          try {
+            // Union actual individual alpha, never union paint commands (which may erase).
+            for (let i = start; i < end; i++) {
+              const child = raster(all[i], clipped);
+              try {
+                if (all[i].method === "clearRect") {
+                  // Convert the opaque-sentinel deficit to positive support by native compositing.
+                  const mask = allocate();
+                  try {
+                    drawCalls++;
+                    mask.fillRect(0, 0, width, height);
+                    mask.globalCompositeOperation = "destination-out";
+                    drawCalls++;
+                    mask.drawImage(child.canvas, 0, 0);
+                    drawCalls++;
+                    parent.drawImage(mask.canvas, 0, 0);
+                  } finally {
+                    free(mask);
+                  }
+                } else {
+                  drawCalls++;
+                  parent.drawImage(child.canvas, 0, 0);
+                }
+              } finally {
+                free(child);
+              }
+            }
+            const columns = Math.ceil(width / 16);
+            for (const tile of tiles)
+              read(parent, tile, false, (p) => {
+                const key =
+                  Math.floor(Math.floor(p / width) / 16) * columns + Math.floor((p % width) / 16);
+                // Account both the occupied-key entry and its surviving tile record.
+                if (!occupied.has(key)) {
+                  reserve(64);
+                  occupied.add(key);
+                }
+              });
+            const next = [...occupied]
+              .sort((a, b) => a - b)
+              .map((key) => {
+                const x = (key % columns) * 16,
+                  y = Math.floor(key / columns) * 16;
+                return { x, y, width: Math.min(16, width - x), height: Math.min(16, height - y) };
+              });
+            // Release the parent bitmap before descending; only its tile mask survives.
+            free(parent);
+            const middle = start + Math.floor((end - start) / 2);
+            try {
+              walk(start, middle, next);
+              walk(middle, end, next);
+            } finally {
+              unreserve(occupied.size * 64);
+            }
+          } catch (error) {
+            if (parent.canvas.width) free(parent);
+            throw error;
+          }
+        };
+        walk(0, all.length, full);
+      }
+    }
+    let live = true;
+    const check = () => {
+      if (!live) fail();
+    };
+    let paints: readonly Support[] = Object.freeze(
+      input.paints.map((token, i) => {
+        const support = results[0][i],
+          clipped = results[1][i];
+        let kept = 0,
+          clipLoss = 0;
+        for (const pixel of support) {
+          while (kept < clipped.length && clipped[kept] < pixel) kept++;
+          if (clipped[kept] !== pixel) clipLoss++;
+        }
+        const pageBoundaryContact = support.some(
+          (pixel) =>
+            pixel < width ||
+            pixel >= width * (height - 1) ||
+            pixel % width === 0 ||
+            pixel % width === width - 1,
+        );
+        return Object.freeze({
+          id: token.id,
+          get support() {
+            check();
+            return support;
+          },
+          get clipped() {
+            check();
+            return clipped;
+          },
+          get clipLoss() {
+            check();
+            return clipLoss;
+          },
+          get pageBoundaryContact() {
+            check();
+            return pageBoundaryContact;
+          },
+        });
+      }),
+    );
+    const domain = Object.freeze({ width, height, outside: "unknown" as const });
+    for (const rows of results) for (const row of rows) Object.freeze(row);
+    return Object.freeze({
+      get domain() {
+        check();
+        return domain;
+      },
+      get paints() {
+        check();
+        return paints;
+      },
+      get stats() {
+        check();
+        return Object.freeze({ readBytes: reads, peakBytes: peak, drawCalls });
+      },
+      dispose() {
+        if (!live) return;
+        live = false;
+        // Drop all module-owned references; previously returned numeric snapshots are inert.
+        paints = [];
+        results.length = 0;
+        unreserve(retained);
+      },
+    });
+  } catch (error) {
+    results.length = 0;
+    if (error instanceof Error && error.message === LIMIT) throw error;
+    return fail();
+  }
+}
