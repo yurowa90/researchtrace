@@ -51,6 +51,13 @@ const METHODS = [
   "clip",
   "save",
   "restore",
+  "fill",
+  "stroke",
+  "fillRect",
+  "strokeRect",
+  "clearRect",
+  "drawImage",
+  "putImageData",
 ];
 const METRICS = {
   actualBoundingBoxLeft: 1,
@@ -200,6 +207,16 @@ function harness(options = {}) {
   const pathDescriptors = descriptors(OriginalPath.prototype, MUTATORS);
   const globalDescriptor = Object.getOwnPropertyDescriptor(realm, "Path2D");
   const proto = {
+    ...Object.fromEntries(
+      ["fill", "stroke", "fillRect", "strokeRect", "clearRect", "drawImage", "putImageData"].map(
+        (kind) => [
+          kind,
+          function (...args) {
+            return native(kind, this, args);
+          },
+        ],
+      ),
+    ),
     fillText(...args) {
       return native("fillText", this, args);
     },
@@ -2044,4 +2061,266 @@ test("restored geometry source owner cannot issue authorization", () => {
   assert.throws(() => verify("fill", [path]), { message: ERROR });
   assert.ok(g.failures > 0);
   g.h.assertRestored();
+});
+
+// Actual product geometry wrapper contract; no fake wrapper in the fixture.
+function geometryPageHarness(options = {}) {
+  const rows = options.rows ?? [...sourceClip(), geomRow(GEOM_OPS.fillStroke), ...textRows()];
+  const actions =
+    options.actions ??
+    new Map([
+      [1, clipAction()],
+      [
+        2,
+        ({ context, realm }) => {
+          const path = nativeRect(realm);
+          return [context.fill(path), context.stroke(path)];
+        },
+      ],
+      [rows.length - 1, glyphAction()],
+    ]);
+  const h = harness({ ...options, rows, actions });
+  h.input.OPS = GEOM_OPS;
+  h.input.supportedGeometry = "source-paths";
+  return h;
+}
+
+test("native geometry owner brackets source fillStroke exactly once", async () => {
+  const h = geometryPageHarness(),
+    events = [];
+  h.input.nativeHooks = {
+    beforeGeometry(e) {
+      events.push([
+        "before",
+        e,
+        h.nativeCalls.filter((c) => ["fill", "stroke"].includes(c.kind)).length,
+      ]);
+    },
+    afterGeometry(e, result) {
+      assert.equal(result, TOKEN);
+      events.push([
+        "after",
+        e,
+        h.nativeCalls.filter((c) => ["fill", "stroke"].includes(c.kind)).length,
+      ]);
+    },
+  };
+  await observe(h);
+  assert.equal(events.length, 4);
+  assert.deepEqual(
+    events.map(([phase, e, count]) => [phase, e.method, count]),
+    [
+      ["before", "fill", 0],
+      ["after", "fill", 1],
+      ["before", "stroke", 1],
+      ["after", "stroke", 2],
+    ],
+  );
+  for (let i = 0; i < 2; i++) {
+    const before = events[2 * i][1],
+      after = events[2 * i + 1][1],
+      native = h.nativeCalls.filter((c) => ["fill", "stroke"].includes(c.kind))[i];
+    assert.equal(before, after);
+    assert.equal(Object.isFrozen(before), true);
+    assert.equal(Object.isFrozen(before.source), true);
+    assert.equal(Object.isFrozen(before.args), true);
+    assert.equal(before.context, h.contexts[0]);
+    assert.deepEqual(before.source, {
+      operatorOrder: 2,
+      callOrdinal: i,
+      kind: i === 0 ? "geometry-fill" : "geometry-stroke",
+    });
+    assert.notEqual(before.args, native.args);
+    assert.deepEqual(before.args, native.args);
+  }
+  assert.deepEqual(h.returns[1], [TOKEN, TOKEN]);
+  h.assertRestored();
+});
+
+test("geometry source rejection preserves one native call and issues no event", async () => {
+  for (const scenario of ["path", "rule", "matrix"]) {
+    const rows = [...sourceClip(), geomRow(), ...textRows()],
+      h = geometryPageHarness({
+        rows,
+        actions: new Map([
+          [1, clipAction()],
+          [
+            2,
+            ({ context, realm }) => {
+              const path = nativeRect(
+                realm,
+                scenario === "path"
+                  ? [
+                      [10, 10],
+                      [90, 90],
+                      [90, 10],
+                      [10, 90],
+                    ]
+                  : undefined,
+              );
+              if (scenario === "matrix") context.ctm = [1, 0, 0, -1, 1, 100];
+              return scenario === "rule" ? context.fill(path, "evenodd") : context.fill(path);
+            },
+          ],
+          [rows.length - 1, glyphAction()],
+        ]),
+      });
+    let events = 0;
+    h.input.nativeHooks = {
+      beforeGeometry() {
+        events++;
+      },
+      afterGeometry() {
+        events++;
+      },
+    };
+    await assert.rejects(observe(h), { message: ERROR });
+    assert.equal(events, 0);
+    assert.equal(h.nativeCalls.filter((c) => c.kind === "fill").length, 1);
+    assert.equal(h.returns[1], TOKEN);
+    h.assertRestored();
+  }
+});
+
+test("geometry callback failure preserves native result and suppresses after admission", async () => {
+  for (const failing of ["beforeGeometry", "afterGeometry"]) {
+    const h = geometryPageHarness(),
+      events = [];
+    h.input.nativeHooks = {
+      beforeGeometry() {
+        events.push("before");
+        if (failing === "beforeGeometry") throw new Error("SYNTHETIC_GEOMETRY_BEFORE_FAILURE");
+      },
+      afterGeometry() {
+        events.push("after");
+        if (failing === "afterGeometry") throw new Error("SYNTHETIC_GEOMETRY_AFTER_FAILURE");
+      },
+    };
+    await assert.rejects(observe(h), { message: ERROR });
+    assert.deepEqual(events, failing === "beforeGeometry" ? ["before"] : ["before", "after"]);
+    assert.deepEqual(h.returns[1], [TOKEN, TOKEN]);
+    assert.deepEqual(
+      h.nativeCalls.filter((c) => ["fill", "stroke"].includes(c.kind)).map((c) => c.kind),
+      ["fill", "stroke"],
+    );
+    h.assertRestored();
+  }
+});
+
+test("native geometry throw keeps object identity even with failing before hook", async () => {
+  for (const hookFails of [false, true]) {
+    const nativeError = Object.freeze({ syntheticGeometryNativeError: true }),
+      h = geometryPageHarness({ throwKind: "fill", nativeError });
+    let before = 0,
+      after = 0;
+    h.input.nativeHooks = {
+      beforeGeometry() {
+        before++;
+        if (hookFails) throw new Error("SYNTHETIC_GEOMETRY_BEFORE_FAILURE");
+      },
+      afterGeometry() {
+        after++;
+      },
+    };
+    await assert.rejects(observe(h), { message: ERROR });
+    assert.equal(before, 1);
+    assert.equal(after, 0);
+    assert.equal(h.caught[0], nativeError);
+    assert.equal(h.nativeCalls.filter((c) => c.kind === "fill").length, 1);
+    h.assertRestored();
+  }
+});
+
+test("geometry preamble is a separate full canvas initialization observation", async () => {
+  for (const scenario of ["full", "partial", "receiver", "state", "duplicate"]) {
+    let h,
+      preambleReturns = [];
+    h = geometryPageHarness({
+      beforeLoop() {
+        const c = h.contexts[0],
+          old = [...c.ctm],
+          oldColor = c.fillStyle;
+        c.ctm = [1, 0, 0, 1, 0, 0];
+        c.fillStyle = "#ffffff";
+        if (scenario === "state") c.globalAlpha = 0.5;
+        const target = scenario === "receiver" ? Object.create(c) : c;
+        preambleReturns.push(
+          Reflect.apply(c.fillRect, target, [0, 0, scenario === "partial" ? 50 : 100, 100]),
+        );
+        if (scenario === "duplicate") preambleReturns.push(c.fillRect(0, 0, 100, 100));
+        c.ctm = old;
+        c.fillStyle = oldColor;
+        c.globalAlpha = 1;
+      },
+    });
+    const seen = [];
+    h.input.nativeHooks = {
+      beforeGeometry(e) {
+        if (e.source === null) seen.push(["before", e]);
+      },
+      afterGeometry(e, result) {
+        if (e.source === null) {
+          seen.push(["after", e]);
+          assert.equal(result, TOKEN);
+        }
+      },
+    };
+    if (scenario === "full") {
+      await observe(h);
+      assert.equal(seen.length, 2);
+      assert.equal(seen[0][1], seen[1][1]);
+      assert.equal(seen[0][1].method, "fillRect");
+      assert.deepEqual(seen[0][1].args, [0, 0, 100, 100]);
+      assert.equal(Object.hasOwn(seen[0][1], "paintId"), false);
+    } else {
+      await assert.rejects(observe(h), { message: ERROR });
+      assert.equal(seen.length, scenario === "duplicate" ? 2 : 0);
+    }
+    assert.deepEqual(preambleReturns, scenario === "duplicate" ? [TOKEN, TOKEN] : [TOKEN]);
+    assert.equal(
+      h.nativeCalls.filter((c) => c.kind === "fillRect").length,
+      scenario === "duplicate" ? 2 : 1,
+    );
+    h.assertRestored();
+  }
+});
+
+test("content rect clear and image cannot take preamble source identity", async () => {
+  for (const method of ["fillRect", "strokeRect", "clearRect", "drawImage", "putImageData"]) {
+    const rows = [...sourceClip(), geomRow(), ...textRows()],
+      h = geometryPageHarness({
+        rows,
+        actions: new Map([
+          [1, clipAction()],
+          [2, ({ context }) => context[method](0, 0, 10, 10)],
+          [rows.length - 1, glyphAction()],
+        ]),
+      });
+    let events = 0;
+    h.input.nativeHooks = {
+      beforeGeometry() {
+        events++;
+      },
+      afterGeometry() {
+        events++;
+      },
+    };
+    await assert.rejects(observe(h), { message: ERROR });
+    assert.equal(events, 0);
+    assert.equal(h.nativeCalls.filter((c) => c.kind === method).length, 1);
+    assert.equal(h.returns[1], TOKEN);
+    h.assertRestored();
+  }
+  const rows = [geomRow(), ...textRows()],
+    h = geometryPageHarness({
+      rows,
+      actions: new Map([
+        [0, ({ context, realm }) => context.fill(nativeRect(realm))],
+        [rows.length - 1, glyphAction()],
+      ]),
+    });
+  delete h.input.supportedClips;
+  await assert.rejects(observe(h), { message: ERROR });
+  assert.equal(h.renderCount, 0);
+  h.assertRestored();
 });
