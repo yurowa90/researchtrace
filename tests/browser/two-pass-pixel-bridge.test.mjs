@@ -39,7 +39,10 @@ for (const [fault, pdfName] of [
   "abort-between",
 ]
   .map((fault) => [fault, "synthetic-glyph-clamp.pdf"])
-  .concat([["none", "synthetic-native-2022.pdf"]])) {
+  .concat([
+    ["none", "synthetic-native-2022.pdf"],
+    ["none", "synthetic-image-scaled.pdf"],
+  ])) {
   test(`two-pass pixel bridge observes real public PDF (${pdfName}; ${fault})`, async () => {
     const page = await browser.newPage();
     try {
@@ -126,6 +129,15 @@ for (const [fault, pdfName] of [
                 supportedPaints: "fill-and-stroke",
                 supportedClips: "rectangular-end-path",
                 supportedGeometry: "source-paths",
+                ...(pdfName === "synthetic-image-scaled.pdf"
+                  ? {
+                      supportedImages: "bitmap-xobject",
+                      resolveImage: (id) =>
+                        id.startsWith("g_")
+                          ? sourcePage.commonObjs.get(id)
+                          : sourcePage.objs.get(id),
+                    }
+                  : {}),
                 operators: source,
                 viewport,
                 OPS: pdfjs.OPS,
@@ -218,7 +230,11 @@ for (const [fault, pdfName] of [
         assert.equal(out.summary.passes, 2);
         assert.equal(out.summary.verified, true);
         assert.ok(out.summary.paintCount > 0);
-        assert.ok(out.summary.glyphs > 0);
+        assert.ok(
+          pdfName === "synthetic-image-scaled.pdf"
+            ? out.summary.glyphs === 0
+            : out.summary.glyphs > 0,
+        );
         assert.equal(out.revoked, true);
       } else {
         assert.equal(out.accepted, false, JSON.stringify(out));
