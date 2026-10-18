@@ -1,3 +1,5 @@
+P8 FontFace 후속 `c195fc0`: 총괄이 학교 UI9/9를 추가 확인했다(가상native4·검수저장/복원·2015 재확인·읽기 재열기·비고2). 기존 대상Chromium25와 별도이며 전체E2E/실자료 검증이 아니다. 레거시·Google학교·D1 세 빌드 모드와 학교산출물 검사도 로컬 통과했다. 부모 `bd2bed9`·main은 동결했고 공식Opus/최종원격CI·픽셀계약·25건정상대조 전 병합/배포하지 않는다. [추가 검증](P8_FONTFACE_BINDING_PLAN.md).
+
 P8 한도 대기 중 독립 FontFace 보완: 부모 `bd2bed9`에서 `codex/p8-fontface-byte-binding`을 분리했다. 실제 생성 source bytes 불일치를 Chromium RED로 재현하고 constructor identity/family/bytes·realm lease·예산·복원을 연결했다. 총괄 Node2,894·실제 로컬Chromium25 및 정적 검사·학교빌드/산출물 통과다. 공식 Opus는 주간100%로 아직 추가 호출하지 않았고 크레딧은OFF다. 부모픽셀계약·25건정상대조·공식Opus·최종CI는 미완료이며 병합·배포하지 않는다. [범위와 증거](P8_FONTFACE_BINDING_PLAN.md).
 
 P8 픽셀 설계 검토 반환: 공식 Opus5.5는 실제 픽셀 관측·재생 비교·투명 probe 설계와 선 테스트를 제안했으며 전체 P8 통과 판정은 아니다. 총괄·Astra 점검에서 동일색 테두리/사선 검증, 배경 ROI 예산, wrapper 합성, clearRect 및 hint 밖 support 누락 계약의 모순을 확인해 보완 중이다. 선 테스트 `6e0d955`는 모듈 미구현으로 초기화 RED다. 기하 후보 `89ff2c7`은 총괄 Node63/63·typecheck·대상lint 통과했지만 파서 미연결이며 raster 증거가 아니다. 실제25건 정상 원문 대조·최종 Opus·최종 HEAD CI 전 병합하지 않고 배포하지 않는다. [설계 반례와 보완 조건](P8_RASTER_COUNTEREXAMPLES.md).
