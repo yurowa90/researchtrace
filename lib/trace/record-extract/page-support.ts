@@ -311,6 +311,8 @@ type Support = {
   clipped: readonly number[];
   clipLoss: number;
   pageBoundaryContact: boolean;
+  opaqueOverwritePixels: readonly number[];
+  fullyClearedPixels: readonly number[];
 };
 /** Reference probes read all D. Partition probes read only parent-occupied tiles.
  * Every raster remains full-size at the original origin, including every leaf. */
@@ -447,7 +449,7 @@ export function observePageSupport(input: {
     context: CanvasRenderingContext2D,
     tile: Tile,
     erased: boolean,
-    visit: (index: number) => void,
+    visit: (index: number, alpha: number) => void,
   ) => {
     const size = tile.width * tile.height * 4;
     if (size > readBytes - reads) throw new Error(LIMIT);
@@ -458,19 +460,36 @@ export function observePageSupport(input: {
       for (let y = 0; y < tile.height; y++)
         for (let x = 0; x < tile.width; x++) {
           const alpha = data[(y * tile.width + x) * 4 + 3];
-          if (erased ? alpha < 255 : alpha > 0) visit((tile.y + y) * width + tile.x + x);
+          if (erased ? alpha < 255 : alpha > 0) visit((tile.y + y) * width + tile.x + x, alpha);
         }
     } finally {
       unreserve(size);
     }
   };
   const full: Tile[] = [{ x: 0, y: 0, width, height }];
-  const results = [all.map(() => [] as number[]), all.map(() => [] as number[])];
+  // Extra owned sidebands come only from the independent clipped leaf raster.
+  // Numeric DTO ownership is not authenticated glyph/source identity.
+  const results = Array.from({ length: 4 }, () => all.map(() => [] as number[]));
   let retained = 0;
   const store = (out: number[], index: number) => {
     reserve(8);
     retained += 8;
     out.push(index);
+  };
+  const recordLeaf = (pass: number, index: number, pixel: number, alpha: number) => {
+    store(results[pass][index], pixel);
+    if (pass !== 1) return;
+    const capture = all[index];
+    if (capture.method === "clearRect") {
+      // The leaf starts opaque: alpha zero proves complete native clearing.
+      if (alpha === 0) store(results[3][index], pixel);
+    } else if (
+      capture.state.properties.globalCompositeOperation === "source-over" &&
+      alpha === 255
+    ) {
+      // Transparent-background source alpha, never the final page alpha.
+      store(results[2][index], pixel);
+    }
   };
   try {
     for (let pass = 0; pass < 2; pass++) {
@@ -479,7 +498,9 @@ export function observePageSupport(input: {
         for (let i = 0; i < all.length; i++) {
           const canvas = raster(all[i], clipped);
           try {
-            read(canvas, full[0], all[i].method === "clearRect", (p) => store(results[pass][i], p));
+            read(canvas, full[0], all[i].method === "clearRect", (p, alpha) =>
+              recordLeaf(pass, i, p, alpha),
+            );
           } finally {
             free(canvas);
           }
@@ -491,13 +512,17 @@ export function observePageSupport(input: {
             const canvas = raster(all[start], clipped);
             try {
               for (const tile of tiles)
-                read(canvas, tile, all[start].method === "clearRect", (p) =>
-                  store(results[pass][start], p),
+                read(canvas, tile, all[start].method === "clearRect", (p, alpha) =>
+                  recordLeaf(pass, start, p, alpha),
                 );
             } finally {
               free(canvas);
             }
             results[pass][start].sort((a, b) => a - b);
+            if (clipped) {
+              results[2][start].sort((a, b) => a - b);
+              results[3][start].sort((a, b) => a - b);
+            }
             return;
           }
           const parent = allocate();
@@ -607,6 +632,14 @@ export function observePageSupport(input: {
           get pageBoundaryContact() {
             check();
             return pageBoundaryContact;
+          },
+          get opaqueOverwritePixels() {
+            check();
+            return results[2][i];
+          },
+          get fullyClearedPixels() {
+            check();
+            return results[3][i];
           },
         });
       }),
