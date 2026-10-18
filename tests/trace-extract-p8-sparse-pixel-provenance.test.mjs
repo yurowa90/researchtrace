@@ -495,3 +495,54 @@ test("3000 sparse events do not inherit full frame reference limits", () => {
     s.dispose();
   }
 });
+test("copied text source cannot become clear through a second kind getter read", () => {
+  const key = source(0),
+    s = stream([key], { width: 1 });
+  let reads = 0;
+  const changing = { ...key };
+  Object.defineProperty(changing, "kind", {
+    enumerable: true,
+    get() {
+      return ++reads === 1 ? "text-fill" : "clear";
+    },
+  });
+  try {
+    reject(() => s.push(event(changing, { after: Z, cleared: [0] })));
+  } finally {
+    s.dispose();
+  }
+});
+test("membership accounting cannot trust length then custom iteration", () => {
+  const width = 8,
+    key = source(0, "clear"),
+    s = stream([key], { width, limits: { memberships: 3, originVisits: 0 } });
+  const expanding = () => {
+    const list = [0];
+    Object.defineProperty(list, Symbol.iterator, {
+      value: function* () {
+        for (let p = 0; p < width; p++) yield p;
+      },
+    });
+    return list;
+  };
+  try {
+    const e = event(key, {
+      tiles: [
+        {
+          x: 0,
+          y: 0,
+          width,
+          height: 1,
+          beforeRGBA: new Uint8ClampedArray(width * 4).fill(255),
+          afterRGBA: new Uint8ClampedArray(width * 4),
+        },
+      ],
+    });
+    e.support = expanding();
+    e.clipped = expanding();
+    e.fullyClearedPixels = expanding();
+    assert.throws(() => s.push(e), /PDF_(?:PIXEL_PROVENANCE_NOT_VERIFIED|RASTER_LIMIT)/);
+  } finally {
+    s.dispose();
+  }
+});
