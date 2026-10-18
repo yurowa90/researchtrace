@@ -574,14 +574,19 @@ test("sparse final frame matches reconstruction and is revoked on dispose", () =
   reject(() => result.finalFrameVerified);
 });
 test("sparse arithmetic-only finish does not claim final frame verification", () => {
-  const f = fixture([]), stream = open(f);
+  const f = fixture([]),
+    stream = open(f);
   const result = stream.finish();
   assert.equal(result.finalFrameVerified, false);
   stream.dispose();
 });
 test("sparse final frame rejects incorrect lengths and invalid bytes", () => {
   const f = fixture([]);
-  for (const frame of [[], [...f.initialRGBA, 0], f.initialRGBA.map((v, i) => i === 2 ? 256 : v)]) {
+  for (const frame of [
+    [],
+    [...f.initialRGBA, 0],
+    f.initialRGBA.map((v, i) => (i === 2 ? 256 : v)),
+  ]) {
     const stream = open(f);
     reject(() => stream.finish({ finalRGBA: frame }));
     stream.dispose();
@@ -591,5 +596,23 @@ test("sparse final frame charges full-domain read before accepting evidence", ()
   const f = fixture([]);
   const stream = createSparsePixelProvenance({ ...f, limits: { ...limits, readBytes: 19 } });
   assert.throws(() => stream.finish({ finalRGBA: f.initialRGBA }), /PDF_RASTER_LIMIT/);
+  stream.dispose();
+});
+test("sparse final frame counts borrowed frame in peak and snapshots accessor once", () => {
+  const f = fixture([]);
+  const limited = createSparsePixelProvenance({ ...f, limits: { ...limits, peakBytes: 23 } });
+  assert.throws(() => limited.finish({ finalRGBA: f.initialRGBA }), /PDF_RASTER_LIMIT/);
+  limited.dispose();
+  const stream = open(f);
+  let reads = 0;
+  const result = stream.finish({
+    get finalRGBA() {
+      reads++;
+      return f.initialRGBA;
+    },
+  });
+  assert.equal(reads, 1);
+  assert.equal(result.finalFrameVerified, true);
+  assert.equal(result.stats.peakBytes, 24);
   stream.dispose();
 });
