@@ -1575,3 +1575,27 @@ for (const [label, decorate] of [
     assert.equal(h.realm.calls.length, 1);
   });
 }
+
+test("S2 constructor-only byte budget admits its exact boundary and refuses overflow", async () => {
+  const create = await factory();
+  const font = syntheticInkFont();
+  const source = new Uint8Array(4 * 1024 * 1024);
+  source.set(font.data);
+  font.data = source;
+  const created = [];
+  const h = harness({ font, makeFace: () => created[0] });
+  const doc = create(h.ownerDocument);
+  try {
+    for (let i = 0; i < 8; i++) {
+      created.push(new h.realm.view.FontFace(i ? "g_byte_only_" + i : font.loadedName, source, {}));
+    }
+    assert.equal(h.realm.calls.length, 8);
+    assert.equal((await doc.observePage(h.input)).glyphs.length, 1);
+    created.push(new h.realm.view.FontFace("g_byte_only_overflow", source, {}));
+    assert.equal(h.realm.calls.length, 9, "overflow still executes native constructor once");
+    await assert.rejects(doc.observePage(h.input), { message: ERROR });
+    assert.equal(created.length, 9, "all synthetic faces remain alive through the boundary test");
+  } finally {
+    doc.dispose();
+  }
+});
