@@ -32,6 +32,7 @@ after(async () => {
 
 for (const scenario of [
   "normal",
+  "restored-alpha",
   "changed-pixel",
   "wrong-rounding",
   "source-disposed",
@@ -67,6 +68,25 @@ for (const scenario of [
             ["public-image", W, H],
           ],
         };
+        if (scenario === "restored-alpha") {
+          source.fnArray = [
+            OPS.save,
+            OPS.setGState,
+            OPS.restore,
+            OPS.transform,
+            OPS.paintImageXObject,
+            OPS.setGState,
+          ];
+          source.argsArray = [
+            null,
+            [[["ca", 0]]],
+            null,
+            [16, 0, 0, 16, 2.49, 2.51],
+            ["public-image", W, H],
+            [[["ca", 0]]],
+          ];
+        }
+        const imageIndex = source.fnArray.findIndex((op) => op === OPS.paintImageXObject);
         const viewport = { width: 64, height: 64, transform: [1, 0, 0, -1, 0, 64] };
         const controller = new AbortController();
         const original = document.createElement("canvas");
@@ -114,8 +134,7 @@ for (const scenario of [
           revoked = false;
         try {
           I.beginImagePass(authority, ctx, source, OPS, viewport);
-          I.beforeImageOperation(authority, 0);
-          I.beforeImageOperation(authority, 1);
+          for (let i = 0; i <= imageIndex; i++) I.beforeImageOperation(authority, i);
           if (scenario === "changed-pixel") {
             const d = sc.getImageData(0, 0, 32, 32);
             d.data[0] ^= 1;
@@ -135,9 +154,12 @@ for (const scenario of [
               duplicateRejected = true;
             }
           }
+          for (let i = imageIndex + 1; i < source.fnArray.length; i++)
+            I.beforeImageOperation(authority, i);
           I.finishImagePass(authority);
           if (
             scenario === "normal" ||
+            scenario === "restored-alpha" ||
             scenario === "source-disposed" ||
             scenario === "resource-change"
           ) {
@@ -161,8 +183,7 @@ for (const scenario of [
               .getContext("2d", { willReadFrequently: true })
               .drawImage(replacementBitmap, 0, 0, W, H, 0, 0, 32, 32);
             I.beginImagePass(authority, ctx, source, OPS, viewport);
-            I.beforeImageOperation(authority, 0);
-            I.beforeImageOperation(authority, 1);
+            for (let i = 0; i <= imageIndex; i++) I.beforeImageOperation(authority, i);
             token = I.authorizeImageDraw(authority, ctx, [
               secondScaled,
               0,
@@ -174,6 +195,8 @@ for (const scenario of [
               16,
               16,
             ]).ticket;
+            for (let i = imageIndex + 1; i < source.fnArray.length; i++)
+              I.beforeImageOperation(authority, i);
             I.finishImagePass(authority);
             replacementBitmap.close();
             if (!I.sameImageResources(first, token)) throw Error("RESOURCE_COMPARISON_FAILED");
@@ -193,7 +216,11 @@ for (const scenario of [
         }
         return { caught, duplicateRejected, revoked };
       }, scenario);
-      if (scenario === "normal" || scenario === "source-disposed") {
+      if (
+        scenario === "normal" ||
+        scenario === "restored-alpha" ||
+        scenario === "source-disposed"
+      ) {
         assert.equal(out.caught, false);
         assert.equal(out.revoked, true);
       } else {
