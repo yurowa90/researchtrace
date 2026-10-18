@@ -1,4 +1,6 @@
 /** Finite physical-page support. Nothing here certifies pixels outside the page. */
+const ERROR = "PDF_PIXEL_INK_NOT_VERIFIED";
+const LIMIT = "PDF_RASTER_LIMIT";
 type Method =
   "fill" | "stroke" | "fillRect" | "strokeRect" | "clearRect" | "fillText" | "strokeText";
 type Matrix = [number, number, number, number, number, number];
@@ -12,6 +14,7 @@ type State = {
 declare const captureBrand: unique symbol;
 export type PageCapturedPaint = { readonly id: number; readonly [captureBrand]: true };
 type Capture = {
+  owner: PageSupportOwner;
   width: number;
   height: number;
   live: () => boolean;
@@ -19,9 +22,44 @@ type Capture = {
   args: unknown[];
   state: State;
 };
+declare const ownerBrand: unique symbol;
+export type PageSupportOwner = { readonly [ownerBrand]: true };
+type Owner = { document: Document; realm: Window; Path: typeof Path2D };
+const owners = new WeakMap<PageSupportOwner, Owner>();
+/** Call before trusted rect instrumentation replaces this realm's Path2D.
+ * This binds adapter-owned intrinsics; it does not authenticate native code. */
+export function createPageSupportOwner(ownerDocument: Document): PageSupportOwner {
+  try {
+    const realm = ownerDocument?.defaultView;
+    if (
+      !realm ||
+      realm.document !== ownerDocument ||
+      ownerDocument.nodeType !== 9 ||
+      typeof realm.Path2D !== "function" ||
+      !(ownerDocument instanceof realm.Document)
+    )
+      fail();
+    const token = Object.freeze({}) as PageSupportOwner;
+    owners.set(token, Object.freeze({ document: ownerDocument, realm, Path: realm.Path2D }));
+    return token;
+  } catch {
+    return fail();
+  }
+}
+// Eager in a browser, safe to import in Node. Omission always means this main
+// bootstrap owner, never an owner inferred from potentially foreign captures.
+const defaultOwner = typeof document === "undefined" ? undefined : createPageSupportOwner(document);
+function resolveOwner(input: PageSupportOwner | undefined): {
+  token: PageSupportOwner;
+  value: Owner;
+} {
+  const token = input === undefined ? defaultOwner : input;
+  if (!token) fail();
+  const value = owners.get(token);
+  if (!value) fail();
+  return { token, value };
+}
 const captures = new WeakMap<PageCapturedPaint, Capture>();
-const ERROR = "PDF_PIXEL_INK_NOT_VERIFIED";
-const LIMIT = "PDF_RASTER_LIMIT";
 const PROPERTIES = [
   "fillStyle",
   "strokeStyle",
@@ -65,12 +103,12 @@ function matrix(context: CanvasRenderingContext2D): Matrix {
   if (!result.every(Number.isFinite)) fail();
   return result;
 }
-function surface(width: number, height: number): CanvasRenderingContext2D {
-  const canvas = document.createElement("canvas");
+function surface(owner: Owner, width: number, height: number): CanvasRenderingContext2D {
+  const canvas = owner.document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) fail();
+  if (!context || canvas.ownerDocument !== owner.document || context.canvas !== canvas) fail();
   return context;
 }
 function release(context: CanvasRenderingContext2D): void {
@@ -81,11 +119,17 @@ function release(context: CanvasRenderingContext2D): void {
  * Direct prototype calls/descriptor replacement-and-restoration are unsupported.
  * Path2D source complexity must be bounded upstream (Canvas exposes no inspector).
  * Owns a scratch state context. capture() never executes a paint. */
-export function createPageCapture(input: { width: number; height: number }) {
+export function createPageCapture(input: {
+  width: number;
+  height: number;
+  owner?: PageSupportOwner;
+}) {
+  const owner = resolveOwner(input.owner);
+  const Path = owner.value.Path;
   dimensions(input.width, input.height);
   const width = input.width,
     height = input.height;
-  const context = surface(width, height);
+  const context = surface(owner.value, width, height);
   let live = true;
   let failed = false;
   let clips: Clip[] = [];
@@ -192,12 +236,12 @@ export function createPageCapture(input: { width: number; height: number }) {
     try {
       check();
       // Never repeat user-defined rule coercion. Unsupported successful calls poison the mirror.
-      if (this !== context || args.length < 1 || args.length > 2 || !(args[0] instanceof Path2D))
+      if (this !== context || args.length < 1 || args.length > 2 || !(args[0] instanceof Path))
         fail();
       const rule = args[1] === undefined ? "nonzero" : args[1];
       if (rule !== "nonzero" && rule !== "evenodd") fail();
       if (clips.length >= 4096) throw new Error(LIMIT);
-      clips.push({ path: new Path2D(args[0]), rule, matrix: matrix(context) });
+      clips.push({ path: new Path(args[0]), rule, matrix: matrix(context) });
     } catch {
       failed = true;
     }
@@ -220,10 +264,10 @@ export function createPageCapture(input: { width: number; height: number }) {
       const args: unknown[] = [...call.args];
       const method = call.method;
       if (method === "fill" || method === "stroke") {
-        if (!(args[0] instanceof Path2D)) fail();
+        if (!(args[0] instanceof Path)) fail();
         if (method === "stroke" ? args.length !== 1 : args.length < 1 || args.length > 2) fail();
         if (args.length === 2 && args[1] !== "nonzero" && args[1] !== "evenodd") fail();
-        args[0] = new Path2D(args[0]);
+        args[0] = new Path(args[0]);
       } else if (["fillRect", "strokeRect", "clearRect"].includes(method)) {
         if (args.length !== 4 || !args.every((v) => typeof v === "number" && Number.isFinite(v)))
           fail();
@@ -262,6 +306,7 @@ export function createPageCapture(input: { width: number; height: number }) {
       };
       const token = Object.freeze({ id: call.id }) as PageCapturedPaint;
       captures.set(token, {
+        owner: owner.token,
         width,
         height,
         live: () => {
@@ -317,12 +362,14 @@ type Support = {
 /** Reference probes read all D. Partition probes read only parent-occupied tiles.
  * Every raster remains full-size at the original origin, including every leaf. */
 export function observePageSupport(input: {
+  owner?: PageSupportOwner;
   width: number;
   height: number;
   paints: readonly PageCapturedPaint[];
   mode: "reference" | "partition";
   limits: { readBytes: number; peakBytes: number };
 }) {
+  const owner = resolveOwner(input.owner);
   dimensions(input.width, input.height);
   const { width, height } = input;
   if (
@@ -359,6 +406,7 @@ export function observePageSupport(input: {
     const captured = captures.get(token);
     if (
       !captured ||
+      captured.owner !== owner.token ||
       !captured.live() ||
       captured.width !== width ||
       captured.height !== height ||
@@ -371,7 +419,7 @@ export function observePageSupport(input: {
   const allocate = () => {
     reserve(bytes);
     try {
-      return surface(width, height);
+      return surface(owner.value, width, height);
     } catch (error) {
       unreserve(bytes);
       throw error;
