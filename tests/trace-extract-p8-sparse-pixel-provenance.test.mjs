@@ -667,3 +667,7 @@ test("sparse final-frame accessors cannot reenter finish and retain a result", (
   reject(() => stream.finish());
   stream.dispose();
 });
+test("image sources remain nontext origins in sparse and reference provenance", () => {
+  compare(fixture([{ kind: "image" }, { color: K }]));
+  compare(fixture([{}, { kind: "image", color: W, overwrite: [1, 3] }]));
+});
