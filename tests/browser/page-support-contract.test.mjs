@@ -31,9 +31,15 @@ async function contractBody() {
     names.map((name) => [name, Object.getOwnPropertyDescriptor(proto, name)]),
   );
   const intrinsicRead = descriptors.get("getImageData").value;
+  const nativeGetContext = HTMLCanvasElement.prototype.getContext;
   let reads = 0,
+    surfaces = 0,
     calls = [],
     recordCalls = false;
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    surfaces++;
+    return Reflect.apply(nativeGetContext, this, args);
+  };
   for (const name of names) {
     const original = descriptors.get(name);
     Object.defineProperty(proto, name, {
@@ -98,6 +104,7 @@ async function contractBody() {
         reference.dispose();
         reference = null;
         reads = 0;
+        surfaces = 0;
         partition = observe(width, height, paints, "partition");
         out.sparse = {
           actual: rows(partition),
@@ -106,6 +113,8 @@ async function contractBody() {
           partitionNativeBytes: reads,
           referenceStatsBytes,
           partitionStatsBytes: partition.stats.readBytes,
+          partitionSurfaces: surfaces,
+          paintCount: paints.length,
           outside: partition.domain.outside,
         };
       } finally {
@@ -287,6 +296,7 @@ async function contractBody() {
         c.font = "20px sans-serif";
         c.textAlign = "start";
         c.textBaseline = "alphabetic";
+        out.nativeResolvedDirection = c.direction;
         out.inheritedDirection = failure(() =>
           lease.capture({ id: 0, method: "fillText", args: ["X", 60, 40] }),
         );
@@ -326,6 +336,7 @@ async function contractBody() {
   } finally {
     recordCalls = false;
     for (const [name, descriptor] of descriptors) Object.defineProperty(proto, name, descriptor);
+    HTMLCanvasElement.prototype.getContext = nativeGetContext;
   }
 }
 
@@ -387,6 +398,12 @@ test("sparse partition matches reference and reduces actual native reads", () =>
     JSON.stringify({ reference: s.referenceNativeBytes, partition: s.partitionNativeBytes }),
   );
 });
+test("additive partition bounds full-page surface churn", () => {
+  assert.ok(
+    r.sparse.partitionSurfaces <= 4 * r.sparse.paintCount,
+    JSON.stringify({ surfaces: r.sparse.partitionSurfaces, paints: r.sparse.paintCount }),
+  );
+});
 test("capture does not execute native paint", () =>
   assert.deepEqual(r.capture, { paintCalls: 0, empty: true, gotSnapshot: true }));
 test("genuine private snapshot succeeds and forged snapshots fail", () => {
@@ -433,8 +450,10 @@ test("captured text uses explicitly resolved direction", () => {
   assert.equal(r.direction.nonempty, true);
   assert.deepEqual(r.direction.actual, r.direction.expected);
 });
-test("text capture rejects unresolved inherited direction", () =>
-  assert.equal(r.inheritedDirection, ERROR));
+test("native getter resolves inherited direction before the text snapshot", () => {
+  assert.ok(["ltr", "rtl"].includes(r.nativeResolvedDirection));
+  assert.equal(r.inheritedDirection, null);
+});
 test("capture rejects mutable external filter resources", () => {
   assert.equal(r.externalFilter.nativeAccepts, true);
   assert.equal(r.externalFilter.rejected, ERROR);
