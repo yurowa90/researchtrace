@@ -616,3 +616,17 @@ test("sparse final frame counts borrowed frame in peak and snapshots accessor on
   assert.equal(result.stats.peakBytes, 24);
   stream.dispose();
 });
+test("sparse final frame cannot resurrect a stream disposed by a byte getter", () => {
+  const f = fixture([]),
+    stream = open(f);
+  const frame = { length: 20 };
+  for (let i = 0; i < 20; i++)
+    Object.defineProperty(frame, i, {
+      get() {
+        if (i === 0) stream.dispose();
+        return f.initialRGBA[i];
+      },
+    });
+  reject(() => stream.finish({ finalRGBA: frame }));
+  reject(() => stream.finish());
+});
