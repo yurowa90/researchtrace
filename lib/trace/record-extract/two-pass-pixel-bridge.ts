@@ -1,0 +1,673 @@
+import {
+  createGlyphCandidateDocument,
+  type GlyphCandidateDocument,
+  type NativeGlyphEvent,
+} from "./glyph-ink-observer";
+import type { NativeGeometryEvent } from "./native-geometry-owner";
+import {
+  createPageCapture,
+  createPageSupportOwner,
+  observePageSupport,
+  type PageCapturedPaint,
+} from "./page-support";
+import { createSparsePixelProvenance } from "./sparse-pixel-provenance";
+
+/** Internal two-pass adapter. Its numeric result is not a registered parser proof.
+ * Only the pinned source-authenticated observer hooks supply native calls here.
+ * Defaults bound reads to 512 MiB and logical working buffers to 128 MiB.
+ * Sparse accounting receives a reserved half-budget pool; RSS is not measured.
+ */
+type PageInput = Parameters<GlyphCandidateDocument["observeCandidatePage"]>[0];
+type Source = {
+  paintId: number;
+  operatorOrder: number;
+  callOrdinal: number;
+  glyphOrdinal: number | null;
+  kind: "text-fill" | "text-stroke" | "geometry-fill" | "geometry-stroke";
+};
+type CaptureLease = ReturnType<typeof createPageCapture>;
+type SupportResult = ReturnType<typeof observePageSupport>;
+type Sparse = ReturnType<typeof createSparsePixelProvenance>;
+type Tile = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  beforeRGBA: Uint8ClampedArray;
+  afterRGBA: Uint8ClampedArray;
+};
+type Paint = {
+  source: Source;
+  method: string;
+  args: readonly (string | number)[];
+  signature: string;
+  token: PageCapturedPaint;
+  glyph?: NativeGlyphEvent["glyph"];
+};
+const ERROR = "PDF_TWO_PASS_PIXELS_NOT_VERIFIED",
+  LIMIT = "PDF_RASTER_LIMIT";
+const READ_LIMIT = 512 * 2 ** 20,
+  PEAK_LIMIT = 128 * 2 ** 20;
+function reject(): never {
+  throw new Error(ERROR);
+}
+function owned<T>(input: T): T {
+  let entries = 0,
+    strings = 0;
+  const copy = (value: unknown, depth: number): unknown => {
+    if (++entries > 1_000_000 || depth > 20) throw new Error(LIMIT);
+    if (value === null || value === undefined || typeof value === "boolean") return value;
+    if (typeof value === "number") {
+      if (!Number.isFinite(value)) reject();
+      return value;
+    }
+    if (typeof value === "string") {
+      if ((strings += value.length) > 4_000_000) throw new Error(LIMIT);
+      return value;
+    }
+    if (Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView))) {
+      const array = value as ArrayLike<unknown>;
+      if (!Number.isSafeInteger(array.length) || array.length > 1_000_000) throw new Error(LIMIT);
+      const result = [];
+      for (let i = 0; i < array.length; i++) result.push(copy(array[i], depth + 1));
+      return Object.freeze(result);
+    }
+    if (typeof value !== "object") reject();
+    const result: Record<string, unknown> = {};
+    for (const key of Object.keys(value))
+      result[key] = copy((value as Record<string, unknown>)[key], depth + 1);
+    return Object.freeze(result);
+  };
+  return copy(input, 0) as T;
+}
+function primitiveArgs(args: readonly unknown[]): readonly (string | number)[] {
+  return Object.freeze(
+    args.map((v) => {
+      if (typeof v === "string" || (typeof v === "number" && Number.isFinite(v))) return v;
+      // Path identity differs between passes; the private source owner already
+      // joined its commands/order to the same declared source in each pass.
+      if (v && typeof v === "object") return "[source-owned-path]";
+      return reject();
+    }),
+  );
+}
+function equal(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function createTwoPassPixelBridge(ownerDocument: Document) {
+  // Issue before glyph/rect instrumentation can replace the global constructor.
+  const owner = createPageSupportOwner(ownerDocument);
+  const observer = createGlyphCandidateDocument(ownerDocument);
+  let disposed = false,
+    active = false;
+  const sessions = new Set<{ live: boolean }>();
+  return {
+    async observePage(input: PageInput) {
+      if (disposed || active || !input || input.nativeHooks !== undefined) reject();
+      if (
+        input.supportedGeometry !== "source-paths" ||
+        input.supportedClips !== "rectangular-end-path" ||
+        input.supportedPaints !== "fill-and-stroke"
+      )
+        reject();
+      const leases: CaptureLease[] = [];
+      let resultSession: { live: boolean } | undefined;
+      let support: SupportResult | undefined, sparse: Sparse | undefined;
+      let firstFrame: Uint8ClampedArray | undefined;
+      let reads = 0,
+        resident = 0,
+        peak = 0;
+      const reserve = (bytes: number) => {
+        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > PEAK_LIMIT - resident)
+          throw new Error(LIMIT);
+        resident += bytes;
+        peak = Math.max(peak, resident);
+      };
+      const release = (bytes: number) => {
+        resident -= bytes;
+      };
+      const charge = (bytes: number) => {
+        if (bytes > READ_LIMIT - reads) throw new Error(LIMIT);
+        reads += bytes;
+      };
+      const signal = input.signal;
+      const check = () => {
+        if (disposed || !signal || signal.aborted) reject();
+      };
+      active = true;
+      try {
+        check();
+        const operators = owned(input.operators),
+          OPS = owned(input.OPS);
+        const viewport = owned({
+          width: input.viewport.width,
+          height: input.viewport.height,
+          transform: Array.from(input.viewport.transform),
+        });
+        reserve(JSON.stringify({ operators, OPS, viewport }).length * 2);
+        const width = Math.ceil(viewport.width),
+          height = Math.ceil(viewport.height),
+          pageBytes = width * height * 4;
+        if (!Number.isSafeInteger(pageBytes) || width < 1 || height < 1 || pageBytes > 128_000_000)
+          throw new Error(LIMIT);
+        const render = input.render,
+          getTextPaints = input.getTextPaints,
+          resolveFont = input.resolveFont;
+        if (
+          typeof render !== "function" ||
+          typeof getTextPaints !== "function" ||
+          typeof resolveFont !== "function"
+        )
+          reject();
+        const stable = () => {
+          check();
+          if (
+            !equal(owned(input.operators), operators) ||
+            !equal(owned(input.OPS), OPS) ||
+            !equal(
+              {
+                width: input.viewport.width,
+                height: input.viewport.height,
+                transform: Array.from(input.viewport.transform),
+              },
+              viewport,
+            )
+          )
+            reject();
+        };
+        const read = (
+          context: CanvasRenderingContext2D,
+          x: number,
+          y: number,
+          w: number,
+          h: number,
+        ) => {
+          check();
+          const bytes = w * h * 4;
+          charge(bytes);
+          reserve(bytes);
+          try {
+            const data = context.getImageData(x, y, w, h).data;
+            check();
+            return data;
+          } catch (error) {
+            release(bytes);
+            throw error;
+          }
+        };
+        const paints: Paint[] = [],
+          trace: string[] = [];
+        const run = async (pass: 0 | 1) => {
+          check();
+          stable();
+          reserve(pageBytes);
+          const lease = createPageCapture({ width, height, owner });
+          leases.push(lease);
+          let paintAt = 0,
+            traceAt = 0,
+            background = false,
+            proofRead = false;
+          let pending: { event: object; paint: Paint; tiles: Tile[]; borrowed: number } | undefined;
+          let preambleEvent: NativeGeometryEvent | undefined;
+          let final: Uint8ClampedArray | undefined;
+          const record = (value: unknown) => {
+            const encoded = JSON.stringify(value);
+            if (pass === 0) {
+              if (trace.length >= 400_000) throw new Error(LIMIT);
+              reserve(encoded.length * 2 + 8);
+              trace.push(encoded);
+            } else {
+              reserve(encoded.length * 2);
+              try {
+                if (trace[traceAt++] !== encoded) reject();
+              } finally {
+                release(encoded.length * 2);
+              }
+            }
+          };
+          const before = (
+            event: NativeGlyphEvent | NativeGeometryEvent,
+            method: string,
+            source: Source,
+            glyph?: NativeGlyphEvent["glyph"],
+          ) => {
+            check();
+            if (pending || !background || source.paintId >= 100_000) reject();
+            const snapshot = lease.captureFrom(
+              {
+                id: source.paintId,
+                method: method as "fill" | "stroke" | "fillText" | "strokeText",
+                args: event.args,
+              },
+              event.context,
+            );
+            const paint: Paint = {
+              source: Object.freeze({ ...source }),
+              method,
+              args: primitiveArgs(event.args),
+              signature: snapshot.signature,
+              token: snapshot.paint,
+              glyph: glyph === undefined ? undefined : owned(glyph),
+            };
+            // Nominal owned metadata/string units, separate from native RGBA reads.
+            reserve(128 + paint.signature.length * 2 + JSON.stringify(paint.args).length * 2);
+            record({
+              type: "paint",
+              source: paint.source,
+              method,
+              args: paint.args,
+              state: paint.signature,
+              glyph,
+            });
+            if (pass === 0) paints.push(paint);
+            else if (
+              !equal(
+                {
+                  source: paints[paintAt]?.source,
+                  method: paints[paintAt]?.method,
+                  args: paints[paintAt]?.args,
+                  signature: paints[paintAt]?.signature,
+                },
+                { source: paint.source, method, args: paint.args, signature: paint.signature },
+              )
+            )
+              reject();
+            const tiles: Tile[] = [];
+            let borrowed = 0;
+            if (pass === 1) {
+              const supportPaint = support!.paints[paintAt];
+              if (!supportPaint || supportPaint.id !== source.paintId) reject();
+              const columns = Math.ceil(width / 16),
+                occupied = new Set<number>();
+              for (const pixel of supportPaint.support) {
+                const key =
+                  Math.floor(Math.floor(pixel / width) / 16) * columns +
+                  Math.floor((pixel % width) / 16);
+                if (!occupied.has(key)) {
+                  reserve(8);
+                  borrowed += 8;
+                  occupied.add(key);
+                }
+              }
+              for (const key of [...occupied].sort((a, b) => a - b)) {
+                const x = (key % columns) * 16,
+                  y = Math.floor(key / columns) * 16;
+                const w = Math.min(16, width - x),
+                  h = Math.min(16, height - y);
+                const beforeRGBA = read(event.context, x, y, w, h);
+                borrowed += beforeRGBA.length;
+                reserve(64);
+                borrowed += 64;
+                tiles.push({
+                  x,
+                  y,
+                  width: w,
+                  height: h,
+                  beforeRGBA,
+                  afterRGBA: new Uint8ClampedArray(0),
+                });
+              }
+            }
+            pending = { event, paint, tiles, borrowed };
+          };
+          const after = (event: NativeGlyphEvent | NativeGeometryEvent) => {
+            check();
+            if (!pending || pending.event !== event) reject();
+            if (pass === 1) {
+              for (const tile of pending.tiles) {
+                tile.afterRGBA = read(event.context, tile.x, tile.y, tile.width, tile.height);
+                pending.borrowed += tile.afterRGBA.length;
+              }
+              const ink = support!.paints[paintAt];
+              sparse!.push({
+                source: pending.paint.source,
+                support: ink.support,
+                clipped: ink.clipped,
+                opaqueOverwritePixels: ink.opaqueOverwritePixels,
+                fullyClearedPixels: ink.fullyClearedPixels,
+                boundaryContact: ink.pageBoundaryContact,
+                outsidePage: "unknown",
+                tiles: pending.tiles,
+              });
+              release(pending.borrowed);
+            }
+            pending = undefined;
+            paintAt++;
+          };
+          // The real render bitmap is owned/released by the existing glyph observer.
+          reserve(pageBytes);
+          try {
+            const output = await observer.observeCandidatePage({
+              supportedPaints: "fill-and-stroke",
+              supportedClips: "rectangular-end-path",
+              supportedGeometry: "source-paths",
+              operators,
+              OPS,
+              viewport,
+              signal,
+              resolveFont,
+              nativeHooks: {
+                beforeOperation(event) {
+                  check();
+                  record({ type: "operation", operatorOrder: event.operatorOrder });
+                },
+                afterStateNative(event) {
+                  check();
+                  const state = lease.mirrorState(
+                    event.kind,
+                    event.args,
+                    event.context,
+                    event.operatorOrder,
+                  );
+                  record({
+                    type: "state",
+                    kind: event.kind,
+                    order: event.operatorOrder,
+                    args: primitiveArgs(event.args),
+                    state,
+                  });
+                },
+                beforeNative(event) {
+                  before(
+                    event,
+                    event.kind === "fill" ? "fillText" : "strokeText",
+                    {
+                      paintId: paintAt,
+                      operatorOrder: event.operatorOrder,
+                      glyphOrdinal: event.glyphOrdinal,
+                      callOrdinal: event.callOrdinal,
+                      kind: event.kind === "fill" ? "text-fill" : "text-stroke",
+                    },
+                    event.glyph,
+                  );
+                },
+                afterNative(event) {
+                  after(event);
+                },
+                beforeGeometry(event) {
+                  if (event.source === null) {
+                    if (background || preambleEvent) reject();
+                    preambleEvent = event;
+                    const snap = lease.captureFrom(
+                      { id: 100_000, method: "fillRect", args: event.args },
+                      event.context,
+                    );
+                    record({
+                      type: "preamble",
+                      method: event.method,
+                      args: primitiveArgs(event.args),
+                      state: snap.signature,
+                    });
+                  } else
+                    before(event, event.method, {
+                      paintId: paintAt,
+                      ...event.source,
+                      glyphOrdinal: null,
+                    });
+                },
+                afterGeometry(event) {
+                  if (event.source === null) {
+                    check();
+                    if (preambleEvent !== event || background) reject();
+                    const initial = read(event.context, 0, 0, width, height);
+                    try {
+                      for (let i = 0; i < initial.length; i++) if (initial[i] !== 255) reject();
+                    } finally {
+                      release(initial.length);
+                    }
+                    preambleEvent = undefined;
+                    background = true;
+                  } else after(event);
+                },
+              },
+              render(options) {
+                check();
+                const task = render(options);
+                return {
+                  cancel: () => task.cancel(),
+                  promise: task.promise.then(() => {
+                    check();
+                    if (!background || pending || preambleEvent) reject();
+                    final = read(options.context, 0, 0, width, height);
+                  }),
+                };
+              },
+              getTextPaints() {
+                check();
+                if (proofRead) reject();
+                proofRead = true;
+                return owned(getTextPaints());
+              },
+            });
+            check();
+            stable();
+            if (
+              !proofRead ||
+              !final ||
+              pending ||
+              !background ||
+              (pass === 1 && (paintAt !== paints.length || traceAt !== trace.length))
+            )
+              reject();
+            return { output, final };
+          } finally {
+            release(pageBytes);
+          }
+        };
+        const first = await run(0);
+        firstFrame = first.final;
+        check();
+        const beforeSupport = resident;
+        support = observePageSupport({
+          width,
+          height,
+          owner,
+          paints: paints.map((paint) => paint.token),
+          mode: "partition",
+          limits: { readBytes: READ_LIMIT - reads, peakBytes: PEAK_LIMIT - resident },
+        });
+        charge(support.stats.readBytes);
+        peak = Math.max(peak, beforeSupport + support.stats.peakBytes);
+        let supportBytes = 0;
+        for (const paint of support.paints)
+          supportBytes +=
+            (paint.support.length +
+              paint.clipped.length +
+              paint.opaqueOverwritePixels.length +
+              paint.fullyClearedPixels.length) *
+            8;
+        reserve(supportBytes);
+        // Separate reserved pool bounds sparse live state while tile buffers and
+        // both final frames remain charged to this bridge's working buffers.
+        const sparsePool = PEAK_LIMIT / 2;
+        reserve(sparsePool);
+        sparse = createSparsePixelProvenance({
+          width,
+          height,
+          initialPixel: [255, 255, 255, 255],
+          manifest: paints.map((paint) => paint.source),
+          limits: {
+            readBytes: READ_LIMIT,
+            peakBytes: sparsePool,
+            memberships: 8_000_000,
+            originVisits: 8_000_000,
+          },
+        });
+        const verification = await run(1);
+        check();
+        if (
+          !equal(first.output, verification.output) ||
+          firstFrame.length !== verification.final.length
+        )
+          reject();
+        for (let i = 0; i < firstFrame.length; i++)
+          if (firstFrame[i] !== verification.final[i]) reject();
+        const provenance = sparse.finish({ finalRGBA: verification.final });
+        if (!provenance.finalFrameVerified) reject();
+        const assessments = owned(provenance.paints);
+        const textPaints = new Map<string, number>();
+        const key = (order: number, glyph: number, call: number, kind: string) =>
+          `${order}/${glyph}/${call}/${kind}`;
+        for (let index = 0; index < paints.length; index++) {
+          const paint = paints[index];
+          if (paint.glyph) {
+            const id = key(
+              paint.source.operatorOrder,
+              paint.source.glyphOrdinal!,
+              paint.source.callOrdinal,
+              paint.source.kind,
+            );
+            if (textPaints.has(id)) reject();
+            textPaints.set(id, index);
+          }
+        }
+        const glyphs = verification.output.glyphCandidates.map((glyph) => {
+          if (!("paints" in glyph)) reject();
+          const actualPaints = glyph.paints.map((paint) => {
+            const id = textPaints.get(
+              key(
+                glyph.operatorOrder,
+                glyph.glyphOrdinal,
+                paint.callOrdinal,
+                paint.kind === "fill" ? "text-fill" : "text-stroke",
+              ),
+            );
+            if (id === undefined) reject();
+            const native = paints[id].glyph;
+            if (
+              !native ||
+              native.fontRef !== glyph.fontRef ||
+              native.fontChar !== glyph.fontChar ||
+              native.unicode !== glyph.unicode
+            )
+              reject();
+            const pixels = support!.paints[id].clipped;
+            let bbox: [number, number, number, number] | null = null;
+            if (pixels.length) {
+              let left = width,
+                right = -1,
+                top = height,
+                bottom = -1;
+              for (const pixel of pixels) {
+                const x = pixel % width,
+                  y = Math.floor(pixel / width);
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y);
+              }
+              bbox = [
+                left / width,
+                top / height,
+                (right - left + 1) / width,
+                (bottom - top + 1) / height,
+              ];
+            }
+            return { kind: paint.kind, callOrdinal: paint.callOrdinal, bbox };
+          });
+          return {
+            operatorOrder: glyph.operatorOrder,
+            glyphOrdinal: glyph.glyphOrdinal,
+            fontRef: glyph.fontRef,
+            unicode: glyph.unicode,
+            fontChar: glyph.fontChar,
+            paints: actualPaints,
+          };
+        });
+        const session = { live: true };
+        resultSession = session;
+        sessions.add(session);
+        const checked = () => {
+          if (disposed || !session.live || signal.aborted) reject();
+        };
+        check();
+        const paintCount = paints.length;
+        const layoutItems = owned(verification.output.layoutCandidates),
+          actualGlyphs = owned(glyphs);
+        reserve(JSON.stringify({ assessments, layoutItems, actualGlyphs }).length * 2);
+        const pixels = Object.freeze({
+          get passes() {
+            checked();
+            return 2 as const;
+          },
+          get paintCount() {
+            checked();
+            return paintCount;
+          },
+          get finalFrameVerified() {
+            checked();
+            return true as const;
+          },
+          get assessments() {
+            checked();
+            return assessments;
+          },
+          get stats() {
+            checked();
+            return Object.freeze({
+              readBytes: reads,
+              peakBytes: peak,
+              accounting: "observer-working-buffers-reserved-pool",
+            });
+          },
+        });
+        return Object.freeze({
+          get layoutItems() {
+            checked();
+            return layoutItems;
+          },
+          get glyphs() {
+            checked();
+            return actualGlyphs;
+          },
+          get pixels() {
+            checked();
+            return pixels;
+          },
+        });
+      } catch (error) {
+        if (resultSession) {
+          resultSession.live = false;
+          sessions.delete(resultSession);
+        }
+        if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
+        return reject();
+      } finally {
+        let cleanupFailed = false;
+        try {
+          sparse?.dispose();
+        } catch {
+          cleanupFailed = true;
+        }
+        try {
+          support?.dispose();
+        } catch {
+          cleanupFailed = true;
+        }
+        for (const lease of leases) {
+          try {
+            lease.dispose();
+          } catch {
+            cleanupFailed = true;
+          }
+        }
+        firstFrame = undefined;
+        active = false;
+        if (resultSession && (cleanupFailed || disposed || signal.aborted)) {
+          resultSession.live = false;
+          sessions.delete(resultSession);
+          reject();
+        }
+        if (cleanupFailed) reject();
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const session of sessions) session.live = false;
+      sessions.clear();
+      observer.dispose();
+    },
+  };
+}

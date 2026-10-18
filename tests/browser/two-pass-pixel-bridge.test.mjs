@@ -58,6 +58,8 @@ for (const [fault, pdfName] of [
         async ({ fault, pdfName }) => {
           const { createTwoPassPixelBridge } =
             await import("/lib/trace/record-extract/two-pass-pixel-bridge.ts");
+          const { createPinnedPageReplay } =
+            await import("/lib/trace/record-extract/pinned-page-replay.ts");
           const { collectPageStructure } =
             await import("/lib/trace/record-extract/pdf-structure.ts");
           const { snapshotPdfOperators } =
@@ -90,6 +92,13 @@ for (const [fault, pdfName] of [
             const raw = await sourcePage.getOperatorList(),
               source = snapshotPdfOperators(raw, pdfjs.OPS.constructPath),
               viewport = sourcePage.getViewport({ scale: 1 });
+            const replay = createPinnedPageReplay({
+              page: sourcePage,
+              source,
+              OPS: pdfjs.OPS,
+              viewport,
+              signal: abort.signal,
+            });
             const refs = new Set();
             raw.fnArray.forEach((op, i) => {
               if (op === pdfjs.OPS.setFont) refs.add(raw.argsArray[i][0]);
@@ -125,11 +134,9 @@ for (const [fault, pdfName] of [
                 render({ canvas, context, operationsFilter }) {
                   renders++;
                   const current = renders;
-                  const task = sourcePage.render({
+                  const task = replay.render({
                     canvas,
-                    canvasContext: context,
-                    viewport,
-                    recordOperations: true,
+                    context,
                     operationsFilter(index) {
                       const accepted = operationsFilter(index);
                       if (
@@ -170,7 +177,7 @@ for (const [fault, pdfName] of [
                         transform: viewport.transform,
                       },
                       pdfjs.OPS,
-                      sourcePage.recordedBBoxes,
+                      replay.getRecordedBBoxes(),
                     ).textPaints ?? []
                   );
                 },

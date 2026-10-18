@@ -4,7 +4,7 @@ const LIMIT = "PDF_RASTER_LIMIT";
 type Method =
   "fill" | "stroke" | "fillRect" | "strokeRect" | "clearRect" | "fillText" | "strokeText";
 type Matrix = [number, number, number, number, number, number];
-type Clip = { path: Path2D; rule: CanvasFillRule; matrix: Matrix };
+type Clip = { path: Path2D; rule: CanvasFillRule; matrix: Matrix; operatorOrder?: number };
 type State = {
   matrix: Matrix;
   properties: Record<string, string | number>;
@@ -247,8 +247,79 @@ export function createPageCapture(input: {
     }
     return result;
   });
-  return {
+  const syncFrom = (actual: CanvasRenderingContext2D) => {
+    check();
+    if (
+      actual.canvas.ownerDocument !== owner.value.document ||
+      actual.canvas.width !== width ||
+      actual.canvas.height !== height
+    )
+      fail();
+    for (const key of PROPERTIES) {
+      const value: unknown = actual[key];
+      if (value === undefined) continue;
+      if (!["string", "number", "boolean"].includes(typeof value)) fail();
+      (context as unknown as Record<string, unknown>)[key] = value;
+    }
+    context.setLineDash(actual.getLineDash());
+    context.setTransform(...matrix(actual));
+  };
+  const signature = (state: State) =>
+    JSON.stringify({
+      matrix: state.matrix,
+      properties: state.properties,
+      dash: state.dash,
+      clips: state.clips.map((clip) => ({
+        rule: clip.rule,
+        matrix: clip.matrix,
+        operatorOrder: clip.operatorOrder ?? null,
+      })),
+    });
+  const lease = {
     context,
+    /** Synchronous trusted-adapter snapshot; no host context/path is retained as evidence. */
+    captureFrom(
+      call: { id: number; method: Method; args: readonly unknown[] },
+      actual: CanvasRenderingContext2D,
+    ): { paint: PageCapturedPaint; signature: string } {
+      syncFrom(actual);
+      const paint = lease.capture(call);
+      const captured = captures.get(paint)!;
+      return Object.freeze({ paint, signature: signature(captured.state) });
+    },
+    mirrorState(
+      kind: "save" | "restore" | "clip",
+      args: readonly unknown[],
+      actual: CanvasRenderingContext2D,
+      operatorOrder: number,
+    ): string {
+      check();
+      if (kind === "restore") {
+        context.restore();
+        syncFrom(actual);
+      } else {
+        syncFrom(actual);
+        if (kind === "save") context.save();
+        else {
+          Reflect.apply(context.clip, context, args);
+          check();
+          clips[clips.length - 1].operatorOrder = operatorOrder;
+        }
+      }
+      check();
+      const properties: State["properties"] = {};
+      for (const key of PROPERTIES) {
+        const value = context[key];
+        if (typeof value === "string" || typeof value === "number") properties[key] = value;
+        else if (typeof value === "boolean") properties[key] = Number(value);
+      }
+      return signature({
+        matrix: matrix(context),
+        properties,
+        dash: [...context.getLineDash()],
+        clips,
+      });
+    },
     capture(call: { id: number; method: Method; args: readonly unknown[] }): PageCapturedPaint {
       check();
       // Filter resources can change after capture. This bounded adapter accepts no filters.
@@ -347,6 +418,7 @@ export function createPageCapture(input: {
       Reflect.apply(setters.get("height")!, context.canvas, [0]);
     },
   };
+  return lease;
 }
 
 type Tile = { x: number; y: number; width: number; height: number };
