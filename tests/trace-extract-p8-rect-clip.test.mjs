@@ -2232,8 +2232,9 @@ test("native geometry throw keeps object identity even with failing before hook"
 });
 
 test("geometry preamble is a separate full canvas initialization observation", async () => {
-  for (const scenario of ["full", "partial", "receiver", "state", "duplicate"]) {
+  for (const scenario of ["full", "partial", "receiver", "state", "style", "duplicate"]) {
     let h,
+      coercions = 0,
       preambleReturns = [];
     h = geometryPageHarness({
       beforeLoop() {
@@ -2242,6 +2243,13 @@ test("geometry preamble is a separate full canvas initialization observation", a
           oldColor = c.fillStyle;
         c.ctm = [1, 0, 0, 1, 0, 0];
         c.fillStyle = "#ffffff";
+        if (scenario === "style")
+          c.fillStyle = {
+            toString() {
+              coercions++;
+              return "#ffffff";
+            },
+          };
         if (scenario === "state") c.globalAlpha = 0.5;
         const target = scenario === "receiver" ? Object.create(c) : c;
         preambleReturns.push(
@@ -2281,6 +2289,7 @@ test("geometry preamble is a separate full canvas initialization observation", a
       h.nativeCalls.filter((c) => c.kind === "fillRect").length,
       scenario === "duplicate" ? 2 : 1,
     );
+    assert.equal(coercions, 0, "unsupported style must not trigger extra string coercion");
     h.assertRestored();
   }
 });
