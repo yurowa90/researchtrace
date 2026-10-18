@@ -282,6 +282,7 @@ async function contractBody() {
       try {
         const c = lease.context;
         c.canvas.dir = "rtl";
+        document.body.append(c.canvas);
         c.direction = "inherit";
         c.font = "20px sans-serif";
         c.textAlign = "start";
@@ -299,6 +300,7 @@ async function contractBody() {
         };
       } finally {
         evidence?.dispose();
+        lease.context.canvas.remove();
         lease.dispose();
       }
     }
