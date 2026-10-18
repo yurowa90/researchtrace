@@ -2,6 +2,7 @@ import { syntheticFontRealm } from "./fixtures/record-extract/synthetic-font-fac
 // Synthetic contract pretests only. No browser, renderer, or private inputs.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createRectClipObserver } from "../lib/trace/record-extract/rect-clip-observer.ts";
 import { createGlyphInkDocument } from "../lib/trace/record-extract/glyph-ink-observer.ts";
 import { syntheticInkFont } from "./fixtures/record-extract/synthetic-ink-font.mjs";
 
@@ -1675,4 +1676,272 @@ test("dependency reentry does not emit a second operation hook", async () => {
     seen,
     rows.map((_, i) => i),
   );
+});
+
+// Astra geometry-source authorization pretests. These do not execute native paint.
+const GEOM_OPS = {
+  ...OPS,
+  stroke: 23,
+  eoFill: 24,
+  fillStroke: 25,
+  eoFillStroke: 26,
+  closeStroke: 27,
+  closeFillStroke: 32,
+  closeEOFillStroke: 33,
+  rawFillPath: 34,
+};
+const geomRow = (paint = GEOM_OPS.fill, commands = RECT, bounds = [10, 10, 90, 90]) => [
+  GEOM_OPS.constructPath,
+  [paint, [[...commands]], [...bounds]],
+];
+function geometryHarness(rows = [geomRow()], options = {}) {
+  const h = harness({ rows }),
+    context = h.ownerDocument.createElement("canvas").getContext("2d");
+  let failures = 0;
+  const observer = createRectClipObserver({
+    source: h.input.operators,
+    viewport: VIEW,
+    OPS: GEOM_OPS,
+    ownerDocument: h.ownerDocument,
+    context,
+    supportedGeometry: "source-paths",
+    fail() {
+      failures++;
+    },
+    restorationFailed() {
+      throw new Error("UNEXPECTED_RESTORE_FAILURE");
+    },
+    ...options,
+  });
+  return {
+    h,
+    context,
+    observer,
+    get failures() {
+      return failures;
+    },
+    close() {
+      observer.restore();
+      h.assertRestored();
+    },
+  };
+}
+const geometryRejected = (g, action) => {
+  assert.throws(action, { message: ERROR });
+  assert.ok(g.failures > 0);
+  assert.throws(() => g.observer.finish(), { message: ERROR });
+};
+
+test("geometry owner joins fill stroke and combined paints to exact source", () => {
+  for (const [paint, calls] of [
+    [GEOM_OPS.fill, [["fill", undefined]]],
+    [GEOM_OPS.eoFill, [["fill", "evenodd"]]],
+    [GEOM_OPS.stroke, [["stroke", undefined]]],
+    [
+      GEOM_OPS.fillStroke,
+      [
+        ["fill", undefined],
+        ["stroke", undefined],
+      ],
+    ],
+    [
+      GEOM_OPS.eoFillStroke,
+      [
+        ["fill", "evenodd"],
+        ["stroke", undefined],
+      ],
+    ],
+  ]) {
+    const g = geometryHarness([geomRow(paint)]);
+    try {
+      g.observer.beforeOperation(0);
+      const path = nativeRect(g.h.realm);
+      calls.forEach(([method, rule], callOrdinal) => {
+        const event = g.observer.verifyGeometryCall(method, rule ? [path, rule] : [path]);
+        assert.deepEqual(event, {
+          operatorOrder: 0,
+          callOrdinal,
+          kind: method === "fill" ? "geometry-fill" : "geometry-stroke",
+        });
+        assert.equal(Object.isFrozen(event), true);
+      });
+      g.observer.finish();
+      assert.equal(g.failures, 0);
+      assert.deepEqual(g.h.nativeCalls, [], "source authorization must not execute native paint");
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("geometry owner supports an open line without rectangle coercion", () => {
+  const g = geometryHarness([geomRow(GEOM_OPS.stroke, [0, 10, 10, 1, 90, 10], [10, 10, 90, 10])]);
+  try {
+    g.observer.beforeOperation(0);
+    const path = new g.h.realm.Path2D();
+    path.moveTo(10, 10);
+    path.lineTo(90, 10);
+    assert.deepEqual(g.observer.verifyGeometryCall("stroke", [path]), {
+      operatorOrder: 0,
+      callOrdinal: 0,
+      kind: "geometry-stroke",
+    });
+    g.observer.finish();
+  } finally {
+    g.close();
+  }
+});
+
+test("geometry owner checks commands rather than equal bounding boxes", () => {
+  const g = geometryHarness();
+  try {
+    g.observer.beforeOperation(0);
+    const path = nativeRect(g.h.realm, [
+      [10, 10],
+      [90, 90],
+      [90, 10],
+      [10, 90],
+    ]);
+    geometryRejected(g, () => g.observer.verifyGeometryCall("fill", [path]));
+  } finally {
+    g.close();
+  }
+});
+
+test("geometry owner refuses wrong method rule and current-path overload", () => {
+  for (const [method, makeArgs] of [
+    ["stroke", (p) => [p]],
+    ["fill", (p) => [p, "evenodd"]],
+    ["fill", (p) => [p, "nonzero"]],
+    ["fill", (p) => [p, "nonzero", TOKEN]],
+    ["fill", () => []],
+  ]) {
+    const g = geometryHarness();
+    try {
+      g.observer.beforeOperation(0);
+      const path = nativeRect(g.h.realm);
+      geometryRejected(g, () => g.observer.verifyGeometryCall(method, makeArgs(path)));
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("geometry owner checks CTM and actual clip ancestry", () => {
+  {
+    const g = geometryHarness();
+    try {
+      g.observer.beforeOperation(0);
+      const path = nativeRect(g.h.realm);
+      g.context.ctm = [1, 0, 0, -1, 1, 100];
+      geometryRejected(g, () => g.observer.verifyGeometryCall("fill", [path]));
+    } finally {
+      g.close();
+    }
+  }
+  const g = geometryHarness([...sourceClip(), geomRow()]);
+  try {
+    g.observer.beforeOperation(0);
+    g.observer.beforeOperation(1);
+    g.context.save();
+    g.context.clip(nativeRect(g.h.realm));
+    g.context.restore();
+    g.observer.beforeOperation(2);
+    const path = nativeRect(g.h.realm);
+    geometryRejected(g, () => g.observer.verifyGeometryCall("fill", [path]));
+  } finally {
+    g.close();
+  }
+});
+
+test("geometry owner rejects missing duplicate and reversed consumption", () => {
+  for (const scenario of ["missing-final", "missing-transition", "duplicate", "reverse"]) {
+    const rows =
+        scenario === "missing-transition"
+          ? [geomRow(), [GEOM_OPS.dependency, [[]]]]
+          : [geomRow(scenario === "reverse" ? GEOM_OPS.fillStroke : GEOM_OPS.fill)],
+      g = geometryHarness(rows);
+    try {
+      g.observer.beforeOperation(0);
+      const path = nativeRect(g.h.realm);
+      if (scenario === "missing-final") geometryRejected(g, () => g.observer.finish());
+      else if (scenario === "missing-transition")
+        geometryRejected(g, () => g.observer.beforeOperation(1));
+      else if (scenario === "reverse")
+        geometryRejected(g, () => g.observer.verifyGeometryCall("stroke", [path]));
+      else {
+        g.observer.verifyGeometryCall("fill", [path]);
+        geometryRejected(g, () => g.observer.verifyGeometryCall("fill", [path]));
+      }
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("geometry combined paints use one path sealed after first paint", () => {
+  for (const scenario of ["substitute", "mutate", "missing-stroke"]) {
+    const g = geometryHarness([geomRow(GEOM_OPS.fillStroke)]);
+    try {
+      g.observer.beforeOperation(0);
+      const path = nativeRect(g.h.realm),
+        substitute = scenario === "substitute" ? nativeRect(g.h.realm) : path;
+      g.observer.verifyGeometryCall("fill", [path]);
+      if (scenario === "missing-stroke") geometryRejected(g, () => g.observer.finish());
+      else {
+        if (scenario === "mutate") path.lineTo(10, 10);
+        geometryRejected(g, () => g.observer.verifyGeometryCall("stroke", [substitute]));
+      }
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("geometry owner refuses fabricated cached and previous-operation paths", () => {
+  for (const scenario of ["fabricated", "cached", "prior-operation"]) {
+    const rows =
+        scenario === "prior-operation" ? [[GEOM_OPS.dependency, [[]]], geomRow()] : [geomRow()],
+      g = geometryHarness(rows);
+    try {
+      let path;
+      if (scenario === "cached") path = new g.h.OriginalPath();
+      else if (scenario === "fabricated")
+        path = { commands: [...RECT], bbox: [10, 10, 90, 90], verified: true };
+      else {
+        g.observer.beforeOperation(0);
+        path = nativeRect(g.h.realm);
+      }
+      g.observer.beforeOperation(rows.length - 1);
+      geometryRejected(g, () => g.observer.verifyGeometryCall("fill", [path]));
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("geometry opt-in cannot authorize undeclared paint or preamble source id", () => {
+  for (const scenario of ["preamble", "fillRect", "strokeRect", "clearRect", "drawImage"]) {
+    const g = geometryHarness();
+    try {
+      if (scenario !== "preamble") g.observer.beforeOperation(0);
+      const path = nativeRect(g.h.realm);
+      geometryRejected(g, () =>
+        g.observer.verifyGeometryCall(
+          scenario === "preamble" ? "fill" : scenario,
+          scenario === "preamble" ? [path] : [0, 0, 10, 10],
+        ),
+      );
+    } finally {
+      g.close();
+    }
+  }
+  const g = geometryHarness([geomRow()], { supportedGeometry: undefined });
+  try {
+    g.observer.beforeOperation(0);
+    g.observer.finish();
+    assert.equal(g.failures, 0);
+  } finally {
+    g.close();
+  }
 });
