@@ -79,3 +79,26 @@ Astra가 별도 순수 계산 계약을 제안했고, 총괄이 overwrite 증명
 `createPageSupportOwner(ownerDocument)`는 trusted adapter가 rect 계측 전에 생성하는 frozen opaque token이다. private WeakMap에 문서·realm Path2D를 고정하며 임의 생성자의 native 진위를 인증하지 않는다. main 기본 owner는 browser module bootstrap 때 고정하고 Node import는 유지한다. 모든 capture/observe canvas를 해당 문서에서 생성하며 다른 owner의 capture를 섞지 않는다. 이후 global 생성자 Proxy가 clone을 거절해도 저장한 생성자로 paint/clip snapshot을 만든다.
 
 Astra 선 테스트 계약 후 owner API 부재 RED를 먼저 커밋했고, 후속의 bootstrap ERROR TDZ는 실제 Chromium에서 오류 문자열 불일치 RED 후 상수 초기화 순서만 고쳤다. clip 반쪽의 캡처 후 원본 확장, default owner Proxy, 위조/혼합 token과 거부 전 무할당도 검사했다. 총괄 실제 샌드박스 밖 로컬 Playwright 명령은 `node --test --test-concurrency=1 tests/browser/page-support-realm.test.mjs tests/browser/page-support.test.mjs tests/browser/page-support-contract.test.mjs`이며30/30 통과다. 총괄 서버2,952/2,952·타입·수정파일 서식도 통과했다. Astra 두 번째 후속은 realm 범위 차단 지적 해소이며 공식 Opus가 아니다. 실제 glyph/rect/native reader owner에 이 모듈을 연결한 것은 아니며 `observed-pixel-read`의 정상 private pixel 증거 발급 RED가 다음 실행 지점이다.
+
+## Native owner 통지 연결 (`73843d6`)
+
+기존 native 소유자를 그대로 둔다. glyph `verifyCall` 성공 후 beforeNative, 원래 호출과 후속 상태 검사 성공 후 afterNative를 같은 frozen event로 보낸다. operation은 source 순서 확정 뒤 통지하며 dependency 재진입은 중복 통지하지 않는다. rect clip/save/restore는 native 성공과 private state commit 뒤에만 통지한다. callback 오류·취소는 실패 latch와 admission 차단으로 이어지지만 원래 native receiver/args/반환/예외는 보존한다. 함수 getter는 페이지 시작에 각각 한 번 읽어 고정한다.
+
+이벤트의 source metadata와 args 컨테이너는 복사·동결하지만 context/Path2D host 객체는 live identity를 보존한다. 신뢰된 동기 adapter가 callback 동안 snapshot해야 하며 임의 플러그인용 보안 경계가 아니다. hook 반환값이나 numeric DTO는 private source/reader 증거를 등록하지 못한다. 실제 픽셀 증명은 아직 발급하지 않는다.
+
+검증: Astra8개 선 테스트를 총괄이66PASS/8동작RED로 재현·커밋했다. 후속 full API와 getter/state 실패/invalid glyph/dependency 계약을 보강해76PASS/3동작RED 후 수정했다. 최종 총괄 관련79/79·전체Node2,965/2,965, 전체lint/typecheck·수정서식, Google학교빌드와산출물 검사 통과다. 실제 샌드박스 밖 로컬 Playwright `node --test --test-concurrency=1 tests/browser/glyph-ink.test.mjs tests/browser/observed-read.test.mjs` 15/15는 공개6PDF native 호출/인수/pixel 보존·정확 source/event 대응·cleanup과 기존 closed reader 회귀를 확인했다. Astra 두 번째 정적 후속은 hook 범위 내 이전 차단 해소이며 공식 Opus가 아니다.
+
+새 정상 reader pixel 증거 테스트를 다시 실행해 기존 registry는 정상이고 pixel 증거 부재에서1건 RED임을 확인했다. 다음은 도형 actual Path2D/source command join과 단일 geometry owner, capture→support partition→verification render→sparse provenance→private pixel 증거 등록 연결이다. 이 후에 세 parser 보호 경로와 실제25건 정상 결과의 전체 필드 대조를 진행한다.
+
+```mermaid
+flowchart LR
+  A[기존 native owner 통지: 구현] --> B[capture pass: 미연결]
+  B --> C[유한 D support: 모듈 구현]
+  C --> D[verification pass: 미연결]
+  D --> E[sparse 출처: 모듈 구현]
+  E --> F[private pixel 등록: 미연결]
+  F --> G[parser 세 경로: 미연결]
+  G --> H[25건 정상 필드 대조: 미완료]
+```
+
+배포·운영 자료 쓰기는 실행하지 않았다. 기존 부모/main은 변경하지 않았고 최종 공식 Opus·최종 HEAD CI 전에는 병합하지 않는다.
