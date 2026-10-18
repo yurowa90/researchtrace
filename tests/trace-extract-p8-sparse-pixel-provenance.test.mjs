@@ -651,3 +651,19 @@ test("sparse final frame rejects disposal from input and length accessors", () =
     reject(() => stream.finish());
   }
 });
+test("sparse final-frame accessors cannot reenter finish and retain a result", () => {
+  const f = fixture([]),
+    stream = open(f);
+  let nested;
+  reject(() =>
+    stream.finish({
+      get finalRGBA() {
+        nested = stream.finish();
+        return f.initialRGBA;
+      },
+    }),
+  );
+  if (nested) reject(() => nested.finalFrameVerified);
+  reject(() => stream.finish());
+  stream.dispose();
+});
