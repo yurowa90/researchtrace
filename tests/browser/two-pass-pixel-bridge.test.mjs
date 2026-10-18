@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+
+// Standalone public-module integration, not the school UI or live Google.
+const root = fileURLToPath(new URL("../../", import.meta.url));
+let server, browser, origin, cache;
+before(async () => {
+  await mkdir(resolve(root, "work"), { recursive: true });
+  cache = await mkdtemp(resolve(root, "work/ink-browser-cache-"));
+  server = await createServer({
+    configFile: false,
+    root,
+    cacheDir: cache,
+    optimizeDeps: { noDiscovery: true },
+    server: { host: "127.0.0.1", port: 0 },
+    logLevel: "error",
+  });
+  await server.listen();
+  origin = server.resolvedUrls.local[0];
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (cache) await rm(cache, { recursive: true, force: true });
+});
+
+for (const fault of [
+  "none",
+  "initial-pixel",
+  "final-pixel",
+  "same-missing-pixel",
+  "trace",
+  "abort-between",
+]) {
+  test(`two-pass pixel bridge observes real public PDF (${fault})`, async () => {
+    const page = await browser.newPage();
+    try {
+      await page.route("**/*", (route) => {
+        const u = new URL(route.request().url());
+        if (u.origin !== new URL(origin).origin) return route.abort();
+        if (u.pathname === "/")
+          return route.fulfill({
+            contentType: "text/html",
+            body: "<!doctype html><title>Public two-pass fixture</title>",
+          });
+        return route.continue();
+      });
+      await page.goto(origin);
+      const out = await page.evaluate(async (fault) => {
+        const { createTwoPassPixelBridge } =
+          await import("/lib/trace/record-extract/two-pass-pixel-bridge.ts");
+        const { collectPageStructure } = await import("/lib/trace/record-extract/pdf-structure.ts");
+        const { snapshotPdfOperators } = await import("/lib/trace/record-extract/read-adapter.ts");
+        const pdfjs = await import("/trace-pdfjs/6.3.289/pdf.mjs");
+        const assets = "/trace-pdfjs/6.3.289/";
+        pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+        const data = new Uint8Array(
+          await (
+            await fetch("/tests/fixtures/record-extract/pdf/synthetic-glyph-clamp.pdf")
+          ).arrayBuffer(),
+        );
+        const loading = pdfjs.getDocument({
+          data,
+          fontExtraProperties: true,
+          isEvalSupported: false,
+          verbosity: 0,
+          standardFontDataUrl: assets + "standard_fonts/",
+          cMapUrl: assets + "cmaps/",
+          cMapPacked: true,
+          wasmUrl: assets + "wasm/",
+        });
+        const bridge = createTwoPassPixelBridge(document);
+        const abort = new AbortController();
+        const original = CanvasRenderingContext2D.prototype.fillRect;
+        let renders = 0,
+          changed = false,
+          result;
+        try {
+          const pdf = await loading.promise,
+            sourcePage = await pdf.getPage(1);
+          const raw = await sourcePage.getOperatorList(),
+            source = snapshotPdfOperators(raw, pdfjs.OPS.constructPath),
+            viewport = sourcePage.getViewport({ scale: 1 });
+          const refs = new Set();
+          raw.fnArray.forEach((op, i) => {
+            if (op === pdfjs.OPS.setFont) refs.add(raw.argsArray[i][0]);
+          });
+          await Promise.all(
+            [...refs].map((id) => new Promise((done) => sourcePage.commonObjs.get(id, done))),
+          );
+          if (fault === "initial-pixel")
+            CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+              const r = Reflect.apply(original, this, args);
+              if (
+                !changed &&
+                this.canvas.width === Math.ceil(viewport.width) &&
+                this.canvas.height === Math.ceil(viewport.height)
+              ) {
+                changed = true;
+                const px = new ImageData(new Uint8ClampedArray([128, 128, 128, 255]), 1, 1);
+                this.putImageData(px, 0, 0);
+              }
+              return r;
+            };
+          let error = null;
+          try {
+            result = await bridge.observePage({
+              supportedPaints: "fill-and-stroke",
+              supportedClips: "rectangular-end-path",
+              supportedGeometry: "source-paths",
+              operators: source,
+              viewport,
+              OPS: pdfjs.OPS,
+              signal: abort.signal,
+              resolveFont: (id) => sourcePage.commonObjs.get(id),
+              render({ canvas, context, operationsFilter }) {
+                renders++;
+                const current = renders;
+                const task = sourcePage.render({
+                  canvas,
+                  canvasContext: context,
+                  viewport,
+                  recordOperations: true,
+                  operationsFilter(index) {
+                    const accepted = operationsFilter(index);
+                    if (
+                      fault === "trace" &&
+                      current === 2 &&
+                      raw.fnArray[index] === pdfjs.OPS.showText
+                    )
+                      context.globalAlpha = 0.5;
+                    return accepted;
+                  },
+                });
+                return {
+                  cancel: () => task.cancel(),
+                  promise: task.promise.then(() => {
+                    if (
+                      fault === "same-missing-pixel" ||
+                      (fault === "final-pixel" && current === 2)
+                    ) {
+                      const px = new ImageData(new Uint8ClampedArray([128, 128, 128, 255]), 1, 1);
+                      context.putImageData(px, 0, 0);
+                    }
+                    if (fault === "abort-between" && current === 1) abort.abort();
+                  }),
+                };
+              },
+              getTextPaints() {
+                return (
+                  collectPageStructure(
+                    source,
+                    {
+                      page: 1,
+                      width: viewport.width,
+                      height: viewport.height,
+                      transform: viewport.transform,
+                    },
+                    pdfjs.OPS,
+                    sourcePage.recordedBBoxes,
+                  ).textPaints ?? []
+                );
+              },
+            });
+          } catch (e) {
+            error = e.message;
+          }
+          const accepted = !!result;
+          const summary = result
+            ? {
+                passes: result.pixels.passes,
+                paintCount: result.pixels.paintCount,
+                verified: result.pixels.finalFrameVerified,
+                glyphs: result.glyphs.length,
+              }
+            : null;
+          bridge.dispose();
+          let revoked = false;
+          if (result) {
+            try {
+              void result.pixels.finalFrameVerified;
+            } catch {
+              revoked = true;
+            }
+          }
+          return { accepted, error, renders, summary, revoked };
+        } finally {
+          CanvasRenderingContext2D.prototype.fillRect = original;
+          bridge.dispose();
+          await loading.destroy();
+        }
+      }, fault);
+      if (fault === "none") {
+        assert.equal(out.accepted, true, JSON.stringify(out));
+        assert.equal(out.renders, 2);
+        assert.equal(out.summary.passes, 2);
+        assert.equal(out.summary.verified, true);
+        assert.ok(out.summary.paintCount > 0);
+        assert.ok(out.summary.glyphs > 0);
+        assert.equal(out.revoked, true);
+      } else {
+        assert.equal(out.accepted, false, JSON.stringify(out));
+        assert.ok(out.error);
+        if (fault === "abort-between") assert.equal(out.renders, 1);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+}
