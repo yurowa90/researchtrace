@@ -34,6 +34,7 @@ const MAX_EVENTS = 1024;
 const MAX_FRAME_VALUES = 16_000_000;
 const MAX_MEMBERSHIPS = 4_000_000;
 const MAX_ORIGIN_VISITS = 8_000_000;
+const KINDS = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "clear"]);
 function reject(): never {
   throw new Error(ERROR);
 }
@@ -52,8 +53,7 @@ function source(input: Source): Source {
   if (
     ![paintId, operatorOrder, callOrdinal].every(integer) ||
     typeof kind !== "string" ||
-    kind.length === 0 ||
-    kind.length > 80 ||
+    !KINDS.has(kind) ||
     (isText(kind) ? !integer(glyphOrdinal) : glyphOrdinal !== null)
   )
     reject();
@@ -234,8 +234,8 @@ export function evaluatePixelProvenance(input: Input) {
             assessments[prior].verified = false;
           }
         }
-      if (!different && nontext && isText(event.source.kind)) {
-        assessment.occludedSameColor++;
+      if (nontext && isText(event.source.kind) && !(different && overwrite.has(pixel))) {
+        if (!different) assessment.occludedSameColor++;
         assessment.verified = false;
       }
       // Same-color sharing must retain earlier contamination, even for an opaque
