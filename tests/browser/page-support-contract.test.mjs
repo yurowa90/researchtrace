@@ -3,7 +3,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "vite";
 import { chromium } from "playwright";
 
@@ -251,6 +251,57 @@ async function contractBody() {
         lease.dispose();
       }
     }
+    out.resetInvalidation = ["reset", "same-width"].map((kind) => {
+      const lease = open();
+      try {
+        const c = lease.context,
+          clip = new Path2D();
+        clip.rect(0, 0, 8, 8);
+        c.clip(clip);
+        if (kind === "reset") c.reset();
+        else c.canvas.width = c.canvas.width;
+        return failure(() => lease.capture({ id: 1, method: "fillRect", args: [20, 20, 5, 5] }));
+      } finally {
+        lease.dispose();
+      }
+    });
+    {
+      const lease = open();
+      try {
+        lease.context.clip = CanvasRenderingContext2D.prototype.clip;
+        out.replacedWrapper = failure(() =>
+          lease.capture({ id: 1, method: "fillRect", args: [20, 20, 5, 5] }),
+        );
+      } finally {
+        lease.dispose();
+      }
+    }
+    {
+      const lease = open();
+      let evidence;
+      try {
+        const c = lease.context;
+        c.canvas.dir = "rtl";
+        c.direction = "inherit";
+        c.font = "20px sans-serif";
+        c.textAlign = "start";
+        c.textBaseline = "alphabetic";
+        const paint = lease.capture({ id: 1, method: "fillText", args: ["X", 60, 40] });
+        c.fillText("X", 60, 40);
+        const bytes = intrinsicRead.call(c, 0, 0, 96, 80).data,
+          expected = [];
+        for (let i = 0; i < 96 * 80; i++) if (bytes[4 * i + 3] > 0) expected.push(i);
+        evidence = observe(96, 80, [paint]);
+        out.direction = {
+          expected,
+          actual: [...evidence.paints[0].support],
+          nonempty: expected.length > 0,
+        };
+      } finally {
+        evidence?.dispose();
+        lease.dispose();
+      }
+    }
     return out;
   } finally {
     recordCalls = false;
@@ -287,6 +338,17 @@ before(async () => {
   });
   await page.goto(origin);
   r = await page.evaluate(contractBody);
+  await mkdir(resolve(root, "work/p8-review"), { recursive: true });
+  await writeFile(
+    resolve(root, "work/p8-review/page-support-contract-receipt.json"),
+    JSON.stringify({
+      fixture: "public-synthetic-sparse-48",
+      referenceNativeBytes: r.sparse.referenceNativeBytes,
+      partitionNativeBytes: r.sparse.partitionNativeBytes,
+      referenceStatsBytes: r.sparse.referenceStatsBytes,
+      partitionStatsBytes: r.sparse.partitionStatsBytes,
+    }),
+  );
 });
 after(async () => {
   await browser?.close();
@@ -344,3 +406,10 @@ test("native clip conversion exception preserves identity", () =>
     sameRule: true,
   }));
 test("contract probes make no external requests", () => assert.equal(external, 0));
+test("reset and same-size resize invalidate capture lease", () =>
+  assert.deepEqual(r.resetInvalidation, [ERROR, ERROR]));
+test("foreign own clip descriptor is rejected", () => assert.equal(r.replacedWrapper, ERROR));
+test("captured text uses effective inherited direction", () => {
+  assert.equal(r.direction.nonempty, true);
+  assert.deepEqual(r.direction.actual, r.direction.expected);
+});
