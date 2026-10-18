@@ -1,3 +1,5 @@
+P8 픽셀 관측 재개(2026-10-18 사용자 승인): Astra 독립 선 테스트로 픽셀 보완과25건 대조를 계속한다. FontFace 후보 `2c20f2e`에서 별도 `codex/p8-pixel-observation`을 분리했다. 총괄이 기존25PDF 크기/SHA-256 일치와269쪽 기준을 확인했다. 현재 유한 page-domain 지원·출처 보존 계약과 공개 선 테스트를 준비 중이며 정상25건 추출 완료가 아니다. 최종 Opus·최종CI 전 병합/배포하지 않는다. [실행·완료 기준](P8_PIXEL_OBSERVATION_PLAN.md).
+
 P8 FontFace 후속 `c195fc0`: 총괄이 학교 UI9/9를 추가 확인했다(가상native4·검수저장/복원·2015 재확인·읽기 재열기·비고2). 기존 대상Chromium25와 별도이며 전체E2E/실자료 검증이 아니다. 레거시·Google학교·D1 세 빌드 모드와 학교산출물 검사도 로컬 통과했다. 부모 `bd2bed9`·main은 동결했고 공식Opus/최종원격CI·픽셀계약·25건정상대조 전 병합/배포하지 않는다. [추가 검증](P8_FONTFACE_BINDING_PLAN.md).
 
 P8 한도 대기 중 독립 FontFace 보완: 부모 `bd2bed9`에서 `codex/p8-fontface-byte-binding`을 분리했다. 실제 생성 source bytes 불일치를 Chromium RED로 재현하고 constructor identity/family/bytes·realm lease·예산·복원을 연결했다. 총괄 Node2,894·실제 로컬Chromium25 및 정적 검사·학교빌드/산출물 통과다. 공식 Opus는 주간100%로 아직 추가 호출하지 않았고 크레딧은OFF다. 부모픽셀계약·25건정상대조·공식Opus·최종CI는 미완료이며 병합·배포하지 않는다. [범위와 증거](P8_FONTFACE_BINDING_PLAN.md).
