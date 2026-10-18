@@ -1,3 +1,5 @@
+P8 도형 원문/native 연결 보완(2026-10-19): 별도 픽셀 worktree에서 M/L/Z 최대5명령 도형을 실제 native fill/stroke 인수·호출 순서에 연결했다. 소스/transform/clip 의존성 변경·중복/누락 호출·초기 배경·wrapper 변조를 거부하며 native 호출 자체는 정확히1회 보존한다. Astra 선 테스트와 후속2회에서 발견한 source dependency 및 cleanup 쟁점을 동작 RED 후 보완했다. 최종 후속의 cleanup 수정은 총괄 검증이며 추가 독립 PASS를 뜻하지 않는다. 총괄 서버2,990/2,990·관련104/104·샌드박스 밖 실제 로컬Chromium21/21·전체lint/types·수정파일서식·Google학교빌드/산출물 통과다. 실제25원본/269쪽을 새로 읽어 고정해시25/25와 기존 비공개 native 기록의 도형30,540호출 원문 명령/순서 일치를 확인했다. 기존 기록 대조이며 현재 정상reader 필드 대조나 픽셀 증거 발급이 아니다. 이전 원격fa1b34a CI39142852114은 FAILURE이며 이 변경의 최종CI가 아니다. 실제 two-pass capture/verification·private 증거 등록·parser3경로·25건 정상 성적/출결/세특·공식Opus·최종CI는 남았다. 부모/main 병합과 배포는 하지 않는다.
+
 # P8 페이지 픽셀 관측과25건 원문 대조
 
 2026-10-18 사용자 지시로 Astra 선 테스트 기반 개발을 계속한다. 별도 `codex/p8-pixel-observation`은 FontFace 후보 `2c20f2e`에서 분기했다. 최종 Opus/CI 전 병합하지 않으며 배포하지 않는다.

@@ -4,7 +4,15 @@ type Bounds = [number, number, number, number];
 type Operators = { fnArray: readonly unknown[]; argsArray: readonly unknown[] };
 type Node = { readonly parent: Node | null; readonly order: number };
 type Clip = { node: Node; matrix: Matrix; commands: number[]; rule: "nonzero" | "evenodd" };
-type Trace = { order: number; commands: number[][]; consumed: boolean };
+type Trace = { order: number; commands: number[][]; consumed: boolean; sealed?: boolean };
+type Geometry = {
+  stable(): void;
+  matrix: Matrix;
+  commands: number[];
+  calls: { method: "fill" | "stroke"; evenodd: boolean }[];
+  count: number;
+  path?: object;
+};
 type SavedDescriptor = {
   object: object;
   key: string;
@@ -14,6 +22,14 @@ type SavedDescriptor = {
 export type RectClipObserver = {
   beforeOperation(index: number): void;
   assertInk(index: number, box: Bounds | null): void;
+  verifyGeometryCall(
+    method: string,
+    args: readonly unknown[],
+  ): Readonly<{
+    operatorOrder: number;
+    callOrdinal: number;
+    kind: "geometry-fill" | "geometry-stroke";
+  }>;
   finish(): void;
   restore(): boolean;
 };
@@ -100,9 +116,64 @@ function rectangle(args: unknown): number[] {
   if (corners.size !== 4) reject();
   return data;
 }
+function geometryCommands(args: unknown): number[] {
+  if (!Array.isArray(args) || args.length !== 3 || !Array.isArray(args[1]) || args[1].length !== 1)
+    reject();
+  const path = args[1][0],
+    bounds = args[2];
+  if (path === null && bounds === null) return [];
+  if (
+    (!Array.isArray(path) && !ArrayBuffer.isView(path)) ||
+    (!Array.isArray(bounds) && !ArrayBuffer.isView(bounds))
+  )
+    reject();
+  const data = path as ArrayLike<unknown>,
+    box = bounds as ArrayLike<unknown>;
+  if (!Number.isInteger(data.length) || data.length > 15 || box.length !== 4) reject();
+  const copied: number[] = [];
+  for (let i = 0; i < box.length; i++) finite(box[i]);
+  if (finite(box[0]) > finite(box[2]) || finite(box[1]) > finite(box[3])) reject();
+  let commands = 0,
+    hasPoint = false;
+  for (let i = 0; i < data.length;) {
+    const code = data[i++];
+    if (++commands > 5 || (code !== 0 && code !== 1 && code !== 4) || (code !== 0 && !hasPoint))
+      reject();
+    copied.push(code);
+    if (code !== 4) {
+      copied.push(finite(data[i++]), finite(data[i++]));
+      hasPoint = true;
+    }
+  }
+  return copied;
+}
+/** Bounded numeric state/path metadata binding, not an ink-geometry oracle. */
+function bindStateArgument(value: unknown, depth = 0): (current: unknown) => void {
+  if (value === null || value === undefined || typeof value === "number") {
+    if (typeof value === "number") finite(value);
+    return (current) => {
+      if (current !== value) reject();
+    };
+  }
+  if (
+    depth > 3 ||
+    (!Array.isArray(value) && (!ArrayBuffer.isView(value) || value instanceof DataView))
+  )
+    reject();
+  const array = value as ArrayLike<unknown>;
+  const length = array.length;
+  if (!Number.isInteger(length) || length < 0 || length > 32) reject();
+  const children: ((current: unknown) => void)[] = [];
+  for (let i = 0; i < length; i++) children.push(bindStateArgument(array[i], depth + 1));
+  return (current) => {
+    if (current !== value || array.length !== length) reject();
+    for (let i = 0; i < length; i++) children[i](array[i]);
+  };
+}
 
 /** Owns all clip-related descriptors. The caller must restore after render settles. */
 export function createRectClipObserver(input: {
+  supportedGeometry?: "source-paths";
   source: Operators;
   viewport: { width: number; height: number; transform: ArrayLike<number> };
   OPS: Readonly<Record<string, number>>;
@@ -113,6 +184,9 @@ export function createRectClipObserver(input: {
   afterStateNative?(event: NativeStateEvent, nativeResult?: unknown): unknown;
 }): RectClipObserver {
   const { source, viewport, OPS, context, ownerDocument } = input;
+  if (input.supportedGeometry !== undefined && input.supportedGeometry !== "source-paths") reject();
+  const geometryPolicy = input.supportedGeometry === "source-paths";
+  const geometry = new Map<number, Geometry>();
   const afterStateNative = input.afterStateNative;
   if (afterStateNative !== undefined && typeof afterStateNative !== "function") reject();
   const root: Node = Object.freeze({ parent: null, order: -1 });
@@ -122,6 +196,9 @@ export function createRectClipObserver(input: {
     ctm: Matrix = [1, 0, 0, 1, 0, 0];
   const sourceStack: { node: Node; matrix: Matrix }[] = [];
   const view = matrix(viewport.transform);
+  const sourceFunctions = source.fnArray,
+    sourceArguments = source.argsArray;
+  const sourceLength = sourceFunctions?.length;
   const is = (index: number, name: string) =>
     typeof OPS[name] === "number" && source.fnArray[index] === OPS[name];
   if (
@@ -131,8 +208,31 @@ export function createRectClipObserver(input: {
     source.fnArray.length > 200_000
   )
     reject();
+  const sourceOpcodes: number[] = [];
+  const stateBindings = new Map<number, (current: unknown) => void>();
+  const stableOperation = (index: number) => {
+    if (
+      source.fnArray !== sourceFunctions ||
+      source.argsArray !== sourceArguments ||
+      sourceFunctions.length !== sourceLength ||
+      sourceArguments.length !== sourceLength ||
+      sourceFunctions[index] !== sourceOpcodes[index]
+    )
+      reject();
+    stateBindings.get(index)?.(sourceArguments[index]);
+  };
   for (let index = 0; index < source.fnArray.length; index++) {
     const args = source.argsArray[index];
+    if (geometryPolicy) {
+      const opcode = sourceFunctions[index];
+      if (typeof opcode !== "number" || !Number.isInteger(opcode)) reject();
+      sourceOpcodes.push(opcode);
+      if (
+        ["transform", "save", "restore", "clip", "eoClip"].some((name) => is(index, name)) ||
+        clips.has(index)
+      )
+        stateBindings.set(index, bindStateArgument(args));
+    }
     if (is(index, "save")) {
       if (sourceStack.length >= 64) reject();
       sourceStack.push({ node: sourceNode, matrix: [...ctm] });
@@ -163,6 +263,79 @@ export function createRectClipObserver(input: {
     }
     const clip = clips.get(index);
     if (clip) sourceNode = clip.node;
+    if (geometryPolicy && is(index, "constructPath")) {
+      if (!Array.isArray(args) || args.length !== 3) reject();
+      const op = args[0];
+      const matches = (name: string) => typeof OPS[name] === "number" && op === OPS[name];
+      const fill = [
+        "fill",
+        "eoFill",
+        "rawFillPath",
+        "fillStroke",
+        "eoFillStroke",
+        "closeFillStroke",
+        "closeEOFillStroke",
+      ].some(matches);
+      const stroke = [
+        "stroke",
+        "closeStroke",
+        "fillStroke",
+        "eoFillStroke",
+        "closeFillStroke",
+        "closeEOFillStroke",
+      ].some(matches);
+      if (fill || stroke) {
+        if (geometry.size >= 10_000) reject();
+        const calls: Geometry["calls"] = [];
+        if (fill)
+          calls.push({
+            method: "fill",
+            evenodd: ["eoFill", "eoFillStroke", "closeEOFillStroke"].some(matches),
+          });
+        if (stroke) calls.push({ method: "stroke", evenodd: false });
+        const commands = geometryCommands(args);
+        const nested = args[1],
+          encoded = nested[0],
+          bounds = args[2];
+        const boundsCopy = bounds === null ? null : [bounds[0], bounds[1], bounds[2], bounds[3]];
+        const sourceFunction = sourceFunctions[index];
+        geometry.set(index, {
+          stable() {
+            // Bounds remain source-binding data, never a claim about actual ink.
+            if (
+              source.fnArray !== sourceFunctions ||
+              source.argsArray !== sourceArguments ||
+              sourceFunctions.length !== sourceLength ||
+              sourceArguments.length !== sourceLength ||
+              sourceFunctions[index] !== sourceFunction ||
+              sourceArguments[index] !== args ||
+              args.length !== 3 ||
+              args[0] !== op ||
+              args[1] !== nested ||
+              nested.length !== 1 ||
+              nested[0] !== encoded ||
+              args[2] !== bounds
+            )
+              reject();
+            if (
+              encoded !== null &&
+              (encoded.length !== commands.length ||
+                commands.some((value, i) => encoded[i] !== value))
+            )
+              reject();
+            if (
+              boundsCopy !== null &&
+              (bounds.length !== 4 || boundsCopy.some((value, i) => bounds[i] !== value))
+            )
+              reject();
+          },
+          matrix: multiply(view, ctm),
+          commands,
+          calls,
+          count: 0,
+        });
+      } else if (!matches("endPath")) reject();
+    }
     chains.push(sourceNode);
   }
   if (sourceStack.length) reject();
@@ -306,6 +479,7 @@ export function createRectClipObserver(input: {
               !trace ||
               trace.order !== order ||
               trace.consumed ||
+              trace.sealed ||
               trace.commands.length >= 5 ||
               code < 0 ||
               args.length !== (code === 4 ? 0 : 2)
@@ -427,10 +601,68 @@ export function createRectClipObserver(input: {
         try {
           integrity();
           if (clips.has(order) && counts.get(order) !== 1) reject();
+          if (geometryPolicy) {
+            if (order >= 0) stableOperation(order);
+            if (Number.isInteger(index) && index >= 0 && index < sourceLength)
+              stableOperation(index);
+            const prior = geometry.get(order);
+            prior?.stable();
+            geometry.get(index)?.stable();
+            if (prior && prior.count !== prior.calls.length) reject();
+            if (!Number.isInteger(index) || index !== order + 1 || index >= source.fnArray.length)
+              reject();
+          }
           order = index;
         } catch {
           mark();
           reject();
+        }
+      },
+      verifyGeometryCall(method, args) {
+        try {
+          integrity();
+          const expected = geometry.get(order);
+          if (!geometryPolicy || !expected || !Array.isArray(args) || current !== chains[order])
+            reject();
+          expected.stable();
+          const call = expected.calls[expected.count];
+          if (
+            !call ||
+            method !== call.method ||
+            args.length !== (call.evenodd ? 2 : 1) ||
+            (call.evenodd && args[1] !== "evenodd")
+          )
+            reject();
+          const path = args[0];
+          if (!path || typeof path !== "object") reject();
+          const trace = traces.get(path);
+          if (
+            !trace ||
+            trace.order !== order ||
+            trace.consumed ||
+            (expected.path && expected.path !== path)
+          )
+            reject();
+          const commands = trace.commands.flat();
+          if (
+            commands.length !== expected.commands.length ||
+            commands.some((v, i) => v !== expected.commands[i])
+          )
+            reject();
+          const t = Reflect.apply(getTransform, context, []) as DOMMatrix;
+          const observed = matrix([t.a, t.b, t.c, t.d, t.e, t.f]);
+          if (observed.some((v, i) => v !== expected.matrix[i])) reject();
+          expected.path = path;
+          trace.sealed = true;
+          const callOrdinal = expected.count++;
+          return Object.freeze({
+            operatorOrder: order,
+            callOrdinal,
+            kind: method === "fill" ? ("geometry-fill" as const) : ("geometry-stroke" as const),
+          });
+        } catch {
+          mark();
+          return reject();
         }
       },
       assertInk(index, box) {
@@ -456,6 +688,13 @@ export function createRectClipObserver(input: {
           integrity();
           if (clips.has(order) && counts.get(order) !== 1) reject();
           if (counts.size !== clips.size || nativeStack.length) reject();
+          if (geometryPolicy)
+            for (let index = 0; index < sourceLength; index++) stableOperation(index);
+          if (geometryPolicy)
+            for (const expected of geometry.values()) {
+              expected.stable();
+              if (expected.count !== expected.calls.length) reject();
+            }
         } catch {
           mark();
           reject();

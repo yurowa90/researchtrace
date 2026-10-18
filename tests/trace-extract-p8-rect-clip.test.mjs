@@ -315,6 +315,9 @@ function harness(options = {}) {
                 // Only these fault-injection cases waive the impossible global restore.
                 assertRecoverableRestored();
                 cleanupEvents.push({ kind: "bitmap-reset", axis, settled, renderCount });
+              } else if (options.assertBitmapRelease) {
+                assertPathRestored();
+                options.assertBitmapRelease(context);
               } else assertRestored();
             }
             value = next;
@@ -2415,6 +2418,14 @@ test("native geometry cleanup preserves a foreign replacement while poisoning th
   const rows = [...sourceClip(), geomRow(), ...textRows()],
     h = geometryPageHarness({
       rows,
+      assertBitmapRelease(context) {
+        assert.equal(context.fill, foreign);
+        for (const method of METHODS.filter((m) => m !== "fill"))
+          assert.deepEqual(
+            Object.getOwnPropertyDescriptor(context, method),
+            context.savedDescriptors[method],
+          );
+      },
       actions: new Map([
         [1, clipAction()],
         [2, ({ context, realm }) => context.fill(nativeRect(realm))],

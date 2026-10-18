@@ -1,3 +1,4 @@
+import { createNativeGeometryOwner, type NativeGeometryEvent } from "./native-geometry-owner";
 import { captureFontFaces } from "./fontface-capture";
 import {
   createRectClipObserver,
@@ -48,6 +49,8 @@ export type NativeGlyphEvent = Readonly<{
   }>;
 }>;
 type NativeHooks = {
+  beforeGeometry?(event: NativeGeometryEvent): unknown;
+  afterGeometry?(event: NativeGeometryEvent, nativeResult?: unknown): unknown;
   beforeOperation?(
     event: Readonly<{ operatorOrder: number; context: CanvasRenderingContext2D }>,
   ): unknown;
@@ -58,6 +61,7 @@ type NativeHooks = {
 type PageInput = {
   nativeHooks?: NativeHooks;
   supportedClips?: "rectangular-end-path";
+  supportedGeometry?: "source-paths";
   supportedPaints?: "fill-and-stroke";
   operators: Operators;
   viewport: Viewport;
@@ -427,6 +431,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
     return {
       async observePage(input: PageInput) {
         let canvas: HTMLCanvasElement | undefined, context: CanvasRenderingContext2D | undefined;
+        let geometryOwner: ReturnType<typeof createNativeGeometryOwner> | undefined;
         let clipObserver: RectClipObserver | undefined,
           clipRestorationFailed = false;
         let task: RenderTask | undefined,
@@ -481,12 +486,20 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           const beforeOperation = snapshotHook("beforeOperation"),
             beforeNative = snapshotHook("beforeNative"),
             afterNative = snapshotHook("afterNative"),
-            afterStateNative = snapshotHook("afterStateNative");
+            afterStateNative = snapshotHook("afterStateNative"),
+            beforeGeometry = snapshotHook("beforeGeometry"),
+            afterGeometry = snapshotHook("afterGeometry");
           const hooksAlive = () =>
             !failed && !disposed && !cancelRequested && !input.signal.aborted;
           if (input.supportedPaints !== undefined && input.supportedPaints !== "fill-and-stroke")
             reject();
           if (input.supportedClips !== undefined && input.supportedClips !== "rectangular-end-path")
+            reject();
+          if (
+            input.supportedGeometry !== undefined &&
+            (input.supportedGeometry !== "source-paths" ||
+              input.supportedClips !== "rectangular-end-path")
+          )
             reject();
           const clipPolicy = input.supportedClips === "rectangular-end-path";
           const strokePolicy = input.supportedPaints === "fill-and-stroke";
@@ -739,6 +752,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           if (clipPolicy)
             clipObserver = createRectClipObserver({
               source,
+              supportedGeometry: input.supportedGeometry,
               viewport,
               OPS,
               ownerDocument,
@@ -750,6 +764,15 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               afterStateNative(event, result) {
                 if (hooksAlive()) afterStateNative?.(event, result);
               },
+            });
+          if (input.supportedGeometry === "source-paths")
+            geometryOwner = createNativeGeometryOwner({
+              context,
+              fail: latch,
+              active: hooksAlive,
+              verify: (method, args) => clipObserver!.verifyGeometryCall(method, args),
+              beforeGeometry,
+              afterGeometry,
             });
           const actual: Actual[] = [];
           let last = -1,
@@ -778,6 +801,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               finishShow();
               stableSource(index);
               clipObserver?.beforeOperation(index);
+              geometryOwner?.beforeOperation(index);
               last = index;
               perCall = 0;
               if (hooksAlive())
@@ -1025,6 +1049,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           }
           alive();
           const paints = input.getTextPaints();
+          geometryOwner?.assertStable();
           clipObserver?.finish();
           checkSpacingDescriptors();
           if (spacingDescriptors.size) checkSpacing();
@@ -1148,6 +1173,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           }
           checkSpacingDescriptors();
           if (spacingDescriptors.size) checkSpacing();
+          geometryOwner?.assertStable();
           clipObserver?.finish();
           alive();
           return { layoutItems, glyphs };
@@ -1166,6 +1192,11 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               }
             }
             if (clipRestorationFailed) failed = true;
+            try {
+              if (geometryOwner && !geometryOwner.restore()) failed = true;
+            } catch {
+              failed = true;
+            }
             try {
               if (clipObserver && !clipObserver.restore()) failed = true;
             } catch {
