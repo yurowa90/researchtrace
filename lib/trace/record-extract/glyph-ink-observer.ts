@@ -1,3 +1,4 @@
+import { captureFontFaces } from "./fontface-capture";
 import { createRectClipObserver, type RectClipObserver } from "./rect-clip-observer";
 import { createFontCmap, type FontCmap } from "./font-cmap";
 import {
@@ -309,12 +310,14 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
     const fontSet = ownerDocument.fonts;
     const initialFaces = faces(fontSet);
     const initialFamilies = new Set(initialFaces.map((face) => faceFamily(face.family)));
+    const capture = captureFontFaces(ownerDocument, fontSet);
     const bindings = new Map<string, Binding>();
     let totalBytes = 0,
       disposed = false;
     let active: { cancel(): void } | undefined;
     const assertDocument = () => {
       if (disposed || ownerDocument.fonts !== fontSet) reject();
+      capture.assertStable();
     };
     const bind = (
       reference: string,
@@ -387,6 +390,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         (binding.face && binding.face !== face)
       )
         reject();
+      if (!binding.face) capture.assertBinding(face, binding.name, binding.bytes);
       binding.face = face;
     };
     return {
@@ -1123,6 +1127,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         if (disposed) return;
         disposed = true;
         active?.cancel();
+        capture.dispose();
       },
     } as GlyphInkDocument;
   } catch {

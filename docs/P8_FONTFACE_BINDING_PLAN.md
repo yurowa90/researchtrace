@@ -27,3 +27,13 @@
 정상/불일치 실제 native FontFace, exact subarray/DataView, mutation, preexisting/bypass face, constructor semantics, lease·복원·취소, 기존 반복 bytes 비교 예산을 검사한다. 총괄이 선 테스트 RED를 커밋한 뒤 제품을 구현하고, 실제 로컬 Chromium에서 기존 calls·pixels 및 새2개를 재검증한다.
 
 이 항목의 성공은 실제25건 정상 추출·원문 전체 대조나 전체 P8 승인과 다르다. 부모 픽셀 계약 보완, 추가 설계 검토·최종 Opus, 최종 HEAD CI, 실제25건 전체 대조가 남아 있다.
+
+## 2026-10-18 로컬 보완 결과
+
+실제 constructor family와 bytes를 private face registry에 연결했다. primitive family와 noncoercive dictionary만 인증하며 native 생성자·원 인수·newTarget·반환·예외를 보존한다. 별도 capture 상한은2,048건/32MiB이고 font당4MiB와 기존 PDF binding 예산은 유지한다. foreign constructor 변경은 덮어쓰지 않고 복원 불능은 Reader destroy의 정규화된 오류로 전파한다.
+
+Astra 선 테스트 뒤 총괄은 초기Node358개340PASS/18RED와 실제브라우저2개1PASS/1RED를 확인했다. 추가4개는 수정 전89d1811 별도 기준 worktree에서4RED를 확인했다. 재검토의 constructor family 정규화 지적은2개 RED를 `aa74988`에 기록한 뒤 exact 비교로 수정했다. capture-only byte 예산 회귀도 수정 전에는 초과 거부 누락으로 실패하고 수정 후에는 정확32MiB 허용·초과 거부로 통과했다.
+
+최종 후보의 총괄 실제 검사: 전체Node2,894/2,894, 로컬Chromium25/25(새생성자2·기존glyph6·Reader/세션17), 전체lint·typecheck·format, Google학교 build와학교산출물 검사 통과. 브라우저는 허용된 샌드박스 밖 로컬에서 프로젝트 Playwright API로 실행했다. 원문/실계정/Google응답/운영배포 검사는 수행하지 않았다.
+
+Astra 재검토2회 후 추가 모델 검토는 요청하지 않았다. 마지막 지적1건은 총괄의 RED/보완/재검증으로 해결했으며, 그 이후 Astra PASS나 공식 Opus PASS를 받은 것으로 기록하지 않는다. 이 범위의 원격최종CI·공식Opus와 부모픽셀계약·실제25건 정상대조는 여전히 미완료다. 부모/main으로 병합하지 않는다.

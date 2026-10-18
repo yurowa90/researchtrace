@@ -1,3 +1,5 @@
+P8 한도 대기 중 독립 FontFace 보완: 부모 `bd2bed9`에서 `codex/p8-fontface-byte-binding`을 분리했다. 실제 생성 source bytes 불일치를 Chromium RED로 재현하고 constructor identity/family/bytes·realm lease·예산·복원을 연결했다. 총괄 Node2,894·실제 로컬Chromium25 및 정적 검사·학교빌드/산출물 통과다. 공식 Opus는 주간100%로 아직 추가 호출하지 않았고 크레딧은OFF다. 부모픽셀계약·25건정상대조·공식Opus·최종CI는 미완료이며 병합·배포하지 않는다. [범위와 증거](P8_FONTFACE_BINDING_PLAN.md).
+
 P8 픽셀 설계 검토 반환: 공식 Opus5.5는 실제 픽셀 관측·재생 비교·투명 probe 설계와 선 테스트를 제안했으며 전체 P8 통과 판정은 아니다. 총괄·Astra 점검에서 동일색 테두리/사선 검증, 배경 ROI 예산, wrapper 합성, clearRect 및 hint 밖 support 누락 계약의 모순을 확인해 보완 중이다. 선 테스트 `6e0d955`는 모듈 미구현으로 초기화 RED다. 기하 후보 `89ff2c7`은 총괄 Node63/63·typecheck·대상lint 통과했지만 파서 미연결이며 raster 증거가 아니다. 실제25건 정상 원문 대조·최종 Opus·최종 HEAD CI 전 병합하지 않고 배포하지 않는다. [설계 반례와 보완 조건](P8_RASTER_COUNTEREXAMPLES.md).
 
 P8 체크포인트 CI38810761730(`feed7d0`)는 신규 합성 테스트의 미사용 변수 경고3개로 lint 실패했다. 기능 실패와 구분하며 비교 의미를 유지하는 테스트 helper 정리 후 대상80/80·전체 lint 통과를 확인했다. 새 HEAD CI는 다시 실행한다. 공식 도형 후속 검토는 대각선 의미 예외를 승인하지 않았으며 추가 원문 구조 관찰을 요구한다.
