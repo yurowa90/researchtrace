@@ -244,3 +244,37 @@ test("opaque overwrite proof requires opaque result and cannot describe clear", 
   assert.throws(() => evaluatePixelProvenance(transparent));
   assert.throws(() => evaluatePixelProvenance(clear));
 });
+test("partial AA text over nontext stays unverified despite changed RGBA", () => {
+  const r = evaluatePixelProvenance(fixture([{ kind: "geometry-fill" }, { color: G }]));
+  assert.deepEqual(r.currentOrigins(1), [0, 1]);
+  assert.equal(r.paints[1].verified, false);
+});
+test("proved full different-colour text overwrite may replace nontext", () => {
+  const r = evaluatePixelProvenance(
+    fixture([{ kind: "geometry-fill" }, { color: G, opaqueOverwritePixels: [1] }]),
+  );
+  assert.deepEqual(r.currentOrigins(1), [1]);
+  assert.equal(r.paints[1].verified, true);
+});
+test("unknown source kinds are refused even if manifest and event agree", () => {
+  assert.throws(
+    () =>
+      evaluatePixelProvenance(
+        fixture([{ kind: "arbitrary-unsupported-operation", opaqueOverwritePixels: [1] }]),
+      ),
+    /PDF_PIXEL_PROVENANCE_NOT_VERIFIED/,
+  );
+});
+test("returned provenance does not retain mutable caller data", () => {
+  const input = fixture([{ kind: "geometry-fill" }, {}]);
+  const r = evaluatePixelProvenance(input);
+  input.manifest[0].paintId = 99;
+  input.events[0].source.paintId = 99;
+  input.events[0].afterRGBA.fill(0);
+  input.events[1].support.length = 0;
+  const first = r.currentOrigins(1);
+  first.length = 0;
+  assert.deepEqual(r.currentOrigins(1), [0, 1]);
+  assert.equal(r.paints[1].verified, false);
+  assert.equal(r.paints[0].source.paintId, 0);
+});
