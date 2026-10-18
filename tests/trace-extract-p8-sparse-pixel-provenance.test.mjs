@@ -166,3 +166,332 @@ test("missing events repeated finish and disposed streams are refused", () => {
   s.dispose();
   reject(() => s.push(packet(f.events[0])));
 });
+
+// Additional independent API/spec proposal; no implementation-derived expectations.
+const extraLimits = {
+  readBytes: 64 * 2 ** 20,
+  peakBytes: 64 * 2 ** 20,
+  memberships: 100_000,
+  originVisits: 100_000,
+};
+const LIMIT = /PDF_RASTER_LIMIT/;
+const source = (id, kind = "text-fill") => ({
+  paintId: id,
+  operatorOrder: id,
+  callOrdinal: 0,
+  glyphOrdinal: kind.startsWith("text") ? id : null,
+  kind,
+});
+const stream = (manifest, options = {}) =>
+  createSparsePixelProvenance({
+    width: options.width ?? 2,
+    height: options.height ?? 1,
+    initialPixel: options.initialPixel ?? W,
+    manifest,
+    limits: { ...extraLimits, ...options.limits },
+  });
+const tile = (x, before = W, after = K) => ({
+  x,
+  y: 0,
+  width: 1,
+  height: 1,
+  beforeRGBA: new Uint8ClampedArray(before),
+  afterRGBA: new Uint8ClampedArray(after),
+});
+function event(key, options = {}) {
+  const support = options.support ?? [0];
+  return {
+    source: key,
+    support,
+    clipped: options.clipped ?? [...support],
+    opaqueOverwritePixels: options.overwrite ?? [],
+    fullyClearedPixels: options.cleared ?? [],
+    boundaryContact: true,
+    outsidePage: "unknown",
+    tiles: options.tiles ?? support.map((p) => tile(p, options.before, options.after)),
+  };
+}
+test("tile padding outside support cannot change", () => {
+  const key = source(0),
+    s = stream([key]);
+  try {
+    reject(() =>
+      s.push(
+        event(key, {
+          tiles: [
+            {
+              x: 0,
+              y: 0,
+              width: 2,
+              height: 1,
+              beforeRGBA: new Uint8ClampedArray([...W, ...W]),
+              afterRGBA: new Uint8ClampedArray([...K, ...K]),
+            },
+          ],
+        }),
+      ),
+    );
+  } finally {
+    s.dispose();
+  }
+});
+test("unchanged tile padding is accepted", () => {
+  const key = source(0),
+    s = stream([key]);
+  try {
+    s.push(
+      event(key, {
+        tiles: [
+          {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+            beforeRGBA: new Uint8ClampedArray([...W, ...W]),
+            afterRGBA: new Uint8ClampedArray([...K, ...W]),
+          },
+        ],
+      }),
+    );
+    const result = s.finish();
+    assert.equal(result.paints[0].verified, true);
+    assert.deepEqual(result.currentOrigins(1), []);
+  } finally {
+    s.dispose();
+  }
+});
+test("invalid tile shape extent overlap and missing support are refused", () => {
+  for (const mutate of [
+    (e) => {
+      e.tiles[0].x = -1;
+    },
+    (e) => {
+      e.tiles[0].y = -1;
+    },
+    (e) => {
+      e.tiles[0].x = 0.5;
+    },
+    (e) => {
+      e.tiles[0].x = NaN;
+    },
+    (e) => {
+      e.tiles[0].width = NaN;
+    },
+    (e) => {
+      e.tiles[0].height = Infinity;
+    },
+    (e) => {
+      e.tiles[0].width = 0;
+    },
+    (e) => {
+      e.tiles[0].height = -1;
+    },
+    (e) => {
+      e.tiles[0].x = 2;
+    },
+    (e) => {
+      e.tiles[0].width = 3;
+    },
+    (e) => {
+      e.tiles[0].beforeRGBA = new Uint8ClampedArray(3);
+    },
+    (e) => {
+      e.tiles[0].afterRGBA = new Uint8ClampedArray(5);
+    },
+    (e) => {
+      e.tiles.push(tile(0));
+    },
+    (e) => {
+      e.tiles.length = 0;
+    },
+  ]) {
+    const key = source(0),
+      s = stream([key]);
+    try {
+      const e = event(key);
+      mutate(e);
+      reject(() => s.push(e));
+    } finally {
+      s.dispose();
+    }
+  }
+});
+test("empty support consumes its manifest event without inventing ink", () => {
+  const a = source(0),
+    b = source(1),
+    s = stream([a, b]);
+  try {
+    s.push(event(a, { support: [], tiles: [] }));
+    s.push(event(b));
+    const r = s.finish();
+    assert.equal(r.paints.length, 2);
+    assert.equal(r.paints[0].verified, false);
+    assert.deepEqual(r.currentOrigins(0), [1]);
+    assert.deepEqual(r.currentOrigins(1), []);
+  } finally {
+    s.dispose();
+  }
+});
+test("transparent initial is retained for first visits and continuity", () => {
+  const a = source(0),
+    b = source(1),
+    c = source(2),
+    s = stream([a, b, c], { initialPixel: Z });
+  try {
+    s.push(event(a, { before: Z }));
+    s.push(event(b, { support: [1], before: Z }));
+    s.push(event(c, { before: K, after: K }));
+    const r = s.finish();
+    assert.deepEqual(r.currentOrigins(0), [0, 2]);
+    assert.deepEqual(r.currentOrigins(1), [1]);
+  } finally {
+    s.dispose();
+  }
+});
+test("transparent initial cannot replace an updated pixel", () => {
+  const a = source(0),
+    b = source(1),
+    s = stream([a, b], { initialPixel: Z });
+  try {
+    s.push(event(a, { before: Z }));
+    reject(() => s.push(event(b, { before: Z })));
+  } finally {
+    s.dispose();
+  }
+});
+test("one pixel before and after costs exactly eight read bytes", () => {
+  const key = source(0),
+    allowed = stream([key], { limits: { readBytes: 8 } });
+  try {
+    allowed.push(event(key));
+    assert.equal(allowed.finish().paints.length, 1);
+  } finally {
+    allowed.dispose();
+  }
+  assert.throws(() => {
+    let denied;
+    try {
+      denied = stream([key], { limits: { readBytes: 7 } });
+      denied.push(event(key));
+      denied.finish();
+    } finally {
+      denied?.dispose();
+    }
+  }, LIMIT);
+});
+test("origin visit limit counts only actual prior origins on those pixels", () => {
+  const a = source(0),
+    b = source(1);
+  for (const cap of [0, 2]) {
+    const s = stream([a, b], { limits: { originVisits: cap } });
+    try {
+      s.push(event(a, { support: [0, 1] }));
+      const next = event(b, { support: [0, 1], before: K, after: K });
+      if (cap === 0) assert.throws(() => s.push(next), LIMIT);
+      else {
+        s.push(next);
+        const r = s.finish();
+        assert.deepEqual(r.currentOrigins(0), [0, 1]);
+        assert.deepEqual(r.currentOrigins(1), [0, 1]);
+      }
+    } finally {
+      s.dispose();
+    }
+  }
+});
+test("peakBytes one cannot hold a nonempty observation", () => {
+  const key = source(0);
+  assert.throws(() => {
+    let s;
+    try {
+      s = stream([key], { limits: { peakBytes: 1 } });
+      s.push(event(key));
+      s.finish();
+    } finally {
+      s?.dispose();
+    }
+  }, LIMIT);
+});
+test("dispose invalidates existing result accessors", () => {
+  const key = source(0),
+    s = stream([key]);
+  s.push(event(key));
+  const r = s.finish();
+  assert.equal(r.paints.length, 1);
+  s.dispose();
+  reject(() => r.paints);
+  reject(() => r.currentOrigins(0));
+});
+test("failed push poisons subsequent push and finish", () => {
+  const a = source(0),
+    b = source(1),
+    s = stream([a, b]);
+  try {
+    s.push(event(a));
+    const invalid = event(b, { before: K, after: K });
+    invalid.tiles.length = 0;
+    reject(() => s.push(invalid));
+    reject(() => s.push(event(b, { before: K, after: K })));
+    reject(() => s.finish());
+  } finally {
+    s.dispose();
+  }
+});
+test("input memberships accumulate separately from live origins", () => {
+  const a = source(0),
+    b = source(1);
+  for (const cap of [2, 4]) {
+    const s = stream([a, b], { limits: { memberships: cap } });
+    try {
+      s.push(event(a));
+      const next = event(b, { before: K, after: K });
+      if (cap === 2) assert.throws(() => s.push(next), LIMIT);
+      else {
+        s.push(next);
+        assert.deepEqual(s.finish().currentOrigins(0), [0, 1]);
+      }
+    } finally {
+      s.dispose();
+    }
+  }
+});
+test("coverage sidebands consume input membership budget", () => {
+  for (const kind of ["text-fill", "clear"])
+    for (const cap of [2, 3]) {
+      const key = source(0, kind),
+        options = kind === "clear" ? { after: Z, cleared: [0] } : { overwrite: [0] },
+        s = stream([key], { limits: { memberships: cap } });
+      try {
+        if (cap === 2) assert.throws(() => s.push(event(key, options)), LIMIT);
+        else {
+          s.push(event(key, options));
+          assert.equal(s.finish().paints.length, 1);
+        }
+      } finally {
+        s.dispose();
+      }
+    }
+});
+test("3000 sparse events do not inherit full frame reference limits", () => {
+  const count = 3000,
+    manifest = Array.from({ length: count }, (_, i) => source(i)),
+    s = stream(manifest, {
+      width: count,
+      limits: {
+        readBytes: count * 8,
+        memberships: count * 2,
+        originVisits: 0,
+        peakBytes: 64 * 2 ** 20,
+      },
+    });
+  try {
+    for (let i = 0; i < count; i++) s.push(event(manifest[i], { support: [i] }));
+    const r = s.finish();
+    assert.equal(r.paints.length, count);
+    assert.ok(r.paints.every((p) => p.verified));
+    assert.deepEqual(r.currentOrigins(0), [0]);
+    assert.deepEqual(r.currentOrigins(count - 1), [count - 1]);
+  } finally {
+    s.dispose();
+  }
+});
