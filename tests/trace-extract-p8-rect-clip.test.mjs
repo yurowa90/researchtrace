@@ -1514,8 +1514,8 @@ test("hook abort holds wrappers and bitmap until render settles", async () => {
     assert.equal(Object.hasOwn(h.contexts[0], "fillText"), true);
   } finally {
     release();
+    await rejected;
   }
-  await rejected;
   h.assertRestored();
   assert.equal(h.contexts[0].canvas.width, 0);
   assert.equal(h.contexts[0].canvas.height, 0);
