@@ -23,8 +23,44 @@
 - Astra: 공개 코드·가상 사례로 유한 관측 계약과 선 테스트, 상충 근거/안전 경계 독립 점검.
 - Sol: 선 테스트가 커밋된 뒤 독립 모듈·observer hook·reader/parser를 겹치지 않는 파일 범위로 구현.
 
-현재는 선 테스트 계약을 준비 중이다. 제품 admission 보완과 실제25건 정상 추출은 미완료다.
+선 테스트7건은 모듈 부재의 setup RED를 확인하고 `1fbf7a9`로 기록했다. 이후 Astra 추가 계약10건을 실제 Chromium에서 함께 실행해17건 중14건 통과·3건 동작 RED를 확인했다. 추가 테스트는 `03dad3b`에 기록했으며 이후 설정 검증과 native clip 예외 보존을 보완했다. partition/reference의 전체 support 일치와 계측한 실제 read 감소는 공개 가상 사례 범위에서 확인했다. 제품 admission 연결과 실제25건 정상 추출은 미완료다.
+
+## 최신 로컬 체크포인트
+
+- 위 초기3건은 수정 후17/17을 확인했다. Astra의 최종 읽기 검토가 추가로 reset/동일 크기 resize·foreign wrapper·상속 상태·예산 표현의 문제를 지적했다. 총괄은 lifecycle/descriptor의 실제 동작 RED를 확인하고 회귀 커밋 후 보완했다. 상속 direction은 이 Chromium의 native getter가 이미 유효한 ltr/rtl을 반환하므로 제안한 불일치는 재현되지 않았다. 이 사실을 테스트에 명시했으며, 실제 text state getter의 유효 방향과 명시 RTL 양성을 검사한다. 외부 filter 자원은 immutable 사본이 아니므로 none-only 정책으로 거부한다.
+- 새 모듈의 공개 Chromium 테스트24/24, 인접 FontFace/glyph/reader/session25/25 통과다. 총괄이 샌드박스 밖 로컬의 프로젝트 Playwright API로 실행했으며 공개 가상 사례만 사용했다. 이후 provenance 보완을 포함한 최신 전체 서버2,931/2,931 및 전체 lint/typecheck/format 통과다. 공식 Opus 검토나 전체 E2E 통과를 뜻하지 않는다.
+- 0.5Mpx·3,000개 rect 벤치마크에서 최초 partition은 기준9.13초 대비27.98초로 느렸다. 실제 read 감소만으로 성능 개선이라고 판단하지 않았다. additive source-over·filter/shadow 제한의 내부 노드만 같은 full-page parent에 직접 재생하고, reference와 leaf 및 비적격 노드의 독립 probe는 보존했다. 최신 동일 가상 사례의 reference는9.19초/12,000MiB read/6,000 surfaces, partition은2.80초/약95.95MiB read/11,998 surfaces이며 결과가 정확히 같았다. 이 수치는 해당 로컬 실행만의 측정이며 실제269쪽 처리 시간 보장이 아니다.
+- `stats.peakBytes`는 명시적 `observer-working-buffers` 계산량이다. 전체 JS heap·native Path2D·브라우저 RSS peak를 측정한 값이 아니다. capture 수/문자열/clip/save 깊이의 별도 한도와 source-owned path 명령량 검증이 필요하다. 실제 source adapter 연결은 아직 없으며 arbitrary prototype bypass·교체 후 원복의 완전 관측을 주장하지 않는다.
+- v2 최종 Astra 검토 후 총괄의 보완·회귀 결과이며 추가 Astra PASS를 받았다고 표현하지 않는다. 최종 공식 Opus 검토는 남아 있다.
+
+## 시간순 출처 계산기 · 2026-10-19
+
+Astra가 별도 순수 계산 계약을 제안했고, 총괄이 overwrite 증명 누락을 지적해 명시적 opaque/clear coverage sideband로 교정한 뒤 선 테스트 `19c3e01`·`93344f8`의 모듈 부재 setup RED를 기록했다. Sol의 최초 구현은 총괄33/33이었지만 Astra 최종 검토에서 부분 AA의 색 변화 후 nontext 잔류를 승인하는 결함과 알 수 없는 paint kind 수용을 찾았다. 총괄은 `6b2f8ff`에서37개 중2개 동작 RED를 확인하고 `f8039c6`에서 수정했다. 정수 불투명 가상 사례의 overwrite 전제도 명시했다. 현재 관련37/37이며 수정 후 추가 Astra PASS를 받았다고 표현하지 않는다.
+
+`pixel-provenance.ts`는 제한된 full-RGBA reference 계산기다. source 전체 key/순서·프레임 연속성·support subset·부분 AA·동일색 출처 세탁·최초 손상 이력·완전 clear를 계산하지만 진짜 관측 증거를 발급하지 않는다. raw JSON이나 sideband 자체를 parser 권한으로 사용하는 연결은 없다. 실제 관측 coverage alpha와 private owner/source 결합, 메모리 상한을 지키는 sparse streaming 연결은 남았다.
+
+## 다음 연결 순서와 미완료 게이트
+
+1. 실제 native call 단일 owner 안에서 source key와 capture ticket을 결합하고 clipped coverage/완전 overwrite·clear 증명을 관측한다. synthetic sideband를 실제 증거로 승격하지 않는다.
+2. glyph/rect owner를 중복 wrapping하지 않고 capture→지원 픽셀 관측→검증 render의 trace를 연결한다. 취소 settlement와 private 증거 폐기, sparse streaming 예산을 검사한다.
+3. 빈 성적표·합계 빈칸·최종 보호 셀의 세 parser 경로에 등록 blank/해당 사선/지정 border의 한정 예외를 연결한다. 다른 hazard는 유지한다.
+4. 기존25건 정상 reader를 실행하고 성적·출결·세특 전체를 원문 기준과 대조한다. 기존 성적 기준752행 중727행은 표 캐시의 해당 쪽에 유일한 raw row가 있었고,6열 형식25행은 그 표 캐시만으로 원문 행 연결을 확정하지 못했다. 이25행을 별도 원문 대조 대상으로 유지하며 임의 매칭하거나 기준을 덮어쓰지 않았다. 이는 정상 reader 출력 검증이 아니다.
+5. 필요한 전체 검사·최종 공식 Opus·최종 HEAD CI 후에만 PR 병합을 판단한다. 배포는 하지 않는다. 현재 부모 PR39의 원격 HEAD `62be034`는 draft/OPEN이고 마지막 필수 CI는 FAILURE이며 이 후속 브랜치의 검사 결과가 아니다.
+
+## 전체 원문 비교 계약
+
+공개 코드의 독립 점검에서 기존 `semanticProjection`만으로는 전체 원문 대조가 불가능함을 확인했다. 비교기를 다음 범위로 준비하며, 공개 테스트나 과거 진단 후보를 정상 추출 결과로 대체하지 않는다.
+
+- 모든 문서의 고정 원본 해시·정상 읽기 여부·blocking issue와 행 누락/추가/중복을 기록한다.
+- 성적은 학년·학기·과목 및 교과군·학점·단위·등급체계·등급·성취·원점수·평균·표준편차·수강자수·분포, 원문 값과 값 상태·비고·출처를 별도로 비교한다. null·빈칸·미산출·해당 없음·invalid는 합치지 않는다.
+- 출결은 수업일수와 결석/지각/조퇴/결과의 사유별12칸을 비교한다. 지각·조퇴·결과의9칸 원문 토큰은 현재 DTO만으로 전부 복원할 수 없으므로 비공개 원문 기준과 별도 대조한다. 원문 특기사항의 의도된 제외는 계약상 제외로 기록한다.
+- 서술형은 구분·학년·학기·영역·원래 영역·과목·교과군·학점·시간·본문 전체·원문 값/상태·출처를 비교한다. 부분 문자열 일치는 통과가 아니며 페이지 연결·누락·중복을 검사한다. NFC/명시적 공백 정규화 비교와 원문 보존 비교를 구분한다.
+- sourceRef의 문서·해시·쪽·bbox·방법·추출/서식 버전 및 실제 행/본문 귀속을 확인한다. bbox가 문서 안에 있다는 것만으로 올바른 출처라고 판단하지 않는다.
+
+근거: `lib/trace/record-extract/schemas.ts`, `neis-parser.ts`, `types.ts`, `tests/trace-extract-parser.test.mjs`의 공개 계약을 대조했다. 독립 점검 담당자는 실제 자료나 비공개 산출물을 읽지 않았다.
 
 ## 입력 동결 확인
 
 총괄의 로컬 메타데이터 재검사에서25건·269쪽 기준의 파일 크기 및 SHA-256이 모두 기존 기준과 일치했다. 원문은 복제·수정·삭제하지 않았고 이름·내용·식별자는 외부 모델/공개 로그에 전달하지 않았다.
+
+추가로 총괄의 로컬 PDF.js 원본 재읽기에서25건·269쪽의 비공백 text item29,104개가 기존 비공개 원문 캐시와 순서 및 문자열 전체가 일치했다(standalone whitespace-only item만 제외, 각 조각 안의 원문은 정규화하지 않음). 같은29,104개 조각의 PDF 좌표 정규화 x/y/width/height116,416개도 저장된 좌표와 정확히 같았다. 이는 PDF.js 원본 문자층과 캐시의 연결 확인이며 실제 glyph pixel bbox의 정확성 증명이 아니다. 정상 reader 실행·raster 가림 검증·필드 귀속·성적/출결/세특 결과의 대조는 이 확인에 포함하지 않는다. 원문이나 개인별 결과를 저장소에 넣지 않았다.

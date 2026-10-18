@@ -1,3 +1,5 @@
+P8 픽셀 관측·출처 계산 체크포인트(2026-10-19): 별도 `codex/p8-pixel-observation`에서 유한 페이지 support와 bounded reference provenance를 구현했다. 총괄 로컬 Node2,931/2,931·픽셀 Chromium24/24·인접 Chromium25/25·전체 lint/types/format 통과다. 공개0.5Mpx/3,000paint 기준 partition은 독립 reference와 일치하며 약2.80초(기준9.19초)였다. 실제25건/269쪽은 원본 문자층29,104조각과 캐시 문자열/순서·좌표116,416개 일치까지 확인했으며 정상 reader/필드 결과 대조는 아니다. 실제 coverage/private source 결합·세 parser 경로·25건 전체 성적/출결/세특·공식Opus·최종CI는 남았다. 병합/배포하지 않는다. [완료 범위와 다음 연결](P8_PIXEL_OBSERVATION_PLAN.md).
+
 P8 픽셀 관측 재개(2026-10-18 사용자 승인): Astra 독립 선 테스트로 픽셀 보완과25건 대조를 계속한다. FontFace 후보 `2c20f2e`에서 별도 `codex/p8-pixel-observation`을 분리했다. 총괄이 기존25PDF 크기/SHA-256 일치와269쪽 기준을 확인했다. 현재 유한 page-domain 지원·출처 보존 계약과 공개 선 테스트를 준비 중이며 정상25건 추출 완료가 아니다. 최종 Opus·최종CI 전 병합/배포하지 않는다. [실행·완료 기준](P8_PIXEL_OBSERVATION_PLAN.md).
 
 P8 FontFace 후속 `c195fc0`: 총괄이 학교 UI9/9를 추가 확인했다(가상native4·검수저장/복원·2015 재확인·읽기 재열기·비고2). 기존 대상Chromium25와 별도이며 전체E2E/실자료 검증이 아니다. 레거시·Google학교·D1 세 빌드 모드와 학교산출물 검사도 로컬 통과했다. 부모 `bd2bed9`·main은 동결했고 공식Opus/최종원격CI·픽셀계약·25건정상대조 전 병합/배포하지 않는다. [추가 검증](P8_FONTFACE_BINDING_PLAN.md).
