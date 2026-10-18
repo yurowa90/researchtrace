@@ -1,0 +1,411 @@
+/** Streaming arithmetic reference, NOT authenticated renderer evidence.
+ * initialPixel is an explicit uniform initial condition, not an observation.
+ * Retains latest pixel bytes and origin history; never retains caller frames.
+ * Source-path complexity belongs to the upstream observer, not this calculator.
+ */
+type Source = {
+  paintId: number;
+  operatorOrder: number;
+  callOrdinal: number;
+  glyphOrdinal: number | null;
+  kind: string;
+};
+type Tile = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  beforeRGBA: ArrayLike<number>;
+  afterRGBA: ArrayLike<number>;
+};
+type Packet = {
+  source: Source;
+  support: readonly number[];
+  clipped: readonly number[];
+  opaqueOverwritePixels?: readonly number[];
+  fullyClearedPixels?: readonly number[];
+  boundaryContact: boolean;
+  outsidePage: "unknown";
+  tiles: readonly Tile[];
+};
+type Limits = { readBytes: number; peakBytes: number; memberships: number; originVisits: number };
+type Assessment = {
+  source: Source;
+  paintId: number;
+  verified: boolean;
+  clipLoss: number;
+  occludedSameColor: number;
+  disturbedAt: number | null;
+  boundaryContact: boolean;
+  outsidePage: "unknown";
+};
+const ERROR = "PDF_PIXEL_PROVENANCE_NOT_VERIFIED",
+  LIMIT = "PDF_RASTER_LIMIT";
+const KINDS = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "clear"]);
+const MAX_MANIFEST = 200_000;
+function reject(): never {
+  throw new Error(ERROR);
+}
+function integer(v: unknown): v is number {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+}
+function text(kind: string): boolean {
+  return kind === "text-fill" || kind === "text-stroke";
+}
+function source(value: Source): Source {
+  if (!value || typeof value !== "object") reject();
+  const { paintId, operatorOrder, callOrdinal, glyphOrdinal, kind } = value;
+  if (
+    ![paintId, operatorOrder, callOrdinal].every(integer) ||
+    !KINDS.has(kind) ||
+    (text(kind) ? !integer(glyphOrdinal) : glyphOrdinal !== null)
+  )
+    reject();
+  return Object.freeze({ paintId, operatorOrder, callOrdinal, glyphOrdinal, kind });
+}
+function matches(a: Source, b: Source): boolean {
+  return (
+    a.paintId === b.paintId &&
+    a.operatorOrder === b.operatorOrder &&
+    a.callOrdinal === b.callOrdinal &&
+    a.glyphOrdinal === b.glyphOrdinal &&
+    a.kind === b.kind
+  );
+}
+function packed(data: ArrayLike<number>, offset: number): number {
+  let value = 0;
+  for (let c = 0; c < 4; c++) {
+    const part = data[offset + c];
+    if (!integer(part) || part > 255) reject();
+    value += part * 2 ** (c * 8);
+  }
+  return value;
+}
+function subset(part: readonly number[], whole: readonly number[]): void {
+  let at = 0;
+  for (const p of part) {
+    while (at < whole.length && whole[at] < p) at++;
+    if (whole[at] !== p) reject();
+  }
+}
+export function createSparsePixelProvenance(input: {
+  width: number;
+  height: number;
+  initialPixel: ArrayLike<number>;
+  manifest: readonly Source[];
+  limits: Limits;
+}) {
+  const { width, height } = input;
+  if (
+    !integer(width) ||
+    !integer(height) ||
+    !width ||
+    !height ||
+    !Number.isSafeInteger(width * height * 4)
+  )
+    reject();
+  if (!input.initialPixel || input.initialPixel.length !== 4 || !Array.isArray(input.manifest))
+    reject();
+  if (input.manifest.length > MAX_MANIFEST) throw new Error(LIMIT);
+  const initial = packed(input.initialPixel, 0),
+    count = width * height;
+  if (
+    !input.limits ||
+    typeof input.limits !== "object" ||
+    Array.isArray(input.limits) ||
+    Reflect.ownKeys(input.limits).some(
+      (k) => !["readBytes", "peakBytes", "memberships", "originVisits"].includes(k as string),
+    )
+  )
+    reject();
+  const limits = { ...input.limits };
+  if (![limits.readBytes, limits.peakBytes, limits.memberships, limits.originVisits].every(integer))
+    reject();
+  if (input.manifest.length * 64 + 4 > limits.peakBytes) throw new Error(LIMIT);
+  const manifest = input.manifest.map(source);
+  const ids = new Set<number>();
+  let previous: Source | undefined;
+  for (const row of manifest) {
+    if (
+      ids.has(row.paintId) ||
+      (previous &&
+        (row.paintId <= previous.paintId ||
+          row.operatorOrder < previous.operatorOrder ||
+          (row.operatorOrder === previous.operatorOrder &&
+            row.callOrdinal <= previous.callOrdinal)))
+    )
+      reject();
+    ids.add(row.paintId);
+    previous = row;
+  }
+  let state: "open" | "finished" | "failed" | "disposed" = "open";
+  let readBytes = 0,
+    memberships = 0,
+    currentOriginMemberships = 0,
+    originVisits = 0,
+    resident = 0,
+    peak = 0,
+    cursor = 0;
+  const latest = new Map<number, number>(),
+    origins = new Map<number, Set<number>>();
+  const assessments: Assessment[] = [];
+  // Explicit working-buffer units; JS engine/Map allocator overhead and RSS are not measured.
+  const reserve = (bytes: number) => {
+    if (bytes > limits.peakBytes - resident) throw new Error(LIMIT);
+    resident += bytes;
+    peak = Math.max(peak, resident);
+  };
+  const charge = (key: "readBytes" | "memberships" | "originVisits", amount: number) => {
+    if (!integer(amount)) reject();
+    if (key === "readBytes") {
+      if (amount > limits.readBytes - readBytes) throw new Error(LIMIT);
+      readBytes += amount;
+    } else if (key === "memberships") {
+      if (amount > limits.memberships - memberships) throw new Error(LIMIT);
+      memberships += amount;
+    } else {
+      if (amount > limits.originVisits - originVisits) throw new Error(LIMIT);
+      originVisits += amount;
+    }
+  };
+  const revoke = () => {
+    latest.clear();
+    origins.clear();
+    assessments.length = 0;
+    currentOriginMemberships = 0;
+    resident = 0;
+  };
+  const guard = (expected: "open" | "finished") => {
+    if (state !== expected) reject();
+  };
+  const failed = (error: unknown): never => {
+    if (state !== "disposed") state = "failed";
+    revoke();
+    if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
+    return reject();
+  };
+  reserve(manifest.length * 64 + 4);
+  const list = (data: readonly number[] | undefined): number[] => {
+    if (data === undefined) return [];
+    if (!Array.isArray(data) || data.length > count) reject();
+    charge("memberships", data.length);
+    reserve(data.length * 8);
+    let prior = -1;
+    const result: number[] = [];
+    for (const p of data) {
+      if (!integer(p) || p >= count || p <= prior) reject();
+      prior = p;
+      result.push(p);
+    }
+    return result;
+  };
+  return Object.freeze({
+    push(packet: Packet): void {
+      try {
+        guard("open");
+        if (
+          cursor >= manifest.length ||
+          !packet ||
+          !matches(source(packet.source), manifest[cursor]) ||
+          typeof packet.boundaryContact !== "boolean" ||
+          packet.outsidePage !== "unknown" ||
+          !Array.isArray(packet.support) ||
+          !Array.isArray(packet.clipped) ||
+          !Array.isArray(packet.tiles)
+        )
+          reject();
+        const startResident = resident;
+        const support = list(packet.support),
+          clipped = list(packet.clipped),
+          overwrite = list(packet.opaqueOverwritePixels),
+          cleared = list(packet.fullyClearedPixels);
+        subset(clipped, support);
+        subset(overwrite, clipped);
+        subset(cleared, clipped);
+        if (
+          (cleared.length && packet.source.kind !== "clear") ||
+          (overwrite.length && packet.source.kind === "clear")
+        )
+          reject();
+        const tileBytes = new Map<number, [number, number]>();
+        for (const tile of packet.tiles) {
+          if (
+            !tile ||
+            ![tile.x, tile.y, tile.width, tile.height].every(integer) ||
+            !tile.width ||
+            !tile.height ||
+            tile.x + tile.width > width ||
+            tile.y + tile.height > height
+          )
+            reject();
+          const area = tile.width * tile.height;
+          if (
+            !Number.isSafeInteger(area * 8) ||
+            !tile.beforeRGBA ||
+            !tile.afterRGBA ||
+            tile.beforeRGBA.length !== area * 4 ||
+            tile.afterRGBA.length !== area * 4
+          )
+            reject();
+          charge("readBytes", area * 8);
+          reserve(area * 16);
+          for (let y = 0; y < tile.height; y++)
+            for (let x = 0; x < tile.width; x++) {
+              const pixel = (tile.y + y) * width + tile.x + x,
+                offset = (y * tile.width + x) * 4;
+              if (tileBytes.has(pixel)) reject();
+              const before = packed(tile.beforeRGBA, offset),
+                after = packed(tile.afterRGBA, offset);
+              if (before !== (latest.get(pixel) ?? initial)) reject();
+              tileBytes.set(pixel, [before, after]);
+            }
+        }
+        for (const p of support) if (!tileBytes.has(p)) reject();
+        const clippedSet = new Set(clipped),
+          overwriteSet = new Set(overwrite),
+          clearedSet = new Set(cleared);
+        reserve((clipped.length + overwrite.length + cleared.length) * 8);
+        for (const [p, [before, after]] of tileBytes)
+          if (before !== after && !clippedSet.has(p)) reject();
+        for (const p of overwrite) if (Math.floor(tileBytes.get(p)![1] / 2 ** 24) !== 255) reject();
+        for (const p of cleared) if (Math.floor(tileBytes.get(p)![1] / 2 ** 24) !== 0) reject();
+        const row: Assessment = {
+          source: manifest[cursor],
+          paintId: manifest[cursor].paintId,
+          verified:
+            text(manifest[cursor].kind) && support.length > 0 && support.length === clipped.length,
+          clipLoss: support.length - clipped.length,
+          occludedSameColor: 0,
+          disturbedAt: null,
+          boundaryContact: packet.boundaryContact,
+          outsidePage: "unknown",
+        };
+        let permanent = 64;
+        reserve(64);
+        assessments.push(row);
+        for (const pixel of clipped) {
+          const [before, after] = tileBytes.get(pixel)!;
+          const different = before !== after;
+          let current = origins.get(pixel),
+            nontext = false;
+          if (current)
+            for (const prior of current) {
+              charge("originVisits", 1);
+              if (!text(assessments[prior].source.kind)) nontext = true;
+              if (different && text(assessments[prior].source.kind)) {
+                assessments[prior].disturbedAt ??= row.paintId;
+                assessments[prior].verified = false;
+              }
+            }
+          if (nontext && text(row.source.kind) && !(different && overwriteSet.has(pixel))) {
+            if (!different) row.occludedSameColor++;
+            row.verified = false;
+          }
+          if (clearedSet.has(pixel) || (different && overwriteSet.has(pixel))) {
+            if (current) {
+              const freed = 24 + current.size * 16;
+              currentOriginMemberships -= current.size;
+              resident -= freed;
+              permanent -= freed;
+            }
+            origins.delete(pixel);
+            current = undefined;
+          }
+          if (!clearedSet.has(pixel)) {
+            if (!current) {
+              reserve(24);
+              permanent += 24;
+              current = new Set();
+              origins.set(pixel, current);
+            }
+            // Input memberships and live origins are independent uses of the
+            // same cap, never added together. Tile area belongs to read/peak.
+            if (currentOriginMemberships >= limits.memberships) throw new Error(LIMIT);
+            currentOriginMemberships++;
+            reserve(16);
+            permanent += 16;
+            current.add(cursor);
+          }
+          if (after === initial) {
+            if (latest.delete(pixel)) {
+              resident -= 16;
+              permanent -= 16;
+            }
+          } else {
+            if (!latest.has(pixel)) {
+              reserve(16);
+              permanent += 16;
+            }
+            latest.set(pixel, after);
+          }
+        }
+        // Only owned latest bytes/origins/assessment survive a push, no tile/frame buffers.
+        resident = startResident + permanent;
+        cursor++;
+      } catch (error) {
+        failed(error);
+      }
+    },
+    finish() {
+      try {
+        guard("open");
+        if (cursor !== manifest.length) reject();
+        state = "finished";
+        const checked = () => {
+          try {
+            guard("finished");
+          } catch (error) {
+            failed(error);
+          }
+        };
+        const paints = Object.freeze(
+          assessments.map((row) => {
+            const result = {} as Assessment;
+            for (const key of Object.keys(row) as (keyof Assessment)[])
+              Object.defineProperty(result, key, {
+                enumerable: true,
+                get() {
+                  checked();
+                  return row[key];
+                },
+              });
+            return Object.freeze(result);
+          }),
+        );
+        return Object.freeze({
+          get paints() {
+            checked();
+            return paints;
+          },
+          currentOrigins(pixel: number): number[] {
+            try {
+              guard("finished");
+              if (!integer(pixel) || pixel >= count) reject();
+              return [...(origins.get(pixel) ?? [])].map((i) => manifest[i].paintId);
+            } catch (error) {
+              return failed(error);
+            }
+          },
+          get stats() {
+            checked();
+            return Object.freeze({
+              readBytes,
+              peakBytes: peak,
+              memberships,
+              currentOriginMemberships,
+              originVisits,
+              accounting: "observer-working-buffers" as const,
+            });
+          },
+        });
+      } catch (error) {
+        return failed(error);
+      }
+    },
+    dispose() {
+      if (state === "disposed") return;
+      state = "disposed";
+      revoke();
+    },
+  });
+}
