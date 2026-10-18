@@ -332,6 +332,64 @@ async function contractBody() {
         lease.dispose();
       }
     }
+    {
+      const lease = open();
+      let reference, partition;
+      try {
+        const c = lease.context,
+          paints = [];
+        for (let i = 0; i < 32; i++) {
+          c.save();
+          c.translate(((i * 7) % 60) + 0.125, ((i * 11) % 45) + 0.25);
+          c.rotate((i % 4) * 0.07);
+          c.fillStyle = i % 2 ? "rgba(35, 95, 160, 0.3)" : "#111111";
+          c.strokeStyle = "#224466";
+          c.globalAlpha = i % 3 ? 1 : 0.5;
+          c.direction = "ltr";
+          c.font = "13px sans-serif";
+          c.lineWidth = 0.75;
+          c.setLineDash(i % 2 ? [2, 1] : []);
+          if (i % 4 === 0) {
+            const clip = new Path2D();
+            clip.rect(-2, -2, 20, 18);
+            c.clip(clip);
+          }
+          let method, args;
+          if (i % 3 === 0) {
+            method = "fillText";
+            args = ["Mx", 0.25, 11.125];
+          } else {
+            const path = new Path2D();
+            path.rect(0.25, 0.125, 6.5, 5.5);
+            path.moveTo(10, 12);
+            path.lineTo(15, 3);
+            method = i % 3 === 1 ? "fill" : "stroke";
+            args = [path];
+          }
+          paints.push(lease.capture({ id: 1000 + i, method, args }));
+          c.restore();
+        }
+        for (let i = 0; i < 8; i++) {
+          c.save();
+          c.globalCompositeOperation = ["copy", "destination-out", "xor", "source-over"][i % 4];
+          paints.push(
+            lease.capture({
+              id: 2000 + i,
+              method: i % 2 ? "clearRect" : "fillRect",
+              args: [2.25 + i, 3.125 + i, 6.5, 7.5],
+            }),
+          );
+          c.restore();
+        }
+        reference = observe(96, 80, paints);
+        partition = observe(96, 80, paints, "partition");
+        out.matrix = { count: paints.length, expected: rows(reference), actual: rows(partition) };
+      } finally {
+        reference?.dispose();
+        partition?.dispose();
+        lease.dispose();
+      }
+    }
     return out;
   } finally {
     recordCalls = false;
@@ -457,4 +515,8 @@ test("native getter resolves inherited direction before the text snapshot", () =
 test("capture rejects mutable external filter resources", () => {
   assert.equal(r.externalFilter.nativeAccepts, true);
   assert.equal(r.externalFilter.rejected, ERROR);
+});
+test("partition preserves transformed text stroke clips and nonadditive erasure support", () => {
+  assert.equal(r.matrix.count, 40);
+  assert.deepEqual(r.matrix.actual, r.matrix.expected);
 });
