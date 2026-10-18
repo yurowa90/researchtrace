@@ -1299,6 +1299,11 @@ test("owner hook metadata is immutable and returned DTO is not evidence", async 
   h.input.nativeHooks = {
     beforeNative(e) {
       seen.push(e);
+      assert.equal(e.context, h.contexts[0]);
+      assert.equal(e.operatorOrder, order);
+      assert.equal(e.glyphOrdinal, 0);
+      assert.equal(Object.isFrozen(e.args), true);
+      assert.deepEqual(e.args, ["A", 0, 0]);
       assert.equal(Object.isFrozen(e), true);
       assert.equal(Object.isFrozen(e.glyph), true);
       assert.notEqual(e.glyph, raw);
@@ -1306,8 +1311,11 @@ test("owner hook metadata is immutable and returned DTO is not evidence", async 
       assert.equal(Reflect.set(e.glyph, "unicode", "B"), false);
       return forged;
     },
-    afterNative(e) {
+    afterNative(e, result) {
       seen.push(e);
+      assert.equal(result, TOKEN);
+      assert.equal(e, seen[0]);
+      assert.notEqual(e.args, h.nativeCalls.at(-1).args);
       return forged;
     },
   };
@@ -1411,8 +1419,14 @@ test("rect hooks follow successful native state and preserve throws", async () =
       ]),
     });
     h.input.nativeHooks = {
-      afterStateNative(e) {
+      afterStateNative(e, result) {
         const c = h.contexts[0];
+        assert.equal(e.context, c);
+        assert.equal(e.method, e.kind);
+        assert.equal(result, TOKEN);
+        assert.equal(Object.isFrozen(e.args), true);
+        assert.notEqual(e.args, h.nativeCalls.at(-1).args);
+        assert.deepEqual(e.args, h.nativeCalls.at(-1).args);
         events.push([e.kind, e.operatorOrder]);
         assert.equal(Object.isFrozen(e), true);
         assert.equal(h.nativeCalls.at(-1).kind, e.kind);
@@ -1519,4 +1533,146 @@ test("hook abort holds wrappers and bitmap until render settles", async () => {
   h.assertRestored();
   assert.equal(h.contexts[0].canvas.width, 0);
   assert.equal(h.contexts[0].canvas.height, 0);
+});
+
+test("owner hooks snapshot all four function getters before render", async () => {
+  const reads = {},
+    seen = [],
+    hooks = {};
+  let late = 0,
+    h;
+  const names = ["beforeOperation", "beforeNative", "afterNative", "afterStateNative"];
+  for (const name of names)
+    Object.defineProperty(hooks, name, {
+      configurable: true,
+      get() {
+        reads[name] = (reads[name] ?? 0) + 1;
+        return (event) => {
+          seen.push(name);
+          if (name === "beforeOperation") {
+            assert.equal(event.context, h.contexts[0]);
+            assert.equal(Object.isFrozen(event), true);
+          }
+        };
+      },
+    });
+  h = harness({
+    beforeLoop() {
+      for (const name of names)
+        Object.defineProperty(hooks, name, { value: () => late++, configurable: true });
+      h.input.nativeHooks = Object.fromEntries(names.map((name) => [name, () => late++]));
+    },
+  });
+  h.input.nativeHooks = hooks;
+  await observe(h);
+  assert.deepEqual(reads, Object.fromEntries(names.map((name) => [name, 1])));
+  assert.equal(late, 0);
+  for (const name of names) assert.ok(seen.includes(name), name);
+});
+
+test("beforeOperation failure prevents operation and later hook admission", async () => {
+  const h = harness();
+  let operations = 0,
+    paints = 0,
+    states = 0;
+  h.input.nativeHooks = {
+    beforeOperation() {
+      operations++;
+      throw new Error("SYNTHETIC_OPERATION_HOOK_FAILURE");
+    },
+    beforeNative() {
+      paints++;
+    },
+    afterStateNative() {
+      states++;
+    },
+  };
+  await assert.rejects(observe(h), { message: ERROR });
+  assert.equal(operations, 1);
+  assert.equal(paints, 0);
+  assert.equal(states, 0);
+  assert.equal(h.nativeCalls.length, 0);
+  h.assertRestored();
+});
+
+test("state hook failure preserves successful clip and suppresses later hooks", async () => {
+  const h = harness();
+  let states = 0,
+    paints = 0;
+  h.input.nativeHooks = {
+    afterStateNative() {
+      states++;
+      throw new Error("SYNTHETIC_STATE_HOOK_FAILURE");
+    },
+    beforeNative() {
+      paints++;
+    },
+    afterNative() {
+      paints++;
+    },
+  };
+  await assert.rejects(observe(h), { message: ERROR });
+  assert.equal(states, 1);
+  assert.equal(paints, 0);
+  assert.equal(h.nativeCalls.filter((c) => c.kind === "clip").length, 1);
+  assert.equal(h.returns[0], TOKEN);
+  h.assertRestored();
+});
+
+test("invalid glyph call still reaches native once but cannot issue hook event", async () => {
+  const rows = [...sourceClip(), ...textRows()],
+    h = harness({
+      rows,
+      actions: new Map([
+        [1, clipAction()],
+        [rows.length - 1, ({ context }) => context.fillText("B", 0, 0)],
+      ]),
+    });
+  let calls = 0;
+  h.input.nativeHooks = {
+    beforeNative() {
+      calls++;
+    },
+    afterNative() {
+      calls++;
+    },
+  };
+  await assert.rejects(observe(h), { message: ERROR });
+  assert.equal(calls, 0);
+  assert.equal(h.nativeCalls.filter((c) => c.kind === "fillText").length, 1);
+  assert.equal(h.returns.at(-1), TOKEN);
+  h.assertRestored();
+});
+
+test("dependency reentry does not emit a second operation hook", async () => {
+  const rows = [[OPS.dependency, [["synthetic-resource"]]], ...sourceClip(), ...textRows()];
+  const h = harness({
+      rows,
+      actions: new Map([
+        [2, clipAction()],
+        [rows.length - 1, glyphAction()],
+      ]),
+    }),
+    render = h.input.render,
+    seen = [];
+  h.input.render = (options) =>
+    render({
+      ...options,
+      operationsFilter(index) {
+        const result = options.operationsFilter(index);
+        if (index === 0) assert.equal(options.operationsFilter(index), true);
+        return result;
+      },
+    });
+  h.input.nativeHooks = {
+    beforeOperation(e) {
+      seen.push(e.operatorOrder);
+    },
+  };
+  const result = await observe(h);
+  assert.equal(result.glyphs.length, 1);
+  assert.deepEqual(
+    seen,
+    rows.map((_, i) => i),
+  );
 });
