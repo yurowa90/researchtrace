@@ -2457,3 +2457,68 @@ test("native geometry cleanup preserves a foreign replacement while poisoning th
   assert.equal(h.contexts[0].canvas.width, 0);
   assert.equal(h.contexts[0].canvas.height, 0);
 });
+
+// Astra candidate-admission pretests. These are provisional measurements, never parser evidence.
+async function candidateObserve(h) {
+  const { createGlyphCandidateDocument } =
+    await import("../lib/trace/record-extract/glyph-ink-observer.ts");
+  const owner = createGlyphCandidateDocument(h.ownerDocument);
+  try {
+    return await owner.observeCandidatePage(h.input);
+  } finally {
+    owner.dispose();
+    h.assertRestored();
+  }
+}
+test("candidate glyph path preserves an oversized measurement without clamping or verified bbox", async () => {
+  const h = harness({ metrics: { actualBoundingBoxRight: 120 } });
+  const result = await candidateObserve(h);
+  assert.equal(Object.hasOwn(result, "glyphs"), false);
+  assert.equal(result.glyphCandidates.length, 1);
+  const glyph = result.glyphCandidates[0];
+  assert.equal(Object.hasOwn(glyph, "bbox"), false);
+  assert.ok(glyph.candidateBBox[0] + glyph.candidateBBox[2] > 100);
+  assert.equal(glyph.candidateBBox[0], 19);
+  assert.equal(h.nativeCalls.filter((c) => c.kind === "fillText").length, 1);
+});
+test("candidate-only mode cannot be enabled by a caller flag on the existing strict entry", async () => {
+  const h = harness({ metrics: { actualBoundingBoxRight: 120 } });
+  h.input.deferRaster = true;
+  h.input.mode = "candidate";
+  await rejected(h, ["clip", "fillText"]);
+});
+test("candidate glyph path defers measured clip containment only", async () => {
+  const h = harness({ metrics: { actualBoundingBoxRight: 75 } });
+  const result = await candidateObserve(h);
+  assert.ok(
+    result.glyphCandidates[0].candidateBBox[0] + result.glyphCandidates[0].candidateBBox[2] > 90,
+  );
+  assert.equal(Object.hasOwn(result, "pixels"), false);
+});
+test("candidate glyph path still rejects non-finite metrics", async () => {
+  const h = harness({ metrics: { actualBoundingBoxRight: NaN } });
+  await assert.rejects(candidateObserve(h), { message: ERROR });
+  assert.equal(h.nativeCalls.filter((c) => c.kind === "fillText").length, 1);
+});
+test("candidate glyph path keeps actual clip ancestry validation", async () => {
+  const h = harness({ clip: { otherThis: true } });
+  await assert.rejects(candidateObserve(h), { message: ERROR });
+});
+test("candidate glyph path keeps source/native string correspondence", async () => {
+  const rows = [...sourceClip(), ...textRows()];
+  const h = harness({
+    rows,
+    actions: new Map([
+      [1, clipAction()],
+      [
+        rows.length - 1,
+        ({ context }) => {
+          context.ctm = [1, 0, 0, 1, 20, 80];
+          return context.fillText("B", 0, 0);
+        },
+      ],
+    ]),
+  });
+  await assert.rejects(candidateObserve(h), { message: ERROR });
+  assert.equal(h.nativeCalls.filter((c) => c.kind === "fillText").length, 1);
+});
