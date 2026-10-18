@@ -66,3 +66,16 @@ Astra가 별도 순수 계산 계약을 제안했고, 총괄이 overwrite 증명
 총괄의 로컬 메타데이터 재검사에서25건·269쪽 기준의 파일 크기 및 SHA-256이 모두 기존 기준과 일치했다. 원문은 복제·수정·삭제하지 않았고 이름·내용·식별자는 외부 모델/공개 로그에 전달하지 않았다.
 
 추가로 총괄의 로컬 PDF.js 원본 재읽기에서25건·269쪽의 비공백 text item29,104개가 기존 비공개 원문 캐시와 순서 및 문자열 전체가 일치했다(standalone whitespace-only item만 제외, 각 조각 안의 원문은 정규화하지 않음). 같은29,104개 조각의 PDF 좌표 정규화 x/y/width/height116,416개도 저장된 좌표와 정확히 같았다. 이는 PDF.js 원본 문자층과 캐시의 연결 확인이며 실제 glyph pixel bbox의 정확성 증명이 아니다. 정상 reader 실행·raster 가림 검증·필드 귀속·성적/출결/세특 결과의 대조는 이 확인에 포함하지 않는다. 원문이나 개인별 결과를 저장소에 넣지 않았다.
+
+## Streaming 및 원문 행 연결 후속 (2026-10-19)
+
+- sparse stream은 이벤트 전체 RGBA 프레임 대신 방문 픽셀의 최신 RGBA·현재 출처만 보관한다. 입력 membership과 현재 origin membership을 분리 과금하며 originVisits는 해당 픽셀의 실제 이전 출처만 센다. 공개3,000개 서로 다른 픽셀 사례를 포함한다. source kind 재조회와 array length/custom iterator 불일치2건은 동작 RED를 기록한 뒤 owned copy/numeric index로 수정했다. 총괄 관련58/58·전체서버2,952/2,952·전체lint/types 통과이며 마지막 Astra 지적 후 별도 독립 PASS를 받았다는 뜻은 아니다.
+- 정상 native reader에서 parser가 받은 원본 page object를 test-server 전용 transform으로 관찰했다. clone은 private registry에 등록되지 않으며 기존 정상 PDF의 신원/등록은 성공하지만 pixel 증거가 없어서 신규Chromium 테스트1건은 RED다. product proof 등록용 테스트 seam을 추가하지 않았다. 실제native owner/source 결합은 여전히 미완료다.
+- 총괄의 비공개 원본 PDF 재읽기에서25개 SHA-256·269쪽·문자층29,104개와 좌표116,416개가 일치했다. 성적 기준 rawRow의 비어 있지 않은 셀들을 순서대로 붙이고 공백을 제거한 전체 문자열752개 모두가 지정 원본 쪽에 정확히1회 연속으로 나타났다. missing/ambiguous는0이다. 앞서 표 캐시와 exact rawRow join이 안 된6열25행도 포함된다. 이 확인은 셀 경계·성적 수치 의미·bbox·가림 증명이나 정상reader 결과 대조를 대신하지 않는다. 원본과 개인정보는 외부 모델·공개 파일에 보내지 않았다.
+- 원격CI39139644537(`f792860`)은 정적검사·서버·3빌드·산출물 검사 성공 뒤 브라우저 단계 FAILURE다. 미구현pixel-observer module import 실패 외 graphics adapter 등의 실패도 포함되어 전체 성공으로 해석하지 않는다. 신규 로컬HEAD의 최종CI·공식Opus는 미완료다.
+
+## Owner realm 선행 연결
+
+`createPageSupportOwner(ownerDocument)`는 trusted adapter가 rect 계측 전에 생성하는 frozen opaque token이다. private WeakMap에 문서·realm Path2D를 고정하며 임의 생성자의 native 진위를 인증하지 않는다. main 기본 owner는 browser module bootstrap 때 고정하고 Node import는 유지한다. 모든 capture/observe canvas를 해당 문서에서 생성하며 다른 owner의 capture를 섞지 않는다. 이후 global 생성자 Proxy가 clone을 거절해도 저장한 생성자로 paint/clip snapshot을 만든다.
+
+Astra 선 테스트 계약 후 owner API 부재 RED를 먼저 커밋했고, 후속의 bootstrap ERROR TDZ는 실제 Chromium에서 오류 문자열 불일치 RED 후 상수 초기화 순서만 고쳤다. clip 반쪽의 캡처 후 원본 확장, default owner Proxy, 위조/혼합 token과 거부 전 무할당도 검사했다. 총괄 실제 샌드박스 밖 로컬 Playwright 명령은 `node --test --test-concurrency=1 tests/browser/page-support-realm.test.mjs tests/browser/page-support.test.mjs tests/browser/page-support-contract.test.mjs`이며30/30 통과다. 총괄 서버2,952/2,952·타입·수정파일 서식도 통과했다. Astra 두 번째 후속은 realm 범위 차단 지적 해소이며 공식 Opus가 아니다. 실제 glyph/rect/native reader owner에 이 모듈을 연결한 것은 아니며 `observed-pixel-read`의 정상 private pixel 증거 발급 RED가 다음 실행 지점이다.
