@@ -187,12 +187,15 @@ export function createSparsePixelProvenance(input: {
   reserve(manifest.length * 64 + 4);
   const list = (data: readonly number[] | undefined): number[] => {
     if (data === undefined) return [];
-    if (!Array.isArray(data) || data.length > count) reject();
-    charge("memberships", data.length);
-    reserve(data.length * 8);
+    if (!Array.isArray(data)) reject();
+    const length = data.length;
+    if (!integer(length) || length > count) reject();
+    charge("memberships", length);
+    reserve(length * 8);
     let prior = -1;
     const result: number[] = [];
-    for (const p of data) {
+    for (let index = 0; index < length; index++) {
+      const p = data[index];
       if (!integer(p) || p >= count || p <= prior) reject();
       prior = p;
       result.push(p);
@@ -203,11 +206,13 @@ export function createSparsePixelProvenance(input: {
     push(packet: Packet): void {
       try {
         guard("open");
+        if (!packet) reject();
+        const joinedSource = source(packet.source);
+        const boundaryContact = packet.boundaryContact;
         if (
           cursor >= manifest.length ||
-          !packet ||
-          !matches(source(packet.source), manifest[cursor]) ||
-          typeof packet.boundaryContact !== "boolean" ||
+          !matches(joinedSource, manifest[cursor]) ||
+          typeof boundaryContact !== "boolean" ||
           packet.outsidePage !== "unknown" ||
           !Array.isArray(packet.support) ||
           !Array.isArray(packet.clipped) ||
@@ -223,8 +228,8 @@ export function createSparsePixelProvenance(input: {
         subset(overwrite, clipped);
         subset(cleared, clipped);
         if (
-          (cleared.length && packet.source.kind !== "clear") ||
-          (overwrite.length && packet.source.kind === "clear")
+          (cleared.length && joinedSource.kind !== "clear") ||
+          (overwrite.length && joinedSource.kind === "clear")
         )
           reject();
         const tileBytes = new Map<number, [number, number]>();
@@ -277,7 +282,7 @@ export function createSparsePixelProvenance(input: {
           clipLoss: support.length - clipped.length,
           occludedSameColor: 0,
           disturbedAt: null,
-          boundaryContact: packet.boundaryContact,
+          boundaryContact,
           outsidePage: "unknown",
         };
         let permanent = 64;
