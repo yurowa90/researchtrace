@@ -2324,3 +2324,48 @@ test("content rect clear and image cannot take preamble source identity", async 
   assert.equal(h.renderCount, 0);
   h.assertRestored();
 });
+
+test("geometry source transition rejects changed transform dependency", () => {
+  const g = geometryHarness([[GEOM_OPS.transform, [1, 0, 0, 1, 0, 0]], geomRow()]);
+  try {
+    g.observer.beforeOperation(0);
+    g.h.input.operators.argsArray[0][4] = 5;
+    geometryRejected(g, () => g.observer.beforeOperation(1));
+  } finally {
+    g.close();
+  }
+});
+
+test("geometry source transition rejects changed clip declaration or consumed path", () => {
+  for (const scenario of ["declaration", "consumed-path"]) {
+    const g = geometryHarness([...sourceClip(), geomRow()]);
+    try {
+      g.observer.beforeOperation(0);
+      if (scenario === "declaration") {
+        g.h.input.operators.fnArray[0] = GEOM_OPS.eoClip;
+        geometryRejected(g, () => g.observer.beforeOperation(1));
+      } else {
+        g.observer.beforeOperation(1);
+        g.context.clip(nativeRect(g.h.realm));
+        g.h.input.operators.argsArray[1][1][0][1] = 11;
+        geometryRejected(g, () => g.observer.beforeOperation(2));
+      }
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("geometry completion rejects late change to an already consumed dependency", () => {
+  const g = geometryHarness([[GEOM_OPS.transform, [1, 0, 0, 1, 0, 0]], geomRow()]);
+  try {
+    g.observer.beforeOperation(0);
+    g.observer.beforeOperation(1);
+    const path = nativeRect(g.h.realm);
+    g.observer.verifyGeometryCall("fill", [path]);
+    g.h.input.operators.argsArray[0][4] = 5;
+    geometryRejected(g, () => g.observer.finish());
+  } finally {
+    g.close();
+  }
+});
