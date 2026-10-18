@@ -405,6 +405,44 @@ export function observePageSupport(input: {
       throw error;
     }
   };
+  // This optimization only builds a conservative occupied-tile parent. Leaves
+  // retain the independent full-D raster above, as does reference mode.
+  const nonAdditivePrefix = [0];
+  for (const capture of all) {
+    const state = capture.state.properties;
+    const additive =
+      capture.method !== "clearRect" &&
+      state.globalCompositeOperation === "source-over" &&
+      (state.filter === undefined || state.filter === "none") &&
+      state.shadowBlur === 0 &&
+      state.shadowOffsetX === 0 &&
+      state.shadowOffsetY === 0 &&
+      (state.shadowColor === "rgba(0, 0, 0, 0)" || state.shadowColor === "#00000000");
+    nonAdditivePrefix.push(nonAdditivePrefix[nonAdditivePrefix.length - 1] + Number(!additive));
+  }
+  const replayAdditive = (
+    context: CanvasRenderingContext2D,
+    capture: Capture,
+    clipped: boolean,
+  ) => {
+    context.save();
+    try {
+      if (clipped)
+        for (const clip of capture.state.clips) {
+          context.setTransform(...clip.matrix);
+          context.clip(clip.path, clip.rule);
+        }
+      for (const [key, value] of Object.entries(capture.state.properties))
+        (context as unknown as Record<string, unknown>)[key] =
+          key === "imageSmoothingEnabled" ? !!value : value;
+      context.setLineDash(capture.state.dash);
+      context.setTransform(...capture.state.matrix);
+      drawCalls++;
+      Reflect.apply(context[capture.method], context, capture.args);
+    } finally {
+      context.restore();
+    }
+  };
   const read = (
     context: CanvasRenderingContext2D,
     tile: Tile,
@@ -465,32 +503,37 @@ export function observePageSupport(input: {
           const parent = allocate();
           const occupied = new Set<number>();
           try {
-            // Union actual individual alpha, never union paint commands (which may erase).
-            for (let i = start; i < end; i++) {
-              const child = raster(all[i], clipped);
-              try {
-                if (all[i].method === "clearRect") {
-                  // Convert the opaque-sentinel deficit to positive support by native compositing.
-                  const mask = allocate();
-                  try {
+            if (nonAdditivePrefix[start] === nonAdditivePrefix[end]) {
+              // Source-over cannot erase prior alpha. All captures use the same
+              // full-page origin; save/restore isolates per-paint clip and state.
+              for (let i = start; i < end; i++) replayAdditive(parent, all[i], clipped);
+            } else
+              for (let i = start; i < end; i++) {
+                // Nonadditive nodes keep independent raster-union probes unchanged.
+                const child = raster(all[i], clipped);
+                try {
+                  if (all[i].method === "clearRect") {
+                    // Convert the opaque-sentinel deficit to positive support by native compositing.
+                    const mask = allocate();
+                    try {
+                      drawCalls++;
+                      mask.fillRect(0, 0, width, height);
+                      mask.globalCompositeOperation = "destination-out";
+                      drawCalls++;
+                      mask.drawImage(child.canvas, 0, 0);
+                      drawCalls++;
+                      parent.drawImage(mask.canvas, 0, 0);
+                    } finally {
+                      free(mask);
+                    }
+                  } else {
                     drawCalls++;
-                    mask.fillRect(0, 0, width, height);
-                    mask.globalCompositeOperation = "destination-out";
-                    drawCalls++;
-                    mask.drawImage(child.canvas, 0, 0);
-                    drawCalls++;
-                    parent.drawImage(mask.canvas, 0, 0);
-                  } finally {
-                    free(mask);
+                    parent.drawImage(child.canvas, 0, 0);
                   }
-                } else {
-                  drawCalls++;
-                  parent.drawImage(child.canvas, 0, 0);
+                } finally {
+                  free(child);
                 }
-              } finally {
-                free(child);
               }
-            }
             const columns = Math.ceil(width / 16);
             for (const tile of tiles)
               read(parent, tile, false, (p) => {
