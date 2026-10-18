@@ -77,7 +77,10 @@ function release(context: CanvasRenderingContext2D): void {
   context.canvas.width = context.canvas.height = 0;
 }
 
-/** Owns a scratch state context. capture() snapshots a call without executing it. */
+/** Trusted pinned-adapter boundary: calls must use these own wrappers.
+ * Direct prototype calls/descriptor replacement-and-restoration are unsupported.
+ * Path2D source complexity must be bounded upstream (Canvas exposes no inspector).
+ * Owns a scratch state context. capture() never executes a paint. */
 export function createPageCapture(input: { width: number; height: number }) {
   dimensions(input.width, input.height);
   const width = input.width,
@@ -88,21 +91,84 @@ export function createPageCapture(input: { width: number; height: number }) {
   let clips: Clip[] = [];
   const stack: Clip[][] = [];
   const tokens = new Set<PageCapturedPaint>();
-  const originals = new Map<string, PropertyDescriptor | undefined>();
+  const records: {
+    object: object;
+    key: string;
+    before?: PropertyDescriptor;
+    installed: PropertyDescriptor;
+  }[] = [];
+  const equalDescriptor = (a: PropertyDescriptor | undefined, b: PropertyDescriptor) =>
+    !!a &&
+    a.value === b.value &&
+    a.get === b.get &&
+    a.set === b.set &&
+    a.writable === b.writable &&
+    a.configurable === b.configurable &&
+    a.enumerable === b.enumerable;
+  const install = (object: object, key: string, descriptor: PropertyDescriptor) => {
+    const before = Object.getOwnPropertyDescriptor(object, key);
+    Object.defineProperty(object, key, descriptor);
+    records.push({ object, key, before, installed: Object.getOwnPropertyDescriptor(object, key)! });
+  };
   const methods = { save: context.save, restore: context.restore, clip: context.clip };
   const check = () => {
     if (!live || failed || context.canvas.width !== width || context.canvas.height !== height)
       fail();
+    for (const record of records)
+      if (
+        !equalDescriptor(
+          Object.getOwnPropertyDescriptor(record.object, record.key),
+          record.installed,
+        )
+      ) {
+        failed = true;
+        fail();
+      }
   };
-  const wrap = (key: "save" | "restore" | "clip", value: (...args: unknown[]) => unknown) => {
-    originals.set(key, Object.getOwnPropertyDescriptor(context, key));
-    Object.defineProperty(context, key, { configurable: true, writable: true, value });
+  const wrap = (
+    key: "save" | "restore" | "clip" | "reset",
+    value: (...args: unknown[]) => unknown,
+  ) => {
+    install(context, key, { configurable: true, writable: true, value });
   };
+  const setters = new Map<string, (this: HTMLCanvasElement, value: unknown) => void>();
+  for (const key of ["width", "height"] as const) {
+    let prototype: object | null = Object.getPrototypeOf(context.canvas);
+    let descriptor: PropertyDescriptor | undefined;
+    while (prototype && !descriptor) {
+      descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+      prototype = Object.getPrototypeOf(prototype);
+    }
+    if (!descriptor?.get || !descriptor.set) fail();
+    const getter = descriptor.get,
+      setter = descriptor.set;
+    setters.set(key, setter);
+    install(context.canvas, key, {
+      configurable: true,
+      enumerable: descriptor.enumerable,
+      get() {
+        return Reflect.apply(getter, this, []);
+      },
+      set(value: unknown) {
+        Reflect.apply(setter, this, [value]);
+        failed = true;
+      },
+    });
+  }
+  if (typeof context.reset === "function") {
+    const reset = context.reset;
+    wrap("reset", function (this: unknown, ...args: unknown[]) {
+      const result = Reflect.apply(reset, this, args);
+      failed = true;
+      return result;
+    });
+  }
   wrap("save", function (this: unknown, ...args: unknown[]) {
     const result = Reflect.apply(methods.save, this, args);
     try {
       check();
       if (this !== context) fail();
+      if (stack.length >= 256) throw new Error(LIMIT);
       stack.push(clips.slice());
     } catch {
       failed = true;
@@ -130,6 +196,7 @@ export function createPageCapture(input: { width: number; height: number }) {
         fail();
       const rule = args[1] === undefined ? "nonzero" : args[1];
       if (rule !== "nonzero" && rule !== "evenodd") fail();
+      if (clips.length >= 4096) throw new Error(LIMIT);
       clips.push({ path: new Path2D(args[0]), rule, matrix: matrix(context) });
     } catch {
       failed = true;
@@ -140,7 +207,16 @@ export function createPageCapture(input: { width: number; height: number }) {
     context,
     capture(call: { id: number; method: Method; args: readonly unknown[] }): PageCapturedPaint {
       check();
-      if (!Number.isSafeInteger(call.id) || call.id < 0 || !Array.isArray(call.args)) fail();
+      // Filter resources can change after capture. This bounded adapter accepts no filters.
+      if (context.filter !== undefined && context.filter !== "none") fail();
+      if (
+        !Number.isSafeInteger(call.id) ||
+        call.id < 0 ||
+        !Array.isArray(call.args) ||
+        call.args.length > 4
+      )
+        fail();
+      if (tokens.size >= 100_000) throw new Error(LIMIT);
       const args: unknown[] = [...call.args];
       const method = call.method;
       if (method === "fill" || method === "stroke") {
@@ -152,10 +228,13 @@ export function createPageCapture(input: { width: number; height: number }) {
         if (args.length !== 4 || !args.every((v) => typeof v === "number" && Number.isFinite(v)))
           fail();
       } else if (method === "fillText" || method === "strokeText") {
+        // Resolve inherited direction upstream, before taking an immutable text snapshot.
+        if (context.direction !== "ltr" && context.direction !== "rtl") fail();
         if (
           args.length < 3 ||
           args.length > 4 ||
           typeof args[0] !== "string" ||
+          args[0].length > 1_000_000 ||
           !args.slice(1).every((v) => typeof v === "number" && Number.isFinite(v)) ||
           (args.length === 4 && (args[3] as number) <= 0)
         )
@@ -172,6 +251,7 @@ export function createPageCapture(input: { width: number; height: number }) {
         // Gradients/patterns have mutable external state; never pretend to own them.
         if (typeof value !== "string" && (typeof value !== "number" || !Number.isFinite(value)))
           fail();
+        if (typeof value === "string" && value.length > 16_384) throw new Error(LIMIT);
         properties[key] = value;
       }
       const state: State = {
@@ -181,7 +261,21 @@ export function createPageCapture(input: { width: number; height: number }) {
         clips: clips.slice(),
       };
       const token = Object.freeze({ id: call.id }) as PageCapturedPaint;
-      captures.set(token, { width, height, live: () => live && !failed, method, args, state });
+      captures.set(token, {
+        width,
+        height,
+        live: () => {
+          try {
+            check();
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        method,
+        args,
+        state,
+      });
       tokens.add(token);
       return token;
     },
@@ -192,11 +286,20 @@ export function createPageCapture(input: { width: number; height: number }) {
       stack.length = 0;
       for (const token of tokens) captures.delete(token);
       tokens.clear();
-      for (const [key, before] of originals) {
-        if (before) Object.defineProperty(context, key, before);
-        else Reflect.deleteProperty(context, key);
+      for (const record of records.reverse()) {
+        // A foreign replacement belongs to its owner; never overwrite it during cleanup.
+        if (
+          !equalDescriptor(
+            Object.getOwnPropertyDescriptor(record.object, record.key),
+            record.installed,
+          )
+        )
+          continue;
+        if (record.before) Object.defineProperty(record.object, record.key, record.before);
+        else Reflect.deleteProperty(record.object, record.key);
       }
-      release(context);
+      Reflect.apply(setters.get("width")!, context.canvas, [0]);
+      Reflect.apply(setters.get("height")!, context.canvas, [0]);
     },
   };
 }
@@ -478,7 +581,12 @@ export function observePageSupport(input: {
       },
       get stats() {
         check();
-        return Object.freeze({ readBytes: reads, peakBytes: peak, drawCalls });
+        return Object.freeze({
+          readBytes: reads,
+          peakBytes: peak,
+          drawCalls,
+          accounting: "observer-working-buffers" as const,
+        });
       },
       dispose() {
         if (!live) return;
