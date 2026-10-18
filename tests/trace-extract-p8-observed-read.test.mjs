@@ -849,3 +849,21 @@ test("forged textInk getters cannot expose their underlying error content", () =
   assert.throws(() => requireObservedInk(page), safeError);
   assert.throws(() => assertObservedPageSet([page]), safeError);
 });
+
+test("S2 reader destroy surfaces constructor restoration failure and retains PDF ownership", async () => {
+  const h = harness({ fonts: "valid" });
+  const reader = createObservedRecordReader(h.ownerDocument, runtime);
+  await reader.read(h.pdfDoc, h.context, signal());
+  const view = h.ownerDocument.defaultView;
+  Object.defineProperty(view, "FontFace", {
+    value: view.FontFace,
+    writable: false,
+    configurable: false,
+  });
+  const first = reader.destroy();
+  assert.equal(reader.destroy(), first);
+  await assert.rejects(first, safeError);
+  await assert.rejects(reader.read(h.pdfDoc, h.context, signal()), safeError);
+  assertDisposedCanvases(h);
+  assert.equal(h.counters.pdfDestroy, 0);
+});

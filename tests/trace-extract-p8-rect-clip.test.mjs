@@ -1145,13 +1145,9 @@ test("rect clip realm lease rejects simultaneous observation and allows later re
   }
   try {
     const second = harness({ realm: first.realm });
-    const other = createGlyphInkDocument(second.ownerDocument);
-    try {
-      await assert.rejects(other.observePage(second.input), (error) => error.message === ERROR);
-      assert.equal(second.renderCount, 0);
-    } finally {
-      other.dispose();
-    }
+    // S2 now leases the constructor at document creation, before any page render.
+    assert.throws(() => createGlyphInkDocument(second.ownerDocument), { message: ERROR });
+    assert.equal(second.renderCount, 0);
   } finally {
     release();
     try {

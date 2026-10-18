@@ -1516,3 +1516,46 @@ test("S2 accessor descriptor without mutation is native-preserved but untrusted"
   assert.equal(reads, 1);
   assert.equal(h.realm.calls.length, 1);
 });
+
+test("S2 inherited descriptor accessor remains native-preserved but untrusted", async () => {
+  const create = await factory();
+  let reads = 0;
+  const h = harness({
+    makeFace({ view, font }) {
+      const descriptors = Object.create({
+        get style() {
+          reads++;
+          return "normal";
+        },
+      });
+      return new view.FontFace(font.loadedName, font.data, descriptors);
+    },
+  });
+  await rejected(create, h);
+  assert.equal(reads, 1);
+  assert.equal(h.realm.calls.length, 1);
+});
+test("S2 renamed face cannot replace its constructor family identity", async () => {
+  const create = await factory();
+  const h = harness({
+    makeFace({ view, font }) {
+      const face = new view.FontFace("g_unrelated_source", font.data, {});
+      face.family = font.loadedName;
+      return face;
+    },
+  });
+  await rejected(create, h);
+});
+test("S2 constructor-only capture count is bounded independently of PDF bindings", async () => {
+  const create = await factory(),
+    h = harness(),
+    doc = create(h.ownerDocument);
+  try {
+    for (let i = 0; i <= 2048; i++)
+      new h.realm.view.FontFace("g_capture_only_" + i, h.font.data, {});
+    assert.equal(h.realm.calls.length, 2049, "overflow must preserve every native constructor");
+    await assert.rejects(doc.observePage(h.input), { message: ERROR });
+  } finally {
+    doc.dispose();
+  }
+});
