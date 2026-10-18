@@ -287,6 +287,11 @@ async function contractBody() {
         c.font = "20px sans-serif";
         c.textAlign = "start";
         c.textBaseline = "alphabetic";
+        out.inheritedDirection = failure(() =>
+          lease.capture({ id: 0, method: "fillText", args: ["X", 60, 40] }),
+        );
+        // Pinned adapters resolve direction explicitly before capture; do not store a live inheritance.
+        c.direction = "rtl";
         const paint = lease.capture({ id: 1, method: "fillText", args: ["X", 60, 40] });
         c.fillText("X", 60, 40);
         const bytes = intrinsicRead.call(c, 0, 0, 96, 80).data,
@@ -301,6 +306,19 @@ async function contractBody() {
       } finally {
         evidence?.dispose();
         lease.context.canvas.remove();
+        lease.dispose();
+      }
+    }
+    {
+      const lease = open();
+      try {
+        const c = lease.context;
+        c.filter = "url(#synthetic-external-filter)";
+        out.externalFilter = {
+          nativeAccepts: c.filter !== "none",
+          rejected: failure(() => lease.capture({ id: 1, method: "fillRect", args: [2, 3, 4, 5] })),
+        };
+      } finally {
         lease.dispose();
       }
     }
@@ -411,7 +429,13 @@ test("contract probes make no external requests", () => assert.equal(external, 0
 test("reset and same-size resize invalidate capture lease", () =>
   assert.deepEqual(r.resetInvalidation, [ERROR, ERROR]));
 test("foreign own clip descriptor is rejected", () => assert.equal(r.replacedWrapper, ERROR));
-test("captured text uses effective inherited direction", () => {
+test("captured text uses explicitly resolved direction", () => {
   assert.equal(r.direction.nonempty, true);
   assert.deepEqual(r.direction.actual, r.direction.expected);
+});
+test("text capture rejects unresolved inherited direction", () =>
+  assert.equal(r.inheritedDirection, ERROR));
+test("capture rejects mutable external filter resources", () => {
+  assert.equal(r.externalFilter.nativeAccepts, true);
+  assert.equal(r.externalFilter.rejected, ERROR);
 });
