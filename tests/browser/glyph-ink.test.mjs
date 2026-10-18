@@ -181,7 +181,53 @@ for (const name of [
             phase = "observed";
             let observedPixels,
               proofReads = 0;
+            const hookEvents = [],
+              hookOperations = [],
+              hookStates = [];
+            let hooksImmutable = true;
             const output = await observer.observePage({
+              nativeHooks: {
+                beforeOperation(event) {
+                  hookOperations.push(event.operatorOrder);
+                  hooksImmutable &&= Object.isFrozen(event) && event.context === observedContext;
+                },
+                beforeNative(event) {
+                  hooksImmutable &&=
+                    Object.isFrozen(event) &&
+                    Object.isFrozen(event.glyph) &&
+                    Object.isFrozen(event.args) &&
+                    event.context === observedContext;
+                  hookEvents.push({
+                    phase: "before",
+                    event,
+                    count: calls.filter((c) => c.phase === "observed").length,
+                  });
+                },
+                afterNative(event) {
+                  hooksImmutable &&=
+                    Object.isFrozen(event) &&
+                    Object.isFrozen(event.glyph) &&
+                    Object.isFrozen(event.args) &&
+                    event.context === observedContext;
+                  hookEvents.push({
+                    phase: "after",
+                    event,
+                    count: calls.filter((c) => c.phase === "observed").length,
+                  });
+                },
+                afterStateNative(event) {
+                  hooksImmutable &&=
+                    Object.isFrozen(event) &&
+                    Object.isFrozen(event.args) &&
+                    event.context === observedContext &&
+                    event.method === event.kind;
+                  hookStates.push({
+                    kind: event.kind,
+                    order: event.operatorOrder,
+                    clips: clipCalls.filter((c) => c.phase === "observed").length,
+                  });
+                },
+              },
               supportedPaints: strokePolicy,
               supportedClips: clipPolicy,
               operators: source,
@@ -229,6 +275,32 @@ for (const name of [
               },
             });
             const actualCalls = calls.filter((call) => call.phase === "observed");
+            const expectedHookSources = output.glyphs.flatMap((glyph) => {
+              const paints =
+                "paints" in glyph
+                  ? glyph.paints
+                  : [{ kind: "fill", callOrdinal: glyph.callOrdinal }];
+              return paints.map((paint) => [
+                glyph.operatorOrder,
+                glyph.glyphOrdinal,
+                paint.callOrdinal,
+                paint.kind,
+                glyph.fontRef,
+                glyph.unicode,
+                glyph.fontChar,
+              ]);
+            });
+            const hookSources = hookEvents
+              .filter((e) => e.phase === "before")
+              .map(({ event: e }) => [
+                e.glyph.operatorOrder,
+                e.glyph.glyphOrdinal,
+                e.callOrdinal,
+                e.kind,
+                e.glyph.fontRef,
+                e.glyph.unicode,
+                e.glyph.fontChar,
+              ]);
             const actualClips = clipCalls.filter((call) => call.phase === "observed");
             const baselineClips = clipCalls.filter((call) => call.phase === "baseline");
             let pixelDifferences = baselinePixels.length !== observedPixels.length ? 1 : 0;
@@ -236,6 +308,31 @@ for (const name of [
               if (baselinePixels[i] !== observedPixels[i]) pixelDifferences++;
             results.push({
               page: number,
+              hooksImmutable,
+              hookSourcesExact: JSON.stringify(expectedHookSources) === JSON.stringify(hookSources),
+              hookOperationsExact:
+                JSON.stringify(hookOperations) === JSON.stringify(source.fnArray.map((_, i) => i)),
+              hookGlyphBracketExact:
+                hookEvents.length === 2 * actualCalls.length &&
+                actualCalls.every((call, i) => {
+                  const before = hookEvents[2 * i],
+                    after = hookEvents[2 * i + 1];
+                  return (
+                    before.phase === "before" &&
+                    after.phase === "after" &&
+                    before.event === after.event &&
+                    before.event.kind === call.kind &&
+                    before.event.operatorOrder === before.event.glyph.operatorOrder &&
+                    before.event.glyphOrdinal === before.event.glyph.glyphOrdinal &&
+                    JSON.stringify(before.event.args) === JSON.stringify(call.args) &&
+                    before.count === i &&
+                    after.count === i + 1
+                  );
+                }),
+              hookClipBracketExact:
+                !clipPolicy ||
+                (hookStates.filter((e) => e.kind === "clip").length === actualClips.length &&
+                  hookStates.filter((e) => e.kind === "clip").every((e, i) => e.clips === i + 1)),
               clipCount: actualClips.length,
               sameClipCalls:
                 JSON.stringify(actualClips.map((c) => [c.args, c.matrix])) ===
@@ -446,6 +543,14 @@ for (const name of [
             ...Array.from({ length: 6 }, () => ["fill", "stroke"]).flat(),
           ]);
         }
+        for (const key of [
+          "hooksImmutable",
+          "hookSourcesExact",
+          "hookOperationsExact",
+          "hookGlyphBracketExact",
+          "hookClipBracketExact",
+        ])
+          assert.equal(row[key], true, key);
         assert.equal(row.actualCalls, row.baselineCalls);
         assert.equal(row.pixelDifferences, 0);
         assert.equal(row.proofReads, 1);

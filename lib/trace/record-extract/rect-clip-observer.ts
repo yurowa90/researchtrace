@@ -17,6 +17,14 @@ export type RectClipObserver = {
   finish(): void;
   restore(): boolean;
 };
+/** Trusted observer DTO; host objects remain opaque and are never frozen here. */
+export type NativeStateEvent = Readonly<{
+  kind: "clip" | "save" | "restore";
+  method: "clip" | "save" | "restore";
+  operatorOrder: number;
+  context: CanvasRenderingContext2D;
+  args: readonly unknown[];
+}>;
 const leases = new WeakSet<object>();
 const ERROR = "PDF_GLYPH_INK_NOT_VERIFIED";
 function reject(): never {
@@ -102,8 +110,11 @@ export function createRectClipObserver(input: {
   context: CanvasRenderingContext2D;
   fail(): void;
   restorationFailed(): void;
+  afterStateNative?(event: NativeStateEvent, nativeResult?: unknown): unknown;
 }): RectClipObserver {
   const { source, viewport, OPS, context, ownerDocument } = input;
+  const afterStateNative = input.afterStateNative;
+  if (afterStateNative !== undefined && typeof afterStateNative !== "function") reject();
   const root: Node = Object.freeze({ parent: null, order: -1 });
   const clips = new Map<number, Clip>(),
     chains: Node[] = [];
@@ -316,6 +327,7 @@ export function createRectClipObserver(input: {
       if (typeof original !== "function") reject();
       const own = Object.getOwnPropertyDescriptor(context, method);
       const wrapper = function (this: unknown, ...args: unknown[]) {
+        const copiedArgs = Object.freeze([...args]);
         let next: Node | undefined, nextBox: Bounds | undefined;
         try {
           integrity();
@@ -383,6 +395,22 @@ export function createRectClipObserver(input: {
           else {
             nativeStack.pop();
             current = next;
+          }
+          if (!failed) {
+            try {
+              afterStateNative?.(
+                Object.freeze({
+                  kind: method,
+                  method,
+                  operatorOrder: order,
+                  context,
+                  args: copiedArgs,
+                }),
+                result,
+              );
+            } catch {
+              mark();
+            }
           }
         }
         return result;

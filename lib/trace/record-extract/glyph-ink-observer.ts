@@ -1,5 +1,9 @@
 import { captureFontFaces } from "./fontface-capture";
-import { createRectClipObserver, type RectClipObserver } from "./rect-clip-observer";
+import {
+  createRectClipObserver,
+  type RectClipObserver,
+  type NativeStateEvent,
+} from "./rect-clip-observer";
 import { createFontCmap, type FontCmap } from "./font-cmap";
 import {
   collectTextLayouts,
@@ -25,7 +29,34 @@ export type PaintedGlyphInk = Omit<GlyphInk, "callOrdinal" | "bbox"> & {
   paints: { kind: "fill" | "stroke"; callOrdinal: number; bbox: GlyphInk["bbox"] }[];
 };
 type RenderTask = { promise: Promise<unknown>; cancel(): void };
+/** Trusted internal hook DTO, not parser evidence. Context and any host argument
+ * retain identity; only the copied containers and numeric/string metadata freeze. */
+export type NativeGlyphEvent = Readonly<{
+  context: CanvasRenderingContext2D;
+  args: readonly unknown[];
+  operatorOrder: number;
+  glyphOrdinal: number;
+  kind: "fill" | "stroke";
+  sourceOrdinal: number;
+  callOrdinal: number;
+  glyph: Readonly<{
+    operatorOrder: number;
+    glyphOrdinal: number;
+    fontRef: string;
+    unicode: string;
+    fontChar: string;
+  }>;
+}>;
+type NativeHooks = {
+  beforeOperation?(
+    event: Readonly<{ operatorOrder: number; context: CanvasRenderingContext2D }>,
+  ): unknown;
+  beforeNative?(event: NativeGlyphEvent): unknown;
+  afterNative?(event: NativeGlyphEvent, nativeResult?: unknown): unknown;
+  afterStateNative?(event: NativeStateEvent, nativeResult?: unknown): unknown;
+};
 type PageInput = {
+  nativeHooks?: NativeHooks;
   supportedClips?: "rectangular-end-path";
   supportedPaints?: "fill-and-stroke";
   operators: Operators;
@@ -439,6 +470,20 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             typeof input.signal.addEventListener !== "function"
           )
             reject();
+          // Own function references once; later caller mutations cannot redirect hooks.
+          const hookInput = input.nativeHooks;
+          if (hookInput !== undefined && (!hookInput || typeof hookInput !== "object")) reject();
+          const snapshotHook = <K extends keyof NativeHooks>(key: K): NativeHooks[K] => {
+            const value = hookInput?.[key];
+            if (value !== undefined && typeof value !== "function") reject();
+            return value;
+          };
+          const beforeOperation = snapshotHook("beforeOperation"),
+            beforeNative = snapshotHook("beforeNative"),
+            afterNative = snapshotHook("afterNative"),
+            afterStateNative = snapshotHook("afterStateNative");
+          const hooksAlive = () =>
+            !failed && !disposed && !cancelRequested && !input.signal.aborted;
           if (input.supportedPaints !== undefined && input.supportedPaints !== "fill-and-stroke")
             reject();
           if (input.supportedClips !== undefined && input.supportedClips !== "rectangular-end-path")
@@ -702,6 +747,9 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               restorationFailed() {
                 clipRestorationFailed = true;
               },
+              afterStateNative(event, result) {
+                if (hooksAlive()) afterStateNative?.(event, result);
+              },
             });
           const actual: Actual[] = [];
           let last = -1,
@@ -732,6 +780,8 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               clipObserver?.beforeOperation(index);
               last = index;
               perCall = 0;
+              if (hooksAlive())
+                beforeOperation?.(Object.freeze({ operatorOrder: index, context: context! }));
               return true;
             } catch {
               latch();
@@ -890,6 +940,22 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               baseline,
               bbox,
             });
+            return Object.freeze({
+              context: context!,
+              args: Object.freeze([...args]),
+              operatorOrder: last,
+              glyphOrdinal: row.ordinal,
+              kind,
+              sourceOrdinal: row.ordinal,
+              callOrdinal: perCall - 1,
+              glyph: Object.freeze({
+                operatorOrder: last,
+                glyphOrdinal: row.ordinal,
+                fontRef: row.fontRef,
+                unicode: row.unicode,
+                fontChar: row.fontChar,
+              }),
+            });
           };
           for (const method of [
             ...METHODS.filter((method) => !clipPolicy || method !== "clip"),
@@ -905,10 +971,13 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           )) {
             const original = originals.get(method)!;
             const wrapper = function (this: unknown, ...args: unknown[]) {
+              let event: NativeGlyphEvent | undefined;
               try {
-                if (method === "fillText") verifyCall("fill", this, args);
-                else if (method === "strokeText" && strokePolicy) verifyCall("stroke", this, args);
+                if (method === "fillText") event = verifyCall("fill", this, args);
+                else if (method === "strokeText" && strokePolicy)
+                  event = verifyCall("stroke", this, args);
                 else latch();
+                if (event && hooksAlive()) beforeNative?.(event);
               } catch {
                 latch();
               }
@@ -923,6 +992,13 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               if (method === "fillText" || (method === "strokeText" && strokePolicy)) {
                 try {
                   checkSpacing();
+                } catch {
+                  latch();
+                }
+              }
+              if (event && hooksAlive()) {
+                try {
+                  afterNative?.(event, result);
                 } catch {
                   latch();
                 }
