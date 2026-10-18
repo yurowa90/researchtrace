@@ -2378,3 +2378,71 @@ test("geometry completion rejects late change to an already consumed dependency"
     g.close();
   }
 });
+
+test("native geometry cleanup restores its wrapper after configurable attribute tampering", async () => {
+  const rows = [...sourceClip(), geomRow(), ...textRows()],
+    h = geometryPageHarness({
+      rows,
+      actions: new Map([
+        [1, clipAction()],
+        [2, ({ context, realm }) => context.fill(nativeRect(realm))],
+        [rows.length - 1, glyphAction()],
+      ]),
+    });
+  let after = 0;
+  h.input.nativeHooks = {
+    afterGeometry(e) {
+      after++;
+      const descriptor = Object.getOwnPropertyDescriptor(e.context, e.method);
+      Object.defineProperty(e.context, e.method, { enumerable: !descriptor.enumerable });
+    },
+  };
+  const owner = createGlyphInkDocument(h.ownerDocument);
+  try {
+    await assert.rejects(owner.observePage(h.input), { message: ERROR });
+  } finally {
+    owner.dispose();
+  }
+  assert.equal(after, 1);
+  assert.equal(h.nativeCalls.filter((c) => c.kind === "fill").length, 1);
+  assert.equal(h.returns[1], TOKEN);
+  h.assertRestored();
+  assert.equal(h.contexts[0].canvas.width, 0);
+  assert.equal(h.contexts[0].canvas.height, 0);
+});
+
+test("native geometry cleanup preserves a foreign replacement while poisoning the page", async () => {
+  const rows = [...sourceClip(), geomRow(), ...textRows()],
+    h = geometryPageHarness({
+      rows,
+      actions: new Map([
+        [1, clipAction()],
+        [2, ({ context, realm }) => context.fill(nativeRect(realm))],
+        [rows.length - 1, glyphAction()],
+      ]),
+    }),
+    foreign = () => "SYNTHETIC_FOREIGN_REPLACEMENT";
+  h.input.nativeHooks = {
+    afterGeometry(e) {
+      Object.defineProperty(e.context, e.method, {
+        configurable: true,
+        writable: true,
+        value: foreign,
+      });
+    },
+  };
+  const owner = createGlyphInkDocument(h.ownerDocument);
+  try {
+    await assert.rejects(owner.observePage(h.input), { message: ERROR });
+  } finally {
+    owner.dispose();
+  }
+  assert.equal(h.nativeCalls.filter((c) => c.kind === "fill").length, 1);
+  assert.equal(h.returns[1], TOKEN);
+  assert.equal(h.contexts[0].fill, foreign);
+  for (const method of METHODS.filter((m) => m !== "fill"))
+    assert.equal(Object.hasOwn(h.contexts[0], method), false);
+  h.assertPathRestored();
+  assert.equal(h.contexts[0].canvas.width, 0);
+  assert.equal(h.contexts[0].canvas.height, 0);
+});
