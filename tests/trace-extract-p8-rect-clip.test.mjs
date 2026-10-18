@@ -1945,3 +1945,103 @@ test("geometry opt-in cannot authorize undeclared paint or preamble source id", 
     g.close();
   }
 });
+
+test("geometry close variants follow pinned commands without synthesizing closePath", () => {
+  const commands = [0, 10, 10, 1, 90, 10, 1, 90, 90];
+  for (const [paint, calls] of [
+    [GEOM_OPS.closeStroke, [["stroke"]]],
+    [GEOM_OPS.closeFillStroke, [["fill"], ["stroke"]]],
+    [GEOM_OPS.closeEOFillStroke, [["fill", "evenodd"], ["stroke"]]],
+    [GEOM_OPS.rawFillPath, [["fill"]]],
+  ]) {
+    const g = geometryHarness([geomRow(paint, commands)]);
+    try {
+      g.observer.beforeOperation(0);
+      const path = new g.h.realm.Path2D();
+      path.moveTo(10, 10);
+      path.lineTo(90, 10);
+      path.lineTo(90, 90);
+      for (const [method, rule] of calls)
+        g.observer.verifyGeometryCall(method, rule ? [path, rule] : [path]);
+      g.observer.finish();
+      assert.equal(g.failures, 0);
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("geometry empty stroke retains a native call without inventing support", () => {
+  const g = geometryHarness([[GEOM_OPS.constructPath, [GEOM_OPS.stroke, [null], null]]]);
+  try {
+    g.observer.beforeOperation(0);
+    const path = new g.h.realm.Path2D();
+    const event = g.observer.verifyGeometryCall("stroke", [path]);
+    assert.deepEqual(event, { operatorOrder: 0, callOrdinal: 0, kind: "geometry-stroke" });
+    assert.equal(Object.hasOwn(event, "bbox"), false);
+    g.observer.finish();
+    assert.equal(g.failures, 0);
+  } finally {
+    g.close();
+  }
+});
+
+test("unsupported geometry source fails before realm installation and leaves lease reusable", () => {
+  for (const commands of [
+    [0, 10, 10, 2, 20, 20, 30, 30, 90, 90],
+    [0, 10, 10, 1, 20, 20, 1, 30, 30, 1, 40, 40, 1, 50, 50, 1, 60, 60],
+  ]) {
+    const h = harness({ rows: [geomRow(GEOM_OPS.stroke, commands)] }),
+      context = h.ownerDocument.createElement("canvas").getContext("2d");
+    const options = {
+      source: h.input.operators,
+      viewport: VIEW,
+      OPS: GEOM_OPS,
+      ownerDocument: h.ownerDocument,
+      context,
+      supportedGeometry: "source-paths",
+      fail() {},
+      restorationFailed() {
+        throw new Error("UNEXPECTED_RESTORE_FAILURE");
+      },
+    };
+    assert.throws(() => createRectClipObserver(options), { message: ERROR });
+    h.assertRestored();
+    const valid = createRectClipObserver({ ...options, supportedGeometry: undefined });
+    try {
+      valid.beforeOperation(0);
+      valid.finish();
+    } finally {
+      valid.restore();
+      h.assertRestored();
+    }
+  }
+});
+
+test("geometry source authorization rejects live source opcode command or bounds replacement", () => {
+  for (const part of ["opcode", "command", "bounds"]) {
+    const g = geometryHarness();
+    try {
+      g.observer.beforeOperation(0);
+      const path = nativeRect(g.h.realm),
+        args = g.h.input.operators.argsArray[0];
+      if (part === "opcode") args[0] = GEOM_OPS.stroke;
+      else if (part === "command") args[1][0][1] = 11;
+      else args[2][0] = 9;
+      geometryRejected(g, () => g.observer.verifyGeometryCall("fill", [path]));
+    } finally {
+      g.close();
+    }
+  }
+});
+
+test("restored geometry source owner cannot issue authorization", () => {
+  const g = geometryHarness();
+  g.observer.beforeOperation(0);
+  const path = nativeRect(g.h.realm),
+    verify = g.observer.verifyGeometryCall;
+  g.close();
+  assert.throws(() => verify("fill", [path]), { message: ERROR });
+  assert.ok(g.failures > 0);
+  g.h.assertRestored();
+});
