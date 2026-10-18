@@ -1559,3 +1559,19 @@ test("S2 constructor-only capture count is bounded independently of PDF bindings
     doc.dispose();
   }
 });
+
+for (const [label, decorate] of [
+  ["quoted", (name) => `"${name}"`],
+  ["padded", (name) => ` ${name} `],
+]) {
+  test(`S2 constructor family requires exact identity, not ${label} normalization`, async () => {
+    const create = await factory();
+    const h = harness({
+      makeFace({ view, font }) {
+        return new view.FontFace(decorate(font.loadedName), font.data, {});
+      },
+    });
+    await rejected(create, h);
+    assert.equal(h.realm.calls.length, 1);
+  });
+}
