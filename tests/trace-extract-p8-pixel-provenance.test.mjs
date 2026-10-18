@@ -218,3 +218,29 @@ test("proved replacement and redraw preserve earlier damage latch", () => {
   assert.equal(r.paints[2].verified, true);
   assert.deepEqual(r.currentOrigins(1), [2]);
 });
+test("proved complete clear ends current origins without repairing history", () => {
+  const input = fixture([
+    { opaqueOverwritePixels: [1] },
+    { kind: "clear", color: [0, 0, 0, 0], fullyClearedPixels: [1] },
+  ]);
+  const r = evaluatePixelProvenance(input);
+  assert.deepEqual(r.currentOrigins(1), []);
+  assert.equal(r.paints[0].disturbedAt, 1);
+  assert.equal(r.paints[0].verified, false);
+});
+test("partial clear without proof retains conservative nontext origins", () => {
+  const input = fixture([{ kind: "geometry-fill" }, { kind: "clear", color: [0, 0, 0, 128] }]);
+  assert.ok(evaluatePixelProvenance(input).currentOrigins(1).includes(0));
+});
+test("clear proof requires clear kind and a transparent result", () => {
+  const wrongKind = fixture([{ kind: "geometry-fill", fullyClearedPixels: [1] }]);
+  const opaqueResult = fixture([{ kind: "clear", color: K, fullyClearedPixels: [1] }]);
+  assert.throws(() => evaluatePixelProvenance(wrongKind));
+  assert.throws(() => evaluatePixelProvenance(opaqueResult));
+});
+test("opaque overwrite proof requires opaque result and cannot describe clear", () => {
+  const transparent = fixture([{ color: [0, 0, 0, 0], opaqueOverwritePixels: [1] }]);
+  const clear = fixture([{ kind: "clear", opaqueOverwritePixels: [1] }]);
+  assert.throws(() => evaluatePixelProvenance(transparent));
+  assert.throws(() => evaluatePixelProvenance(clear));
+});
