@@ -104,7 +104,7 @@ for (const fault of [
               ) {
                 changed = true;
                 const px = new ImageData(new Uint8ClampedArray([128, 128, 128, 255]), 1, 1);
-                this.putImageData(px, 0, 0);
+                Reflect.apply(CanvasRenderingContext2D.prototype.putImageData, this, [px, 0, 0]);
               }
               return r;
             };
@@ -146,7 +146,11 @@ for (const fault of [
                       (fault === "final-pixel" && current === 2)
                     ) {
                       const px = new ImageData(new Uint8ClampedArray([128, 128, 128, 255]), 1, 1);
-                      context.putImageData(px, 0, 0);
+                      Reflect.apply(CanvasRenderingContext2D.prototype.putImageData, context, [
+                        px,
+                        0,
+                        0,
+                      ]);
                     }
                     if (fault === "abort-between" && current === 1) abort.abort();
                   }),
