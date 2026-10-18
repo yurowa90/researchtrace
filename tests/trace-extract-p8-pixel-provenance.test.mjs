@@ -92,7 +92,7 @@ test("origin lifetime is pixel local", () => {
   const p = evaluate([
     { kind: "geometry-fill", support: [0, 1] },
     whiteOverwrite([0]),
-    { support: [0] },
+    { support: [0], opaqueOverwritePixels: [0] },
     { support: [1] },
   ]);
   assert.equal(p[2].verified, true);
