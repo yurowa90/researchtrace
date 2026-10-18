@@ -78,6 +78,44 @@ async function finiteSupportBody() {
     const ee = observe([eraser]);
     out.erase = { actual: [...ee.paints[0].support], expected: alpha(sentinel, true) };
     ee.dispose();
+    {
+      c.save();
+      const clip = new Path2D();
+      clip.rect(0, 0, 18.5, H);
+      c.clip(clip);
+      const call = { method: "fillRect", args: [12.25, 14.25, 9.5, 8.5] };
+      const solid = lease.capture({ id: 40, ...call });
+      c.globalAlpha = 0.5;
+      const partial = lease.capture({ id: 41, ...call });
+      c.restore();
+      const oracle = fresh();
+      oracle.clip(clip);
+      oracle.fillRect(...call.args);
+      const bytes = oracle.getImageData(0, 0, W, H).data;
+      const expected = [];
+      for (let i = 0; i < W * H; i++) if (bytes[4 * i + 3] === 255) expected.push(i);
+      const reference = observe([solid, partial, eraser]);
+      const partition = observe([solid, partial, eraser], "partition");
+      try {
+        const eraseBytes = sentinel.getImageData(0, 0, W, H).data,
+          cleared = [];
+        for (let i = 0; i < W * H; i++) if (eraseBytes[4 * i + 3] === 0) cleared.push(i);
+        const proofs = (value) =>
+          value.paints.map((p) => ({
+            opaque: p.opaqueOverwritePixels ? [...p.opaqueOverwritePixels] : null,
+            cleared: p.fullyClearedPixels ? [...p.fullyClearedPixels] : null,
+          }));
+        out.coverage = {
+          expected,
+          cleared,
+          reference: proofs(reference),
+          partition: proofs(partition),
+        };
+      } finally {
+        reference.dispose();
+        partition.dispose();
+      }
+    }
     let one = null,
       oneExpected = null;
     for (let n = 1; n <= 512 && !one; n++) {
@@ -197,3 +235,18 @@ test("finite support incomplete observation reports an explicit limit", () => {
   assert.equal(r.budget, "PDF_RASTER_LIMIT");
 });
 test("finite support pretests make no external requests", () => assert.equal(external, 0));
+test("opaque overwrite coverage uses actual clipped source alpha", () => {
+  assert.ok(r.coverage.expected.length > 0);
+  assert.deepEqual(r.coverage.reference[0].opaque, r.coverage.expected);
+  assert.deepEqual(r.coverage.reference[1].opaque, []);
+  assert.deepEqual(r.coverage.reference[0].cleared, []);
+});
+test("complete clear coverage uses the sentinel deficit not final opacity", () => {
+  assert.ok(r.coverage.cleared.length > 0);
+  assert.deepEqual(r.coverage.reference[2].cleared, r.coverage.cleared);
+  assert.deepEqual(r.coverage.reference[2].opaque, []);
+});
+test("partition preserves full source coverage sidebands", () => {
+  assert.deepEqual(r.coverage.partition, r.coverage.reference);
+  assert.notEqual(r.coverage.partition[0].opaque, null);
+});
