@@ -29,7 +29,8 @@ import { createSparsePixelProvenance } from "./sparse-pixel-provenance";
 
 /** Internal two-pass adapter. Its numeric result is not a registered parser proof.
  * Only the pinned source-authenticated observer hooks supply native calls here.
- * Defaults bound reads to 512 MiB and logical working buffers to 128 MiB.
+ * Bounds reads to 512 MiB and core logical working buffers to 128 MiB;
+ * enabling bitmap XObjects reserves additional pools for a 256 MiB peak cap.
  * Sparse accounting receives a reserved half-budget pool; RSS is not measured.
  */
 type PageInput = Omit<

@@ -1,6 +1,6 @@
 # P8 정상 reader의 픽셀 공간 질의 연결
 
-상태: 공개 코드 독립 선계약 정리. 구현·정상25건 필드 대조·공식 Opus 최종 검토 완료가 아니다. 병합과 배포를 허용하지 않는다.
+상태: 숫자 인덱스·bridge 소유 공간 질의의 로컬 구현/검증을 마쳤다. 정상 reader 연결·정상25건 필드 대조·공식 Opus 최종 검토는 미완료다. 병합과 배포를 허용하지 않는다.
 
 ## 필요한 이유
 
@@ -54,7 +54,14 @@ Astra 선계약의 제안 API는 page input의 opaque `regionBudget`, 결과의 
 
 source·assessment·support paintId의 일대일 연결, shared budget 합산, cleanup 실패·최종 프레임 불일치·callback 중 취소, fractional 좌표와 bbox 대신 실제 support를 확인하는 공개 브라우저 회귀를 먼저 실행한다. 이 단계에서도 테두리 예외나 parser 승인을 추가하지 않는다.
 
+bridge는 문서당 하나를 두고 페이지를 순차 관측한다. 외부 region budget은 retained/query 예산을 공유하며, 여러 bridge의 동시 native render working buffers 전체를 하나의 peak로 보장하지 않는다. core bridge의 논리 working 상한은128 MiB, XObject 이미지 지원을 켠 경우 별도 image pool을 포함해256 MiB다. 숫자 region budget의128 MiB peak와 구분하며 모두 RSS 측정은 아니다.
+
 
 ## 실제 원문 관측 체크포인트
 
 2026-10-19 총괄 비공개 로컬에서 고정 렌더 코드로 원문25건/269쪽·해시25/25를 재검사했다. 269승인/0거부, native render538회, image25쪽의 기준 렌더 전체 RGBA 차이0이며 검사 중 코드 불변을 확인했다. 이 검사는 `normalExtraction=false`이고, 공간 질의·정상 reader·성적/출결/세특 필드 대조를 대신하지 않는다.
+
+
+## bridge 로컬 구현 체크포인트
+
+제품2081bb7에서 총괄 실제 로컬 Chromium 신규/인접23/23·숫자19/19·전체 서버3,072/3,072·타입/lint·학교 빌드/산출물 검사가 통과했다. getter 재진입과 input metadata 공존 비용의 선 회귀를 보완했고 독립 정적 후속은 이번 범위 새 차단 없음이다. 실제 원문1쪽의 hash/두 pass/기준 RGBA/코드 불변 pilot도 통과했다. 숫자/bridge 통과는 정상 reader의 registry/parser 연결이나25건 필드 대조 완료를 뜻하지 않는다. source clip·마지막 부분 glyph의 native fixture coverage도 남아 있다.
