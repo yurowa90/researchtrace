@@ -43,6 +43,7 @@ for (const [fault, pdfName] of [
     ["none", "synthetic-native-2022.pdf"],
     ["none", "synthetic-image-scaled.pdf"],
     ["none", "synthetic-image-mixed.pdf"],
+    ["none", "synthetic-image-video-frame.pdf"],
     ["resource-byte", "synthetic-image-mixed.pdf"],
     ["resource-interpolate", "synthetic-image-mixed.pdf"],
   ])) {
@@ -93,6 +94,7 @@ for (const [fault, pdfName] of [
           const targetContexts = new Set();
           const resourceIDs = [];
           let firstResource, alteredBitmap;
+          let sawVideoFrame = false;
           let nativeImageCalls = 0,
             lastPixels;
           CanvasRenderingContext2D.prototype.drawImage = function (...args) {
@@ -151,6 +153,11 @@ for (const [fault, pdfName] of [
                         const resource = currentID.startsWith("g_")
                           ? sourcePage.commonObjs.get(currentID)
                           : sourcePage.objs.get(currentID);
+                        if (
+                          typeof VideoFrame === "function" &&
+                          resource.bitmap instanceof VideoFrame
+                        )
+                          sawVideoFrame = true;
                         if (renders === 1) firstResource = resource;
                         if (renders === 2 && fault === "resource-byte")
                           return { ...resource, bitmap: alteredBitmap };
@@ -254,6 +261,7 @@ for (const [fault, pdfName] of [
                   verified: result.pixels.finalFrameVerified,
                   glyphs: result.glyphs.length,
                   nativeImageCalls,
+                  sawVideoFrame,
                   distinctResourceIDs: new Set(resourceIDs).size,
                   baselineDifferences,
                 }
@@ -292,10 +300,12 @@ for (const [fault, pdfName] of [
         assert.equal(out.revoked, true);
         if (pdfName.startsWith("synthetic-image-")) {
           assert.equal(out.summary.nativeImageCalls, 2);
+          if (pdfName === "synthetic-image-video-frame.pdf")
+            assert.equal(out.summary.sawVideoFrame, true);
           assert.equal(out.summary.baselineDifferences, 0);
           assert.equal(
             out.summary.distinctResourceIDs,
-            pdfName === "synthetic-image-mixed.pdf" ? 2 : 1,
+            pdfName !== "synthetic-image-scaled.pdf" ? 2 : 1,
           );
         }
       } else {

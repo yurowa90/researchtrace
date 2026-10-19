@@ -1,6 +1,6 @@
 // Public 64x64 RGB checker image only. No external inputs or record data.
 import { deflateSync } from "node:zlib";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 const pixels = Buffer.alloc(64 * 64 * 3);
 for (let p = 0; p < 64 * 64; p++) {
   pixels[p * 3] = p % 2 ? 220 : 20;
@@ -11,7 +11,14 @@ const image = deflateSync(pixels);
 for (const [name, prefix] of [
   ["synthetic-image-scaled.pdf", ""],
   ["synthetic-image-mixed.pdf", "q 0 g 1 1 m 4 1 l 4 4 l 1 4 l h f Q\n"],
+  ["synthetic-image-video-frame.pdf", "q 0 g 1 1 m 4 1 l 4 4 l 1 4 l h f Q\n"],
 ]) {
+  const jpeg = name === "synthetic-image-video-frame.pdf";
+  const payload = jpeg
+    ? await readFile(
+        new URL("../tests/fixtures/record-extract/pdf/synthetic-image-source.jpg", import.meta.url),
+      )
+    : image;
   const content = Buffer.from(prefix + "q 16 0 0 16 2.49 2.51 cm /Im0 Do Q\n");
   const objects = [
     Buffer.from("<< /Type /Catalog /Pages 2 0 R >>"),
@@ -21,9 +28,9 @@ for (const [name, prefix] of [
     ),
     Buffer.concat([
       Buffer.from(
-        `<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate false /Filter /FlateDecode /Length ${image.length} >>\nstream\n`,
+        `<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate false /Filter /${jpeg ? "DCTDecode" : "FlateDecode"} /Length ${payload.length} >>\nstream\n`,
       ),
-      image,
+      payload,
       Buffer.from("\nendstream"),
     ]),
     Buffer.concat([
