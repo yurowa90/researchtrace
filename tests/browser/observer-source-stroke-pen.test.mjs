@@ -5,8 +5,11 @@
 // { sourceLineWidth, nativeLineWidth, sourceTransform, nativeTransform,
 //   lineCap, lineJoin, miterLimit, dash, dashOffset, minimumDeviceStroke }
 // Matrices/dash are owned frozen arrays. This initial contract exercises uniform
-// axis-aligned CTM and solid butt/miter strokes; anisotropic rescaleAndStroke's
+// axis-aligned CTM and butt/miter strokes; anisotropic rescaleAndStroke's
 // replacement Path2D, arbitrary joins, and reader legibility remain UNKNOWN.
+// GState D exercises the bounded source schema, including a real solid reset.
+// A hostile custom renderer's arbitrarily large native dash-return allocation
+// remains unproved; this is not a demonstrated normal pinned-replay budget bug.
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -294,6 +297,10 @@ before(async () => {
           add("restore", null);
         }
         if (mode === "gstate" || mode === "mutate-gstate") add("setGState", [[["LW", 0.75]]]);
+        const gstateD = ["gstate-d-solid", "gstate-d-valid", "mutate-gstate-d"].includes(mode);
+        if (mode === "gstate-d-solid") add("setDash", [[3, 2], 1]);
+        if (gstateD)
+          add("setGState", [[["D", mode === "gstate-d-solid" ? [[], 0] : [[2, 3], 0.5]]]]);
         if (mode === "scale" || mode === "hairline") add("transform", [2, 0, 0, 2, 0, 0]);
         add("constructPath", [
           O.stroke,
@@ -317,6 +324,7 @@ before(async () => {
           drawCount = 0,
           sourceMutated = false;
         const nativeCalls = [];
+        const dashTransitions = { control: [], observed: [] };
         const native = context.stroke;
         const observedNative = function (...a) {
           drawCount++;
@@ -357,11 +365,26 @@ before(async () => {
               width = widths.pop();
               c.restore();
             } else if (op === O.transform) c.transform(...a);
-            else if (op === O.setGState)
+            else if (op === O.setDash) {
+              c.setLineDash(a[0]);
+              c.lineDashOffset = a[1];
+              dashTransitions[instrumented ? "observed" : "control"].push({
+                dash: c.getLineDash(),
+                offset: c.lineDashOffset,
+              });
+            } else if (op === O.setGState)
               for (const [key, value] of a[0]) {
-                if (key !== "LW") throw Error("SYNTHETIC_UNSUPPORTED_GSTATE");
-                width = value;
-                c.lineWidth = width;
+                if (key === "LW") {
+                  width = value;
+                  c.lineWidth = width;
+                } else if (key === "D") {
+                  c.setLineDash(value[0]);
+                  c.lineDashOffset = value[1];
+                  dashTransitions[instrumented ? "observed" : "control"].push({
+                    dash: c.getLineDash(),
+                    offset: c.lineDashOffset,
+                  });
+                } else throw Error("SYNTHETIC_UNSUPPORTED_GSTATE");
               }
             else if (op === O.constructPath) {
               const path = new Path2D();
@@ -382,6 +405,12 @@ before(async () => {
                 args[1][0][0][1] = 0.5;
                 sourceMutated = true;
               }
+              if (instrumented && mode === "mutate-gstate-d") {
+                // Mutate only the caller-owned nested source dash scalar after
+                // beforeOperation. The independent native replay still uses 2.
+                args[1][0][0][1][0][0] = 5;
+                sourceMutated = true;
+              }
               c.stroke(path);
             }
           }
@@ -391,6 +420,7 @@ before(async () => {
         // perturbation. Rejection must not alter or suppress that native call.
         render(control, false);
         expected = frame(control);
+        const baselineInk = expected.some((v, i) => i % 4 !== 3 && v !== 255);
         try {
           clip = createRectClipObserver({
             source,
@@ -451,6 +481,12 @@ before(async () => {
           nativeCalls,
           drawCount,
           sourceMutated,
+          dashTransitions,
+          baselineInk,
+          declaredD: gstateD
+            ? copy(replay.argsArray[replay.fnArray.indexOf(O.setGState)][0][0][1])
+            : null,
+          sourceDNow: gstateD ? copy(source.argsArray[ops.indexOf(O.setGState)][0][0][1]) : null,
           nativeExact: !!actual && same(actual, expected),
           cleanup,
         };
@@ -470,6 +506,9 @@ before(async () => {
         "native-cap",
         "native-join",
         "native-dash",
+        "gstate-d-solid",
+        "gstate-d-valid",
+        "mutate-gstate-d",
       ])
         cases[mode] = run(mode);
       return { public: publicResult, cases };
@@ -577,3 +616,48 @@ for (const mode of [
     assert.equal(c.ok, false, "source/native pen mismatch must withhold observer admission");
     assert.equal(c.failure, ERROR);
   });
+
+function gstateDNative(c, solid) {
+  assert.equal(c.baselineInk, true, "independent real native D control must draw visible ink");
+  const expected = solid ? [[], 0] : [[2, 3], 0.5];
+  assert.deepEqual(c.declaredD, expected, "independent typed-source D operands");
+  const transitions = solid
+    ? [
+        { dash: [3, 2], offset: 1 },
+        { dash: [], offset: 0 },
+      ]
+    : [{ dash: [2, 3], offset: 0.5 }];
+  assert.deepEqual(c.dashTransitions.control, transitions);
+  assert.equal(c.ok, true, `GSTATE_D_OBSERVER_ADMISSION: ${c.failure}`);
+  assert.equal(c.drawCount, 1);
+  assert.equal(c.nativeExact, true);
+  assert.equal(c.cleanup, true);
+  assert.deepEqual(c.dashTransitions.observed, transitions);
+  assert.deepEqual(c.nativeCalls[0].dash, expected[0]);
+  assert.equal(c.nativeCalls[0].dashOffset, expected[1]);
+  assert.equal(c.nativeCalls[0].nativeLineWidth, 1);
+  penMatches(c.bound, 0.75, true, [1, 0, 0, 1, 0, 0]);
+}
+for (const mode of ["gstate-d-solid", "gstate-d-valid"])
+  test(`source pen admits native GState D schema: ${mode}`, () => {
+    publicPrerequisite();
+    gstateDNative(report.cases[mode], mode === "gstate-d-solid");
+  });
+test("source pen rejects nested GState D scalar mutation after native state setup", () => {
+  publicPrerequisite();
+  // Unsupported D cannot masquerade as successful mutation detection.
+  gstateDNative(report.cases["gstate-d-valid"], false);
+  const c = report.cases["mutate-gstate-d"];
+  assert.equal(c.baselineInk, true);
+  assert.deepEqual(c.declaredD, [[2, 3], 0.5]);
+  assert.equal(c.sourceMutated, true);
+  assert.deepEqual(c.sourceDNow, [[5, 3], 0.5]);
+  assert.equal(c.drawCount, 1);
+  assert.equal(c.nativeExact, true);
+  assert.equal(c.cleanup, true);
+  assert.deepEqual(c.dashTransitions.observed, [{ dash: [2, 3], offset: 0.5 }]);
+  assert.deepEqual(c.nativeCalls[0].dash, [2, 3]);
+  assert.equal(c.nativeCalls[0].dashOffset, 0.5);
+  assert.equal(c.ok, false, "nested D source mutation must withhold admission");
+  assert.equal(c.failure, ERROR);
+});
