@@ -14,6 +14,32 @@ const source = {
   ],
 };
 const options = { canvas: {}, context: {}, operationsFilter: () => true };
+function actualTask(page, source, options, afterStep = async () => {}, cancel = () => {}) {
+  const operatorList = { ...structuredClone(source), lastChunk: true };
+  const internal = {
+    operatorList,
+    operatorListIdx: 0,
+    objs: page.objs,
+    commonObjs: page.commonObjs,
+  };
+  const task = {
+    _internalRenderTask: internal,
+    promise: Promise.resolve().then(async () => {
+      for (let i = 0; i < operatorList.fnArray.length; i++) {
+        internal.operatorListIdx = i;
+        options.operationsFilter(i);
+        await afterStep(i);
+        internal.operatorListIdx = i + 1;
+      }
+      page.recordedBBoxes = {};
+    }),
+    cancel() {
+      assert.equal(this, task);
+      cancel();
+    },
+  };
+  return task;
+}
 function setup(change = () => {}, wait) {
   const fresh = structuredClone(source);
   fresh.argsArray[1][0] = "new";
@@ -28,6 +54,8 @@ function setup(change = () => {}, wait) {
   const controller = new AbortController();
   let replay;
   const page = {
+    objs: new Map(),
+    commonObjs: new Map(),
     recordedBBoxes: null,
     cleanup() {
       cleanups++;
@@ -36,26 +64,26 @@ function setup(change = () => {}, wait) {
     getOperatorList() {
       return wait === "native" ? Promise.resolve(fresh) : (wait ?? Promise.resolve(fresh));
     },
-    render() {
+    render(options) {
       renders++;
-      lookedUp.push(replay.resolveImageID("old"));
-      const task = {
-        promise: Promise.resolve().then(() => {
-          page.recordedBBoxes = {};
-        }),
-        cancel() {
-          assert.equal(this, task);
+      const pass = renders;
+      return actualTask(
+        page,
+        pass === 1 ? source : fresh,
+        options,
+        async (index) => {
+          if (index === 2) {
+            lookedUp.push(replay.resolveImageID("old"));
+            if (pass === 2 && wait === "native")
+              await new Promise((r) => {
+                done = r;
+              });
+          }
+        },
+        () => {
           cancels++;
         },
-      };
-      if (renders === 2 && wait === "native")
-        task.promise = new Promise((r) => {
-          done = () => {
-            page.recordedBBoxes = {};
-            r();
-          };
-        });
-      return task;
+      );
     },
   };
   replay = createPinnedPageReplay({
@@ -198,13 +226,14 @@ test("mixed replay cannot merge two canonical image identities", async () => {
   fresh.argsArray[2][0] = fresh.argsArray[3][0] = "new";
   let renders = 0;
   const page = {
+    objs: new Map(),
+    commonObjs: new Map(),
     recordedBBoxes: null,
     cleanup: () => true,
     getOperatorList: async () => fresh,
-    render() {
+    render(options) {
       renders++;
-      page.recordedBBoxes = {};
-      return { promise: Promise.resolve(), cancel() {} };
+      return actualTask(page, renders === 1 ? own : fresh, options);
     },
   };
   const r = createPinnedPageReplay({
@@ -242,19 +271,18 @@ for (const field of ["source", "OPS", "viewport"])
     const viewport = { width: 10, height: 10, transform: [1, 0, 0, -1, 0, 10] };
     let settle;
     const page = {
+      objs: new Map(),
+      commonObjs: new Map(),
       recordedBBoxes: null,
       cleanup: () => true,
       getOperatorList: async () => originalSource,
-      render() {
-        return {
-          promise: new Promise((r) => {
-            settle = () => {
-              page.recordedBBoxes = {};
-              r();
-            };
-          }),
-          cancel() {},
-        };
+      render(options) {
+        return actualTask(page, originalSource, options, async (index) => {
+          if (index === 2)
+            await new Promise((r) => {
+              settle = r;
+            });
+        });
       },
     };
     const r = createPinnedPageReplay({
@@ -265,6 +293,7 @@ for (const field of ["source", "OPS", "viewport"])
       signal: new AbortController().signal,
     });
     const pending = r.render(options);
+    await new Promise(setImmediate);
     assert.equal(r.resolveImageID("old"), "old");
     const target =
       field === "source" ? originalSource.argsArray[4] : field === "OPS" ? ownOPS : viewport;

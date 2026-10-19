@@ -12,7 +12,10 @@ function fixture(config = {}) {
     lists = 0,
     cancels = 0;
   const controller = new AbortController();
+  let input;
   const page = {
+    objs: new Map(),
+    commonObjs: new Map(),
     recordedBBoxes: null,
     cleanup() {
       cleanups++;
@@ -22,10 +25,23 @@ function fixture(config = {}) {
       lists++;
       return config.getList ? config.getList() : structuredClone(source);
     },
-    render() {
+    render(options) {
       renders++;
+      const operatorList = { ...structuredClone(input.source), lastChunk: true };
+      const internal = {
+        operatorList,
+        operatorListIdx: 0,
+        objs: page.objs,
+        commonObjs: page.commonObjs,
+      };
       const task = {
+        _internalRenderTask: internal,
         promise: Promise.resolve().then(() => {
+          for (let i = 0; i < operatorList.fnArray.length; i++) {
+            internal.operatorListIdx = i;
+            options.operationsFilter(i);
+            internal.operatorListIdx = i + 1;
+          }
           if (!config.stale) page.recordedBBoxes = { generation: renders };
         }),
         cancel() {
@@ -36,10 +52,11 @@ function fixture(config = {}) {
       return task;
     },
   };
+  input = { page, source, OPS, viewport, signal: controller.signal };
   return {
     page,
     controller,
-    input: { page, source, OPS, viewport, signal: controller.signal },
+    input,
     stats: () => ({ renders, cleanups, lists, cancels }),
   };
 }
@@ -99,6 +116,12 @@ test("pinned replay forwards native cancellation receiver and waits for settleme
   let done;
   f.page.render = function () {
     const task = {
+      _internalRenderTask: {
+        operatorList: { ...structuredClone(f.input.source), lastChunk: true },
+        operatorListIdx: 0,
+        objs: f.page.objs,
+        commonObjs: f.page.commonObjs,
+      },
       promise: new Promise((resolve) => (done = resolve)),
       cancel() {
         assert.equal(this, task);

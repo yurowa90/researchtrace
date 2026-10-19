@@ -1,7 +1,14 @@
 import { snapshotPdfOperators } from "./read-adapter";
 
 type Operators = { fnArray: readonly unknown[]; argsArray: readonly unknown[] };
-type RenderTask = { promise: Promise<unknown>; cancel(): void };
+type ActualList = Operators & { lastChunk: boolean };
+type InternalTask = {
+  operatorList: ActualList;
+  operatorListIdx: number;
+  objs: unknown;
+  commonObjs: unknown;
+};
+type RenderTask = { promise: Promise<unknown>; cancel(): void; _internalRenderTask?: InternalTask };
 type Viewport = { width: number; height: number; transform: ArrayLike<number> };
 type RenderInput = {
   canvas: HTMLCanvasElement;
@@ -10,6 +17,8 @@ type RenderInput = {
 };
 type Page<BBox> = {
   recordedBBoxes?: BBox;
+  objs?: unknown;
+  commonObjs?: unknown;
   cleanup(): boolean;
   getOperatorList(): Promise<Operators>;
   render(input: {
@@ -89,6 +98,8 @@ export function createPinnedPageReplay<BBox>(input: {
   )
     reject();
   const canonical = own(snapshotPdfOperators(input.source, constructPath));
+  const sourceFunctions = input.source.fnArray,
+    sourceArguments = input.source.argsArray;
   const hasPaths = (canonical as Operators).fnArray.includes(constructPath);
   const operators = own(input.OPS);
   const imageOp = input.OPS.paintImageXObject;
@@ -167,6 +178,9 @@ export function createPinnedPageReplay<BBox>(input: {
     passes = 0;
   let proof: unknown;
   let resourceAccess: Map<string, string> | undefined;
+  let currentImage: string | undefined;
+  let verifyActual: (() => void) | undefined;
+  let failActual: (() => void) | undefined;
   const seen = new WeakSet<object>();
   const check = () => {
     if (
@@ -188,6 +202,7 @@ export function createPinnedPageReplay<BBox>(input: {
       if (busy || failed || signal.aborted) reject();
       busy = true;
       resourceAccess = undefined;
+      currentImage = undefined;
       proof = undefined;
       let cancelled = false,
         native: RenderTask | undefined,
@@ -197,6 +212,7 @@ export function createPinnedPageReplay<BBox>(input: {
         failed = true;
         proof = undefined;
         resourceAccess = undefined;
+        currentImage = undefined;
         if (native && !forwarded) {
           forwarded = true;
           try {
@@ -206,39 +222,190 @@ export function createPinnedPageReplay<BBox>(input: {
           }
         }
       };
+      failActual = cancel;
       signal.addEventListener("abort", cancel, { once: true });
       const promise = (async () => {
         try {
           check();
           if (typeof options.operationsFilter !== "function") reject();
-          let nextMapping = initialMapping;
+
           if (passes > 0) {
             if (hasPaths && page.cleanup() !== true) reject();
             const fresh = await page.getOperatorList();
             check();
             if (cancelled) reject();
-            nextMapping = imageMapping(
-              own(snapshotPdfOperators(fresh, constructPath)) as Operators,
-            );
+            imageMapping(own(snapshotPdfOperators(fresh, constructPath)) as Operators);
           }
           const prior = bboxDescriptor().value;
           if (prior && typeof prior === "object") seen.add(prior);
           page.recordedBBoxes = undefined;
           if (bboxDescriptor().value !== undefined) reject();
           check();
-          resourceAccess = nextMapping;
+          const base = canonical as Operators;
+          const aliases = new Map<string, string>(),
+            reverse = new Map<string, string>();
+          const pools = { objs: page.objs, commonObjs: page.commonObjs };
+          let cursor = 0;
+          const rows: { raw: unknown; value: unknown; cache?: unknown }[] = [];
+          const bind = (a: string, b: unknown) => {
+            if (
+              typeof b !== "string" ||
+              !b.length ||
+              (aliases.has(a) && aliases.get(a) !== b) ||
+              (reverse.has(b) && reverse.get(b) !== a)
+            )
+              reject();
+            aliases.set(a, b as string);
+            reverse.set(b as string, a);
+          };
+          const identities = () => {
+            if (
+              failed ||
+              signal.aborted ||
+              !native ||
+              native._internalRenderTask !== internal ||
+              !internal ||
+              internal.operatorList !== list ||
+              !list ||
+              list.fnArray !== fn ||
+              list.argsArray !== args ||
+              page.objs !== pools.objs ||
+              page.commonObjs !== pools.commonObjs ||
+              internal.objs !== pools.objs ||
+              internal.commonObjs !== pools.commonObjs ||
+              !pools.objs ||
+              !pools.commonObjs ||
+              !Array.isArray(fn) ||
+              !Array.isArray(args) ||
+              fn.length !== args.length ||
+              fn.length > base.fnArray.length
+            )
+              reject();
+          };
+          const stableRow = (i: number) => {
+            const row = rows[i];
+            if (!row || fn![i] !== base.fnArray[i] || args![i] !== row.raw) reject();
+            let actual = args![i];
+            if (base.fnArray[i] === constructPath) {
+              const a = actual as unknown[];
+              const v = row.value as unknown[];
+              if (!Array.isArray(a) || !Array.isArray(a[1]) || a[1].length !== 1) reject();
+              const path = (a[1] as unknown[])[0];
+              if (
+                path !== null &&
+                typeof path === "object" &&
+                !Array.isArray(path) &&
+                !ArrayBuffer.isView(path)
+              ) {
+                if (row.cache !== undefined && row.cache !== path) reject();
+                row.cache = path;
+                actual = [a[0], [(v[1] as unknown[])[0]], a[2]];
+              }
+            }
+            if (!same(own(actual), row.value)) reject();
+          };
+          const sourceBoundary = (index: number) => {
+            if (
+              failed ||
+              signal.aborted ||
+              input.source.fnArray !== sourceFunctions ||
+              input.source.argsArray !== sourceArguments ||
+              sourceFunctions.length !== base.fnArray.length ||
+              sourceArguments.length !== base.argsArray.length ||
+              !same(own(input.OPS), operators) ||
+              !same(own(view()), viewport)
+            )
+              reject();
+            for (const i of index > 0 ? [index - 1, index] : [index]) {
+              if (
+                sourceFunctions[i] !== base.fnArray[i] ||
+                !same(own(sourceArguments[i]), base.argsArray[i])
+              )
+                reject();
+            }
+          };
+          verifyActual = identities;
+          const filter = (index: number): boolean => {
+            try {
+              identities();
+              sourceBoundary(index);
+              currentImage = undefined;
+              if (!Number.isSafeInteger(index) || index < 0 || index >= fn!.length) reject();
+              if (cursor && index === cursor - 1 && base.fnArray[index] === dependencyOp) {
+                stableRow(index);
+                return true;
+              }
+              if (index !== cursor) reject();
+              if (cursor) stableRow(cursor - 1);
+              const op = fn![index],
+                actual = args![index],
+                expected = base.argsArray[index];
+              if (op !== base.fnArray[index]) reject();
+              if (op === imageOp && Number.isInteger(imageOp)) {
+                const a = actual as unknown[],
+                  e = expected as unknown[];
+                if (!Array.isArray(actual) || actual.length !== 3 || a[1] !== e[1] || a[2] !== e[2])
+                  reject();
+                bind(e[0] as string, a[0]);
+                currentImage = e[0] as string;
+              } else if (op === dependencyOp && Number.isInteger(dependencyOp)) {
+                if (
+                  !Array.isArray(actual) ||
+                  !Array.isArray(expected) ||
+                  actual.length !== expected.length
+                )
+                  reject();
+                for (let j = 0; j < (expected as unknown[]).length; j++) {
+                  const e = (expected as unknown[])[j],
+                    a = (actual as unknown[])[j];
+                  if (typeof e === "string" && initialMapping.has(e)) bind(e, a);
+                  else if (!same(own(a), e)) reject();
+                }
+              } else if (!same(own(actual), expected)) reject();
+              rows.push({ raw: actual, value: own(actual) });
+              cursor++;
+              resourceAccess = aliases;
+              const admitted = options.operationsFilter(index);
+              identities();
+              sourceBoundary(index);
+              stableRow(index);
+              return admitted;
+            } catch (error) {
+              cancel();
+              throw error;
+            }
+          };
           native = page.render({
             canvas: options.canvas,
             canvasContext: options.context,
             viewport: input.viewport,
             recordOperations: true,
-            operationsFilter: options.operationsFilter,
+            operationsFilter: filter,
           });
           if (!native || !native.promise || typeof native.cancel !== "function") reject();
+          const internal = native._internalRenderTask;
+          const list = internal?.operatorList;
+          const fn = list?.fnArray;
+          const args = list?.argsArray;
+          try {
+            identities();
+          } catch {
+            cancel();
+            try {
+              await native.promise;
+            } catch {
+              /* await native settlement */
+            }
+            reject();
+          }
           if (cancelled || signal.aborted) cancel();
           const result = await native.promise;
           check();
           if (cancelled) reject();
+          identities();
+          if (list!.lastChunk !== true || cursor !== base.fnArray.length || fn!.length !== cursor)
+            reject();
+          for (let i = 0; i < cursor; i++) stableRow(i);
           const next = bboxDescriptor().value;
           if (!next || typeof next !== "object" || seen.has(next)) reject();
           seen.add(next);
@@ -251,6 +418,9 @@ export function createPinnedPageReplay<BBox>(input: {
           return reject();
         } finally {
           resourceAccess = undefined;
+          currentImage = undefined;
+          verifyActual = undefined;
+          failActual = undefined;
           signal.removeEventListener("abort", cancel);
           busy = false;
         }
@@ -260,7 +430,9 @@ export function createPinnedPageReplay<BBox>(input: {
     resolveImageID(canonicalID: string): string {
       try {
         check();
+        verifyActual?.();
       } catch (error) {
+        failActual?.();
         failed = true;
         resourceAccess = undefined;
         proof = undefined;
@@ -270,7 +442,8 @@ export function createPinnedPageReplay<BBox>(input: {
         !busy ||
         !resourceAccess ||
         typeof canonicalID !== "string" ||
-        !resourceAccess.has(canonicalID)
+        !resourceAccess.has(canonicalID) ||
+        currentImage !== canonicalID
       )
         reject();
       return resourceAccess!.get(canonicalID)!;
