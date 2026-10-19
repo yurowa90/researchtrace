@@ -1,5 +1,23 @@
 # P8 인접 글자 합성의 제한 검증 계획
 
+## 현재 통합 경계 (2026-10-19)
+
+고정 필드 숫자 계획기는 총괄19/19와 사용자가 추가 승인한 Astra 최종 정적 재검토를 마쳤다. 미선언 키 전체 열거·확장 값 복사는 제거했고 실제 계산에 필요한 필드만 예산 청구 후 소유 복사한다. 이는 source/native 인증이 아니다. source slot·native font guard는 별도 검증된 관측 경로로 연결해야 한다.
+
+통합 선 테스트45af1e8은 실제 공개 PDF의 원문/native·두 pass·전체 RGBA 사전조건을 모두 통과한 뒤 composedText API 부재에서3RED였다. 관측기는 PDF 글꼴 로딩 전에 생성해야 한다. sourceSlot이 enumerable이 아니므로 JSON/spread 비교로 두 pass 일치를 주장하지 않는다.
+
+bridge 구현의 다음 조건을 함께 유지한다.
+
+1. 첫 pass glyph의 소유 sourceSlot을 실제 paint key로 연결하고, 둘째 pass와 모든 slot·state·TJ 필드를 명시 비교한다. 두 pass 사이 바뀐 source metadata는 거부한다.
+2. 계획기는 모든 실제 paint 참여 이력과 모든 이웃의 support 합집합을 검사한다. 인접 양의 fill slot의 정확한 공유 경계, 자기 slot 접촉, 독립 support를 요구하며 clip·opaque shared pixel·clear·제3 paint를 허용하지 않는다.
+3. 두 번째 실제 렌더의 A 직전/직후 및 B 직전/직후에서 bound font guard를 확인하며 native contribution probe를 수행한다. native 호출을 생략·중복·변경하지 않는다.
+4. 동시에 살아 있는 A–B/B–C probe의 peak·읽기·방문 비용을 문서 공유 예산에 함께 사전 청구한다. 고정 helper 한도를 probe마다 독립 제공해 총합 예산을 우회하지 않는다.
+5. 두 pass·전체 이력·final RGBA·source/font·cleanup이 모두 확인된 뒤에만 비공개 결과 질의를 제공한다. 최종 가림 이력은 지우지 않는다. 등록 결과와 버퍼는 페이지/문서/abort/공유 예산 폐기 때 함께 무효화한다.
+6. reader는 합성으로 설명된 공유 픽셀에 한해서만 기존 disturbed 판단을 보완한다. 잘못된 cell owner·clip·opaque·빈칸·boundary 거부는 유지한다. 실제 source guard·기여 소실·제3 paint·dispose·combined budget 거부 회귀 후에만 정상 parser를 재검사한다.
+
+현재 bridge/reader 통합과25건 정상 필드 대조·최종 공식 Opus·최종 HEAD CI는 미완료다. 병합·배포하지 않는다. 아래 과거 조사에서 미구현으로 적힌 부분은 당시 상태이며 이 최신 경계가 후속 구현의 기준이다.
+
+
 2026-10-19. 설계 후보이며 승인된 면제나 구현 완료가 아니다. 기존 clip·가림·셀 귀속 차단을 유지한다.
 
 ## 실제 공개 자료에서 확인한 원인

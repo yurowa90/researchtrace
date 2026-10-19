@@ -1,0 +1,439 @@
+import type { SourceGlyphSlot } from "./pdf-text-layout";
+type Paint = {
+  source: {
+    paintId: number;
+    operatorOrder: number;
+    callOrdinal: number;
+    glyphOrdinal: number | null;
+    kind: string;
+  };
+  sourceSlot?: SourceGlyphSlot;
+  signature: string;
+  support: number[];
+  clipped: number[];
+  opaqueOverwritePixels: number[];
+  fullyClearedPixels: number[];
+  boundaryContact: boolean;
+};
+/** Numeric candidate planning only. Slots/signatures are unauthenticated input;
+ * this module creates no native observation, source authority or parser proof. */
+const ERROR = "PDF_TEXT_COMPOSITION_NOT_VERIFIED";
+const LIMIT = "PDF_RASTER_LIMIT";
+const STATE_SCALARS = [
+  "fontSize",
+  "hscale",
+  "charSpacing",
+  "wordSpacing",
+  "rise",
+  "mode",
+  "fillAlpha",
+  "strokeAlpha",
+] as const;
+const typedPrototype = Object.getPrototypeOf(Uint32Array.prototype);
+const typedLength = Object.getOwnPropertyDescriptor(typedPrototype, "length")!.get!;
+const typedTag = Object.getOwnPropertyDescriptor(typedPrototype, Symbol.toStringTag)!.get!;
+function reject(): never {
+  throw new Error(ERROR);
+}
+export function planTextCompositions(input: unknown) {
+  let resident = 0,
+    peak = 0,
+    visits = 0;
+  let peakLimit = 128 * 2 ** 20,
+    visitLimit = 8_000_000;
+  const charge = (bytes: number) => {
+    if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > peakLimit - resident)
+      throw new Error(LIMIT);
+    resident += bytes;
+    peak = Math.max(peak, resident);
+  };
+  const step = () => {
+    if (visits >= visitLimit) throw new Error(LIMIT);
+    visits++;
+  };
+  // Inspect own data descriptors, never invoke caller getters or iterators.
+  const data = (object: unknown, key: string): unknown => {
+    if (!object || typeof object !== "object") reject();
+    const d = Object.getOwnPropertyDescriptor(object, key);
+    if (!d || !("value" in d)) reject();
+    return d.value;
+  };
+  const integer = (v: unknown, max = Number.MAX_SAFE_INTEGER): number => {
+    if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0 || v > max) reject();
+    return v;
+  };
+  const plain = (v: unknown) => {
+    if (!v || typeof v !== "object" || Object.getPrototypeOf(v) !== Object.prototype) reject();
+  };
+  plain(input);
+  const limits = data(input, "limits");
+  plain(limits);
+  peakLimit = integer(data(limits, "peakBytes"), peakLimit);
+  visitLimit = integer(data(limits, "visits"), visitLimit);
+  if (!peakLimit || !visitLimit) throw new Error(LIMIT);
+  const width = integer(data(input, "width"), 16384),
+    height = integer(data(input, "height"), 16384);
+  const area = width * height;
+  if (!width || !height || area > 32_000_000) reject();
+  const raw = data(input, "paints");
+  if (!Array.isArray(raw) || Object.getPrototypeOf(raw) !== Array.prototype) reject();
+  const n = integer(data(raw, "length"), 100_000);
+  // Dense native-history index plus endpoint/queue/private-count envelopes.
+  charge(area * 9 + n * 128);
+  const counts = new Uint8Array(area),
+    first = new Int32Array(area),
+    second = new Int32Array(area);
+  const invalid = new Uint8Array(n),
+    privateCount = new Uint32Array(n);
+  const object = (v: unknown, fields: number) => {
+    plain(v);
+    charge(32 + fields * 32);
+    step();
+  };
+  const number = (v: unknown): number => {
+    step();
+    if (typeof v !== "number" || !Number.isFinite(v)) reject();
+    return v;
+  };
+  const string = (v: unknown, max: number): string => {
+    step();
+    if (typeof v !== "string" || v.length > max) reject();
+    charge(v.length * 2);
+    return v;
+  };
+  const array = <T>(v: unknown, max: number, item: (v: unknown) => T, typed = false): T[] => {
+    let length: number, borrowed: number;
+    if (typed && ArrayBuffer.isView(v)) {
+      if (
+        Reflect.apply(typedTag, v, []) !== "Uint32Array" ||
+        Object.getPrototypeOf(v) !== Uint32Array.prototype
+      )
+        reject();
+      length = integer(Reflect.apply(typedLength, v, []), max);
+      borrowed = 4;
+    } else {
+      if (!Array.isArray(v) || Object.getPrototypeOf(v) !== Array.prototype) reject();
+      length = integer(data(v, "length"), max);
+      borrowed = 8;
+    }
+    charge(32 + length * (8 + borrowed));
+    const out = new Array<T>(length);
+    for (let i = 0; i < length; i++) {
+      step();
+      out[i] = item(data(v, String(i)));
+    }
+    return out;
+  };
+  const projectSlot = (v: unknown): SourceGlyphSlot => {
+    object(v, 7);
+    const rawIndex = number(data(v, "rawIndex")),
+      glyphWidth = number(data(v, "glyphWidth"));
+    const origin = array(data(v, "origin"), 2, number),
+      advance = array(data(v, "advance"), 2, number);
+    const tjBefore = array(data(v, "tjBefore"), 50_000, (tj) => {
+      object(tj, 3);
+      return {
+        rawIndex: number(data(tj, "rawIndex")),
+        value: number(data(tj, "value")),
+        textDelta: number(data(tj, "textDelta")),
+      };
+    });
+    const state = data(v, "state");
+    object(state, 11);
+    return {
+      rawIndex,
+      glyphWidth,
+      origin: origin as [number, number],
+      advance: advance as [number, number],
+      tjBefore,
+      state: {
+        fontRef: string(data(state, "fontRef"), 200),
+        fontMatrix: array(data(state, "fontMatrix"), 6, number),
+        deviceTextMatrix: array(data(state, "deviceTextMatrix"), 6, number),
+        fontSize: number(data(state, "fontSize")),
+        hscale: number(data(state, "hscale")),
+        charSpacing: number(data(state, "charSpacing")),
+        wordSpacing: number(data(state, "wordSpacing")),
+        rise: number(data(state, "rise")),
+        mode: number(data(state, "mode")),
+        fillAlpha: number(data(state, "fillAlpha")),
+        strokeAlpha: number(data(state, "strokeAlpha")),
+      },
+    };
+  };
+  const projectPaint = (v: unknown): Paint => {
+    object(v, 8);
+    const source = data(v, "source");
+    object(source, 5);
+    const kind = string(data(source, "kind"), 32),
+      ordinal = data(source, "glyphOrdinal");
+    const p: Paint = {
+      source: {
+        paintId: number(data(source, "paintId")),
+        operatorOrder: number(data(source, "operatorOrder")),
+        callOrdinal: number(data(source, "callOrdinal")),
+        glyphOrdinal: ordinal === null ? null : number(ordinal),
+        kind,
+      },
+      signature: string(data(v, "signature"), 65536),
+      support: array(data(v, "support"), area, number, true),
+      clipped: array(data(v, "clipped"), area, number, true),
+      opaqueOverwritePixels: array(data(v, "opaqueOverwritePixels"), area, number, true),
+      fullyClearedPixels: array(data(v, "fullyClearedPixels"), area, number, true),
+      boundaryContact: false,
+    };
+    const boundary = data(v, "boundaryContact");
+    step();
+    if (typeof boundary !== "boolean") reject();
+    p.boundaryContact = boundary;
+    if (kind === "text-fill" || kind === "text-stroke")
+      p.sourceSlot = projectSlot(data(v, "sourceSlot"));
+    return p;
+  };
+  const paints: Paint[] = [],
+    ids = new Set<number>();
+  const kinds = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "image"]);
+  const list = (v: unknown): number[] => {
+    if (!Array.isArray(v)) reject();
+    let last = -1;
+    for (const p of v) {
+      step();
+      integer(p, area - 1);
+      if (p <= last) reject();
+      last = p;
+    }
+    return v;
+  };
+  const subset = (a: number[], b: number[]) => {
+    let j = 0;
+    for (const p of a) {
+      step();
+      while (j < b.length && b[j] < p) {
+        step();
+        j++;
+      }
+      if (b[j] !== p) reject();
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    const p = projectPaint(data(raw, String(i)));
+    paints.push(p);
+    const s = p.source;
+    plain(s);
+    integer(s.paintId);
+    integer(s.operatorOrder);
+    integer(s.callOrdinal);
+    if (ids.has(s.paintId) || !kinds.has(s.kind)) reject();
+    ids.add(s.paintId);
+    if (s.kind.startsWith("text-")) integer(s.glyphOrdinal);
+    else if (s.glyphOrdinal !== null) reject();
+    if (typeof p.signature !== "string" || typeof p.boundaryContact !== "boolean") reject();
+    for (const name of [
+      "support",
+      "clipped",
+      "opaqueOverwritePixels",
+      "fullyClearedPixels",
+    ] as const)
+      list(p[name]);
+    subset(p.clipped, p.support);
+    subset(p.opaqueOverwritePixels, p.clipped);
+    subset(p.fullyClearedPixels, p.clipped);
+    const slot = p.sourceSlot;
+    if (s.kind.startsWith("text-")) {
+      if (!slot) reject();
+      plain(slot);
+      integer(slot.rawIndex);
+      if (
+        typeof slot.glyphWidth !== "number" ||
+        slot.glyphWidth < 0 ||
+        !Array.isArray(slot.origin) ||
+        slot.origin.length !== 2 ||
+        !slot.origin.every((x: unknown) => typeof x === "number") ||
+        !Array.isArray(slot.advance) ||
+        slot.advance.length !== 2 ||
+        !slot.advance.every((x: unknown) => typeof x === "number") ||
+        !Array.isArray(slot.tjBefore)
+      )
+        reject();
+      for (const tj of slot.tjBefore) {
+        plain(tj);
+        integer(tj.rawIndex);
+        if (typeof tj.value !== "number" || typeof tj.textDelta !== "number") reject();
+      }
+      const state = slot.state;
+      plain(state);
+      if (
+        typeof state.fontRef !== "string" ||
+        !state.fontRef.length ||
+        state.fontRef.length > 200 ||
+        !Array.isArray(state.fontMatrix) ||
+        state.fontMatrix.length !== 6 ||
+        !Array.isArray(state.deviceTextMatrix) ||
+        state.deviceTextMatrix.length !== 6
+      )
+        reject();
+      for (let i = 0; i < 6; i++) {
+        step();
+        if (
+          typeof state.fontMatrix[i] !== "number" ||
+          typeof state.deviceTextMatrix[i] !== "number"
+        )
+          reject();
+      }
+      for (const key of STATE_SCALARS) if (typeof state[key] !== "number") reject();
+      if (
+        state.fontSize <= 0 ||
+        state.hscale <= 0 ||
+        !Number.isInteger(state.mode) ||
+        state.mode < 0 ||
+        state.mode > 7 ||
+        state.fillAlpha < 0 ||
+        state.fillAlpha > 1 ||
+        state.strokeAlpha < 0 ||
+        state.strokeAlpha > 1
+      )
+        reject();
+    }
+    let safe =
+      s.kind === "text-fill" &&
+      !p.boundaryContact &&
+      p.fullyClearedPixels.length === 0 &&
+      p.support.length === p.clipped.length &&
+      slot &&
+      Array.isArray(slot.origin) &&
+      slot.origin.length === 2 &&
+      Array.isArray(slot.advance) &&
+      slot.advance.length === 2 &&
+      slot.advance[0] > 0 &&
+      slot.advance[1] === 0 &&
+      Array.isArray(slot.tjBefore) &&
+      slot.tjBefore.length === 0 &&
+      slot.state &&
+      slot.state.mode === 0;
+    if (safe && slot) {
+      integer(slot.rawIndex);
+      for (const pixel of p.support) {
+        step();
+        const x = pixel % width;
+        if (!(x + 1 >= slot.origin[0] && x <= slot.origin[0] + slot.advance[0])) safe = false;
+      }
+    }
+    if (!safe) invalid[i] = 1;
+    for (const pixel of p.support) {
+      step();
+      if (!counts[pixel]) first[pixel] = i;
+      else if (counts[pixel] === 1) second[pixel] = i;
+      if (counts[pixel] < 3) counts[pixel]++;
+    }
+  }
+  const shared: number[][] = Array.from({ length: Math.max(0, n - 1) }, () => []);
+  // State equality is over owned bounded values, not a source-authentication claim.
+  const equalState = (a: SourceGlyphSlot["state"], b: SourceGlyphSlot["state"]): boolean => {
+    step();
+    if (a.fontRef !== b.fontRef) return false;
+    for (const key of STATE_SCALARS) {
+      step();
+      if (a[key] !== b[key]) return false;
+    }
+    for (let i = 0; i < 6; i++) {
+      step();
+      if (a.fontMatrix[i] !== b.fontMatrix[i] || a.deviceTextMatrix[i] !== b.deviceTextMatrix[i])
+        return false;
+    }
+    return true;
+  };
+  for (let i = 0; i < n; i++) {
+    const p = paints[i];
+    for (const pixel of p.support) {
+      step();
+      const count = counts[pixel];
+      if (count === 1) privateCount[i]++;
+      else if (count > 2) invalid[i] = 1;
+      else {
+        const a = first[pixel],
+          b = second[pixel];
+        if (b !== a + 1) invalid[i] = 1;
+        else if (i === a) {
+          charge(16);
+          shared[a].push(pixel);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    step();
+    if (!shared[i].length) continue;
+    const a = paints[i],
+      b = paints[i + 1],
+      x = a.sourceSlot,
+      y = b.sourceSlot;
+    const safe =
+      !invalid[i] &&
+      !invalid[i + 1] &&
+      a.source.operatorOrder === b.source.operatorOrder &&
+      a.source.glyphOrdinal! + 1 === b.source.glyphOrdinal &&
+      a.source.callOrdinal + 1 === b.source.callOrdinal &&
+      x!.rawIndex + 1 === y!.rawIndex &&
+      x!.origin[0] + x!.advance[0] === y!.origin[0] &&
+      x!.origin[1] === y!.origin[1] &&
+      a.signature === b.signature &&
+      equalState(x!.state, y!.state);
+    let opaque = false;
+    for (const p of [a, b])
+      for (const pixel of p.opaqueOverwritePixels) {
+        step();
+        if (counts[pixel] > 1) opaque = true;
+      }
+    if (!safe || opaque) {
+      invalid[i] = 1;
+      invalid[i + 1] = 1;
+    }
+  }
+  const queue: number[] = [];
+  charge(n * 8);
+  for (let i = 0; i < n; i++) {
+    step();
+    if (!privateCount[i]) invalid[i] = 1;
+    if (invalid[i]) queue.push(i);
+  }
+  // Each endpoint is queued once; every actual adjacent overlap propagates failure.
+  for (let at = 0; at < queue.length; at++) {
+    step();
+    const i = queue[at];
+    for (const j of [i - 1, i + 1])
+      if (j >= 0 && j < n && shared[Math.min(i, j)].length && !invalid[j]) {
+        invalid[j] = 1;
+        queue.push(j);
+      }
+  }
+  const pairs: Readonly<{
+    earlierPaintId: number;
+    laterPaintId: number;
+    pixels: readonly number[];
+  }>[] = [];
+  charge(n);
+  const included = new Uint8Array(n);
+  for (let i = 0; i < n - 1; i++)
+    if (shared[i].length && !invalid[i] && !invalid[i + 1]) {
+      charge(64 + shared[i].length * 8);
+      included[i] = included[i + 1] = 1;
+      pairs.push(
+        Object.freeze({
+          earlierPaintId: paints[i].source.paintId,
+          laterPaintId: paints[i + 1].source.paintId,
+          pixels: Object.freeze([...shared[i]]),
+        }),
+      );
+    }
+  charge(n * 8 + 64);
+  const eligiblePaintIds: number[] = [];
+  for (let i = 0; i < n; i++) {
+    step();
+    if (included[i]) eligiblePaintIds.push(paints[i].source.paintId);
+  }
+  return Object.freeze({
+    pairs: Object.freeze(pairs),
+    eligiblePaintIds: Object.freeze(eligiblePaintIds),
+    stats: Object.freeze({ peakBytes: peak, visits }),
+  });
+}
