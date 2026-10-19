@@ -140,6 +140,27 @@ function sameGeometry(a: StrokeGeometry | undefined, b: StrokeGeometry | undefin
     )
       return false;
   }
+  const left = a.pen,
+    right = b.pen;
+  if (!left || !right) return left === right;
+  if (
+    left.sourceLineWidth !== right.sourceLineWidth ||
+    left.nativeLineWidth !== right.nativeLineWidth ||
+    left.lineCap !== right.lineCap ||
+    left.lineJoin !== right.lineJoin ||
+    left.miterLimit !== right.miterLimit ||
+    left.dashOffset !== right.dashOffset ||
+    left.minimumDeviceStroke !== right.minimumDeviceStroke ||
+    left.dash.length !== right.dash.length
+  )
+    return false;
+  for (let i = 0; i < 6; i++)
+    if (
+      left.sourceTransform[i] !== right.sourceTransform[i] ||
+      left.nativeTransform[i] !== right.nativeTransform[i]
+    )
+      return false;
+  for (let i = 0; i < left.dash.length; i++) if (left.dash[i] !== right.dash[i]) return false;
   return true;
 }
 
@@ -504,8 +525,21 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           // Each source path has at most five commands (four stroke segments).
           // Reserve authorization/event sideband before native callbacks allocate
           // it; bridge-owned copies and serialized trace are charged separately.
-          const geometryCallPool =
-            operators.fnArray.filter((op) => op === OPS.constructPath).length * (64 + 4 * 40);
+          let geometryCallPool = 0;
+          for (const op of operators.fnArray) {
+            if (op === OPS.constructPath) geometryCallPool += 64 + 4 * 40 + 1024;
+            // A GState row can update all 32 bounded entries. Other pen rows
+            // own one state/binding snapshot plus at most a 64-number dash.
+            if (op === OPS.setGState) geometryCallPool += 32 * (256 + 544);
+            else if (
+              op === OPS.setLineWidth ||
+              op === OPS.setLineCap ||
+              op === OPS.setLineJoin ||
+              op === OPS.setMiterLimit ||
+              op === OPS.setDash
+            )
+              geometryCallPool += 256 + 544;
+          }
           reserve(pageBytes + imageSnapshotPool + geometryCallPool + rawTextEntries * 2048);
           const lease = createPageCapture({
             width,
@@ -554,10 +588,12 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             );
             const observedGeometry = "geometry" in event ? event.geometry : undefined;
             if (
-              source.kind === "geometry-stroke" ? !observedGeometry : observedGeometry !== undefined
+              source.kind === "geometry-stroke"
+                ? !observedGeometry?.pen
+                : observedGeometry !== undefined
             )
               reject();
-            if (observedGeometry) reserve(32 + observedGeometry.segments.length * 40);
+            if (observedGeometry) reserve(32 + observedGeometry.segments.length * 40 + 1024);
             const paint: Paint = {
               source: Object.freeze({ ...source }),
               method,
@@ -1256,9 +1292,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           geometrySegmentBytes = 0;
         for (const paint of paints)
           if (paint.source.kind === "geometry-stroke") {
-            if (!paint.geometry) reject();
+            if (!paint.geometry?.pen) reject();
             geometryCount++;
-            geometrySegmentBytes += paint.geometry.segments.length * 40;
+            geometrySegmentBytes += paint.geometry.segments.length * 40 + 1024;
           }
         // Staging rows reference existing segments; final owned rows/segments
         // coexist with them and retained first-pass metadata during this copy.
@@ -1268,6 +1304,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           operatorOrder: number;
           callOrdinal: number;
           segments: StrokeGeometry["segments"];
+          pen: NonNullable<StrokeGeometry["pen"]>;
         }[] = [];
         for (const paint of paints)
           if (paint.source.kind === "geometry-stroke") {
@@ -1276,6 +1313,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               operatorOrder: paint.source.operatorOrder,
               callOrdinal: paint.source.callOrdinal,
               segments: paint.geometry!.segments,
+              pen: paint.geometry!.pen!,
             });
           }
         const geometry = owned(geometryRows);

@@ -8,6 +8,7 @@ type Trace = { order: number; commands: number[][]; consumed: boolean; sealed?: 
 type Geometry = {
   stable(): void;
   matrix: Matrix;
+  pen?: SourcePen;
   commands: number[];
   calls: { method: "fill" | "stroke"; evenodd: boolean }[];
   count: number;
@@ -26,7 +27,28 @@ export type SourceSegment = Readonly<{
   x1: number;
   y1: number;
 }>;
-export type StrokeGeometry = Readonly<{ segments: readonly SourceSegment[] }>;
+type SourcePen = Readonly<{
+  width: number;
+  cap: CanvasLineCap;
+  join: CanvasLineJoin;
+  miter: number;
+  dash: readonly number[];
+  offset: number;
+  bindings: readonly number[];
+}>;
+export type StrokePen = Readonly<{
+  sourceLineWidth: number;
+  nativeLineWidth: number;
+  sourceTransform: readonly number[];
+  nativeTransform: readonly number[];
+  lineCap: CanvasLineCap;
+  lineJoin: CanvasLineJoin;
+  miterLimit: number;
+  dash: readonly number[];
+  dashOffset: number;
+  minimumDeviceStroke: boolean;
+}>;
+export type StrokeGeometry = Readonly<{ segments: readonly SourceSegment[]; pen?: StrokePen }>;
 export type RectClipObserver = {
   beforeOperation(index: number): void;
   assertInk(index: number, box: Bounds | null): void;
@@ -158,8 +180,15 @@ function geometryCommands(args: unknown): number[] {
 }
 /** Bounded numeric state/path metadata binding, not an ink-geometry oracle. */
 function bindStateArgument(value: unknown, depth = 0): (current: unknown) => void {
-  if (value === null || value === undefined || typeof value === "number") {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "string"
+  ) {
     if (typeof value === "number") finite(value);
+    if (typeof value === "string" && value.length > 200) reject();
     return (current) => {
       if (current !== value) reject();
     };
@@ -198,6 +227,74 @@ export function createRectClipObserver(input: {
   if (viewportWidth <= 0 || viewportHeight <= 0) reject();
   if (input.supportedGeometry !== undefined && input.supportedGeometry !== "source-paths") reject();
   const geometryPolicy = input.supportedGeometry === "source-paths";
+  const penNames = [
+    "setLineWidth",
+    "setLineCap",
+    "setLineJoin",
+    "setMiterLimit",
+    "setDash",
+    "setGState",
+  ] as const;
+  // Partial legacy opcode tables authorize segments only; they never issue a
+  // native pen. The production bridge requires a pen for every stroke.
+  const penPolicy = geometryPolicy && penNames.every((name) => typeof OPS[name] === "number");
+  const penEnums = penNames.map((name) => OPS[name]);
+  if (
+    penPolicy &&
+    (penEnums.some((value) => !Number.isInteger(value) || value < 0) ||
+      new Set(penEnums).size !== penNames.length ||
+      ["save", "restore", "transform", "constructPath", "stroke", "fill"].some((name) =>
+        penEnums.includes(OPS[name]),
+      ))
+  )
+    reject();
+  const stablePenEnums = () => {
+    if (penPolicy && penNames.some((name, i) => OPS[name] !== penEnums[i])) reject();
+  };
+  let penBytes = 0;
+  const reservePen = (bytes: number) => {
+    if (bytes > 64 * 2 ** 20 - penBytes) reject();
+    penBytes += bytes;
+  };
+  let sourcePen: SourcePen = Object.freeze({
+    width: 1,
+    cap: "butt",
+    join: "miter",
+    miter: 10,
+    dash: Object.freeze([]),
+    offset: 0,
+    bindings: Object.freeze([-1, -1, -1, -1, -1]),
+  });
+  const updatePen = (change: Partial<SourcePen>, field: number, index: number) => {
+    reservePen(256);
+    const bindings = [...sourcePen.bindings];
+    bindings[field] = index;
+    sourcePen = Object.freeze({ ...sourcePen, ...change, bindings: Object.freeze(bindings) });
+  };
+  const widthValue = (v: unknown) => {
+    const n = finite(v);
+    if (n < 0) reject();
+    return n;
+  };
+  const enumValue = <T extends string>(v: unknown, names: readonly T[]): T => {
+    const n = finite(v);
+    if (!Number.isInteger(n) || n < 0 || n >= names.length) reject();
+    return names[n];
+  };
+  const dashValue = (v: unknown): readonly number[] => {
+    if (
+      (!Array.isArray(v) && (!ArrayBuffer.isView(v) || v instanceof DataView)) ||
+      (v as ArrayLike<unknown>).length > 32
+    )
+      reject();
+    const raw = v as ArrayLike<unknown>;
+    reservePen(32 + raw.length * 16);
+    const values: number[] = [];
+    for (let i = 0; i < raw.length; i++) values.push(widthValue(raw[i]));
+    if (values.every((n) => n === 0)) return Object.freeze([]);
+    if (values.length % 2) values.push(...values);
+    return Object.freeze(values);
+  };
   const geometry = new Map<number, Geometry>();
   const afterStateNative = input.afterStateNative;
   if (afterStateNative !== undefined && typeof afterStateNative !== "function") reject();
@@ -206,7 +303,7 @@ export function createRectClipObserver(input: {
     chains: Node[] = [];
   let sourceNode = root,
     ctm: Matrix = [1, 0, 0, 1, 0, 0];
-  const sourceStack: { node: Node; matrix: Matrix }[] = [];
+  const sourceStack: { node: Node; matrix: Matrix; pen: SourcePen }[] = [];
   const view = matrix(viewport.transform);
   const sourceFunctions = source.fnArray,
     sourceArguments = source.argsArray;
@@ -223,6 +320,7 @@ export function createRectClipObserver(input: {
   const sourceOpcodes: number[] = [];
   const stateBindings = new Map<number, (current: unknown) => void>();
   const stableOperation = (index: number) => {
+    stablePenEnums();
     if (
       source.fnArray !== sourceFunctions ||
       source.argsArray !== sourceArguments ||
@@ -240,19 +338,22 @@ export function createRectClipObserver(input: {
       if (typeof opcode !== "number" || !Number.isInteger(opcode)) reject();
       sourceOpcodes.push(opcode);
       if (
-        ["transform", "save", "restore", "clip", "eoClip"].some((name) => is(index, name)) ||
+        ["transform", "save", "restore", "clip", "eoClip", ...(penPolicy ? penNames : [])].some(
+          (name) => is(index, name),
+        ) ||
         clips.has(index)
       )
         stateBindings.set(index, bindStateArgument(args));
     }
     if (is(index, "save")) {
       if (sourceStack.length >= 64) reject();
-      sourceStack.push({ node: sourceNode, matrix: [...ctm] });
+      sourceStack.push({ node: sourceNode, matrix: [...ctm], pen: sourcePen });
     } else if (is(index, "restore")) {
       const saved = sourceStack.pop();
       if (!saved) reject();
       sourceNode = saved.node;
       ctm = saved.matrix;
+      sourcePen = saved.pen;
     } else if (is(index, "transform")) ctm = multiply(ctm, matrix(args));
     else if (is(index, "clip") || is(index, "eoClip")) {
       if (args !== null && args !== undefined && (!Array.isArray(args) || args.length)) reject();
@@ -272,6 +373,50 @@ export function createRectClipObserver(input: {
         commands,
         rule: is(index, "eoClip") ? "evenodd" : "nonzero",
       });
+    }
+    if (penPolicy) {
+      const one = () => {
+        if (!Array.isArray(args) || args.length !== 1) reject();
+        return args[0];
+      };
+      if (is(index, "setLineWidth")) updatePen({ width: widthValue(one()) }, 0, index);
+      else if (is(index, "setLineCap"))
+        updatePen({ cap: enumValue(one(), ["butt", "round", "square"] as const) }, 1, index);
+      else if (is(index, "setLineJoin"))
+        updatePen({ join: enumValue(one(), ["miter", "round", "bevel"] as const) }, 2, index);
+      else if (is(index, "setMiterLimit")) {
+        const miter = finite(one());
+        if (miter <= 0) reject();
+        updatePen({ miter }, 3, index);
+      } else if (is(index, "setDash")) {
+        if (!Array.isArray(args) || args.length !== 2) reject();
+        updatePen({ dash: dashValue(args[0]), offset: finite(args[1]) }, 4, index);
+      } else if (is(index, "setGState")) {
+        if (
+          !Array.isArray(args) ||
+          args.length !== 1 ||
+          !Array.isArray(args[0]) ||
+          args[0].length > 32
+        )
+          reject();
+        for (const pair of args[0]) {
+          if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") reject();
+          const [key, value] = pair;
+          if (key === "LW") updatePen({ width: widthValue(value) }, 0, index);
+          else if (key === "LC")
+            updatePen({ cap: enumValue(value, ["butt", "round", "square"] as const) }, 1, index);
+          else if (key === "LJ")
+            updatePen({ join: enumValue(value, ["miter", "round", "bevel"] as const) }, 2, index);
+          else if (key === "ML") {
+            const miter = finite(value);
+            if (miter <= 0) reject();
+            updatePen({ miter }, 3, index);
+          } else if (key === "D") {
+            if (!Array.isArray(value) || value.length !== 2) reject();
+            updatePen({ dash: dashValue(value[0]), offset: finite(value[1]) }, 4, index);
+          }
+        }
+      }
     }
     const clip = clips.get(index);
     if (clip) sourceNode = clip.node;
@@ -342,6 +487,7 @@ export function createRectClipObserver(input: {
               reject();
           },
           matrix: multiply(view, ctm),
+          pen: penPolicy && stroke ? sourcePen : undefined,
           commands,
           calls,
           count: 0,
@@ -358,6 +504,61 @@ export function createRectClipObserver(input: {
   if (!global || typeof Native !== "function" || !Native.prototype) reject();
   const getTransform = context.getTransform;
   if (typeof getTransform !== "function") reject();
+  const Context = realm.CanvasRenderingContext2D as typeof CanvasRenderingContext2D | undefined;
+  const penPrototype = penPolicy ? Context?.prototype : undefined;
+  if (penPolicy && (!Context || !(context instanceof Context))) reject();
+  const penGetters = new Map<string, (this: CanvasRenderingContext2D) => unknown>();
+  if (penPolicy)
+    for (const key of ["lineWidth", "lineCap", "lineJoin", "miterLimit", "lineDashOffset"]) {
+      const getter = Object.getOwnPropertyDescriptor(penPrototype!, key)?.get;
+      if (!getter) reject();
+      penGetters.set(key, getter);
+    }
+  const nativeDash = penPrototype?.getLineDash;
+  if (penPolicy && typeof nativeDash !== "function") reject();
+  const nativePen = (expected: Geometry, observed: Matrix): StrokePen | undefined => {
+    if (!penPolicy) return undefined;
+    stablePenEnums();
+    const declared = expected.pen;
+    if (!declared) reject();
+    for (const index of declared.bindings) if (index >= 0) stableOperation(index);
+    const scale = Math.abs(expected.matrix[0]);
+    if (!Number.isFinite(scale) || scale <= 0 || scale !== Math.abs(expected.matrix[3])) reject();
+    const scaled = finite(scale * declared.width);
+    const multiplier = declared.width === 0 ? 1 / scale : scaled < 1 ? 1 / scaled : 1;
+    const expectedWidth = finite((declared.width || 1) * multiplier);
+    const get = (key: string) => Reflect.apply(penGetters.get(key)!, context, []);
+    const actualWidth = finite(get("lineWidth")),
+      cap = get("lineCap"),
+      join = get("lineJoin"),
+      miter = finite(get("miterLimit")),
+      offset = finite(get("lineDashOffset"));
+    const dash = Reflect.apply(nativeDash!, context, []) as number[];
+    if (
+      actualWidth !== expectedWidth ||
+      cap !== declared.cap ||
+      join !== declared.join ||
+      miter !== declared.miter ||
+      offset !== declared.offset ||
+      !Array.isArray(dash) ||
+      dash.length !== declared.dash.length ||
+      dash.some((v, i) => v !== declared.dash[i])
+    )
+      reject();
+    reservePen(1024);
+    return Object.freeze({
+      sourceLineWidth: declared.width,
+      nativeLineWidth: actualWidth,
+      sourceTransform: Object.freeze([...expected.matrix]),
+      nativeTransform: Object.freeze([...observed]),
+      lineCap: declared.cap,
+      lineJoin: declared.join,
+      miterLimit: miter,
+      dash: Object.freeze([...dash]),
+      dashOffset: offset,
+      minimumDeviceStroke: declared.width === 0 || scaled < 1,
+    });
+  };
   leases.add(realm);
   const records: SavedDescriptor[] = [];
   const traces = new WeakMap<object, Trace>();
@@ -664,6 +865,7 @@ export function createRectClipObserver(input: {
           const t = Reflect.apply(getTransform, context, []) as DOMMatrix;
           const observed = matrix([t.a, t.b, t.c, t.d, t.e, t.f]);
           if (observed.some((v, i) => v !== expected.matrix[i])) reject();
+          const pen = method === "stroke" ? nativePen(expected, observed) : undefined;
           expected.path = path;
           trace.sealed = true;
           const callOrdinal = expected.count++;
@@ -712,7 +914,10 @@ export function createRectClipObserver(input: {
             // Preserve the enumerable scalar authorization shape for existing
             // consumers. Native owner forwards this owned sideband separately.
             Object.defineProperty(result, "geometry", {
-              value: Object.freeze({ segments: Object.freeze(segments) }),
+              value: Object.freeze({
+                segments: Object.freeze(segments),
+                ...(pen === undefined ? {} : { pen }),
+              }),
             });
           }
           return Object.freeze(result);
