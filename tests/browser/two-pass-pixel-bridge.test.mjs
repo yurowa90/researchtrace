@@ -43,6 +43,8 @@ for (const [fault, pdfName] of [
     ["none", "synthetic-native-2022.pdf"],
     ["none", "synthetic-image-scaled.pdf"],
     ["none", "synthetic-image-mixed.pdf"],
+    ["resource-byte", "synthetic-image-mixed.pdf"],
+    ["resource-interpolate", "synthetic-image-mixed.pdf"],
   ])) {
   test(`two-pass pixel bridge observes real public PDF (${pdfName}; ${fault})`, async () => {
     const page = await browser.newPage();
@@ -89,6 +91,8 @@ for (const [fault, pdfName] of [
           const original = CanvasRenderingContext2D.prototype.fillRect;
           const nativeDraw = CanvasRenderingContext2D.prototype.drawImage;
           const targetContexts = new Set();
+          const resourceIDs = [];
+          let firstResource, alteredBitmap;
           let nativeImageCalls = 0,
             lastPixels;
           CanvasRenderingContext2D.prototype.drawImage = function (...args) {
@@ -143,9 +147,16 @@ for (const [fault, pdfName] of [
                       supportedImages: "bitmap-xobject",
                       resolveImage: (id) => {
                         const currentID = replay.resolveImageID(id);
-                        return currentID.startsWith("g_")
+                        resourceIDs.push(currentID);
+                        const resource = currentID.startsWith("g_")
                           ? sourcePage.commonObjs.get(currentID)
                           : sourcePage.objs.get(currentID);
+                        if (renders === 1) firstResource = resource;
+                        if (renders === 2 && fault === "resource-byte")
+                          return { ...resource, bitmap: alteredBitmap };
+                        if (renders === 2 && fault === "resource-interpolate")
+                          return { ...resource, interpolate: !resource.interpolate };
+                        return resource;
                       },
                     }
                   : {}),
@@ -174,7 +185,7 @@ for (const [fault, pdfName] of [
                   });
                   return {
                     cancel: () => task.cancel(),
-                    promise: task.promise.then(() => {
+                    promise: task.promise.then(async () => {
                       if (
                         fault === "same-missing-pixel" ||
                         (fault === "final-pixel" && current === 2)
@@ -188,6 +199,17 @@ for (const [fault, pdfName] of [
                       }
                       if (pdfName.startsWith("synthetic-image-"))
                         lastPixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+                      if (fault === "resource-byte" && current === 1) {
+                        const scratch = document.createElement("canvas");
+                        scratch.width = firstResource.width;
+                        scratch.height = firstResource.height;
+                        const sc = scratch.getContext("2d", { willReadFrequently: true });
+                        sc.drawImage(firstResource.bitmap, 0, 0);
+                        const bytes = sc.getImageData(0, 0, scratch.width, scratch.height);
+                        bytes.data[0] ^= 1;
+                        sc.putImageData(bytes, 0, 0);
+                        alteredBitmap = await createImageBitmap(scratch);
+                      }
                       if (fault === "abort-between" && current === 1) abort.abort();
                     }),
                   };
@@ -232,6 +254,7 @@ for (const [fault, pdfName] of [
                   verified: result.pixels.finalFrameVerified,
                   glyphs: result.glyphs.length,
                   nativeImageCalls,
+                  distinctResourceIDs: new Set(resourceIDs).size,
                   baselineDifferences,
                 }
               : null;
@@ -244,11 +267,12 @@ for (const [fault, pdfName] of [
                 revoked = true;
               }
             }
-            return { accepted, error, renders, summary, revoked };
+            return { accepted, error, renders, summary, revoked, nativeImageCalls };
           } finally {
             CanvasRenderingContext2D.prototype.fillRect = original;
             CanvasRenderingContext2D.prototype.drawImage = nativeDraw;
             bridge.dispose();
+            alteredBitmap?.close();
             await loading.destroy();
           }
         },
@@ -269,11 +293,17 @@ for (const [fault, pdfName] of [
         if (pdfName.startsWith("synthetic-image-")) {
           assert.equal(out.summary.nativeImageCalls, 2);
           assert.equal(out.summary.baselineDifferences, 0);
+          assert.equal(
+            out.summary.distinctResourceIDs,
+            pdfName === "synthetic-image-mixed.pdf" ? 2 : 1,
+          );
         }
       } else {
         assert.equal(out.accepted, false, JSON.stringify(out));
         assert.ok(out.error);
         if (fault === "abort-between") assert.equal(out.renders, 1);
+        if (fault === "resource-byte" || fault === "resource-interpolate")
+          assert.equal(out.nativeImageCalls, 2);
       }
     } finally {
       await page.close();

@@ -34,7 +34,7 @@ function setup(change = () => {}, wait) {
       return true;
     },
     getOperatorList() {
-      return wait ?? Promise.resolve(fresh);
+      return wait === "native" ? Promise.resolve(fresh) : (wait ?? Promise.resolve(fresh));
     },
     render() {
       renders++;
@@ -219,3 +219,80 @@ test("mixed replay cannot merge two canonical image identities", async () => {
   await assert.rejects(r.render(options).promise);
   assert.equal(renders, 1);
 });
+
+test("mixed native cancellation revokes lookup immediately and waits for settlement", async () => {
+  const f = setup(() => {}, "native");
+  await f.replay.render(options).promise;
+  const pending = f.replay.render(options);
+  await new Promise(setImmediate);
+  assert.equal(f.replay.resolveImageID("old"), "new");
+  assert.throws(() => f.replay.resolveImageID("undeclared"));
+  f.controller.abort();
+  assert.throws(() => f.replay.resolveImageID("old"));
+  assert.throws(() => f.replay.render(options));
+  assert.equal(f.stats().cancels, 1);
+  f.settle();
+  await assert.rejects(pending.promise);
+});
+
+for (const field of ["source", "OPS", "viewport"])
+  test(`mixed lookup latches observed ${field} mutation after restoration`, async () => {
+    const originalSource = structuredClone(source),
+      ownOPS = { ...OPS };
+    const viewport = { width: 10, height: 10, transform: [1, 0, 0, -1, 0, 10] };
+    let settle;
+    const page = {
+      recordedBBoxes: null,
+      cleanup: () => true,
+      getOperatorList: async () => originalSource,
+      render() {
+        return {
+          promise: new Promise((r) => {
+            settle = () => {
+              page.recordedBBoxes = {};
+              r();
+            };
+          }),
+          cancel() {},
+        };
+      },
+    };
+    const r = createPinnedPageReplay({
+      page,
+      source: originalSource,
+      OPS: ownOPS,
+      viewport,
+      signal: new AbortController().signal,
+    });
+    const pending = r.render(options);
+    assert.equal(r.resolveImageID("old"), "old");
+    const target =
+      field === "source" ? originalSource.argsArray[4] : field === "OPS" ? ownOPS : viewport;
+    const key = field === "source" ? 4 : field === "OPS" ? "transform" : "width";
+    const before = target[key];
+    target[key] = before + 1;
+    let firstRejected = false,
+      restoredRejected = false,
+      finalRejected = false;
+    try {
+      r.resolveImageID("old");
+    } catch {
+      firstRejected = true;
+    }
+    target[key] = before;
+    try {
+      r.resolveImageID("old");
+    } catch {
+      restoredRejected = true;
+    }
+    settle();
+    try {
+      await pending.promise;
+    } catch {
+      finalRejected = true;
+    }
+    assert.equal(firstRejected, true);
+    assert.equal(restoredRejected, true);
+    assert.equal(finalRejected, true);
+    assert.throws(() => r.getRecordedBBoxes());
+  });
