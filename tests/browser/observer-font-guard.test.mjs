@@ -42,6 +42,8 @@ const descriptorChanges = {
   ascentOverride: "90%",
   descentOverride: "20%",
   lineGapOverride: "5%",
+  variant: "small-caps",
+  sizeAdjust: "110%",
 };
 for (const mode of [
   "normal",
