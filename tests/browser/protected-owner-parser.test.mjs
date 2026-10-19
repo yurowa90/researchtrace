@@ -16,8 +16,8 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const A = [0.04, 0.4, 0.06, 0.035];
 const B = [0.1, 0.4, 0.08, 0.035];
 const fixtureHashes = {
-  control: "abe5159d4c74e56e67ee6339595ed0f8830682fb508e8b306dc24c264ead3058",
-  mismatch: "5b4fa604c429f6953b9e765f4733239c4815d4c9fcbbfd33ddea835cde26499c",
+  control: "5c7002df081e30a0e8805ebaa1ddc7bb3a2407be3397a508bf52ccc9bf4c2958",
+  mismatch: "2eb2517824301e1326f66beef07c8c2023a32a7212e310b84e62095d45d154a3",
 };
 function replaceOnce(source, needle, replacement) {
   assert.equal(source.split(needle).length, 2, `owner observer anchor changed: ${needle}`);
@@ -136,7 +136,7 @@ for (const kind of ["control", "mismatch"]) {
           const pdfjs = await import(assets + "pdf.mjs");
           pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
           const response = await fetch(
-            `/tests/fixtures/record-extract/pdf/synthetic-protected-owner-${kind}.pdf`,
+            `/tests/fixtures/record-extract/pdf/synthetic-protected-owner-v3-${kind === "control" ? "control-inset" : kind}.pdf`,
           );
           if (!response.ok) throw Error("PUBLIC_OWNER_FIXTURE_MISSING");
           const bytes = await response.arrayBuffer();
@@ -316,18 +316,17 @@ for (const kind of ["control", "mismatch"]) {
         [cell.x0, cell.y0, cell.x1, cell.y1].every(
           (v, i) => Math.abs(v - [box[0], box[1], box[0] + box[2], box[1] + box[3]][i]) < 1e-9,
         );
-      // Fixed public content: the preceding text sets 42.85714 Tz. BT/ET
-      // resets text matrices, not horizontal scale; the OwnerProbe operator
-      // inherits it. Advance = PDF width * Tf size * fontMatrix[0] * Tz/100.
+      // Fixed v3 content explicitly sets 400 Tz at the OwnerProbe operator.
+      // Advance = PDF width * Tf size * fontMatrix[0] * Tz/100.
       // This independent oracle uses source operands, never measured output.
-      const expectedAdvancePoints = 1 * 10.5 * 0.001 * (42.85714 / 100);
+      const expectedAdvancePoints = 1 * 10.5 * 0.001 * (400 / 100);
       for (const item of [...output.items, ...output.originalItems, ...trace.finalItems]) {
         const owned = owners([item.x, item.y, item.width, item.height]);
         assert.equal(owned.length, 1, "source layout must have exactly one real closed-cell owner");
         assert.ok(sameCell(owned[0], A), "source and reconciled items must stay in cell A");
         assert.ok(
           Math.abs(item.width * 750 - expectedAdvancePoints) < 1e-9,
-          "source advance must include cloned PDF width 1 and inherited 42.85714 Tz",
+          "source advance must include cloned PDF width 1 and explicit 400 Tz",
         );
       }
       assert.equal(output.font.remeasure, false);
@@ -357,6 +356,11 @@ for (const kind of ["control", "mismatch"]) {
         sameCell(actualOwners[0], kind === "control" ? A : B),
         "REPRODUCTION NOT ESTABLISHED: native glyph did not reach the required cell",
       );
+      if (kind === "mismatch")
+        assert.ok(
+          paint.bbox[0] * 750 >= 76,
+          "REPRODUCTION NOT ESTABLISHED: target ink must clear the x=75 table border",
+        );
       assert.equal(output.assessments.length, 1);
       const row = output.assessments[0];
       assert.deepEqual(row.source, {

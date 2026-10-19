@@ -2,19 +2,24 @@
 // Uses only the already approved local Python and its standard library.
 // The embedded font and ToUnicode bytes stay identical; only one cloned PDF
 // font's advance width and one native text operator differ. Never overwrites.
+// v3 sets 400 Tz explicitly: earlier candidates did not clear the table border,
+// so they did not establish a clean owner-only functional regression.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-if (process.argv.length !== 2) throw Error("NO_INPUT_OVERRIDE_ALLOWED");
+const controlOnly = process.argv.length === 3 && process.argv[2] === "--control-inset-only";
+if (process.argv.length !== 2 && !controlOnly) throw Error("NO_INPUT_OVERRIDE_ALLOWED");
 const python = resolve(root, "work/p8-review/synthetic-venv/bin/python");
 const code = String.raw`
 from pathlib import Path
-import re, zlib, base64, hashlib
+import re, zlib, base64, hashlib, sys
 root=Path.cwd()
 directory=root/'tests/fixtures/record-extract/pdf'
-destinations=[directory/('synthetic-protected-owner-'+kind+'.pdf') for kind in ['control','mismatch']]
+variants=[('control-inset',b'50'),('mismatch',b'74.9')]
+if sys.argv[1]=='control-inset-only': variants=variants[:1]
+destinations=[directory/('synthetic-protected-owner-v3-'+kind+'.pdf') for kind,x in variants]
 if any(path.exists() for path in destinations): raise RuntimeError('REFUSE_EXISTING_PUBLIC_FIXTURE')
 source=(directory/'synthetic-protected-pixel-base.pdf').read_bytes()
 start=int(re.search(rb'startxref\s+(\d+)\s+%%EOF\s*$',source).group(1))
@@ -54,12 +59,12 @@ font=font.replace(b'/FontDescriptor 7 0 R',b'/FontDescriptor 16 0 R')
 font=font.replace(b'/AAAAAA+NanumGothicCoding',b'/OWNERAA+PublicOwnerProbe').replace(b'/Name /F1+0',b'/Name /OwnerProbe')
 descriptor=objects[7].replace(b'/AAAAAA+NanumGothicCoding',b'/OWNERAA+PublicOwnerProbe')
 outputs=[]
-for destination,x in zip(destinations,[b'63.75',b'74.9']):
+for destination,(_,x) in zip(destinations,variants):
  data=dict(objects)
  data[1]=b'<<\n/F1+0 8 0 R /OwnerProbe 15 0 R\n>>'
  data[15]=font
  data[16]=descriptor
- replacement=b'BT 1 0 0 1 '+x+b' 608.475 Tm /OwnerProbe 10.5 Tf 12.6 TL (1) Tj ET'
+ replacement=b'BT 1 0 0 1 '+x+b' 608.475 Tm 400 Tz /OwnerProbe 10.5 Tf 12.6 TL (1) Tj ET'
  stream=zlib.compress(content.replace(target,replacement))
  data[12]=b'<< /Filter /FlateDecode /Length '+str(len(stream)).encode()+b' >>\nstream\n'+stream+b'\nendstream'
  assert data[5]==objects[5] and data[6]==objects[6], 'FONT_BYTES_MUST_NOT_CHANGE'
@@ -77,7 +82,10 @@ for destination,output in outputs:
  with destination.open('xb') as stream: stream.write(output)
  print(destination.name,len(output),hashlib.sha256(output).hexdigest())
 `;
-const result = spawnSync(python, ["-c", code], { cwd: root, encoding: "utf8" });
+const result = spawnSync(python, ["-c", code, controlOnly ? "control-inset-only" : "both"], {
+  cwd: root,
+  encoding: "utf8",
+});
 if (result.stdout) process.stdout.write(result.stdout);
 if (result.stderr) process.stderr.write(result.stderr);
 if (result.error) throw result.error;
