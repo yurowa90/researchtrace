@@ -106,16 +106,20 @@ export type PaintedGlyphCandidate = Omit<PaintedGlyphInk, "paints"> & {
   readonly sourceSlot: SourceGlyphSlot;
   paints: { kind: "fill" | "stroke"; callOrdinal: number; candidateBBox: GlyphInk["bbox"] }[];
 };
+type SourceFontGuard = { readonly assertSourceFonts: () => void };
 export type GlyphCandidateDocument = {
   observeCandidatePage(input: PageInput & { supportedPaints: "fill-and-stroke" }): Promise<{
+    readonly assertSourceFonts: () => void;
     layoutCandidates: TextLayoutItem[];
     glyphCandidates: PaintedGlyphCandidate[];
   }>;
   observeCandidatePage(input: PageInput & { supportedPaints?: undefined }): Promise<{
+    readonly assertSourceFonts: () => void;
     layoutCandidates: TextLayoutItem[];
     glyphCandidates: GlyphCandidate[];
   }>;
   observeCandidatePage(input: PageInput): Promise<{
+    readonly assertSourceFonts: () => void;
     layoutCandidates: TextLayoutItem[];
     glyphCandidates: (GlyphCandidate | PaintedGlyphCandidate)[];
   }>;
@@ -423,7 +427,11 @@ export function createGlyphCandidateDocument(ownerDocument: Document): GlyphCand
         Object.defineProperty(candidate, "sourceSlot", { value: sourceSlot });
         return candidate as GlyphCandidate | PaintedGlyphCandidate;
       });
-      return { layoutCandidates: result.layoutItems, glyphCandidates };
+      const guard = (result as typeof result & SourceFontGuard).assertSourceFonts;
+      if (typeof guard !== "function") reject();
+      const output = { layoutCandidates: result.layoutItems, glyphCandidates };
+      Object.defineProperty(output, "assertSourceFonts", { value: guard });
+      return output as typeof output & SourceFontGuard;
     },
     dispose() {
       core.dispose();
@@ -443,6 +451,7 @@ function createGlyphDocumentCore(
     const capture = captureFontFaces(ownerDocument, fontSet);
     const bindings = new Map<string, Binding>();
     let totalBytes = 0,
+      sourceGuardMetadataBytes = 0,
       disposed = false;
     let active: { cancel(): void } | undefined;
     const assertDocument = () => {
@@ -549,7 +558,8 @@ function createGlyphDocumentCore(
           cancelRequested = false;
         let failed = false,
           claimed = false,
-          pageOpen = true;
+          pageOpen = true,
+          cleanupSucceeded = false;
         const descriptors = new Map<string, PropertyDescriptor | undefined>();
         const originals = new Map<string, (...args: unknown[]) => unknown>();
         const wrappers = new Map<string, (...args: unknown[]) => unknown>();
@@ -574,11 +584,12 @@ function createGlyphDocumentCore(
         };
         try {
           assertDocument();
+          const resolvePageFont = input?.resolveFont;
           if (
             active ||
             !input ||
             typeof input.render !== "function" ||
-            typeof input.resolveFont !== "function" ||
+            typeof resolvePageFont !== "function" ||
             typeof input.getTextPaints !== "function" ||
             !input.signal ||
             typeof input.signal.addEventListener !== "function"
@@ -636,7 +647,11 @@ function createGlyphDocumentCore(
             input.operators.fnArray.length > 200_000
           )
             reject();
-          const source = snapshot(input.operators) as Operators;
+          const sourceInput = input.operators,
+            sourceOPS = input.OPS,
+            sourceViewport = input.viewport,
+            sourceSignal = input.signal;
+          const source = snapshot(sourceInput) as Operators;
           const OPS = snapshot(input.OPS) as Readonly<Record<string, number>>;
           const viewport = { width, height, transform: Array.from(input.viewport.transform) };
           const is = (index: number, name: string) =>
@@ -661,7 +676,7 @@ function createGlyphDocumentCore(
             )
               reject();
             selection = { reference: args[0], size: args[1] as number };
-            bind(selection.reference, input.resolveFont, false);
+            bind(selection.reference, resolvePageFont, false);
           };
           for (let order = 0; order < source.fnArray.length; order++) {
             if (!Number.isInteger(source.fnArray[order])) reject();
@@ -983,7 +998,7 @@ function createGlyphDocumentCore(
               !same(liveArgs[0][row.rawIndex], ownedArgs[0][row.rawIndex])
             )
               reject();
-            const binding = bind(row.fontRef, input.resolveFont, false);
+            const binding = bind(row.fontRef, resolvePageFont, false);
             loadedFace(binding);
             textState(context!, binding, row.fontSize, checkSpacing);
             for (const [name, wrapper] of wrappers)
@@ -1065,7 +1080,7 @@ function createGlyphDocumentCore(
             }
             if (bbox === null) clipObserver?.assertInk(last, null);
             // Measurements must not change the evidence or native text state.
-            bind(row.fontRef, input.resolveFont, false);
+            bind(row.fontRef, resolvePageFont, false);
             loadedFace(binding);
             textState(context!, binding, row.fontSize, checkSpacing);
             if (stroke && !same(stroke, readStroke())) reject();
@@ -1096,7 +1111,7 @@ function createGlyphDocumentCore(
               try {
                 if (!pageOpen || !claimed || !hooksAlive()) reject();
                 alive();
-                const current = bind(boundReference, input.resolveFont);
+                const current = bind(boundReference, resolvePageFont);
                 if (current !== binding) reject();
                 loadedFace(binding);
                 if (!pageOpen || !hooksAlive()) reject();
@@ -1209,7 +1224,7 @@ function createGlyphDocumentCore(
           )
             reject();
           for (const [reference, binding] of bindings) {
-            bind(reference, input.resolveFont);
+            bind(reference, resolvePageFont);
             loadedFace(binding);
           }
           const events: (ExpectedGlyph | ExpectedPaintGlyph)[] = [];
@@ -1217,7 +1232,7 @@ function createGlyphDocumentCore(
             source,
             viewport,
             OPS,
-            (reference) => bind(reference, input.resolveFont, false).object,
+            (reference) => bind(reference, resolvePageFont, false).object,
             paints,
             strokePolicy
               ? {
@@ -1325,7 +1340,7 @@ function createGlyphDocumentCore(
           )
             reject();
           for (const [reference, binding] of bindings) {
-            bind(reference, input.resolveFont);
+            bind(reference, resolvePageFont);
             loadedFace(binding);
           }
           checkSpacingDescriptors();
@@ -1334,7 +1349,83 @@ function createGlyphDocumentCore(
           clipObserver?.finish();
           alive();
           if (imageAuthority !== undefined) finishImagePass(imageAuthority);
-          return { layoutItems, glyphs };
+          const output = { layoutItems, glyphs };
+          if (candidateOnly) {
+            // Precharge a fixed envelope before allocating <=64 reference/Binding
+            // rows, plus closure/output references. It is cumulative because a
+            // caller may retain every returned guard; this is not RSS accounting.
+            const guardMetadata = 64 * (64 + 200 * 2) + 256;
+            if (guardMetadata > 32 * 2 ** 20 - sourceGuardMetadataBytes) reject();
+            sourceGuardMetadataBytes += guardMetadata;
+            // Reuse the existing bounded source snapshot, never clone it again.
+            const pageBindings: { reference: string; binding: Binding }[] = [];
+            for (const glyph of sourceGlyphs) {
+              if (pageBindings.some((row) => row.reference === glyph.fontRef)) continue;
+              if (pageBindings.length >= 64 || glyph.fontRef.length > 200) reject();
+              const binding = bindings.get(glyph.fontRef);
+              if (!binding) reject();
+              pageBindings.push(Object.freeze({ reference: glyph.fontRef, binding }));
+            }
+            let sourceGuardFailed = false,
+              checkingSourceFonts = false;
+            const assertSourceFonts = () => {
+              try {
+                if (
+                  !cleanupSucceeded ||
+                  sourceGuardFailed ||
+                  checkingSourceFonts ||
+                  sourceSignal.aborted
+                )
+                  reject();
+                checkingSourceFonts = true;
+                assertDocument();
+                if (
+                  input.operators !== sourceInput ||
+                  input.OPS !== sourceOPS ||
+                  input.viewport !== sourceViewport ||
+                  !same(sourceInput, source) ||
+                  !same(sourceOPS, OPS) ||
+                  sourceViewport.width !== width ||
+                  sourceViewport.height !== height ||
+                  !same(sourceViewport.transform, viewport.transform)
+                )
+                  reject();
+                for (const row of pageBindings) {
+                  const current = bind(row.reference, resolvePageFont);
+                  if (current !== row.binding) reject();
+                  loadedFace(row.binding);
+                }
+                assertDocument();
+                if (
+                  input.operators !== sourceInput ||
+                  input.OPS !== sourceOPS ||
+                  input.viewport !== sourceViewport ||
+                  !same(sourceInput, source) ||
+                  !same(sourceOPS, OPS) ||
+                  sourceViewport.width !== width ||
+                  sourceViewport.height !== height ||
+                  !same(sourceViewport.transform, viewport.transform)
+                )
+                  reject();
+                if (
+                  !cleanupSucceeded ||
+                  sourceGuardFailed ||
+                  !checkingSourceFonts ||
+                  sourceSignal.aborted
+                )
+                  reject();
+              } catch {
+                sourceGuardFailed = true;
+                reject();
+              } finally {
+                checkingSourceFonts = false;
+              }
+            };
+            // Independent of expired event guards' page.failed latch. This checks
+            // source/font state at invocation, not unseen change/restore history.
+            Object.defineProperty(output, "assertSourceFonts", { value: assertSourceFonts });
+          }
+          return output;
         } catch {
           cancel();
           return reject();
@@ -1386,6 +1477,7 @@ function createGlyphDocumentCore(
             }
             active = undefined;
             if (failed) reject();
+            cleanupSucceeded = true;
           }
         }
       },
