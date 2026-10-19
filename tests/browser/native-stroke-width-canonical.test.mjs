@@ -29,7 +29,15 @@ after(async () => {
   await server?.close();
   if (cache) await rm(cache, { recursive: true, force: true });
 });
-for (const mode of ["minimum", "ordinary", "wrong-native", "own-getter", "mutated-source"])
+for (const mode of [
+  "minimum",
+  "ordinary",
+  "wrong-native",
+  "own-getter",
+  "mutated-source",
+  "create-element-restore",
+  "get-context-restore",
+])
   test(`intrinsic native width canonicalization: ${mode}`, async () => {
     const tab = await browser.newPage(),
       external = [];
@@ -116,6 +124,11 @@ for (const mode of ["minimum", "ordinary", "wrong-native", "own-getter", "mutate
           configurable: true,
           writable: true,
         });
+        const createDescriptor = Object.getOwnPropertyDescriptor(document, "createElement");
+        const createElement = document.createElement;
+        const scratches = [];
+        let restoreCalls = 0;
+        const reentry = mode === "create-element-restore" || mode === "get-context-restore";
         const fail = () => {
           failed = true;
         };
@@ -157,6 +170,32 @@ for (const mode of ["minimum", "ordinary", "wrong-native", "own-getter", "mutate
           if (mode === "own-getter")
             Object.defineProperty(ctx, "lineWidth", { get: () => canonical, configurable: true });
           if (mode === "mutated-source") source.argsArray[0][0] = 0.526;
+          if (reentry)
+            Object.defineProperty(document, "createElement", {
+              configurable: true,
+              writable: true,
+              value: function (...args) {
+                const element = Reflect.apply(createElement, this, args);
+                if (args[0] === "canvas") {
+                  scratches.push(element);
+                  if (mode === "create-element-restore") {
+                    restoreCalls++;
+                    clip.restore();
+                  } else {
+                    const getContext = element.getContext;
+                    Object.defineProperty(element, "getContext", {
+                      configurable: true,
+                      value: function (...args) {
+                        restoreCalls++;
+                        clip.restore();
+                        return Reflect.apply(getContext, this, args);
+                      },
+                    });
+                  }
+                }
+                return element;
+              },
+            });
           ctx.stroke(path);
           clip.finish();
           owner.assertStable();
@@ -166,11 +205,16 @@ for (const mode of ["minimum", "ordinary", "wrong-native", "own-getter", "mutate
         } finally {
           owner?.restore();
           clip?.restore();
+          if (createDescriptor) Object.defineProperty(document, "createElement", createDescriptor);
+          else delete document.createElement;
         }
         const actual = frame(ctx),
           expected = frame(control);
         const result = {
           failed,
+          scratchSizes: scratches.map((c) => [c.width, c.height]),
+          restoreCalls,
+          factoryRestored: document.createElement === createElement,
           error,
           requested,
           canonical,
@@ -193,6 +237,11 @@ for (const mode of ["minimum", "ordinary", "wrong-native", "own-getter", "mutate
         };
         delete ctx.lineWidth;
         delete ctx.stroke;
+        // Observe product cleanup first; this cleanup cannot satisfy the assertion.
+        for (const canvas of scratches) {
+          delete canvas.getContext;
+          canvas.width = canvas.height = 0;
+        }
         for (const c of [ctx, control, oracle]) c.canvas.width = c.canvas.height = 0;
         return result;
       }, mode);
@@ -200,6 +249,15 @@ for (const mode of ["minimum", "ordinary", "wrong-native", "own-getter", "mutate
       assert.equal(r.nativeCount, 1, "source rejection must preserve the one real native paint");
       assert.equal(r.nativeEqual, true);
       assert.equal(r.restored, true);
+      if (mode === "create-element-restore" || mode === "get-context-restore") {
+        assert.equal(r.restoreCalls, 1, "real scratch creation must execute the reentrant restore");
+        assert.deepEqual(
+          r.scratchSizes,
+          [[0, 0]],
+          "product must clear scratch even when restore precedes publication",
+        );
+        assert.equal(r.factoryRestored, true);
+      }
       if (mode === "minimum")
         assert.notEqual(
           r.canonical,
