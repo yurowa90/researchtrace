@@ -1,3 +1,5 @@
+P8 최신 체크포인트(2026-10-19): 공유 retained/실패 정리, 기대·실제 셀 소유권, 같은 색 opaque 덮어쓰기 보완을 실제 브라우저로 검증했다. 전체 Node3,099/3,099·타입/lint·학교 빌드/산출물 통과. 정상 parser와25건 전체 필드 원문 대조·최종 Opus·최종 HEAD CI는 남았다. 병합·배포하지 않는다. [검증 범위와 다음 작업](P8_PIXEL_CHECKPOINT_20261019.md).
+
 P8 parser 연결 WIP(2026-10-19, 제품64363d1/입력fix2f214c2): 세 정상 판단 경로에 실제 픽셀 소비를 연결했다. 오라클 좌표계를 바로잡은 실제 공개9개는6PASS/3FAIL이며 정상base/wide·protected-cover 판정 도달 문제가 남는다. 기존noop-gap도1FAIL이다. getter 변조2개는RED→74da6ce→2f214c2 뒤 실제2PASS, 전체 서버3,088PASS다. expected layout owner·문서 공유 retained·정상 text disturbance 정책은 미해결이다.25건 정상 필드 대조 완료가 아니며 최종Opus/최종HEAD CI 전 병합·배포하지 않는다. [상세 차단](P8_PROTECTED_PIXEL_PLAN.md)을 따른다.
 
 P8 공간 조회/소비 선 테스트 체크포인트(2026-10-19): 제품7a0e2ab의 실제1건 진단은748/748 질의·visits4,654,954·외부/쓰기0으로 예산 소진을 해소했다. 이는 관측 전용이며 필드 반환0,25건 정상 원문 대조 완료가 아니다. 전체 서버3,088/3,088·관련 로컬Chromium40/40·타입/lint·Google학교빌드/산출물 통과다. 공개 parser6개는 b276303에서 모두 RED(빈 셀 내부stroke 실제 오허용 포함) 확인 후 Sol이 실제3판단 경로를 구현 중이다.37a26f7 CI39193606078은 취소 상태다. 최종 공식 Opus·최종HEAD CI 전 병합하지 않고 배포하지 않는다. [현재 계획](P8_PROTECTED_PIXEL_PLAN.md)을 따른다.
