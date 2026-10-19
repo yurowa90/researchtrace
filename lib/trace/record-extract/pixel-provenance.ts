@@ -236,14 +236,21 @@ export function evaluatePixelProvenance(input: Input) {
         for (const prior of current) {
           if (++originVisits > MAX_ORIGIN_VISITS) limited();
           if (!isText(events[prior].source.kind)) nontext = true;
-          if (different && isText(events[prior].source.kind)) {
+          if ((different || overwrite.has(pixel)) && isText(events[prior].source.kind)) {
             assessments[prior].disturbedAt ??= event.source.paintId;
             assessments[prior].verified = false;
           }
         }
-      if (nontext && isText(event.source.kind) && !(different && overwrite.has(pixel))) {
-        if (!different) assessment.occludedSameColor++;
-        assessment.verified = false;
+      if (isText(event.source.kind)) {
+        // Explicit opaque same-color redraw does not prove a second visible
+        // text contribution. Keep the existing nonopaque sharing contract;
+        // unchanged nontext contamination remains rejected independently.
+        if (!different && current?.size && (nontext || overwrite.has(pixel))) {
+          assessment.occludedSameColor++;
+          assessment.verified = false;
+        } else if (nontext && !(different && overwrite.has(pixel))) {
+          assessment.verified = false;
+        }
       }
       // Same-color sharing must retain earlier contamination, even for an opaque
       // text call. A changed final color alone never proves source replacement.

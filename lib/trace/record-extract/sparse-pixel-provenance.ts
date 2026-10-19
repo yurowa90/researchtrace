@@ -307,14 +307,21 @@ export function createSparsePixelProvenance(input: {
             for (const prior of current) {
               charge("originVisits", 1);
               if (!text(assessments[prior].source.kind)) nontext = true;
-              if (different && text(assessments[prior].source.kind)) {
+              if ((different || overwriteSet.has(pixel)) && text(assessments[prior].source.kind)) {
                 assessments[prior].disturbedAt ??= row.paintId;
                 assessments[prior].verified = false;
               }
             }
-          if (nontext && text(row.source.kind) && !(different && overwriteSet.has(pixel))) {
-            if (!different) row.occludedSameColor++;
-            row.verified = false;
+          if (text(row.source.kind)) {
+            // Explicit opaque same-color redraw cannot establish another
+            // visible text contribution. Preserve nonopaque sharing semantics
+            // and the separate unchanged nontext-contamination rejection.
+            if (!different && current?.size && (nontext || overwriteSet.has(pixel))) {
+              row.occludedSameColor++;
+              row.verified = false;
+            } else if (nontext && !(different && overwriteSet.has(pixel))) {
+              row.verified = false;
+            }
           }
           if (clearedSet.has(pixel) || (different && overwriteSet.has(pixel))) {
             if (current) {
