@@ -115,3 +115,30 @@ test("pinned replay forwards native cancellation receiver and waits for settleme
   done();
   await assert.rejects(pending.promise);
 });
+
+test("path-free replay retains cached image identities without cleanup", async () => {
+  const f = fixture();
+  const image = { fnArray: [85], argsArray: [["synthetic-image", 64, 64]] };
+  f.input.source = image;
+  f.page.getOperatorList = async () => structuredClone(image);
+  const r = await create(f);
+  await r.render(options).promise;
+  const first = r.getRecordedBBoxes();
+  await r.render(options).promise;
+  assert.notEqual(first, r.getRecordedBBoxes());
+  assert.equal(f.stats().cleanups, 0);
+  assert.equal(f.stats().renders, 2);
+});
+
+test("path-free replay still rejects cached image identity changes", async () => {
+  const f = fixture();
+  f.input.source = { fnArray: [85], argsArray: [["synthetic-image", 64, 64]] };
+  f.page.getOperatorList = async () => ({
+    fnArray: [85], argsArray: [["different-image", 64, 64]],
+  });
+  const r = await create(f);
+  await r.render(options).promise;
+  await assert.rejects(r.render(options).promise);
+  assert.equal(f.stats().cleanups, 0);
+  assert.equal(f.stats().renders, 1);
+});
