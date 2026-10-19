@@ -38,6 +38,8 @@ after(async () => {
 const cases = [
   "preserved",
   "preserved-source-alpha-one",
+  "transparent-background",
+  "roi-read-budget",
   "earlier-rounded-away",
   "later-no-contribution",
   "opaque-earlier",
@@ -192,6 +194,29 @@ for (const kind of cases) {
             cab: Array.from(cab.slice(4 * pixel, 4 * pixel + 4)),
           })),
         };
+        let initialContext;
+        if (pixels.length && (kind === "transparent-background" || kind === "roi-read-budget")) {
+          // The pair oracle above stays on white. This separate real C0 is the
+          // exact context supplied to the helper, not caller-provided RGBA.
+          initialContext = fresh(kind !== "transparent-background");
+          const xs = pixels.map((p) => p % width),
+            ys = pixels.map((p) => Math.floor(p / width));
+          const roi = {
+            x: Math.min(...xs),
+            y: Math.min(...ys),
+            width: Math.max(...xs) - Math.min(...xs) + 1,
+            height: Math.max(...ys) - Math.min(...ys) + 1,
+          };
+          const initial = initialContext.getImageData(roi.x, roi.y, roi.width, roi.height);
+          native.initialBackground = {
+            roi,
+            alpha: [...new Set(Array.from(initial.data).filter((_, i) => i % 4 === 3))],
+            colorSpace: initial.colorSpace,
+            unorm8: initial.data instanceof Uint8ClampedArray,
+            sevenROIReadBytes: roi.width * roi.height * 4 * 7,
+            fullReadBytes: width * height * 4,
+          };
+        }
         const out = { native, available: typeof P.beginContributionProbe === "function" };
         if (!pixels.length || !out.available) {
           for (const canvas of surfaces) {
@@ -213,7 +238,7 @@ for (const kind of cases) {
           state(foreignLease.context, b);
           later = foreignLease.capture({ id: 11, method: "fillText", args: ["H", b.x, 29] });
         }
-        const context = fresh(true),
+        const context = initialContext ?? fresh(true),
           otherContext = fresh(true);
         state(context, a);
         const limits = {
@@ -222,6 +247,7 @@ for (const kind of cases) {
           visits: 1_000_000,
         };
         if (kind === "read-cap") limits.readBytes = 0;
+        if (kind === "roi-read-budget") limits.readBytes = 4096;
         if (kind === "peak-cap") limits.peakBytes = 0;
         if (kind === "visit-cap") limits.visits = 0;
         if (kind === "disposed-token") lease.dispose();
@@ -230,12 +256,22 @@ for (const kind of cases) {
         const create = document.createElement;
         const getImageData = CanvasRenderingContext2D.prototype.getImageData;
         const counts = { allocations: 0, reads: 0 };
+        const roiReads = [];
         document.createElement = function (...args) {
           if (String(args[0]).toLowerCase() === "canvas") counts.allocations++;
           return Reflect.apply(create, this, args);
         };
         CanvasRenderingContext2D.prototype.getImageData = function (...args) {
           counts.reads++;
+          if (kind === "roi-read-budget")
+            roiReads.push({
+              canvasWidth: this.canvas.width,
+              canvasHeight: this.canvas.height,
+              x: args[0],
+              y: args[1],
+              width: args[2],
+              height: args[3],
+            });
           return Reflect.apply(getImageData, this, args);
         };
         try {
@@ -258,6 +294,7 @@ for (const kind of cases) {
           out.error = error.message;
         } finally {
           out.counts = { ...counts };
+          if (kind === "roi-read-budget") out.roiReads = roiReads;
           document.createElement = create;
           CanvasRenderingContext2D.prototype.getImageData = getImageData;
           probe?.dispose();
@@ -308,6 +345,24 @@ for (const kind of cases) {
           "native shared core must include opaque pixels outside the requested AA subset",
         );
       }
+      if (kind === "transparent-background" || kind === "roi-read-budget") {
+        assert.equal(value.native.initialBackground.colorSpace, "srgb");
+        assert.equal(value.native.initialBackground.unorm8, true);
+        assert.deepEqual(value.native.initialBackground.alpha, [
+          kind === "transparent-background" ? 0 : 255,
+        ]);
+      }
+      if (kind === "roi-read-budget") {
+        assert.equal(value.native.samples.length, 3);
+        assert.ok(
+          value.native.initialBackground.sevenROIReadBytes <= 4096,
+          "actual requested pixel ROI must fit seven native reads",
+        );
+        assert.ok(
+          value.native.initialBackground.fullReadBytes > 4096,
+          "one full-page native read must exceed this test budget",
+        );
+      }
       assert.equal(
         value.available,
         true,
@@ -316,6 +371,7 @@ for (const kind of cases) {
       if (
         kind === "preserved" ||
         kind === "preserved-source-alpha-one" ||
+        kind === "roi-read-budget" ||
         kind === "duplicate-finish"
       ) {
         assert.equal(value.result?.preserved, true);
@@ -325,7 +381,33 @@ for (const kind of cases) {
           assert.ok(Number.isSafeInteger(value.result.stats[name]) && value.result.stats[name] > 0);
         }
       }
-      if (kind === "preserved" || kind === "preserved-source-alpha-one")
+      if (kind === "roi-read-budget") {
+        assert.ok(value.result.stats.readBytes <= 4096);
+        assert.ok(value.roiReads.length > 0);
+        for (const read of value.roiReads) {
+          assert.deepEqual(
+            [read.canvasWidth, read.canvasHeight],
+            [48, 40],
+            "native replay must keep the original full-page origin and dimensions",
+          );
+          assert.ok(read.width > 0 && read.height > 0);
+        }
+        assert.ok(
+          value.roiReads.reduce((n, read) => n + read.width * read.height * 4, 0) <= 4096,
+          "observed native reads, not only returned counters, must fit the ROI budget",
+        );
+      }
+      if (kind === "transparent-background")
+        assert.equal(
+          value.began,
+          undefined,
+          "transparent C0 must be rejected at begin, before either actual source draw",
+        );
+      if (
+        kind === "preserved" ||
+        kind === "preserved-source-alpha-one" ||
+        kind === "roi-read-budget"
+      )
         assert.equal(value.error, undefined);
       else if (kind.endsWith("-cap")) {
         assert.equal(value.error, LIMIT);
