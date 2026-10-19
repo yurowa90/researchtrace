@@ -261,3 +261,32 @@ test("returned plan owns frozen pixel sets and is unaffected by caller source mu
   paints[1].sourceSlot.origin[0] = 99;
   assert.deepEqual(result.pairs, [{ earlierPaintId: 41, laterPaintId: 7, pixels: [11] }]);
 });
+
+test("undeclared numeric slot state fields reject even when both paints agree", () => {
+  const paints = pair();
+  for (const p of paints) p.sourceSlot.state.extra = 1;
+  // The state schema is closed; matching extensions are not new authorization.
+  assert.throws(() => plan(paints));
+});
+
+test("undeclared large-array slot state fields reject instead of recursive comparison", () => {
+  const paints = pair();
+  for (const p of paints) p.sourceSlot.state.extra = Array(4096).fill(0);
+  // This fits the ordinary limits: rejection must be schema-based, not exhaustion.
+  assert.throws(() => plan(paints));
+});
+
+test("closed pixel squares touching the exact slot edge retain both shared pixels", () => {
+  // Pure manual planning geometry, not evidence of native contribution preservation.
+  // A=[1,3], B=[3,5]; squares [2,3] and [3,4] both touch the shared edge x=3.
+  // Pixel 9 remains private to A and pixel 12 remains private to B.
+  const paints = [
+    paint(41, 0, 1, 2, [9, 10, 11], [9]),
+    paint(7, 1, 3, 2, [10, 11, 12], [12]),
+  ];
+  const result = plan(paints);
+  assert.deepEqual(result.pairs, [
+    { earlierPaintId: 41, laterPaintId: 7, pixels: [10, 11] },
+  ]);
+  assert.deepEqual(result.eligiblePaintIds, [41, 7]);
+});
