@@ -1,3 +1,5 @@
+P8 인접 글자 후속(2026-10-19): source slot 보존과 제한 ROI 기여 관측을 추가했다. Node3,111/3,111·관련 로컬 Chromium51/51·타입/lint·학교 빌드/산출물 통과. font 환경 고정·slot/전체 paint 이력의 실제 reader 통합과25건 정상 필드 대조·최종 Opus/CI는 남았다. parser 허용을 확대하지 않았으며 병합·배포하지 않는다. [상세 근거](P8_PIXEL_CHECKPOINT_20261019.md).
+
 P8 최신 체크포인트(2026-10-19): 공유 retained/실패 정리, 기대·실제 셀 소유권, 같은 색 opaque 덮어쓰기 보완을 실제 브라우저로 검증했다. 전체 Node3,099/3,099·타입/lint·학교 빌드/산출물 통과. 정상 parser와25건 전체 필드 원문 대조·최종 Opus·최종 HEAD CI는 남았다. 병합·배포하지 않는다. [검증 범위와 다음 작업](P8_PIXEL_CHECKPOINT_20261019.md).
 
 P8 parser 연결 WIP(2026-10-19, 제품64363d1/입력fix2f214c2): 세 정상 판단 경로에 실제 픽셀 소비를 연결했다. 오라클 좌표계를 바로잡은 실제 공개9개는6PASS/3FAIL이며 정상base/wide·protected-cover 판정 도달 문제가 남는다. 기존noop-gap도1FAIL이다. getter 변조2개는RED→74da6ce→2f214c2 뒤 실제2PASS, 전체 서버3,088PASS다. expected layout owner·문서 공유 retained·정상 text disturbance 정책은 미해결이다.25건 정상 필드 대조 완료가 아니며 최종Opus/최종HEAD CI 전 병합·배포하지 않는다. [상세 차단](P8_PROTECTED_PIXEL_PLAN.md)을 따른다.

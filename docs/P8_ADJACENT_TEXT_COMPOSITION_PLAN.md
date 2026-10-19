@@ -26,3 +26,15 @@
 정상 인접 글자와 같은 조건에서 역방향 TJ·zero advance 중복·한 픽셀에 세 양의 slot·공유 support뿐인 작은 glyph·완전 덮기/반올림 손실·다른 run의 동색 paint·white cover·clip·잘못된 cell·폐기된 source의 거부를 구분한다. 슬롯 검사와 contribution 검사는 별개로 RED를 확인한다. 단순 reference에 악성 원문 배치를 그대로 복사해 정당화하지 않는다.
 
 현재 이 계약은 미구현이다. 공개 정상 base/wide와 noop-gap 회귀,25건 정상 성적·출결·세특/sourceRef/귀속 대조는 여전히 미완료다. 공식 Opus 최종 검토·최종 HEAD CI 전 병합하지 않고 배포하지 않는다.
+
+## 2026-10-19 코드 연결 조사와 선 테스트 범위
+
+source slot의 원천은 pdf-text-layout.ts의 순수 glyph advance/start/end 및 expected baseline 계산이다. 현재 expected event에는 end·순수 advance·별도 TJ 이동이 보존되지 않는다. observer의 baseline 허용 비교를 exact slot 경계 증거로 취급하지 않는다. slot sideband를 추가한다면 기존 source key 대조 이후에만 native paintId/capture와 결합하고 비용을 청구해야 한다.
+
+독립 선 테스트는 먼저 source-bound native 기여 관측 helper만 다룬다. A 직전 실제 배경, A 직후 CA, B 직후 CAB를 같은 context에서 읽고, 같은 배경에 B만 재생한 CB를 비교한다. 요청한 각 픽셀에서 CAB가 CB와도 CA와도 달라야 두 글자의 기여가 남았다고 제한적으로 판단한다. 하나라도 같으면 전체 요청 집합을 거부한다. caller가 RGBA·verified를 제출하는 구조는 사용하지 않는다.
+
+이 helper 결과는 최종 등록 proof가 아니다. expected slot/cell 일치, 정확히 두 paint만 참여한 전체 이력, 최종 제3 paint 무효화는 bridge/reader의 별도 계약이다. context·capture 수명, 불변 state, 정수 pixel phase, 조기 예산 청구와 재생 자원 정리를 독립 거부 시험에 포함한다. 현재 제품에는 helper도 인접 글자 면제도 구현하지 않았다.
+
+기여 helper의 읽기는 요청 픽셀을 포함한 정수 ROI로 한정하되 native scratch는 전체 D 크기·원래 좌표 위상을 유지한다. 국소 source-over/solid text와 filter·shadow 없음만 지원한다. 전체 D scratch 할당은 peak에, 실제 ROI 읽기와 비교는 읽기·방문 예산에 포함한다. 처음에는 C0 ROI가 완전 불투명한 sRGB/unorm8 배경만 지원하고, identity/no-clip 상태에서 원위치 복원한 직후 RGBA를 다시 읽어 왕복 일치를 확인한다. 배경 왕복 손실을 앞 글자 기여로 오인하지 않는다. 이 helper와 별도로 source slot·셀 소유권·제3 paint 전체 이력의 통합 검증이 여전히 필요하다.
+
+source slot 보존 구현224bdda는 총괄 관련63개 검사를 통과했다. 슬롯·배열·state는 소유 복사 후 깊게 동결하며 기존 callback의 enumerable 형태를 유지한다. 아직 observer에 명시 복사하거나 reader 허용에 쓰지 않는다. trailing TJ는 다음 glyph가 같은 operator에 없으면 tjBefore로 남지 않고 이후 origin에 반영되므로 operator 사이 이동의 완전한 이력으로 취급하지 않는다.
