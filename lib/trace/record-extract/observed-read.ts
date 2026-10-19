@@ -933,12 +933,16 @@ export function createObservedRecordReader(
               const row = evidence.keys.get(
                 `${glyph.operatorOrder}/${glyph.glyphOrdinal}/${paint.callOrdinal}/text-${paint.kind}`,
               );
+              const composed =
+                !blank &&
+                row?.source.kind === "text-fill" &&
+                output.pixels.composedText(row.source.paintId) === true;
               if (
                 !row ||
-                (!row.verified && glyph.unicode.trim()) ||
+                (!row.verified && glyph.unicode.trim() && !composed) ||
                 row.clipLoss ||
                 row.occludedSameColor ||
-                row.disturbedAt !== null ||
+                (row.disturbedAt !== null && !composed) ||
                 row.boundaryContact
               )
                 return true;
@@ -950,12 +954,16 @@ export function createObservedRecordReader(
             const row = evidence.assessments.get(id);
             if (!row) reject();
             if (row.source.kind === "text-fill" || row.source.kind === "text-stroke") {
+              const composed =
+                !blank &&
+                row.source.kind === "text-fill" &&
+                output.pixels.composedText(row.source.paintId) === true;
               if (
                 blank ||
-                !row.verified ||
+                (!row.verified && !composed) ||
                 row.clipLoss ||
                 row.occludedSameColor ||
-                row.disturbedAt !== null ||
+                (row.disturbedAt !== null && !composed) ||
                 row.boundaryContact
               )
                 return true;
