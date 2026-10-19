@@ -276,7 +276,12 @@ test("undeclared large-array slot state fields are not copied or compared", () =
   const paints = pair();
   let reads = 0;
   const extra = Array(4096).fill(0);
-  Object.defineProperty(extra, 0, { get() { reads++; throw new Error("unknown array read"); } });
+  Object.defineProperty(extra, 0, {
+    get() {
+      reads++;
+      throw new Error("unknown array read");
+    },
+  });
   paints[0].sourceSlot.state.extra = extra;
   paints[1].sourceSlot.state.extra = [];
   assert.deepEqual(plan(paints), plan(pair()));
@@ -291,7 +296,10 @@ test("many unknown keys and unknown getters do not affect projection or its budg
       for (let i = 0; i < 10_000; i++) object[`unknown_${i}`] = i;
       Object.defineProperty(object, "unknownGetter", {
         enumerable: true,
-        get() { reads++; throw new Error("unknown getter read"); },
+        get() {
+          reads++;
+          throw new Error("unknown getter read");
+        },
       });
     }
   }
@@ -302,19 +310,24 @@ test("many unknown keys and unknown getters do not affect projection or its budg
 
 test("fixed-field projection never enumerates caller object keys", () => {
   let enumerations = 0;
-  const watch = (object) => new Proxy(object, {
-    ownKeys() { enumerations++; throw new Error("caller keys enumerated"); },
-    getOwnPropertyDescriptor(target, key) {
-      return Reflect.getOwnPropertyDescriptor(target, key);
-    },
-  });
-  const wrap = (paints) => paints.map((p) => {
-    p.source = watch(p.source);
-    p.sourceSlot.state = watch(p.sourceSlot.state);
-    p.sourceSlot.tjBefore = p.sourceSlot.tjBefore.map(watch);
-    p.sourceSlot = watch(p.sourceSlot);
-    return watch(p);
-  });
+  const watch = (object) =>
+    new Proxy(object, {
+      ownKeys() {
+        enumerations++;
+        throw new Error("caller keys enumerated");
+      },
+      getOwnPropertyDescriptor(target, key) {
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+  const wrap = (paints) =>
+    paints.map((p) => {
+      p.source = watch(p.source);
+      p.sourceSlot.state = watch(p.sourceSlot.state);
+      p.sourceSlot.tjBefore = p.sourceSlot.tjBefore.map(watch);
+      p.sourceSlot = watch(p.sourceSlot);
+      return watch(p);
+    });
   // Proxy is only an enumeration sentinel, not a renderer/source identity.
   assert.deepEqual(plan(wrap(pair())), plan(pair()));
   const withTJ = pair();
@@ -330,13 +343,19 @@ test("known field accessors reject without invoking their getters", () => {
     let reads = 0;
     const tj = { rawIndex: 0, value: 20, textDelta: -0.2 };
     const targets = {
-      signature: paints[0], paintId: paints[0].source,
-      origin: paints[0].sourceSlot, fontRef: paints[0].sourceSlot.state, value: tj,
+      signature: paints[0],
+      paintId: paints[0].source,
+      origin: paints[0].sourceSlot,
+      fontRef: paints[0].sourceSlot.state,
+      value: tj,
     };
     if (field === "value") paints[0].sourceSlot.tjBefore = [tj];
     Object.defineProperty(targets[field], field, {
       enumerable: true,
-      get() { reads++; throw new Error("known getter invoked"); },
+      get() {
+        reads++;
+        throw new Error("known getter invoked");
+      },
     });
     assert.throws(() => plan(paints));
     assert.equal(reads, 0);
@@ -354,13 +373,8 @@ test("closed pixel squares touching the exact slot edge retain both shared pixel
   // Pure manual planning geometry, not evidence of native contribution preservation.
   // A=[1,3], B=[3,5]; squares [2,3] and [3,4] both touch the shared edge x=3.
   // Pixel 9 remains private to A and pixel 12 remains private to B.
-  const paints = [
-    paint(41, 0, 1, 2, [9, 10, 11], [9]),
-    paint(7, 1, 3, 2, [10, 11, 12], [12]),
-  ];
+  const paints = [paint(41, 0, 1, 2, [9, 10, 11], [9]), paint(7, 1, 3, 2, [10, 11, 12], [12])];
   const result = plan(paints);
-  assert.deepEqual(result.pairs, [
-    { earlierPaintId: 41, laterPaintId: 7, pixels: [10, 11] },
-  ]);
+  assert.deepEqual(result.pairs, [{ earlierPaintId: 41, laterPaintId: 7, pixels: [10, 11] }]);
   assert.deepEqual(result.eligiblePaintIds, [41, 7]);
 });
