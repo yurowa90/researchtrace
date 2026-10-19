@@ -111,8 +111,7 @@ for (const mode of ["getter-expands-boxes", "getter-release-balance"]) {
         const contexts = new Map();
         const samples = [];
         let renders = 0,
-          result,
-          lastFrame;
+          result;
         const checks = [];
         const require = (condition, label) => {
           if (!condition) throw Error(label);
@@ -157,8 +156,6 @@ for (const mode of ["getter-expands-boxes", "getter-release-balance"]) {
             viewport.width += 0.5;
             viewport.height += 0.5;
           }
-          const width = Math.ceil(viewport.width),
-            height = Math.ceil(viewport.height);
           const refs = new Set();
           raw.fnArray.forEach((op, i) => {
             if (op === pdfjs.OPS.setFont) refs.add(raw.argsArray[i][0]);
@@ -197,7 +194,6 @@ for (const mode of ["getter-expands-boxes", "getter-release-balance"]) {
                         0,
                         0,
                       ]);
-                    lastFrame = Reflect.apply(nativeRead, context, [0, 0, width, height]).data;
                   }),
                 };
               },
