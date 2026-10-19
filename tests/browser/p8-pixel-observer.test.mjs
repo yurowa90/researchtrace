@@ -18,6 +18,23 @@ let external = 0;
 // pages and fail at the genuine removed API until their source-owner adapters
 // are migrated. No skip, manufactured evidence, or dummy error is used.
 const migrated = new Set([
+  "P8 native maxWidth args/return preserved while source evidence is withheld",
+  "P8 native exception rethrown unchanged and evidence withheld",
+  "P8 foreign this still drawn natively, evidence withheld",
+  "P8 drawing state identical to uninstrumented run",
+  "P8 source owner rejects grouped text while preserving its native call",
+  "P8 source abort cancels once, settles and restores native methods",
+  "P8 source owner refuses a second concurrently active page",
+  "P8 refuses unsupported_globalAlpha, native kept",
+  "P8 refuses unsupported_composite, native kept",
+  "P8 refuses unsupported_shadow, native kept",
+  "P8 refuses unsupported_filter, native kept",
+  "P8 refuses unsupported_gradient, native kept",
+  "P8 refuses unsupported_translucentColor, native kept",
+  "P8 refuses orderPreOperatorText, native kept",
+  "P8 refuses orderRegression, native kept",
+  "P8 refuses orderNonInteger, native kept",
+
   "P8 partial clip loss is observed and blocks verification",
   "P8 full clip: no change, all support lost",
   "P8 text on same-colour fill is occluded, not verified",
@@ -727,6 +744,389 @@ async function finiteAdditionalScenes() {
   }
   for (const value of Object.values(out)) delete value.final;
   return out;
+}
+
+// Source-owner tests use one real public decoded font/FontFace, explicit
+// synthetic OPS, actual native Canvas calls and RGBA-derived paint bounds.
+// There are no fake fonts, caller verified flags, or parser registrations.
+async function actualSourceOwnerScenes() {
+  const { createGlyphCandidateDocument } =
+    await import("/lib/trace/record-extract/glyph-ink-observer.ts");
+  const pdfjs = await import("/trace-pdfjs/6.3.289/pdf.mjs");
+  const assets = "/trace-pdfjs/6.3.289/";
+  pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+  const observer = createGlyphCandidateDocument(document);
+  const data = new Uint8Array(
+    await (
+      await fetch("/tests/fixtures/record-extract/pdf/synthetic-glyph-clamp.pdf")
+    ).arrayBuffer(),
+  );
+  const loading = pdfjs.getDocument({
+    data,
+    fontExtraProperties: true,
+    isEvalSupported: false,
+    verbosity: 0,
+    standardFontDataUrl: assets + "standard_fonts/",
+    cMapUrl: assets + "cmaps/",
+    cMapPacked: true,
+    wasmUrl: assets + "wasm/",
+  });
+  const native = CanvasRenderingContext2D.prototype.fillText;
+  let observedContexts = new Set(),
+    currentNative = [],
+    nativeError;
+  CanvasRenderingContext2D.prototype.fillText = function (...args) {
+    if (observedContexts.has(this)) currentNative.push({ context: this, args: [...args] });
+    try {
+      return Reflect.apply(native, this, args);
+    } catch (e) {
+      if (observedContexts.has(this)) nativeError = e;
+      throw e;
+    }
+  };
+  const report = {};
+  const eq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const state = (c) => {
+    const m = c.getTransform();
+    return [
+      c.font,
+      c.fillStyle,
+      c.strokeStyle,
+      c.lineWidth,
+      c.lineCap,
+      c.lineJoin,
+      c.miterLimit,
+      c.globalAlpha,
+      c.globalCompositeOperation,
+      c.textAlign,
+      c.textBaseline,
+      c.direction,
+      c.filter,
+      c.shadowBlur,
+      c.shadowColor,
+      m.a,
+      m.b,
+      m.c,
+      m.d,
+      m.e,
+      m.f,
+      ...c.getLineDash(),
+    ];
+  };
+  try {
+    const page = await (await loading.promise).getPage(1),
+      raw = await page.getOperatorList();
+    let ref, chosen;
+    for (let i = 0; i < raw.fnArray.length; i++) {
+      if (raw.fnArray[i] === pdfjs.OPS.setFont) ref = raw.argsArray[i][0];
+      if (raw.fnArray[i] === pdfjs.OPS.showText) {
+        chosen = raw.argsArray[i][0].find(
+          (g) =>
+            g && typeof g === "object" && g.unicode?.trim() && g.isInFont === true && g.width > 0,
+        );
+        if (chosen) break;
+      }
+    }
+    if (!ref || !chosen) throw Error("PUBLIC_SOURCE_GLYPH_MISSING");
+    await new Promise((done) => page.commonObjs.get(ref, done));
+    const font = page.commonObjs.get(ref),
+      glyph = {
+        unicode: chosen.unicode,
+        fontChar: chosen.fontChar,
+        width: chosen.width,
+        isSpace: false,
+        isInFont: true,
+        accent: null,
+      };
+    const viewport = { width: 160, height: 128, transform: [1, 0, 0, -1, 0, 128] };
+    const configure = (c, mode) => {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = "#ffffff";
+      c.fillRect(0, 0, 160, 128);
+      c.direction = "ltr";
+      c.font = `20px "${font.loadedName}"`;
+      c.textAlign = "left";
+      c.textBaseline = "alphabetic";
+      c.fillStyle = "#123456";
+      c.strokeStyle = "#654321";
+      c.lineWidth = 2.5;
+      c.setLineDash([2, 3]);
+      c.setTransform(1, 0, 0, 1, 20, 40);
+      if (mode === "globalAlpha") c.globalAlpha = 0.5;
+      if (mode === "composite") c.globalCompositeOperation = "multiply";
+      if (mode === "shadow") {
+        c.shadowColor = "#000000";
+        c.shadowBlur = 2;
+      }
+      if (mode === "filter") c.filter = "blur(1px)";
+      if (mode === "gradient") {
+        const g = c.createLinearGradient(0, 0, 10, 0);
+        g.addColorStop(0, "#000000");
+        g.addColorStop(1, "#ffffff");
+        c.fillStyle = g;
+      }
+      if (mode === "translucentColor") c.fillStyle = "rgba(0,0,0,.5)";
+    };
+    const fresh = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 160;
+      canvas.height = 128;
+      return canvas.getContext("2d", { willReadFrequently: true });
+    };
+    const rgba = (c) => new Uint8ClampedArray(c.getImageData(0, 0, 160, 128).data);
+    const run = async (mode) => {
+      const source = {
+        fnArray: [
+          pdfjs.OPS.beginText,
+          pdfjs.OPS.setFont,
+          pdfjs.OPS.setTextMatrix,
+          pdfjs.OPS.showText,
+        ],
+        argsArray: [null, [ref, 20], [[1, 0, 0, 1, 20, 88]], [[{ ...glyph }]]],
+      };
+      const controller = new AbortController(),
+        contexts = [],
+        canvases = [];
+      let actual,
+        expected,
+        paintBounds,
+        thrownAtCall = false,
+        sameException = false,
+        returnedUndefined = false,
+        statePreserved = false,
+        installed = false,
+        cancelCount = 0,
+        cancelReceiver = true,
+        settled = false,
+        nativeArgs,
+        drawReceiver,
+        hookBefore = 0,
+        hookAfter = 0,
+        sourceKey = false,
+        secondError = null,
+        releaseGate;
+      const gate =
+        mode === "single-active"
+          ? new Promise((resolve) => {
+              releaseGate = resolve;
+            })
+          : undefined;
+      currentNative = [];
+      nativeError = undefined;
+      observedContexts = new Set();
+      const input = {
+        operators: source,
+        viewport,
+        OPS: pdfjs.OPS,
+        signal: controller.signal,
+        resolveFont: (id) => (id === ref ? font : undefined),
+        nativeHooks: {
+          beforeNative(event) {
+            event.assertBoundFont();
+            hookBefore++;
+            sourceKey =
+              event.operatorOrder === 3 &&
+              event.glyphOrdinal === 0 &&
+              event.callOrdinal === 0 &&
+              event.glyph.fontRef === ref;
+          },
+          afterNative(event) {
+            event.assertBoundFont();
+            hookAfter++;
+          },
+        },
+        render({ canvas, context, operationsFilter }) {
+          contexts.push(context);
+          canvases.push(canvas);
+          const other = mode === "foreign" ? fresh() : undefined,
+            baseline = fresh();
+          if (other) {
+            contexts.push(other);
+            canvases.push(other.canvas);
+          }
+          observedContexts.add(context);
+          if (other) observedContexts.add(other);
+          const task = {
+            cancel() {
+              cancelCount++;
+              cancelReceiver &&= this === task;
+            },
+            promise: undefined,
+          };
+          task.promise = Promise.resolve().then(async () => {
+            configure(context, mode);
+            if (other) configure(other, mode);
+            configure(baseline, mode);
+            nativeArgs =
+              mode === "exception"
+                ? [Symbol("native-argument"), 0, 0]
+                : [
+                    mode === "group" ? glyph.fontChar + glyph.fontChar : glyph.fontChar,
+                    0,
+                    0,
+                    ...(mode === "maxWidth" ? [1] : []),
+                  ];
+            drawReceiver = other ?? context;
+            const beforeState = state(drawReceiver);
+            installed = Object.hasOwn(context, "fillText");
+            let filterError;
+            const draw = () => {
+              try {
+                returnedUndefined =
+                  Reflect.apply(context.fillText, drawReceiver, nativeArgs) === undefined;
+              } catch (error) {
+                thrownAtCall = true;
+                sameException = error === nativeError;
+              }
+            };
+            try {
+              if (mode === "pre-operator") draw();
+              const indices =
+                mode === "noninteger"
+                  ? [0, 1, 2, 3.5]
+                  : mode === "regression"
+                    ? [0, 1, 2, 3, 2]
+                    : [0, 1, 2, 3];
+              for (const i of indices) {
+                try {
+                  operationsFilter(i);
+                } catch (error) {
+                  filterError ??= error;
+                }
+                if (i === 3 || i === 3.5) {
+                  if (mode === "abort") controller.abort();
+                  if (mode !== "pre-operator") draw();
+                }
+              }
+              statePreserved = eq(beforeState, state(drawReceiver));
+              try {
+                Reflect.apply(native, baseline, nativeArgs);
+              } catch {
+                /* independent native exception control */
+              }
+              actual = rgba(drawReceiver);
+              expected = rgba(baseline);
+              let left = 160,
+                top = 128,
+                right = -1,
+                bottom = -1;
+              for (let p = 0; p < 160 * 128; p++)
+                if (
+                  actual[4 * p] !== 255 ||
+                  actual[4 * p + 1] !== 255 ||
+                  actual[4 * p + 2] !== 255
+                ) {
+                  left = Math.min(left, p % 160);
+                  right = Math.max(right, p % 160);
+                  top = Math.min(top, Math.floor(p / 160));
+                  bottom = Math.max(bottom, Math.floor(p / 160));
+                }
+              paintBounds =
+                right < left
+                  ? null
+                  : [left / 160, top / 128, (right + 1 - left) / 160, (bottom + 1 - top) / 128];
+              if (gate) await gate;
+              if (filterError) throw filterError;
+            } finally {
+              settled = true;
+              baseline.canvas.width = baseline.canvas.height = 0;
+            }
+          });
+          return task;
+        },
+        getTextPaints() {
+          return [{ order: 3, visible: paintBounds !== null, bbox: paintBounds }];
+        },
+      };
+      let output, error;
+      const pending = observer.observeCandidatePage(input);
+      if (mode === "single-active") {
+        await Promise.resolve();
+        try {
+          await observer.observeCandidatePage(input);
+        } catch (e) {
+          secondError = e.message;
+        }
+        releaseGate();
+      }
+      try {
+        output = await pending;
+      } catch (e) {
+        error = e.message;
+      }
+      const nativeExact =
+        currentNative.length === 1 &&
+        currentNative[0].context === drawReceiver &&
+        eq(currentNative[0].args, nativeArgs);
+      let sourceGuard = false;
+      if (output) {
+        output.assertSourceFonts();
+        sourceGuard = true;
+      }
+      const restored = contexts.every((c) =>
+        ["fillText", "strokeText", "clip"].every((k) => !Object.hasOwn(c, k)),
+      );
+      const released = canvases
+        .filter((c) => c === canvases[0])
+        .every((c) => c.width === 0 && c.height === 0);
+      if (mode === "foreign") for (const c of canvases.slice(1)) c.width = c.height = 0;
+      return {
+        ok: !!output,
+        error,
+        native: !!actual && eq(actual, expected),
+        nativeCount: currentNative.length,
+        nativeExact,
+        returnedUndefined,
+        thrownAtCall,
+        sameException,
+        statePreserved,
+        installed,
+        cancelCount,
+        cancelReceiver,
+        settled,
+        restored,
+        released,
+        hookBefore,
+        hookAfter,
+        sourceKey,
+        sourceGuard,
+        candidateCount: output?.glyphCandidates.length ?? 0,
+        candidateKey:
+          output?.glyphCandidates.map((g) => [
+            g.operatorOrder,
+            g.glyphOrdinal,
+            g.fontRef,
+            g.unicode,
+          ]) ?? [],
+        secondError,
+      };
+    };
+    // Positive must establish actual font/source/native prerequisites first.
+    report.normal = await run("normal");
+    for (const mode of [
+      "maxWidth",
+      "exception",
+      "foreign",
+      "globalAlpha",
+      "composite",
+      "shadow",
+      "filter",
+      "gradient",
+      "translucentColor",
+      "pre-operator",
+      "regression",
+      "noninteger",
+      "group",
+      "abort",
+      "single-active",
+    ])
+      report[mode] = await run(mode);
+    return report;
+  } finally {
+    CanvasRenderingContext2D.prototype.fillText = native;
+    observer.dispose();
+    await loading.destroy();
+  }
 }
 
 async function inPage() {
@@ -1555,6 +1955,7 @@ before(async () => {
     ...(await page.evaluate(finiteSupportMatrix)),
     ...(await page.evaluate(finiteAdditionalScenes)),
   };
+  r.sourceOwner = await page.evaluate(actualSourceOwnerScenes);
   await page.close();
   await writeFile(resolve(root, "work/p8-review/pixel-observer-pretest.json"), JSON.stringify(r));
 });
@@ -1594,27 +1995,52 @@ test("P8 alpha-1 native edge pixel is inside observed support", () => {
   assert.equal(r.alphaOne.inSupport, true);
   assert.equal(r.alphaOne.paint.changedInSupport, true);
 });
-test("P8 native args/return preserved; wrappers own during install, removed after", () => {
-  assert.deepEqual(r.maxWidth, {
-    ok: true,
-    native: true,
-    returnedUndefined: true,
-    installed: 12,
-    own: 0,
-  });
+const sourceError = "PDF_GLYPH_INK_NOT_VERIFIED";
+const sourcePrerequisite = () => {
+  const c = r.sourceOwner.normal;
+  assert.equal(c.ok, true, c.error);
+  assert.equal(c.nativeCount, 1);
+  assert.equal(c.nativeExact, true);
+  assert.equal(c.native, true);
+  assert.equal(c.hookBefore, 1);
+  assert.equal(c.hookAfter, 1);
+  assert.equal(c.sourceKey, true);
+  assert.equal(c.sourceGuard, true);
+  assert.equal(c.candidateCount, 1);
+  assert.equal(c.candidateKey.length, 1);
+  assert.deepEqual(c.candidateKey[0].slice(0, 2), [3, 0]);
+};
+const sourceRejected = (mode) => {
+  sourcePrerequisite();
+  const c = r.sourceOwner[mode];
+  assert.equal(c.ok, false);
+  assert.equal(c.error, sourceError);
+  assert.equal(c.nativeCount, 1);
+  assert.equal(c.nativeExact, true);
+  assert.equal(c.native, true);
+  assert.equal(c.restored, true);
+  assert.equal(c.released, true);
+  assert.equal(c.settled, true);
+  return c;
+};
+test("P8 native maxWidth args/return preserved while source evidence is withheld", () => {
+  const c = sourceRejected("maxWidth");
+  assert.equal(c.returnedUndefined, true);
+  assert.equal(c.installed, true);
 });
 test("P8 native exception rethrown unchanged and evidence withheld", () => {
-  assert.equal(r.exception.sameError, true);
-  refused(r.exception);
-  nativeKept(r.exception);
+  const c = sourceRejected("exception");
+  assert.equal(c.thrownAtCall, true);
+  assert.equal(c.sameException, true);
 });
 test("P8 foreign this still drawn natively, evidence withheld", () => {
-  assert.equal(r.foreignThis.otherNative, true);
-  refused(r.foreignThis);
-  assert.equal(r.foreignThis.own, 0);
+  sourceRejected("foreign");
 });
 test("P8 drawing state identical to uninstrumented run", () => {
-  assert.deepEqual(r.state, { ok: true, native: true, props: true, own: 0 });
+  sourcePrerequisite();
+  assert.equal(r.sourceOwner.normal.statePreserved, true);
+  assert.equal(r.sourceOwner.normal.restored, true);
+  assert.equal(r.sourceOwner.normal.released, true);
 });
 test("P8 partial clip loss is observed and blocks verification", () => {
   assert.equal(r.clipPartial.ok, true);
@@ -1674,17 +2100,25 @@ for (const name of ["tamperOutside", "tamperInside", "tamperWrapper"])
     refused(r[name], name === "tamperWrapper" ? ERROR : "PDF_PIXEL_PROVENANCE_NOT_VERIFIED");
     assert.equal(r[name].own, 0);
   });
-test("P8 grouped text call is observed but never per-glyph verified", () => {
-  assert.equal(r.group.ok, true);
-  assert.equal(r.group.paint.grouped, true);
-  assert.equal(r.group.paint.codePoints, 2);
-  assert.equal(r.group.paint.verified, false);
+test("P8 source owner rejects grouped text while preserving its native call", () => {
+  sourceRejected("group");
 });
-test("P8 abort keeps native drawing, withholds evidence, releases resources", () => {
-  assert.deepEqual(r.abort, { ok: false, message: ERROR, native: true, own: 0, retained: 0 });
+test("P8 source abort cancels once, settles and restores native methods", () => {
+  const c = sourceRejected("abort");
+  assert.equal(c.cancelCount, 1);
+  assert.equal(c.cancelReceiver, true);
 });
-test("P8 observer is single-use", () =>
-  assert.deepEqual(r.reuse, { second: false, finishAfterAbort: false, own: 0, retained: 0 }));
+test("P8 source owner refuses a second concurrently active page", () => {
+  sourcePrerequisite();
+  const c = r.sourceOwner["single-active"];
+  assert.equal(c.ok, true, c.error);
+  assert.equal(c.secondError, sourceError);
+  assert.equal(c.nativeCount, 1);
+  assert.equal(c.nativeExact, true);
+  assert.equal(c.sourceGuard, true);
+  assert.equal(c.restored, true);
+  assert.equal(c.released, true);
+});
 test("P8 capture tokens and support results are branded, frozen and revocable", () => {
   assert.equal(r.captureLifetime.frozen, true);
   assert.ok(r.captureLifetime.retainedBefore > 0);
@@ -1699,21 +2133,23 @@ for (const name of ["paints", "readBytes", "roiPixels", "deadline", "checkpoints
   });
 for (const name of ["raise", "negative", "fraction", "unknown", "nonObject"])
   test(`P8 invalid limits ${name} refused`, () => assert.equal(r["badLimits_" + name], ERROR));
-for (const name of [
-  "translucentBase",
-  "unsupported_globalAlpha",
-  "unsupported_composite",
-  "unsupported_shadow",
-  "unsupported_filter",
-  "unsupported_gradient",
-  "unsupported_translucentColor",
-  "orderPreOperatorText",
-  "orderRegression",
-  "orderNonInteger",
+test("P8 refuses translucentBase, native kept", () => {
+  refused(r.translucentBase);
+  assert.equal(r.translucentBase.own, 0);
+});
+for (const [name, mode] of [
+  ["unsupported_globalAlpha", "globalAlpha"],
+  ["unsupported_composite", "composite"],
+  ["unsupported_shadow", "shadow"],
+  ["unsupported_filter", "filter"],
+  ["unsupported_gradient", "gradient"],
+  ["unsupported_translucentColor", "translucentColor"],
+  ["orderPreOperatorText", "pre-operator"],
+  ["orderRegression", "regression"],
+  ["orderNonInteger", "noninteger"],
 ])
   test(`P8 refuses ${name}, native kept`, () => {
-    refused(r[name]);
-    assert.equal(r[name].own, 0);
+    sourceRejected(mode);
   });
 test("P8 corner diagonal marker admitted by observed pixels; source order and cell box", () => {
   const m = r.markerCorner;
