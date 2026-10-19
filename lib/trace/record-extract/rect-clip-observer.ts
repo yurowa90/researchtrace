@@ -209,6 +209,54 @@ function bindStateArgument(value: unknown, depth = 0): (current: unknown) => voi
   };
 }
 
+// GState D has one extra structural level compared with scalar GState values.
+// Bind its fixed schema explicitly rather than relaxing generic nesting limits.
+function bindGStateArgument(value: unknown): (current: unknown) => void {
+  if (
+    !Array.isArray(value) ||
+    value.length !== 1 ||
+    !Array.isArray(value[0]) ||
+    value[0].length > 32
+  )
+    reject();
+  const rows = value[0],
+    length = rows.length;
+  const bindings: ((current: unknown) => void)[] = [];
+  for (let i = 0; i < length; i++) {
+    const pair = rows[i];
+    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") reject();
+    const key = pair[0];
+    if (key.length > 200) reject();
+    let bindValue: (current: unknown) => void;
+    if (key === "D") {
+      const dashArgs = pair[1];
+      if (!Array.isArray(dashArgs) || dashArgs.length !== 2) reject();
+      const dash = dashArgs[0];
+      if (!Array.isArray(dash) && (!ArrayBuffer.isView(dash) || dash instanceof DataView)) reject();
+      const entries = dash as ArrayLike<unknown>;
+      if (!Number.isInteger(entries.length) || entries.length < 0 || entries.length > 32) reject();
+      for (let j = 0; j < entries.length; j++) if (finite(entries[j]) < 0) reject();
+      finite(dashArgs[1]);
+      const bindDash = bindStateArgument(dash),
+        bindOffset = bindStateArgument(dashArgs[1]);
+      bindValue = (current) => {
+        if (current !== dashArgs || dashArgs.length !== 2) reject();
+        bindDash(dashArgs[0]);
+        bindOffset(dashArgs[1]);
+      };
+    } else bindValue = bindStateArgument(pair[1], 3);
+    bindings.push((current) => {
+      if (current !== pair || pair.length !== 2 || pair[0] !== key) reject();
+      bindValue(pair[1]);
+    });
+  }
+  return (current) => {
+    if (current !== value || value.length !== 1 || value[0] !== rows || rows.length !== length)
+      reject();
+    for (let i = 0; i < length; i++) bindings[i](rows[i]);
+  };
+}
+
 /** Owns all clip-related descriptors. The caller must restore after render settles. */
 export function createRectClipObserver(input: {
   supportedGeometry?: "source-paths";
@@ -343,7 +391,10 @@ export function createRectClipObserver(input: {
         ) ||
         clips.has(index)
       )
-        stateBindings.set(index, bindStateArgument(args));
+        stateBindings.set(
+          index,
+          penPolicy && is(index, "setGState") ? bindGStateArgument(args) : bindStateArgument(args),
+        );
     }
     if (is(index, "save")) {
       if (sourceStack.length >= 64) reject();
