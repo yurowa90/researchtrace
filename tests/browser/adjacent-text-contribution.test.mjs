@@ -37,6 +37,7 @@ after(async () => {
 
 const cases = [
   "preserved",
+  "preserved-source-alpha-one",
   "earlier-rounded-away",
   "later-no-contribution",
   "opaque-earlier",
@@ -100,6 +101,11 @@ for (const kind of cases) {
           x: sameOrigin ? 4.25 : 14.25,
           alpha: lossA ? 254 / 255 : lossB ? 0.5 : opaqueB ? 1 : 0.375,
         };
+        const sourceAlphaOne = kind === "preserved-source-alpha-one";
+        if (sourceAlphaOne) {
+          a.alpha = 1;
+          b.alpha = 1;
+        }
         const state = (context, spec) => {
           context.setTransform(1, 0, 0, 1, 0, 0);
           context.font = "28px monospace";
@@ -144,7 +150,8 @@ for (const kind of cases) {
         const candidates = [];
         let privateA = 0,
           privateB = 0,
-          shared = 0;
+          shared = 0,
+          sharedOpaque = 0;
         for (let pixel = 0; pixel < width * height; pixel++) {
           const aa = alphaA[4 * pixel + 3],
             ab = alphaB[4 * pixel + 3];
@@ -152,22 +159,26 @@ for (const kind of cases) {
           if (ab && !aa) privateB++;
           if (!aa || !ab) continue;
           shared++;
+          if (aa === 255 || ab === 255) sharedOpaque++;
           const keepA = !equal(cab, cb, pixel),
             keepB = !equal(cab, ca, pixel);
-          const eligible = lossA
-            ? aa > 0 && aa < 255 && ab > 0 && ab < 255 && !keepA && keepB
-            : lossB
-              ? aa > 0 && aa < 255 && ab > 0 && ab < 255 && keepA && !keepB
-              : opaqueA
-                ? aa === 255
-                : opaqueB
-                  ? ab === 255
-                  : aa >= 16 && aa < 255 && ab >= 16 && ab < 255 && keepA && keepB;
+          const eligible = sourceAlphaOne
+            ? aa > 0 && aa < 255 && ab > 0 && ab < 255 && keepA && keepB
+            : lossA
+              ? aa > 0 && aa < 255 && ab > 0 && ab < 255 && !keepA && keepB
+              : lossB
+                ? aa > 0 && aa < 255 && ab > 0 && ab < 255 && keepA && !keepB
+                : opaqueA
+                  ? aa === 255
+                  : opaqueB
+                    ? ab === 255
+                    : aa >= 16 && aa < 255 && ab >= 16 && ab < 255 && keepA && keepB;
           if (eligible) candidates.push(pixel);
         }
         const pixels = candidates.slice(0, 3);
         const native = {
           ...(lossB ? { laterColorBinding } : {}),
+          ...(sourceAlphaOne ? { sourceAlpha: [a.alpha, b.alpha], sharedOpaque } : {}),
           candidates: candidates.length,
           shared,
           privateA,
@@ -290,12 +301,23 @@ for (const kind of cases) {
           assert.ok(value.native.privateA > 0 && value.native.privateB > 0);
         }
       }
+      if (kind === "preserved-source-alpha-one") {
+        assert.deepEqual(value.native.sourceAlpha, [1, 1]);
+        assert.ok(
+          value.native.sharedOpaque > 0,
+          "native shared core must include opaque pixels outside the requested AA subset",
+        );
+      }
       assert.equal(
         value.available,
         true,
         "RED: page-support.beginContributionProbe is not implemented",
       );
-      if (kind === "preserved" || kind === "duplicate-finish") {
+      if (
+        kind === "preserved" ||
+        kind === "preserved-source-alpha-one" ||
+        kind === "duplicate-finish"
+      ) {
         assert.equal(value.result?.preserved, true);
         assert.equal(value.result.pixelCount, value.native.samples.length);
         assert.equal(value.frozen, true);
@@ -303,7 +325,8 @@ for (const kind of cases) {
           assert.ok(Number.isSafeInteger(value.result.stats[name]) && value.result.stats[name] > 0);
         }
       }
-      if (kind === "preserved") assert.equal(value.error, undefined);
+      if (kind === "preserved" || kind === "preserved-source-alpha-one")
+        assert.equal(value.error, undefined);
       else if (kind.endsWith("-cap")) {
         assert.equal(value.error, LIMIT);
         assert.deepEqual(
