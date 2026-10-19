@@ -216,16 +216,31 @@ export function evaluatePixelProvenance(input: Input) {
     verified:
       isText(event.source.kind) &&
       event.support.length > 0 &&
-      event.support.length === event.clipped.length,
+      event.support.length === event.clipped.length &&
+      event.clipped.some((pixel) => changed(event.before, event.after, pixel)),
     clipLoss: event.support.length - event.clipped.length,
     occludedSameColor: 0,
     disturbedAt: null as number | null,
     boundaryContact: event.boundaryContact,
     outsidePage: event.outsidePage,
   }));
+  const earlierTextSupport = events.some((event) => event.source.kind === "geometry-fill")
+    ? new Uint8Array(Math.ceil(count / 8))
+    : undefined;
   for (let index = 0; index < events.length; index++) {
     const event = events[index],
       assessment = assessments[index];
+    let intersectsEarlierText = false;
+    if (event.source.kind === "geometry-fill")
+      for (const pixel of event.support) {
+        if (++originVisits > MAX_ORIGIN_VISITS) limited();
+        if (earlierTextSupport![pixel >>> 3] & (1 << (pixel & 7))) intersectsEarlierText = true;
+      }
+    const noop =
+      event.source.kind === "geometry-fill" &&
+      event.support.length === event.clipped.length &&
+      !intersectsEarlierText &&
+      !event.before.some((byte, offset) => byte !== event.after[offset]);
     const overwrite = new Set(event.overwrite),
       cleared = new Set(event.cleared);
     for (const pixel of event.clipped) {
@@ -259,7 +274,7 @@ export function evaluatePixelProvenance(input: Input) {
         origins.delete(pixel);
         current = undefined;
       }
-      if (!cleared.has(pixel)) {
+      if (!cleared.has(pixel) && !noop) {
         if (!current) {
           current = new Set();
           origins.set(pixel, current);
@@ -268,6 +283,11 @@ export function evaluatePixelProvenance(input: Input) {
         current.add(index);
       }
     }
+    if (earlierTextSupport && isText(event.source.kind))
+      for (const pixel of event.support) {
+        if (++originVisits > MAX_ORIGIN_VISITS) limited();
+        earlierTextSupport[pixel >>> 3] |= 1 << (pixel & 7);
+      }
   }
   const paints = Object.freeze(assessments.map((row) => Object.freeze({ ...row })));
   return Object.freeze({

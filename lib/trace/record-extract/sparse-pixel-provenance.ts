@@ -158,6 +158,7 @@ export function createSparsePixelProvenance(input: {
   const latest = new Map<number, number>(),
     origins = new Map<number, Set<number>>();
   const assessments: Assessment[] = [];
+  let earlierTextSupport: Uint8Array | undefined;
   // Explicit working-buffer units; JS engine/Map allocator overhead and RSS are not measured.
   const reserve = (bytes: number) => {
     if (bytes > limits.peakBytes - resident) throw new Error(LIMIT);
@@ -180,6 +181,7 @@ export function createSparsePixelProvenance(input: {
   const revoke = () => {
     latest.clear();
     origins.clear();
+    earlierTextSupport = undefined;
     assessments.length = 0;
     currentOriginMemberships = 0;
     resident = 0;
@@ -194,6 +196,13 @@ export function createSparsePixelProvenance(input: {
     return reject();
   };
   reserve(manifest.length * 64 + 4);
+  // Irreversible actual support history, independent of current origin lifetime.
+  // No geometry fill means this additional history is unnecessary.
+  if (manifest.some((row) => row.kind === "geometry-fill")) {
+    const bytes = Math.ceil(count / 8);
+    reserve(bytes);
+    earlierTextSupport = new Uint8Array(bytes);
+  }
   const list = (data: readonly number[] | undefined): number[] => {
     if (data === undefined) return [];
     if (!Array.isArray(data)) reject();
@@ -280,15 +289,38 @@ export function createSparsePixelProvenance(input: {
           overwriteSet = new Set(overwrite),
           clearedSet = new Set(cleared);
         reserve((clipped.length + overwrite.length + cleared.length) * 8);
+        let unchanged = true;
         for (const [p, [before, after]] of tileBytes)
-          if (before !== after && !clippedSet.has(p)) reject();
+          if (before !== after) {
+            unchanged = false;
+            if (!clippedSet.has(p)) reject();
+          }
+        let intersectsEarlierText = false;
+        if (joinedSource.kind === "geometry-fill")
+          for (const pixel of support) {
+            charge("originVisits", 1);
+            if (earlierTextSupport![pixel >>> 3] & (1 << (pixel & 7))) intersectsEarlierText = true;
+          }
+        const noop =
+          joinedSource.kind === "geometry-fill" &&
+          unchanged &&
+          support.length === clipped.length &&
+          !intersectsEarlierText;
+        let contributes = false;
+        for (const pixel of clipped) {
+          const bytes = tileBytes.get(pixel)!;
+          if (bytes[0] !== bytes[1]) contributes = true;
+        }
         for (const p of overwrite) if (Math.floor(tileBytes.get(p)![1] / 2 ** 24) !== 255) reject();
         for (const p of cleared) if (Math.floor(tileBytes.get(p)![1] / 2 ** 24) !== 0) reject();
         const row: Assessment = {
           source: manifest[cursor],
           paintId: manifest[cursor].paintId,
           verified:
-            text(manifest[cursor].kind) && support.length > 0 && support.length === clipped.length,
+            text(manifest[cursor].kind) &&
+            contributes &&
+            support.length > 0 &&
+            support.length === clipped.length,
           clipLoss: support.length - clipped.length,
           occludedSameColor: 0,
           disturbedAt: null,
@@ -333,7 +365,7 @@ export function createSparsePixelProvenance(input: {
             origins.delete(pixel);
             current = undefined;
           }
-          if (!clearedSet.has(pixel)) {
+          if (!clearedSet.has(pixel) && !noop) {
             if (!current) {
               reserve(24);
               permanent += 24;
@@ -361,7 +393,12 @@ export function createSparsePixelProvenance(input: {
             latest.set(pixel, after);
           }
         }
-        // Only owned latest bytes/origins/assessment survive a push, no tile/frame buffers.
+        if (earlierTextSupport && text(joinedSource.kind))
+          for (const pixel of support) {
+            charge("originVisits", 1);
+            earlierTextSupport[pixel >>> 3] |= 1 << (pixel & 7);
+          }
+        // Only owned latest bytes/origins/support history/assessment survive a push; no frames.
         resident = startResident + permanent;
         cursor++;
       } catch (error) {

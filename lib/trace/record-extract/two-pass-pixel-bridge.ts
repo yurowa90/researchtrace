@@ -291,6 +291,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       const regionBudget =
         suppliedRegionBudget === undefined ? defaultRegionBudget : suppliedRegionBudget;
       let support: SupportResult | undefined, sparse: Sparse | undefined;
+      let textSupport: Uint8Array | undefined, earlierTextSupport: Uint8Array | undefined;
       let firstFrame: Uint8ClampedArray | undefined;
       let reads = 0,
         resident = 0,
@@ -395,9 +396,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           paintId: number;
           changedPixels: number;
           intersectsTextSupport: boolean;
+          intersectsEarlierTextSupport: boolean;
         }[] = [];
-        let textSupport: Uint8Array | undefined,
-          effectVisits = 0;
+        let effectVisits = 0;
         const visitEffect = () => {
           if (++effectVisits > 8_000_000) throw new Error(LIMIT);
         };
@@ -691,9 +692,12 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               }
               const ink = support!.paints[paintAt];
               let changedPixels = 0,
-                intersectsTextSupport = false;
+                intersectsTextSupport = false,
+                intersectsEarlierTextSupport = false;
               for (const pixel of ink.support) {
                 visitEffect();
+                if (earlierTextSupport![pixel >>> 3] & (1 << (pixel & 7)))
+                  intersectsEarlierTextSupport = true;
                 if (textSupport![pixel >>> 3] & (1 << (pixel & 7))) intersectsTextSupport = true;
               }
               for (const tile of pending.tiles)
@@ -711,6 +715,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 paintId: pending.paint.source.paintId,
                 changedPixels,
                 intersectsTextSupport,
+                intersectsEarlierTextSupport,
               });
               sparse!.push({
                 source: pending.paint.source,
@@ -722,6 +727,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 outsidePage: "unknown",
                 tiles: pending.tiles,
               });
+              if (pending.paint.glyph)
+                for (const pixel of ink.support) {
+                  visitEffect();
+                  earlierTextSupport![pixel >>> 3] |= 1 << (pixel & 7);
+                }
               release(pending.borrowed);
             }
             pending = undefined;
@@ -1012,7 +1022,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         });
         const textBitBytes = Math.ceil((width * height) / 8);
         reserve(textBitBytes + paints.length * 32);
+        // One additional owned temporal-sideband scalar per effect row.
+        reserve(paints.length * 8);
         textSupport = new Uint8Array(textBitBytes);
+        reserve(textBitBytes);
+        earlierTextSupport = new Uint8Array(textBitBytes);
         for (const paint of paints)
           if (paint.glyph)
             for (const pixel of support.paints[paint.source.paintId].support) {
@@ -1044,7 +1058,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           }
         }
         textSupport = undefined;
-        release(textBitBytes);
+        earlierTextSupport = undefined;
+        release(textBitBytes * 2);
         check();
         if (
           !equal(first.output, verification.output) ||
@@ -1074,9 +1089,10 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         )
           reject();
         reserve(effects.length * 32);
+        reserve(effects.length * 8);
         const paintEffects = owned(effects);
         effects.length = 0;
-        release(paints.length * 32);
+        release(paints.length * 40);
         const flagBytes = paints.length + 32;
         compositionRetained = reservePixelRegionRetained(regionBudget, flagBytes);
         reserve(flagBytes);
@@ -1511,6 +1527,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
         return reject();
       } finally {
+        textSupport = undefined;
+        earlierTextSupport = undefined;
         let cleanupFailed = false;
         if (imageAuthority) {
           try {

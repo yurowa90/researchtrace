@@ -1115,10 +1115,10 @@ export function createObservedRecordReader(
             )
               continue;
             if (
-              !blank &&
               row.source.kind === "geometry-fill" &&
               effect?.changedPixels === 0 &&
-              !effect.intersectsTextSupport
+              effect.intersectsEarlierTextSupport === false &&
+              row.clipLoss === 0
             )
               continue;
             return true;
