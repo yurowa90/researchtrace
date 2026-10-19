@@ -268,6 +268,10 @@ export function createPixelRegionIndex(input: {
     b.retainedBytes += bytes;
     b.releases.add(release);
     return Object.freeze({
+      get stats() {
+        guard();
+        return Object.freeze({ retainedBytes: retained });
+      },
       visit(
         rect: readonly number[],
         channel: "support" | "clipped",

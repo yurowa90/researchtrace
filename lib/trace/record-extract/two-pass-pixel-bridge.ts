@@ -18,6 +18,13 @@ import {
   observePageSupport,
   type PageCapturedPaint,
 } from "./page-support";
+import {
+  createPixelRegionBudget,
+  createPixelRegionIndex,
+  disposePixelRegionBudget,
+  getPixelRegionStats,
+  type PixelRegionBudget,
+} from "./pixel-region-index";
 import { createSparsePixelProvenance } from "./sparse-pixel-provenance";
 
 /** Internal two-pass adapter. Its numeric result is not a registered parser proof.
@@ -29,6 +36,7 @@ type PageInput = Omit<
   Parameters<GlyphCandidateDocument["observeCandidatePage"]>[0],
   "imageAuthority"
 > & {
+  regionBudget?: PixelRegionBudget;
   supportedImages?: "bitmap-xobject";
   resolveImage?(id: string): unknown;
 };
@@ -116,7 +124,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
   const observer = createGlyphCandidateDocument(ownerDocument);
   let disposed = false,
     active = false;
-  const sessions = new Set<{ live: boolean }>();
+  const defaultRegionBudget = createPixelRegionBudget();
+  type Session = { live: boolean; revoke(): void };
+  const sessions = new Set<Session>();
   return {
     async observePage(input: PageInput) {
       if (disposed || active || !input || input.nativeHooks !== undefined) reject();
@@ -143,7 +153,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let imageAuthority: ImageSourceAuthority | undefined;
       let actualImageReads = 0;
       const leases: CaptureLease[] = [];
-      let resultSession: { live: boolean } | undefined;
+      let resultSession: Session | undefined;
+      let region: ReturnType<typeof createPixelRegionIndex> | undefined;
+      const suppliedRegionBudget = input.regionBudget;
+      const regionBudget =
+        suppliedRegionBudget === undefined ? defaultRegionBudget : suppliedRegionBudget;
       let support: SupportResult | undefined, sparse: Sparse | undefined;
       let firstFrame: Uint8ClampedArray | undefined;
       let reads = 0,
@@ -169,6 +183,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       active = true;
       try {
         check();
+        const priorRegionRetained = getPixelRegionStats(regionBudget).retainedBytes;
+        reserve(priorRegionRetained);
         const operators = owned(input.operators),
           OPS = owned(input.OPS);
         const viewport = owned({
@@ -618,11 +634,17 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 top = Math.min(top, y);
                 bottom = Math.max(bottom, y);
               }
+              // Intersect observed pixel squares with the physical viewport.
+              // A partial last pixel remains one observed raster pixel, not a
+              // separately authenticated subpixel sample.
+              const x1 = Math.min(viewport.width, right + 1);
+              const y1 = Math.min(viewport.height, bottom + 1);
+              if (x1 <= left || y1 <= top) reject();
               bbox = [
-                left / width,
-                top / height,
-                (right - left + 1) / width,
-                (bottom - top + 1) / height,
+                left / viewport.width,
+                top / viewport.height,
+                (x1 - left) / viewport.width,
+                (y1 - top) / viewport.height,
               ];
             }
             return { kind: paint.kind, callOrdinal: paint.callOrdinal, bbox };
@@ -636,11 +658,66 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             paints: actualPaints,
           };
         });
-        const session = { live: true };
+        // Do not infer this join from array position alone: all three source
+        // identities must agree before retaining any spatial result.
+        if (assessments.length !== paints.length || support.paints.length !== paints.length)
+          reject();
+        const regionPaints = paints.map((paint, index) => {
+          const assessment = assessments[index],
+            ink = support!.paints[index];
+          if (
+            paint.source.paintId !== index ||
+            ink.id !== paint.source.paintId ||
+            assessment.paintId !== paint.source.paintId ||
+            assessment.source.paintId !== paint.source.paintId ||
+            assessment.source.operatorOrder !== paint.source.operatorOrder ||
+            assessment.source.callOrdinal !== paint.source.callOrdinal ||
+            assessment.source.glyphOrdinal !== paint.source.glyphOrdinal ||
+            assessment.source.kind !== paint.source.kind
+          )
+            reject();
+          return { paintId: paint.source.paintId, support: ink.support, clipped: ink.clipped };
+        });
+        const nowRetained = getPixelRegionStats(regionBudget).retainedBytes;
+        if (nowRetained > priorRegionRetained) reserve(nowRetained - priorRegionRetained);
+        else release(priorRegionRetained - nowRetained);
+        // Input number arrays already belong to resident support buffers. Only
+        // extra staging + owned metadata and worst-case run storage are new to
+        // this bridge's peak. The shared calculator also checks its own peak.
+        let regionExtra = paints.length * 64;
+        for (const paint of regionPaints)
+          regionExtra += (paint.support.length + paint.clipped.length) * 12;
+        reserve(regionExtra);
+        region = createPixelRegionIndex({
+          width,
+          height,
+          paints: regionPaints,
+          budget: regionBudget,
+        });
+        const pageRegion = region;
+        release(regionExtra - pageRegion.stats.retainedBytes);
+        const session: Session = {
+          live: true,
+          revoke() {
+            session.live = false;
+            pageRegion.dispose();
+            sessions.delete(session);
+            signal.removeEventListener("abort", session.revoke);
+          },
+        };
         resultSession = session;
         sessions.add(session);
+        signal.addEventListener("abort", session.revoke, { once: true });
         const checked = () => {
-          if (disposed || !session.live || signal.aborted) reject();
+          try {
+            if (disposed || !session.live || signal.aborted) reject();
+            // Per-index stats checks shared budget lifetime without spending a
+            // query. Administrative budget counters alone cannot authorize use.
+            return pageRegion.stats;
+          } catch (error) {
+            session.revoke();
+            throw error;
+          }
         };
         check();
         const paintCount = paints.length;
@@ -648,6 +725,55 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           actualGlyphs = owned(glyphs);
         reserve(JSON.stringify({ assessments, layoutItems, actualGlyphs }).length * 2);
         const pixels = Object.freeze({
+          visit(
+            rect: readonly number[],
+            channel: "support" | "clipped",
+            callback: (paintId: number) => unknown,
+          ): void {
+            try {
+              checked();
+              if (!Array.isArray(rect) || rect.length !== 4) reject();
+              const x = rect[0];
+              checked();
+              const y = rect[1];
+              checked();
+              const w = rect[2];
+              checked();
+              const h = rect[3];
+              checked();
+              if (
+                ![x, y, w, h].every(Number.isFinite) ||
+                x < 0 ||
+                y < 0 ||
+                w <= 0 ||
+                h <= 0 ||
+                !(x + w > x) ||
+                !(y + h > y) ||
+                x + w > 1 ||
+                y + h > 1 ||
+                typeof callback !== "function"
+              )
+                reject();
+              pageRegion.visit(
+                [
+                  x * viewport.width,
+                  y * viewport.height,
+                  (x + w) * viewport.width - x * viewport.width,
+                  (y + h) * viewport.height - y * viewport.height,
+                ],
+                channel,
+                (id) => {
+                  checked();
+                  callback(id);
+                  checked();
+                },
+              );
+              checked();
+            } catch (error) {
+              session.revoke();
+              throw error;
+            }
+          },
           get passes() {
             checked();
             return 2 as const;
@@ -670,6 +796,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               readBytes: reads - imageReadPool + actualImageReads,
               peakBytes: peak,
               accounting: "observer-working-buffers-reserved-pool",
+              regionRetainedBytes: pageRegion.stats.retainedBytes,
             });
           },
         });
@@ -689,9 +816,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         });
       } catch (error) {
         if (resultSession) {
-          resultSession.live = false;
-          sessions.delete(resultSession);
+          resultSession.revoke();
         }
+        region?.dispose();
         if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
         return reject();
       } finally {
@@ -723,8 +850,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         firstFrame = undefined;
         active = false;
         if (resultSession && (cleanupFailed || disposed || signal.aborted)) {
-          resultSession.live = false;
-          sessions.delete(resultSession);
+          resultSession.revoke();
           reject();
         }
         if (cleanupFailed) reject();
@@ -733,8 +859,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const session of sessions) session.live = false;
+      for (const session of [...sessions]) session.revoke();
       sessions.clear();
+      disposePixelRegionBudget(defaultRegionBudget);
       observer.dispose();
     },
   };
