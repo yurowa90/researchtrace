@@ -32,6 +32,7 @@ after(async () => {
 
 for (const scenario of [
   "normal",
+  "disabled-mask",
   "restored-alpha",
   "changed-pixel",
   "wrong-rounding",
@@ -85,6 +86,10 @@ for (const scenario of [
             ["public-image", W, H],
             [[["ca", 0]]],
           ];
+        }
+        if (scenario === "disabled-mask") {
+          source.fnArray.unshift(OPS.setGState);
+          source.argsArray.unshift([[["SMask", false]]]);
         }
         const imageIndex = source.fnArray.findIndex((op) => op === OPS.paintImageXObject);
         const viewport = { width: 64, height: 64, transform: [1, 0, 0, -1, 0, 64] };
@@ -159,6 +164,7 @@ for (const scenario of [
           I.finishImagePass(authority);
           if (
             scenario === "normal" ||
+            scenario === "disabled-mask" ||
             scenario === "restored-alpha" ||
             scenario === "source-disposed" ||
             scenario === "resource-change"
@@ -218,6 +224,7 @@ for (const scenario of [
       }, scenario);
       if (
         scenario === "normal" ||
+        scenario === "disabled-mask" ||
         scenario === "restored-alpha" ||
         scenario === "source-disposed"
       ) {
@@ -232,3 +239,48 @@ for (const scenario of [
     }
   });
 }
+
+test("image source accepts only explicit disabled SMask without resetting other state", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin);
+    const results = await page.evaluate(async () => {
+      const I = await import("/lib/trace/record-extract/image-source-authority.ts");
+      const OPS = { paintImageXObject: 2, save: 3, restore: 4, setGState: 5 };
+      const paint = [2, ["synthetic-image", 1, 1]];
+      const g = (key, value) => [5, [[[key, value]]]];
+      const cases = [
+        [true, [g("SMask", false), paint]],
+        [true, [[3, null], g("SMask", false), paint, [4, null], paint]],
+        [true, [[3, null], g("ca", 0), g("SMask", false), [4, null], paint]],
+        [false, [g("ca", 0), g("SMask", false), paint]],
+        [false, [g("TR", null), g("SMask", false), paint]],
+        [false, [g("SMask", true), g("SMask", false), paint]],
+        ...[true, {}, null, 0, "", undefined].map((v) => [false, [g("SMask", v), paint]]),
+      ];
+      return cases.map(([expected, commands]) => {
+        let a,
+          accepted = false;
+        try {
+          a = I.createImageSourceAuthority({
+            ownerDocument: document,
+            source: { fnArray: commands.map((c) => c[0]), argsArray: commands.map((c) => c[1]) },
+            OPS,
+            viewport: { width: 2, height: 2, transform: [1, 0, 0, -1, 0, 2] },
+            signal: new AbortController().signal,
+            resolveImage: () => undefined,
+          });
+          accepted = true;
+        } catch {
+        } finally {
+          if (a) I.disposeImageSourceAuthority(a);
+        }
+        return { expected, accepted };
+      });
+    });
+    for (const result of results)
+      assert.equal(result.accepted, result.expected, JSON.stringify(result));
+  } finally {
+    await page.close();
+  }
+});
