@@ -18,7 +18,8 @@ const regionCleanupFault = {
       return;
     const stroke = "strokeOffLine.set(paint.source.paintId, retained);";
     const numeric = "release(regionExtra - region.stats.retainedBytes);";
-    for (const anchor of [stroke, numeric])
+    const clear = "strokeOffLine.clear();";
+    for (const anchor of [stroke, numeric, clear])
       assert.equal(source.split(anchor).length, 2, "unique retained observation seam");
     return {
       code: source
@@ -30,6 +31,10 @@ const regionCleanupFault = {
           numeric,
           numeric +
             " globalThis.__RETAINED_OBSERVATIONS__?.numeric.push(region.stats.retainedBytes);",
+        )
+        .replace(
+          clear,
+          "globalThis.__RETAINED_OBSERVATIONS__?.clears.push(strokeOffLine.size); " + clear,
         ),
       map: null,
     };
@@ -60,7 +65,7 @@ after(async () => {
 });
 
 // Region ownership contracts. Public PDF only. No registry/parser proof is claimed.
-for (const mode of ["two-live-pages"]) {
+for (const mode of ["two-live-pages", "shared-query-failure-clears-both-pages"]) {
   test("shared document budget retains actual stroke pixels: " + mode, async () => {
     const tab = await browser.newPage();
     try {
@@ -105,7 +110,7 @@ for (const mode of ["two-live-pages"]) {
         });
         const bridge = createTwoPassPixelBridge(document);
         const budget = B.createPixelRegionBudget(
-          mode === "shared-budget" ? { queries: 1 } : undefined,
+          mode === "shared-query-failure-clears-both-pages" ? { queries: 0 } : undefined,
         );
         const abort = new AbortController();
         const nativeRead = CanvasRenderingContext2D.prototype.getImageData;
@@ -113,9 +118,7 @@ for (const mode of ["two-live-pages"]) {
         const originals = new Map();
         const contexts = new Map();
         const samples = [];
-        let renders = 0,
-          result,
-          lastFrame;
+        let renders = 0;
         const checks = [];
         const require = (condition, label) => {
           if (!condition) throw Error(label);
@@ -160,8 +163,6 @@ for (const mode of ["two-live-pages"]) {
             viewport.width += 0.5;
             viewport.height += 0.5;
           }
-          let width = Math.ceil(viewport.width),
-            height = Math.ceil(viewport.height);
           const refs = new Set();
           raw.fnArray.forEach((op, i) => {
             if (op === pdfjs.OPS.setFont) refs.add(raw.argsArray[i][0]);
@@ -200,7 +201,6 @@ for (const mode of ["two-live-pages"]) {
                         0,
                         0,
                       ]);
-                    lastFrame = Reflect.apply(nativeRead, context, [0, 0, width, height]).data;
                   }),
                 };
               },
@@ -218,7 +218,7 @@ for (const mode of ["two-live-pages"]) {
                 ).textPaints ?? [],
             });
 
-          globalThis.__RETAINED_OBSERVATIONS__ = { strokes: [], numeric: [] };
+          globalThis.__RETAINED_OBSERVATIONS__ = { strokes: [], numeric: [], clears: [] };
           const results = [],
             snapshots = [];
           for (let pageNumber = 1; pageNumber <= 2; pageNumber++) {
@@ -228,8 +228,6 @@ for (const mode of ["two-live-pages"]) {
               raw = await page.getOperatorList();
               source = snapshotPdfOperators(raw, pdfjs.OPS.constructPath);
               viewport = page.getViewport({ scale: 1 });
-              width = Math.ceil(viewport.width);
-              height = Math.ceil(viewport.height);
               const pageRefs = new Set();
               raw.fnArray.forEach((op, i) => {
                 if (op === pdfjs.OPS.setFont) pageRefs.add(raw.argsArray[i][0]);
@@ -264,6 +262,37 @@ for (const mode of ["two-live-pages"]) {
           require(snapshots[0].strokeAllocations > 0 &&
             snapshots[1].strokeAllocations >
               snapshots[0].strokeAllocations, "actual owned stroke allocations accumulate");
+          if (mode === "shared-query-failure-clears-both-pages") {
+            for (const r of results)
+              require(r.pixels.geometry().length >
+                0, "both page capabilities live before shared failure");
+            const observations = globalThis.__RETAINED_OBSERVATIONS__;
+            require(observations.clears.every(
+              (size) => size === 0,
+            ), "no live stroke map cleared before fault");
+            let failure;
+            try {
+              results[1].pixels.visit([0, 0, 1, 1], "support", () => {});
+            } catch (error) {
+              failure = error.message;
+            }
+            require(failure ===
+              "PDF_RASTER_LIMIT", "second page triggers actual shared query limit");
+            require(B.getPixelRegionStats(budget).retainedBytes ===
+              0, "shared failure returns logical retained accounting");
+            // Inspect numeric observations BEFORE touching the first capability
+            // or disposing the bridge; neither may perform the missing cleanup.
+            const nonemptyClears = observations.clears.filter((size) => size > 0);
+            require(nonemptyClears.length ===
+              2, "same-bridge shared failure clears both live stroke maps immediately");
+            require(nonemptyClears.reduce((sum, size) => sum + size, 0) ===
+              snapshots[1].strokeAllocations, "every allocated stroke map entry was cleared");
+            for (const r of results)
+              require(rejects(() =>
+                r.pixels.geometry(),
+              ), "shared failure revokes both capabilities");
+            return { checks, renders, snapshots };
+          }
           for (const r of results) {
             require(r.pixels.geometry().length > 0, "both source capabilities remain live");
             let hits = 0;
