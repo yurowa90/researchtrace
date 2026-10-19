@@ -664,6 +664,54 @@ export function createObservedRecordReader(
         const step = () => {
           if (++sourceChecks > 8_000_000) throw new Error("PDF_INK_GEOMETRY_LIMIT");
         };
+        // Fix expected owners from source layout before consulting actual glyph
+        // pixels. A source operator spanning owners needs a finer upstream glyph
+        // contract; measured bboxes must never choose that expected owner.
+        reserveSource(1024 * 32 + output.layoutItems.length * 96);
+        const ownerBuckets: number[][] = Array.from({ length: 1024 }, () => []);
+        const bucketAt = (value: number) => Math.max(0, Math.min(31, Math.floor(value * 32)));
+        for (let cellId = 0; cellId < sourceCells.length; cellId++) {
+          const cell = sourceCells[cellId];
+          for (let y = bucketAt(cell.y0); y <= bucketAt(cell.y1); y++)
+            for (let x = bucketAt(cell.x0); x <= bucketAt(cell.x1); x++) {
+              step();
+              reserveSource(8);
+              ownerBuckets[y * 32 + x].push(cellId);
+            }
+        }
+        const uniqueOwner = (box: readonly number[]): number | undefined => {
+          if (box[0] < 0 || box[1] < 0 || box[0] + box[2] > 1 || box[1] + box[3] > 1)
+            return undefined;
+          let owner: number | undefined;
+          for (const cellId of ownerBuckets[bucketAt(box[1]) * 32 + bucketAt(box[0])]) {
+            step();
+            const cell = sourceCells[cellId];
+            if (
+              box[0] >= cell.x0 &&
+              box[1] >= cell.y0 &&
+              box[0] + box[2] <= cell.x1 &&
+              box[1] + box[3] <= cell.y1
+            ) {
+              if (owner !== undefined) return undefined;
+              owner = cellId;
+            }
+          }
+          return owner;
+        };
+        const expectedOwners = new Map<
+          number,
+          { owner: number | undefined; ambiguous: boolean; boxes: number[][] }
+        >();
+        for (const item of output.layoutItems) {
+          const box = [item.x, item.y, item.width, item.height],
+            owner = uniqueOwner(box);
+          let binding = expectedOwners.get(item.operatorOrder);
+          if (!binding) {
+            binding = { owner, ambiguous: owner === undefined, boxes: [] };
+            expectedOwners.set(item.operatorOrder, binding);
+          } else if (owner === undefined || binding.owner !== owner) binding.ambiguous = true;
+          binding.boxes.push(box);
+        }
         const covers = (
           segments: readonly Segment[],
           horizontal: boolean,
@@ -846,23 +894,39 @@ export function createObservedRecordReader(
           // absence of query hits by itself is never a certificate.
           if (blank && boxes.some((box) => !rectangleEdges(evidence.edges, box))) return true;
           for (const glyph of output.glyphs) {
-            const sourceBoxes = sourceTextBoxes.get(glyph.operatorOrder) ?? [];
+            const expectedOwner = expectedOwners.get(glyph.operatorOrder);
+            const expectedCell =
+              expectedOwner?.owner === undefined ? undefined : sourceCells[expectedOwner.owner];
+            const expectedRelevant =
+              expectedCell &&
+              boxes.some((box) =>
+                overlaps(box, [
+                  expectedCell.x0,
+                  expectedCell.y0,
+                  expectedCell.x1 - expectedCell.x0,
+                  expectedCell.y1 - expectedCell.y0,
+                ]),
+              );
             const relevant =
+              expectedRelevant ||
+              expectedOwner?.boxes.some((source) => boxes.some((box) => overlaps(box, source))) ||
               glyph.paints.some(
                 (paint) => paint.bbox && boxes.some((box) => overlaps(box, paint.bbox!)),
-              ) || sourceBoxes.some((row) => boxes.some((box) => overlaps(box, row)));
+              ) ||
+              (!expectedOwner &&
+                (sourceTextBoxes.get(glyph.operatorOrder) ?? []).some((source) =>
+                  boxes.some((box) => overlaps(box, source)),
+                ));
             if (!relevant) continue;
+            if (
+              glyph.unicode.trim() &&
+              (!expectedOwner || expectedOwner.ambiguous || expectedOwner.owner === undefined)
+            )
+              return true;
             for (const paint of glyph.paints)
-              if (paint.bbox && boxes.some((box) => overlaps(box, paint.bbox!))) {
-                const bbox = paint.bbox;
-                const owners = sourceCells.filter(
-                  (cell) =>
-                    bbox[0] >= cell.x0 &&
-                    bbox[1] >= cell.y0 &&
-                    bbox[0] + bbox[2] <= cell.x1 &&
-                    bbox[1] + bbox[3] <= cell.y1,
-                );
-                if (owners.length !== 1) return true;
+              if (paint.bbox && glyph.unicode.trim()) {
+                const actualOwner = uniqueOwner(paint.bbox);
+                if (actualOwner === undefined || actualOwner !== expectedOwner?.owner) return true;
               }
             if (!glyph.paints.length && glyph.unicode.trim()) return true;
             for (const paint of glyph.paints) {
