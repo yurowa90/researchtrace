@@ -66,6 +66,17 @@ export function planTextCompositions(input: unknown) {
     if (!v || typeof v !== "object" || Object.getPrototypeOf(v) !== Object.prototype) reject();
   };
   plain(input);
+  // This selects only numeric candidate geometry, never source/native authority.
+  const policyDescriptor = Object.getOwnPropertyDescriptor(input as object, "policy");
+  let policy: "strict-slot" | "source-faithful" = "strict-slot";
+  if (policyDescriptor) {
+    if (
+      !("value" in policyDescriptor) ||
+      (policyDescriptor.value !== "strict-slot" && policyDescriptor.value !== "source-faithful")
+    )
+      reject();
+    policy = policyDescriptor.value;
+  }
   const limits = data(input, "limits");
   plain(limits);
   peakLimit = integer(data(limits, "peakBytes"), peakLimit);
@@ -323,7 +334,7 @@ export function planTextCompositions(input: unknown) {
       slot.tjBefore.length === 0 &&
       slot.state &&
       slot.state.mode === 0;
-    if (safe && slot) {
+    if (safe && slot && policy === "strict-slot") {
       integer(slot.rawIndex);
       for (const pixel of p.support) {
         step();

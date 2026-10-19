@@ -7,6 +7,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { planTextCompositions } from "../lib/trace/record-extract/text-composition-plan.ts";
 
+test("fractional or negative raw indices reject in both policies despite exact adjacency", () => {
+  for (const indices of [
+    [0.5, 1.5],
+    [-1, 0],
+  ]) {
+    for (const policy of ["strict-slot", "source-faithful"]) {
+      const paints = pair();
+      // Keep geometry admissible even in strict mode, isolating malformed indices.
+      paints[0].sourceSlot.origin[0] = 310;
+      paints[0].sourceSlot.advance[0] = 3;
+      paints[0].sourceSlot.end[0] = paints[1].sourceSlot.origin[0] = 313;
+      paints[1].sourceSlot.advance[0] = 5;
+      paints[1].sourceSlot.end[0] = 318;
+      paints[0].sourceSlot.rawIndex = indices[0];
+      paints[1].sourceSlot.rawIndex = indices[1];
+      assert.equal(indices[0] + 1, indices[1]);
+      assert.throws(() => planTextCompositions({ ...input(paints), policy }));
+    }
+  }
+});
+
 const state = () => ({
   fontRef: "F",
   fontSize: 10,
