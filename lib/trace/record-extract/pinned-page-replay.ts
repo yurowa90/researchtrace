@@ -366,6 +366,7 @@ export function createPinnedPageReplay<BBox>(input: {
               cursor++;
               resourceAccess = aliases;
               const admitted = options.operationsFilter(index);
+              if (admitted !== true) reject();
               identities();
               sourceBoundary(index);
               stableRow(index);
