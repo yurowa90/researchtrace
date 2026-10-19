@@ -436,14 +436,14 @@ function assertBodyStrokeConsumed(value) {
   const matches = geometry.filter((row) => {
     if (row.segments.length !== 1) return false;
     const segment = row.segments[0];
-    // Independently specified physical viewport coordinates, not a bbox or a
+    // Independently specified viewport coordinates normalized by page size, not a bbox or a
     // copied corpus lookup. One M/L segment is the entire offending paint.
     return (
       segment.segmentOrdinal === 0 &&
-      segment.x0 === 225 &&
-      segment.y0 === 525 &&
-      segment.x1 === 240 &&
-      segment.y1 === 525
+      segment.x0 === 225 / 750 &&
+      segment.y0 === 525 / 1050 &&
+      segment.x1 === 240 / 750 &&
+      segment.y1 === 525 / 1050
     );
   });
   assert.equal(
@@ -487,10 +487,10 @@ function assertAppendedBodyPathConsumed(value, expectedSegments) {
           const expected = expectedSegments[index];
           return (
             segment.segmentOrdinal === index &&
-            segment.x0 === expected[0] &&
-            segment.y0 === expected[1] &&
-            segment.x1 === expected[2] &&
-            segment.y1 === expected[3]
+            segment.x0 === expected[0] / 750 &&
+            segment.y0 === expected[1] / 1050 &&
+            segment.x1 === expected[2] / 750 &&
+            segment.y1 === expected[3] / 1050
           );
         }),
     )
