@@ -34,7 +34,14 @@ const MAX_EVENTS = 1024;
 const MAX_FRAME_VALUES = 16_000_000;
 const MAX_MEMBERSHIPS = 4_000_000;
 const MAX_ORIGIN_VISITS = 8_000_000;
-const KINDS = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "clear"]);
+const KINDS = new Set([
+  "text-fill",
+  "text-stroke",
+  "geometry-fill",
+  "geometry-stroke",
+  "image",
+  "clear",
+]);
 function reject(): never {
   throw new Error(ERROR);
 }

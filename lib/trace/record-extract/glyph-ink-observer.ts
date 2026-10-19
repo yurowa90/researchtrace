@@ -1,3 +1,10 @@
+import {
+  beginImagePass,
+  beforeImageOperation,
+  authorizeImageDraw,
+  finishImagePass,
+  type ImageSourceAuthority,
+} from "./image-source-authority";
 import { createNativeGeometryOwner, type NativeGeometryEvent } from "./native-geometry-owner";
 import { captureFontFaces } from "./fontface-capture";
 import {
@@ -59,6 +66,7 @@ type NativeHooks = {
   afterStateNative?(event: NativeStateEvent, nativeResult?: unknown): unknown;
 };
 type PageInput = {
+  imageAuthority?: ImageSourceAuthority;
   nativeHooks?: NativeHooks;
   supportedClips?: "rectangular-end-path";
   supportedGeometry?: "source-paths";
@@ -556,6 +564,8 @@ function createGlyphDocumentCore(
               input.supportedClips !== "rectangular-end-path")
           )
             reject();
+          const imageAuthority = input.imageAuthority;
+          if (imageAuthority !== undefined && input.supportedGeometry !== "source-paths") reject();
           const clipPolicy = input.supportedClips === "rectangular-end-path";
           const strokePolicy = input.supportedPaints === "fill-and-stroke";
           const paintLimit = strokePolicy ? 100_000 : GLYPHS;
@@ -804,6 +814,8 @@ function createGlyphDocumentCore(
             }
             if (failed) reject();
           };
+          if (imageAuthority !== undefined)
+            beginImagePass(imageAuthority, context, input.operators, input.OPS, input.viewport);
           if (clipPolicy)
             clipObserver = createRectClipObserver({
               source,
@@ -826,6 +838,13 @@ function createGlyphDocumentCore(
               fail: latch,
               active: hooksAlive,
               verify: (method, args) => clipObserver!.verifyGeometryCall(method, args),
+              verifyImage:
+                imageAuthority === undefined
+                  ? undefined
+                  : (args) => {
+                      clipObserver!.assertInk(last, null);
+                      return authorizeImageDraw(imageAuthority, context!, args);
+                    },
               beforeGeometry,
               afterGeometry,
             });
@@ -857,6 +876,7 @@ function createGlyphDocumentCore(
               stableSource(index);
               clipObserver?.beforeOperation(index);
               geometryOwner?.beforeOperation(index);
+              if (imageAuthority !== undefined) beforeImageOperation(imageAuthority, index);
               last = index;
               perCall = 0;
               if (hooksAlive())
@@ -1237,6 +1257,7 @@ function createGlyphDocumentCore(
           geometryOwner?.assertStable();
           clipObserver?.finish();
           alive();
+          if (imageAuthority !== undefined) finishImagePass(imageAuthority);
           return { layoutItems, glyphs };
         } catch {
           cancel();

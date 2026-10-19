@@ -1,4 +1,12 @@
 import {
+  createImageSourceAuthority,
+  disposeImageSourceAuthority,
+  getImageSourceStats,
+  sameImageResources,
+  type ImageSourceAuthority,
+  type ImageResourceTicket,
+} from "./image-source-authority";
+import {
   createGlyphCandidateDocument,
   type GlyphCandidateDocument,
   type NativeGlyphEvent,
@@ -17,13 +25,19 @@ import { createSparsePixelProvenance } from "./sparse-pixel-provenance";
  * Defaults bound reads to 512 MiB and logical working buffers to 128 MiB.
  * Sparse accounting receives a reserved half-budget pool; RSS is not measured.
  */
-type PageInput = Parameters<GlyphCandidateDocument["observeCandidatePage"]>[0];
+type PageInput = Omit<
+  Parameters<GlyphCandidateDocument["observeCandidatePage"]>[0],
+  "imageAuthority"
+> & {
+  supportedImages?: "bitmap-xobject";
+  resolveImage?(id: string): unknown;
+};
 type Source = {
   paintId: number;
   operatorOrder: number;
   callOrdinal: number;
   glyphOrdinal: number | null;
-  kind: "text-fill" | "text-stroke" | "geometry-fill" | "geometry-stroke";
+  kind: "text-fill" | "text-stroke" | "geometry-fill" | "geometry-stroke" | "image";
 };
 type CaptureLease = ReturnType<typeof createPageCapture>;
 type SupportResult = ReturnType<typeof observePageSupport>;
@@ -43,6 +57,7 @@ type Paint = {
   signature: string;
   token: PageCapturedPaint;
   glyph?: NativeGlyphEvent["glyph"];
+  imageTicket?: ImageResourceTicket;
 };
 const ERROR = "PDF_TWO_PASS_PIXELS_NOT_VERIFIED",
   LIMIT = "PDF_RASTER_LIMIT";
@@ -111,6 +126,22 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         input.supportedPaints !== "fill-and-stroke"
       )
         reject();
+      const imagesEnabled = input.supportedImages === "bitmap-xobject";
+      if (
+        "imageAuthority" in input ||
+        (input.supportedImages !== undefined && !imagesEnabled) ||
+        (imagesEnabled
+          ? typeof input.resolveImage !== "function"
+          : input.resolveImage !== undefined)
+      )
+        reject();
+      // Separate pools make image reads/working buffers jointly bounded with the core.
+      const imageReadPool = imagesEnabled ? 128 * 2 ** 20 : 0;
+      const imagePeakPool = imagesEnabled ? 64 * 2 ** 20 : 0;
+      const imageSnapshotPool = imagesEnabled ? 32 * 2 ** 20 : 0;
+      const maxPeak = PEAK_LIMIT + (imagesEnabled ? 128 * 2 ** 20 : 0);
+      let imageAuthority: ImageSourceAuthority | undefined;
+      let actualImageReads = 0;
       const leases: CaptureLease[] = [];
       let resultSession: { live: boolean } | undefined;
       let support: SupportResult | undefined, sparse: Sparse | undefined;
@@ -119,7 +150,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         resident = 0,
         peak = 0;
       const reserve = (bytes: number) => {
-        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > PEAK_LIMIT - resident)
+        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)
           throw new Error(LIMIT);
         resident += bytes;
         peak = Math.max(peak, resident);
@@ -151,6 +182,19 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           pageBytes = width * height * 4;
         if (!Number.isSafeInteger(pageBytes) || width < 1 || height < 1 || pageBytes > 128_000_000)
           throw new Error(LIMIT);
+        if (imagesEnabled) {
+          charge(imageReadPool);
+          reserve(imagePeakPool);
+          imageAuthority = createImageSourceAuthority({
+            ownerDocument,
+            source: operators,
+            OPS,
+            viewport,
+            resolveImage: input.resolveImage!,
+            signal,
+            limits: { readBytes: imageReadPool, peakBytes: imagePeakPool },
+          });
+        }
         const render = input.render,
           getTextPaints = input.getTextPaints,
           resolveFont = input.resolveFont;
@@ -201,8 +245,13 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const run = async (pass: 0 | 1) => {
           check();
           stable();
-          reserve(pageBytes);
-          const lease = createPageCapture({ width, height, owner });
+          reserve(pageBytes + imageSnapshotPool);
+          const lease = createPageCapture({
+            width,
+            height,
+            owner,
+            limits: { imageBytes: imageSnapshotPool },
+          });
           leases.push(lease);
           let paintAt = 0,
             traceAt = 0,
@@ -237,7 +286,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             const snapshot = lease.captureFrom(
               {
                 id: source.paintId,
-                method: method as "fill" | "stroke" | "fillText" | "strokeText",
+                method: method as "fill" | "stroke" | "fillText" | "strokeText" | "drawImage",
                 args: event.args,
               },
               event.context,
@@ -249,7 +298,17 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               signature: snapshot.signature,
               token: snapshot.paint,
               glyph: glyph === undefined ? undefined : owned(glyph),
+              imageTicket: "imageTicket" in event ? event.imageTicket : undefined,
             };
+            if (source.kind === "image") {
+              if (!paint.imageTicket || !imageAuthority) reject();
+              if (
+                pass === 1 &&
+                (!paints[paintAt]?.imageTicket ||
+                  !sameImageResources(paints[paintAt].imageTicket!, paint.imageTicket))
+              )
+                reject();
+            } else if (paint.imageTicket !== undefined) reject();
             // Nominal owned metadata/string units, separate from native RGBA reads.
             reserve(128 + paint.signature.length * 2 + JSON.stringify(paint.args).length * 2);
             record({
@@ -342,6 +401,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               supportedPaints: "fill-and-stroke",
               supportedClips: "rectangular-end-path",
               supportedGeometry: "source-paths",
+              imageAuthority,
               operators,
               OPS,
               viewport,
@@ -465,7 +525,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           owner,
           paints: paints.map((paint) => paint.token),
           mode: "partition",
-          limits: { readBytes: READ_LIMIT - reads, peakBytes: PEAK_LIMIT - resident },
+          limits: { readBytes: READ_LIMIT - reads, peakBytes: maxPeak - resident },
         });
         charge(support.stats.readBytes);
         peak = Math.max(peak, beforeSupport + support.stats.peakBytes);
@@ -503,6 +563,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           reject();
         for (let i = 0; i < firstFrame.length; i++)
           if (firstFrame[i] !== verification.final[i]) reject();
+        if (imageAuthority) actualImageReads = getImageSourceStats(imageAuthority).readBytes;
         const provenance = sparse.finish({ finalRGBA: verification.final });
         if (!provenance.finalFrameVerified) reject();
         const assessments = owned(provenance.paints);
@@ -606,7 +667,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           get stats() {
             checked();
             return Object.freeze({
-              readBytes: reads,
+              readBytes: reads - imageReadPool + actualImageReads,
               peakBytes: peak,
               accounting: "observer-working-buffers-reserved-pool",
             });
@@ -635,6 +696,13 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         return reject();
       } finally {
         let cleanupFailed = false;
+        if (imageAuthority) {
+          try {
+            disposeImageSourceAuthority(imageAuthority);
+          } catch {
+            cleanupFailed = true;
+          }
+        }
         try {
           sparse?.dispose();
         } catch {

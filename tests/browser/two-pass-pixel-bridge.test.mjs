@@ -86,6 +86,14 @@ for (const [fault, pdfName] of [
           const bridge = createTwoPassPixelBridge(document);
           const abort = new AbortController();
           const original = CanvasRenderingContext2D.prototype.fillRect;
+          const nativeDraw = CanvasRenderingContext2D.prototype.drawImage;
+          const targetContexts = new Set();
+          let nativeImageCalls = 0,
+            lastPixels;
+          CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+            if (targetContexts.has(this)) nativeImageCalls++;
+            return Reflect.apply(nativeDraw, this, args);
+          };
           let renders = 0,
             changed = false,
             result;
@@ -144,6 +152,7 @@ for (const [fault, pdfName] of [
                 signal: abort.signal,
                 resolveFont: (id) => sourcePage.commonObjs.get(id),
                 render({ canvas, context, operationsFilter }) {
+                  targetContexts.add(context);
                   renders++;
                   const current = renders;
                   const task = replay.render({
@@ -174,6 +183,8 @@ for (const [fault, pdfName] of [
                           0,
                         ]);
                       }
+                      if (pdfName === "synthetic-image-scaled.pdf")
+                        lastPixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
                       if (fault === "abort-between" && current === 1) abort.abort();
                     }),
                   };
@@ -197,6 +208,19 @@ for (const [fault, pdfName] of [
             } catch (e) {
               error = e.message;
             }
+            let baselineDifferences = null;
+            if (result && pdfName === "synthetic-image-scaled.pdf") {
+              const baseline = document.createElement("canvas");
+              baseline.width = Math.ceil(viewport.width);
+              baseline.height = Math.ceil(viewport.height);
+              const c = baseline.getContext("2d", { willReadFrequently: true });
+              await replay.render({ canvas: baseline, context: c, operationsFilter: () => true })
+                .promise;
+              const pixels = c.getImageData(0, 0, baseline.width, baseline.height).data;
+              baselineDifferences = 0;
+              for (let i = 0; i < pixels.length; i++)
+                if (pixels[i] !== lastPixels[i]) baselineDifferences++;
+            }
             const accepted = !!result;
             const summary = result
               ? {
@@ -204,6 +228,8 @@ for (const [fault, pdfName] of [
                   paintCount: result.pixels.paintCount,
                   verified: result.pixels.finalFrameVerified,
                   glyphs: result.glyphs.length,
+                  nativeImageCalls,
+                  baselineDifferences,
                 }
               : null;
             bridge.dispose();
@@ -218,6 +244,7 @@ for (const [fault, pdfName] of [
             return { accepted, error, renders, summary, revoked };
           } finally {
             CanvasRenderingContext2D.prototype.fillRect = original;
+            CanvasRenderingContext2D.prototype.drawImage = nativeDraw;
             bridge.dispose();
             await loading.destroy();
           }
@@ -236,6 +263,10 @@ for (const [fault, pdfName] of [
             : out.summary.glyphs > 0,
         );
         assert.equal(out.revoked, true);
+        if (pdfName === "synthetic-image-scaled.pdf") {
+          assert.equal(out.summary.nativeImageCalls, 2);
+          assert.equal(out.summary.baselineDifferences, 0);
+        }
       } else {
         assert.equal(out.accepted, false, JSON.stringify(out));
         assert.ok(out.error);

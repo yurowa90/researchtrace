@@ -70,7 +70,7 @@ function same(a: unknown, b: unknown): boolean {
     )
   );
 }
-/** Two native passes on one pinned PDF.js page, with a fresh operator cache per replay.
+/** Two native passes on one pinned PDF.js page, refreshing mutable path caches per replay.
  * This owns render lifecycle and bbox generation only; glyph/font proof stays upstream. */
 export function createPinnedPageReplay<BBox>(input: {
   page: Page<BBox>;
@@ -89,6 +89,7 @@ export function createPinnedPageReplay<BBox>(input: {
   )
     reject();
   const canonical = own(snapshotPdfOperators(input.source, constructPath));
+  const hasPaths = (canonical as Operators).fnArray.includes(constructPath);
   const operators = own(input.OPS);
   const view = () => ({
     width: input.viewport.width,
@@ -153,7 +154,7 @@ export function createPinnedPageReplay<BBox>(input: {
           check();
           if (typeof options.operationsFilter !== "function") reject();
           if (passes > 0) {
-            if (page.cleanup() !== true) reject();
+            if (hasPaths && page.cleanup() !== true) reject();
             const fresh = await page.getOperatorList();
             check();
             if (cancelled || !same(own(snapshotPdfOperators(fresh, constructPath)), canonical))

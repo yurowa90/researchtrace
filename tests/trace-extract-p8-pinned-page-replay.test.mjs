@@ -134,7 +134,8 @@ test("path-free replay still rejects cached image identity changes", async () =>
   const f = fixture();
   f.input.source = { fnArray: [85], argsArray: [["synthetic-image", 64, 64]] };
   f.page.getOperatorList = async () => ({
-    fnArray: [85], argsArray: [["different-image", 64, 64]],
+    fnArray: [85],
+    argsArray: [["different-image", 64, 64]],
   });
   const r = await create(f);
   await r.render(options).promise;

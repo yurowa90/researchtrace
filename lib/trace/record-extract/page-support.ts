@@ -2,7 +2,14 @@
 const ERROR = "PDF_PIXEL_INK_NOT_VERIFIED";
 const LIMIT = "PDF_RASTER_LIMIT";
 type Method =
-  "fill" | "stroke" | "fillRect" | "strokeRect" | "clearRect" | "fillText" | "strokeText";
+  | "fill"
+  | "stroke"
+  | "fillRect"
+  | "strokeRect"
+  | "clearRect"
+  | "fillText"
+  | "strokeText"
+  | "drawImage";
 type Matrix = [number, number, number, number, number, number];
 type Clip = { path: Path2D; rule: CanvasFillRule; matrix: Matrix; operatorOrder?: number };
 type State = {
@@ -24,7 +31,12 @@ type Capture = {
 };
 declare const ownerBrand: unique symbol;
 export type PageSupportOwner = { readonly [ownerBrand]: true };
-type Owner = { document: Document; realm: Window; Path: typeof Path2D };
+type Owner = {
+  document: Document;
+  realm: Window;
+  Path: typeof Path2D;
+  imageSize(source: unknown): [number, number];
+};
 const owners = new WeakMap<PageSupportOwner, Owner>();
 /** Call before trusted rect instrumentation replaces this realm's Path2D.
  * This binds adapter-owned intrinsics; it does not authenticate native code. */
@@ -40,7 +52,29 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
     )
       fail();
     const token = Object.freeze({}) as PageSupportOwner;
-    owners.set(token, Object.freeze({ document: ownerDocument, realm, Path: realm.Path2D }));
+    const Canvas = realm.HTMLCanvasElement,
+      Bitmap = realm.ImageBitmap;
+    const canvasWidth = Object.getOwnPropertyDescriptor(Canvas.prototype, "width")?.get;
+    const canvasHeight = Object.getOwnPropertyDescriptor(Canvas.prototype, "height")?.get;
+    const bitmapWidth =
+      typeof Bitmap === "function"
+        ? Object.getOwnPropertyDescriptor(Bitmap.prototype, "width")?.get
+        : undefined;
+    const bitmapHeight =
+      typeof Bitmap === "function"
+        ? Object.getOwnPropertyDescriptor(Bitmap.prototype, "height")?.get
+        : undefined;
+    const imageSize = (source: unknown): [number, number] => {
+      if (source instanceof Canvas && canvasWidth && canvasHeight)
+        return [Reflect.apply(canvasWidth, source, []), Reflect.apply(canvasHeight, source, [])];
+      if (typeof Bitmap === "function" && source instanceof Bitmap && bitmapWidth && bitmapHeight)
+        return [Reflect.apply(bitmapWidth, source, []), Reflect.apply(bitmapHeight, source, [])];
+      return fail();
+    };
+    owners.set(
+      token,
+      Object.freeze({ document: ownerDocument, realm, Path: realm.Path2D, imageSize }),
+    );
     return token;
   } catch {
     return fail();
@@ -123,6 +157,7 @@ export function createPageCapture(input: {
   width: number;
   height: number;
   owner?: PageSupportOwner;
+  limits?: { imageBytes: number };
 }) {
   const owner = resolveOwner(input.owner);
   const Path = owner.value.Path;
@@ -135,6 +170,10 @@ export function createPageCapture(input: {
   let clips: Clip[] = [];
   const stack: Clip[][] = [];
   const tokens = new Set<PageCapturedPaint>();
+  const imageCopies = new Set<HTMLCanvasElement>();
+  const imageLimit = input.limits?.imageBytes ?? 32 * 2 ** 20;
+  if (!Number.isSafeInteger(imageLimit) || imageLimit < 0) fail();
+  let retainedImageBytes = 0;
   const records: {
     object: object;
     key: string;
@@ -328,13 +367,31 @@ export function createPageCapture(input: {
         !Number.isSafeInteger(call.id) ||
         call.id < 0 ||
         !Array.isArray(call.args) ||
-        call.args.length > 4
+        call.args.length > (call.method === "drawImage" ? 9 : 4)
       )
         fail();
       if (tokens.size >= 100_000) throw new Error(LIMIT);
       const args: unknown[] = [...call.args];
       const method = call.method;
-      if (method === "fill" || method === "stroke") {
+      let imageSource: HTMLCanvasElement | ImageBitmap | undefined;
+      let imageWidth = 0,
+        imageHeight = 0;
+      if (method === "drawImage") {
+        const realm = owner.value.document.defaultView!;
+        const source = args[0];
+        if (!(source instanceof realm.HTMLCanvasElement) && !(source instanceof realm.ImageBitmap))
+          fail();
+        if (
+          args.length !== 9 ||
+          !args.slice(1).every((v) => typeof v === "number" && Number.isFinite(v)) ||
+          [args[3], args[4], args[7], args[8]].some((v) => (v as number) <= 0)
+        )
+          fail();
+        [imageWidth, imageHeight] = owner.value.imageSize(source);
+        dimensions(imageWidth, imageHeight);
+        if (imageWidth * imageHeight * 4 > imageLimit - retainedImageBytes) throw new Error(LIMIT);
+        imageSource = source;
+      } else if (method === "fill" || method === "stroke") {
         if (!(args[0] instanceof Path)) fail();
         if (method === "stroke" ? args.length !== 1 : args.length < 1 || args.length > 2) fail();
         if (args.length === 2 && args[1] !== "nonzero" && args[1] !== "evenodd") fail();
@@ -375,6 +432,19 @@ export function createPageCapture(input: {
         dash: [...context.getLineDash()],
         clips: clips.slice(),
       };
+      if (imageSource) {
+        const copy = surface(owner.value, imageWidth, imageHeight);
+        imageCopies.add(copy.canvas);
+        const bytes = imageWidth * imageHeight * 4;
+        retainedImageBytes += bytes;
+        try {
+          copy.drawImage(imageSource, 0, 0);
+          args[0] = copy.canvas;
+        } catch {
+          failed = true;
+          fail();
+        }
+      }
       const token = Object.freeze({ id: call.id }) as PageCapturedPaint;
       captures.set(token, {
         owner: owner.token,
@@ -395,6 +465,10 @@ export function createPageCapture(input: {
       tokens.add(token);
       return token;
     },
+    get stats() {
+      check();
+      return Object.freeze({ retainedImageBytes });
+    },
     dispose() {
       if (!live) return;
       live = false;
@@ -402,6 +476,15 @@ export function createPageCapture(input: {
       stack.length = 0;
       for (const token of tokens) captures.delete(token);
       tokens.clear();
+      for (const image of imageCopies) {
+        try {
+          Reflect.apply(setters.get("width")!, image, [0]);
+        } finally {
+          Reflect.apply(setters.get("height")!, image, [0]);
+        }
+      }
+      imageCopies.clear();
+      retainedImageBytes = 0;
       for (const record of records.reverse()) {
         // A foreign replacement belongs to its owner; never overwrite it during cleanup.
         if (

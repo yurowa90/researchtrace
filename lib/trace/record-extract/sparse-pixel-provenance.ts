@@ -41,7 +41,14 @@ type Assessment = {
 };
 const ERROR = "PDF_PIXEL_PROVENANCE_NOT_VERIFIED",
   LIMIT = "PDF_RASTER_LIMIT";
-const KINDS = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "clear"]);
+const KINDS = new Set([
+  "text-fill",
+  "text-stroke",
+  "geometry-fill",
+  "geometry-stroke",
+  "image",
+  "clear",
+]);
 const MAX_MANIFEST = 200_000;
 function reject(): never {
   throw new Error(ERROR);

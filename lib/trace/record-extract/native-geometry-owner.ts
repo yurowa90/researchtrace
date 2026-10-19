@@ -1,3 +1,5 @@
+import type { ImageResourceTicket } from "./image-source-authority";
+
 /** Internal native-call observation, never parser evidence or pixel coverage proof. */
 export type NativeGeometryEvent = Readonly<{
   method: string;
@@ -6,8 +8,9 @@ export type NativeGeometryEvent = Readonly<{
   source: Readonly<{
     operatorOrder: number;
     callOrdinal: number;
-    kind: "geometry-fill" | "geometry-stroke";
+    kind: "geometry-fill" | "geometry-stroke" | "image";
   }> | null;
+  imageTicket?: ImageResourceTicket;
 }>;
 const methods = [
   "fill",
@@ -26,6 +29,10 @@ export function createNativeGeometryOwner(input: {
   fail(): void;
   active(): boolean;
   verify(method: string, args: readonly unknown[]): NonNullable<NativeGeometryEvent["source"]>;
+  verifyImage?(args: readonly unknown[]): {
+    source: Readonly<{ operatorOrder: number; callOrdinal: 0; kind: "image" }>;
+    ticket: ImageResourceTicket;
+  };
   beforeGeometry?(event: NativeGeometryEvent): unknown;
   afterGeometry?(event: NativeGeometryEvent, result: unknown): unknown;
 }) {
@@ -119,17 +126,22 @@ export function createNativeGeometryOwner(input: {
         try {
           assertStable();
           if (!input.active() || this !== context) reject();
+          const image =
+            order !== -1 && method === "drawImage" ? input.verifyImage?.(args) : undefined;
           const source =
             order === -1
               ? (checkPreamble(method, this, args), null)
               : method === "fill" || method === "stroke"
                 ? input.verify(method, args)
-                : reject();
+                : image
+                  ? image.source
+                  : reject();
           event = Object.freeze({
             method,
             context,
             args: Object.freeze([...args]),
             source: source === null ? null : Object.freeze({ ...source }),
+            ...(image ? { imageTicket: image.ticket } : {}),
           });
           input.beforeGeometry?.(event);
           assertStable();
