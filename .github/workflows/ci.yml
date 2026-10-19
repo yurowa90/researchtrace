@@ -85,6 +85,8 @@ jobs:
           run_install: false
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
+      - name: Prepare pinned same-origin PDF.js assets
+        run: pnpm exec node scripts/prepare-pdfjs-assets.mjs
       - name: Install browser
         run: pnpm exec playwright install --with-deps chromium
       - name: Browser regression tests
