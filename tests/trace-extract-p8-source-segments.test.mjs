@@ -36,10 +36,11 @@ function fixture(commands, paint = OPS.stroke) {
     fnArray: [OPS.constructPath],
     argsArray: [[paint, [commands.length ? [...commands] : null], bounds]],
   };
+  const viewport = { width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] };
   const owner = createRectClipObserver({
     source,
     OPS,
-    viewport: { width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] },
+    viewport,
     ownerDocument: { defaultView: realm },
     context,
     supportedGeometry: "source-paths",
@@ -59,6 +60,7 @@ function fixture(commands, paint = OPS.stroke) {
     owner,
     path,
     source,
+    viewport,
     close() {
       assert.equal(owner.restore(), true);
       assert.equal(realm.Path2D, Path);
@@ -129,6 +131,27 @@ test("source segments: combined paint retains stroke call ID after fill", () => 
     f.close();
   }
 });
+
+for (const dimension of ["width", "height"])
+  test("source segments: post-acquisition " + dimension + " change cannot renormalize geometry", () => {
+    const f = fixture([0, 10, 10, 1, 90, 10]);
+    try {
+      f.viewport[dimension] = 200;
+      let result;
+      try {
+        result = f.owner.verifyGeometryCall("stroke", [f.path]);
+      } catch (error) {
+        // Rejecting a live input mutation is also safe, provided failure latches.
+        assert.equal(error.message, "PDF_GLYPH_INK_NOT_VERIFIED");
+        assert.throws(() => f.owner.finish(), /PDF_GLYPH_INK_NOT_VERIFIED/);
+        return;
+      }
+      assert.deepEqual(segments(result), [segment(0, .1, .9, .9, .9)]);
+      f.owner.finish();
+    } finally {
+      f.close();
+    }
+  });
 test("source segments: a forged path DTO cannot authorize geometry", () => {
   const f = fixture([0, 10, 10, 1, 90, 10]);
   try {
