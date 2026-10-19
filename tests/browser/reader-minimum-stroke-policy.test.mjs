@@ -121,6 +121,37 @@ const observationPlugin = {
     if (file === readerFile) {
       source = replaceOnce(
         source,
+        "        if (!sourceCells) reject();",
+        `        if (!sourceCells) reject();
+        globalThis.__PUBLIC_PIXEL_PARSER_TRACE__?.calls.push({kind:"source-cells",page:number,
+          cells:sourceCells.map(({x0,y0,x1,y1})=>({x0,y0,x1,y1})),
+          paths:captured.fnArray.flatMap((op,order)=>op===OPS.constructPath ? [{order,
+            stroke:captured.argsArray[order][0]===OPS.stroke,
+            commands:Array.from(captured.argsArray[order][1][0] ?? [])}] : [])});`,
+      );
+      source = replaceOnce(
+        source,
+        "            const effect = evidence.effects.get(id);",
+        `            const effect = evidence.effects.get(id);
+            globalThis.__PUBLIC_PIXEL_PARSER_TRACE__?.calls.push({kind:"nontext-decision",
+              page:number,route:globalThis.__PUBLIC_PIXEL_PARSER_TRACE__.active,paintId:id,
+              source:{...row.source},clipLoss:row.clipLoss,boundaryContact:row.boundaryContact,
+              occludedSameColor:row.occludedSameColor,disturbedAt:row.disturbedAt,
+              effect:effect ? {...effect} : null,border:evidence.borders.has(id)});`,
+      );
+      source = replaceOnce(
+        source,
+        "            return true;\n          }\n          return false;\n        };\n        const ink = Object.freeze({",
+        `            globalThis.__PUBLIC_PIXEL_PARSER_TRACE__?.calls.push({kind:"nontext-reject",
+              page:number,route:globalThis.__PUBLIC_PIXEL_PARSER_TRACE__.active,paintId:id});
+            return true;
+          }
+          return false;
+        };
+        const ink = Object.freeze({`,
+      );
+      source = replaceOnce(
+        source,
         "return guarded(() => output.pixels.assessments);",
         'return __publicPixelNote("assessments", number, guarded(() => output.pixels.assessments));',
       );
@@ -549,4 +580,187 @@ for (const scale of [1, 1.25])
     assertConsumption(value, "body", true);
     assertConsumption(value, "summary", false);
     assertConsumption(value, "protected", false);
+  });
+
+// These are public PDF source operands, not invented source descriptors. The
+// captured operator, native two-pass geometry and reader paintId must all join.
+function rectanglePrerequisite(value, kind, bounds, rawCorners, consume = true) {
+  const pre = "RECTANGLE PREREQUISITE: not a reader-policy verdict";
+  const [x0, y0, x1, y1] = bounds;
+  const expected = [
+    [x0, y1, x1, y1],
+    [x1, y1, x1, y0],
+    [x1, y0, x0, y0],
+    [x0, y0, x0, y1],
+  ];
+  const matches = value.native.filter(
+    (row) =>
+      row.page === 2 &&
+      row.pass === 1 &&
+      row.geometry?.segments.length === 4 &&
+      JSON.stringify(row.geometry.segments.map((s) => [s.x0, s.y0, s.x1, s.y1])) ===
+        JSON.stringify(expected),
+  );
+  assert.equal(matches.length, 1, pre + ": one native target rectangle");
+  const native = matches[0],
+    pen = native.geometry.pen;
+  assert.equal(native.frozen, true, pre);
+  assert.equal(native.source.kind, "geometry-stroke", pre);
+  assert.equal(pen.sourceLineWidth, 0.525, pre);
+  assert.equal(pen.minimumDeviceStroke, true, pre);
+  assert.equal(pen.nativeLineWidth, 1, pre);
+  assert.equal(pen.lineCap, "butt", pre);
+  assert.equal(pen.lineJoin, "miter", pre);
+  assert.equal(pen.miterLimit, 10, pre);
+  assert.deepEqual(pen.dash, [], pre);
+  assert.equal(pen.dashOffset, 0, pre);
+  assert.deepEqual(pen.sourceTransform, [1, 0, 0, -1, 0, 1050], pre);
+  for (const [key, actual] of Object.entries(native.actual))
+    assert.deepEqual(pen[key], actual, pre + ": native " + key);
+  const source = value.trace.calls.find((c) => c.kind === "source-cells" && c.page === 2);
+  assert.ok(source, pre + ": actual closedCells inventory");
+  const path = source.paths.find((p) => p.order === native.source.operatorOrder);
+  assert.ok(path?.stroke, pre + ": captured native-source stroke join");
+  const commands = rawCorners.flatMap(([x, y], i) => [i === 0 ? 0 : 1, x, y]);
+  commands.push(...(kind === "open-return-L" ? [1, ...rawCorners[0]] : [4]));
+  assert.deepEqual(path.commands, commands, pre + ": explicit MLLLZ versus returning L");
+  const exactCells = (b) =>
+    source.cells.filter((c) => [c.x0, c.y0, c.x1, c.y1].every((v, i) => v === b[i]));
+  if (kind === "multi-cell-Z") {
+    assert.equal(
+      exactCells(bounds).length,
+      0,
+      pre + ": enclosing two cells is not one minimal cell",
+    );
+    for (const b of [
+      [0.24, 0.485, 0.52, 0.53],
+      [0.52, 0.485, 0.64, 0.53],
+    ])
+      assert.equal(exactCells(b).length, 1, pre + ": both original minimal cells survive");
+    assert.ok(
+      value.native.some(
+        (r) =>
+          r.page === 2 &&
+          r.pass === 1 &&
+          r.geometry?.segments.some(
+            (s) =>
+              s.x0 === 0.52 &&
+              s.x1 === 0.52 &&
+              Math.min(s.y0, s.y1) === 0.485 &&
+              Math.max(s.y0, s.y1) === 0.53,
+          ),
+      ),
+      pre + ": actual native internal divider survives",
+    );
+  } else assert.equal(exactCells(bounds).length, 1, pre + ": exact one minimal cell");
+  const joined = value.trace.calls
+    .filter((c) => c.kind === "geometry" && c.page === 2)
+    .flatMap((c) => c.rows)
+    .find(
+      (g) =>
+        g.operatorOrder === native.source.operatorOrder &&
+        g.callOrdinal === native.source.callOrdinal,
+    );
+  assert.ok(joined, pre + ": actual reader geometry query");
+  assert.deepEqual(joined.segments, native.geometry.segments, pre);
+  assert.deepEqual(joined.pen, pen, pre);
+  if (consume) {
+    const decisions = value.trace.calls.filter(
+      (c) =>
+        c.kind === "nontext-decision" &&
+        c.page === 2 &&
+        c.route === "protected" &&
+        c.paintId === joined.paintId,
+    );
+    assert.ok(decisions.length > 0, pre + ": target must reach actual protected nontext policy");
+    for (const decision of decisions) {
+      assert.equal(decision.source.operatorOrder, native.source.operatorOrder, pre);
+      assert.equal(decision.source.callOrdinal, native.source.callOrdinal, pre);
+      assert.equal(decision.border, true, pre);
+      assert.equal(decision.clipLoss, 0, pre);
+      assert.equal(decision.occludedSameColor, 0, pre);
+      assert.equal(decision.boundaryContact, false, pre);
+      assert.equal(decision.disturbedAt, null, pre);
+      assert.equal(decision.effect?.intersectsTextSupport, false, pre);
+      assert.ok(decision.effect?.changedPixels > 0, pre + ": actual native support");
+    }
+    for (const channel of ["support", "clipped"])
+      assert.ok(
+        value.trace.calls.some(
+          (c) =>
+            c.kind === "visit" &&
+            c.page === 2 &&
+            c.route === "protected" &&
+            c.channel === channel &&
+            c.ids.includes(joined.paintId),
+        ),
+        pre + ": target " + channel + " consumption",
+      );
+  }
+  return joined.paintId;
+}
+
+test("explicit closed minimum rectangle preserves wide-bbox normal parser", async () => {
+  const value = await readPublic("wide-bbox-border");
+  prerequisite(value);
+  rectanglePrerequisite(
+    value,
+    "wide-bbox-border",
+    [0.24, 0.485, 0.52, 0.53],
+    [
+      [180, 493.5],
+      [390, 493.5],
+      [390, 540.75],
+      [180, 540.75],
+    ],
+  );
+  rectanglePrerequisite(
+    value,
+    "wide-bbox-border",
+    [0.46, 0.27, 0.59, 0.29],
+    [
+      [345, 745.5],
+      [442.5, 745.5],
+      [442.5, 766.5],
+      [345, 766.5],
+    ],
+    false,
+  );
+  assertNormal(value);
+  assertConsumption(value, "body", true);
+  assertConsumption(value, "summary", false);
+  assertConsumption(value, "protected", false);
+});
+
+for (const kind of ["open-return-L", "multi-cell-Z"])
+  test(`${kind}: actual target rectangle cannot receive the single-cell closure exemption`, async () => {
+    const value = await readPublic(kind);
+    prerequisite(value);
+    const right = kind === "multi-cell-Z" ? 0.64 : 0.52;
+    const paintId = rectanglePrerequisite(
+      value,
+      kind,
+      [0.24, 0.485, right, 0.53],
+      [
+        [180, 493.5],
+        [right * 750, 493.5],
+        [right * 750, 540.75],
+        [180, 540.75],
+      ],
+    );
+    const rejections = value.trace.calls.filter(
+      (c) => c.kind === "nontext-reject" && c.page === 2 && c.route === "protected",
+    );
+    // An earlier divider/other paint rejection is NOT this functional verdict.
+    assert.ok(rejections.length > 0, "READER POLICY: protected region must reject nontext target");
+    assert.ok(
+      rejections.every((c) => c.paintId === paintId),
+      "RECTANGLE PREREQUISITE: another paint rejected first; target verdict not established",
+    );
+    // The original blank body remains valid. This regression concerns the
+    // rectangle's AA support in the adjacent protected cell, not its own body.
+    assertConsumption(value, "body", true);
+    assertConsumption(value, "summary", false);
+    assertConsumption(value, "protected", true);
+    assert.ok(value.result.issues.some((issue) => issue.code === "UNSUPPORTED_CONTENT"));
   });

@@ -11,6 +11,8 @@ export const PROTECTED_PIXEL_CASES = Object.freeze([
   "body-thick-border",
   "body-mixed-path",
   "body-extended-border",
+  "open-return-L",
+  "multi-cell-Z",
 ]);
 export const protectedPixelFilename = (kind) => `synthetic-protected-pixel-${kind}.pdf`;
 export const EXPECTED_GRADES = [
@@ -95,6 +97,37 @@ export function protectedPixelFixture(kind = "base") {
       page.structure.rules = page.structure.rules.filter((rule) => !edges.has(edgeKey(rule)));
       page.publicTestRectStrokes.push(box);
     }
+  }
+  if (kind === "open-return-L" || kind === "multi-cell-Z") {
+    const x0 = 0.24,
+      x1 = kind === "multi-cell-Z" ? 0.64 : 0.52;
+    const y0 = 0.485,
+      y1 = 0.53;
+    // Replace only the target outer edges. The multi-cell variant deliberately
+    // keeps the x=.52 divider, so closedCells still recovers two minimal cells.
+    // Native PDF paths, never this fixture's JS rules, provide reader evidence.
+    page.structure.rules = page.structure.rules.filter(
+      (rule) =>
+        !(
+          (rule.y0 === rule.y1 &&
+            (rule.y0 === y0 || rule.y0 === y1) &&
+            Math.min(rule.x0, rule.x1) >= x0 &&
+            Math.max(rule.x0, rule.x1) <= x1) ||
+          (rule.x0 === rule.x1 &&
+            (rule.x0 === x0 || rule.x0 === x1) &&
+            Math.min(rule.y0, rule.y1) >= y0 &&
+            Math.max(rule.y0, rule.y1) <= y1)
+        ),
+    );
+    page.publicTestBoundaryPaths = [
+      [
+        ["M", x0, y1],
+        ["L", x1, y1],
+        ["L", x1, y0],
+        ["L", x0, y0],
+        kind === "multi-cell-Z" ? ["Z", 0, 0] : ["L", x0, y1],
+      ],
+    ];
   }
   const overlays = {
     "body-marker": { box: [0.3, 0.495, 0.02, 0.01], color: 0 },

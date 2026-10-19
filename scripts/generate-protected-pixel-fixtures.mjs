@@ -63,6 +63,14 @@ for v in p['variants']:
    c.line(r['x0']*750,(1-r['y0'])*1050,r['x1']*750,(1-r['y1'])*1050)
   for x0,y0,x1,y1 in page.get('publicTestRectStrokes',[]):
    c.rect(x0*750,(1-y1)*1050,(x1-x0)*750,(y1-y0)*1050,stroke=1,fill=0)
+  for commands in page.get('publicTestBoundaryPaths',[]):
+   path=c.beginPath()
+   for op,x,y in commands:
+    if op=='M': path.moveTo(x*750,(1-y)*1050)
+    elif op=='L': path.lineTo(x*750,(1-y)*1050)
+    elif op=='Z': path.close()
+    else: raise RuntimeError('PUBLIC_BOUNDARY_PATH_COMMAND_NOT_ALLOWED')
+   c.drawPath(path,stroke=1,fill=0)
   c.setFillColorRGB(.07,.07,.07)
   for item in page['items']:
    text=item['text']; size=10.5
