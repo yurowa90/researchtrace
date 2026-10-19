@@ -8,6 +8,27 @@ import { chromium } from "playwright";
 
 // Standalone public-module integration, not the school UI or live Google.
 const root = fileURLToPath(new URL("../../", import.meta.url));
+
+// Test-only fault after the real support disposal; never grants evidence.
+const regionCleanupFault = {
+  name: "public-region-cleanup-fault",
+  enforce: "pre",
+  transform(source, id) {
+    if (id.split("?")[0] !== resolve(root, "lib/trace/record-extract/two-pass-pixel-bridge.ts"))
+      return;
+    const anchor = "support?.dispose();";
+    assert.equal(source.split(anchor).length, 2, "cleanup seam must occur exactly once");
+    return {
+      code: source.replace(
+        anchor,
+        anchor +
+          ' if (globalThis.__REGION_CLEANUP_FAULT__) { globalThis.__REGION_CLEANUP_RETAINED__ = region?.stats.retainedBytes ?? 0; throw new Error("SYNTHETIC_REGION_CLEANUP_FAILURE"); }',
+      ),
+      map: null,
+    };
+  },
+};
+
 let server, browser, origin, cache;
 before(async () => {
   await mkdir(resolve(root, "work"), { recursive: true });
@@ -16,6 +37,7 @@ before(async () => {
     configFile: false,
     root,
     cacheDir: cache,
+    plugins: [regionCleanupFault],
     optimizeDeps: { noDiscovery: true },
     server: { host: "127.0.0.1", port: 0 },
     logLevel: "error",
@@ -40,6 +62,8 @@ for (const mode of [
   "final-pixel",
   "shared-budget",
   "invalid-query",
+  "rect-getter-reentry",
+  "cleanup-failure",
 ]) {
   test("two-pass region owner on public PDF: " + mode, async () => {
     const tab = await browser.newPage();
@@ -56,6 +80,8 @@ for (const mode of [
       });
       await tab.goto(origin);
       const report = await tab.evaluate(async (mode) => {
+        globalThis.__REGION_CLEANUP_FAULT__ = mode === "cleanup-failure";
+        globalThis.__REGION_CLEANUP_RETAINED__ = 0;
         const { createTwoPassPixelBridge } =
           await import("/lib/trace/record-extract/two-pass-pixel-bridge.ts");
         const { createPinnedPageReplay } =
@@ -203,6 +229,17 @@ for (const mode of [
           } catch (e) {
             observeError = e.message;
           }
+          if (mode === "cleanup-failure") {
+            require(renders === 2, "cleanup fault follows both native passes");
+            require(globalThis.__REGION_CLEANUP_RETAINED__ >
+              0, "region existed at post-disposal fault seam");
+            require(B.getPixelRegionStats(budget).peakBytes >
+              0, "region allocation contributed peak");
+            require(!result && !!observeError, "cleanup fault withholds output");
+            require(B.getPixelRegionStats(budget).retainedBytes ===
+              0, "cleanup failure releases region ownership");
+            return { checks, renders, phase: "behavior", observeError };
+          }
           if (mode === "final-pixel") {
             require(!result && !!observeError, "final mismatch rejects before output");
             require(B.getPixelRegionStats(budget).retainedBytes ===
@@ -221,7 +258,41 @@ for (const mode of [
             result.pixels.visit(rect, "clipped", (id) => ids.push(id));
             return ids;
           };
-          if (mode === "shared-budget") {
+          if (mode === "rect-getter-reentry") {
+            const pixels = result.pixels;
+            const rect = [0, 0, 1, 1];
+            let getterCalls = 0,
+              innerRejected = false,
+              callbacks = 0;
+            Object.defineProperty(rect, 0, {
+              get() {
+                getterCalls++;
+                try {
+                  pixels.visit([0, 0, 1, 1], "clipped", () => {
+                    callbacks++;
+                  });
+                } catch {
+                  innerRejected = true;
+                }
+                return 0;
+              },
+            });
+            const outerRejected = rejects(() =>
+              pixels.visit(rect, "clipped", () => {
+                callbacks++;
+              }),
+            );
+            require(getterCalls === 1, "rect accessor reached once");
+            require(innerRejected, "getter nested visit rejected even when caught");
+            require(outerRejected &&
+              callbacks === 0, "getter reentry poisons outer visit before callbacks");
+            require(rejects(() => pixels.assessments), "reentry revokes assessments getter");
+            require(rejects(() => pixels.finalFrameVerified), "reentry revokes final-frame getter");
+            require(rejects(() => pixels.stats), "reentry revokes pixel stats getter");
+            require(rejects(() => result.glyphs), "reentry revokes glyph getter");
+            require(rejects(() => result.layoutItems), "reentry revokes layout getter");
+            require(rejects(() => result.pixels), "reentry revokes result pixel getter");
+          } else if (mode === "shared-budget") {
             const retained = B.getPixelRegionStats(budget).retainedBytes;
             second = await observe();
             require(typeof second.pixels.visit === "function", "second page has query");
