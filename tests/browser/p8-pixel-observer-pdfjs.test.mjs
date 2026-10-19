@@ -143,6 +143,8 @@ const body = async () => {
       }
     };
     globalThis.__P8_PDF_PIXEL_PACKETS__ = [];
+    // Observation copies only; caps never alter native/provenance evidence.
+    globalThis.__P8_PDF_PIXEL_PACKETS__.rgbaRemaining = 65536;
     const ok = await observe(-2);
     if (!ok.result) throw new Error(ok.error);
     const pixels = ok.result.pixels;
@@ -209,6 +211,30 @@ const body = async () => {
         p.source.paintId === i &&
         (!i || rows[i - 1].source.operatorOrder <= p.source.operatorOrder),
     );
+    const contributionDiagnostic = {
+      texts: textRows.length,
+      verified,
+      actualChangePackets: textPackets.filter((p) => p.changed.length > 0).length,
+      rgbaCopyLimit: 65536,
+      rgbaPerPacketCopyLimit: 64,
+      candidates: textRows.flatMap((row) => {
+        const composed = pixels.composedText(row.paintId);
+        const effectiveVerified =
+          (row.verified || composed) &&
+          !row.clipLoss &&
+          !row.occludedSameColor &&
+          !row.boundaryContact;
+        const packet = textPackets.find((p) => p.source.paintId === row.paintId);
+        if (effectiveVerified && packet && packet.changed.length > 0) return [];
+        return [
+          {
+            assessment: { ...row, source: { ...row.source }, composed, effectiveVerified },
+            missingPacket: !packet,
+            packet,
+          },
+        ];
+      }),
+    };
     const cut = await observe(0);
     bridge.dispose();
     let revoked = false;
@@ -227,6 +253,7 @@ const body = async () => {
       cutCancels: cut.cancels,
       cutSettled: cut.settled,
       texts: textRows.length,
+      contributionDiagnostic,
       perGlyph,
       callsExact,
       changedInSupport,
@@ -273,7 +300,19 @@ before(async () => {
                 for(const tile of pending.tiles)for(let o=0;o<tile.beforeRGBA.length;o+=4)
                   if([0,1,2,3].some(c=>tile.beforeRGBA[o+c]!==tile.afterRGBA[o+c]))
                     changed.push((tile.y+Math.floor(o/4/tile.width))*width+tile.x+(o/4)%tile.width);
-                globalThis.__P8_PDF_PIXEL_PACKETS__.push({source:{...pending.paint.source},args:[...pending.paint.args],support:Array.from(ink.support),changed});
+                const packets=globalThis.__P8_PDF_PIXEL_PACKETS__;
+                const rgba=[];
+                if(pending.paint.glyph){
+                  const supportSet=new Set(ink.support);
+                  for(const tile of pending.tiles)for(let o=0;o<tile.beforeRGBA.length;o+=4){
+                    const pixel=(tile.y+Math.floor(o/4/tile.width))*width+tile.x+(o/4)%tile.width;
+                    if(supportSet.has(pixel)&&rgba.length<64&&packets.rgbaRemaining>0){
+                      rgba.push([pixel,Array.from(tile.beforeRGBA.slice(o,o+4)),Array.from(tile.afterRGBA.slice(o,o+4))]);
+                      packets.rgbaRemaining--;
+                    }
+                  }
+                }
+                packets.push({source:{...pending.paint.source},args:[...pending.paint.args],support:Array.from(ink.support),changed,rgba,rgbaOmitted:pending.paint.glyph?ink.support.length-rgba.length:0});
               }
 ` + anchor,
           );
@@ -326,6 +365,7 @@ test("P8 aborted observation cancels and settles native task, withholding eviden
   assert.equal(r.cutSettled, true);
 });
 test("P8 every synthetic text paint is per-glyph, contained and verified", () => {
+  console.log("PUBLIC_GLYPH_CONTRIBUTION_DIAGNOSTIC=" + JSON.stringify(r.contributionDiagnostic));
   assert.ok(r.texts >= 32);
   assert.equal(r.perGlyph, true);
   assert.equal(r.changedInSupport, r.texts);

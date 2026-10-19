@@ -213,6 +213,10 @@ async function readPublic(kind) {
           pending.delete(event);
           const c = event.context.canvas;
           const next = event.context.getImageData(0, 0, c.width, c.height).data;
+          // Reuse existing full native reads; diagnostic truncation never
+          // changes changedPixels, support, or the assertions below.
+          const diagnostic = name === "synthetic-noop-background-late-samecolor.pdf";
+          const changedRGBA = [];
           let changedPixels = 0;
           for (let i = 0; i < previous.length; i += 4)
             if (
@@ -220,13 +224,39 @@ async function readPublic(kind) {
               previous[i + 1] !== next[i + 1] ||
               previous[i + 2] !== next[i + 2] ||
               previous[i + 3] !== next[i + 3]
-            )
+            ) {
               changedPixels++;
+              if (diagnostic && changedRGBA.length < 256)
+                changedRGBA.push([
+                  i / 4,
+                  Array.from(previous.slice(i, i + 4)),
+                  Array.from(next.slice(i, i + 4)),
+                ]);
+            }
+          const priorPixels = new Set(
+            (diagnostic ? nativeText : [])
+              .filter((row) => row.pass === currentPass)
+              .flatMap((row) => row.contribution.map(([pixel]) => pixel)),
+          );
+          const priorContributionRGBA = [];
+          for (const pixel of priorPixels) {
+            if (priorContributionRGBA.length === 4096) break;
+            const i = pixel * 4;
+            priorContributionRGBA.push([
+              pixel,
+              Array.from(previous.slice(i, i + 4)),
+              Array.from(next.slice(i, i + 4)),
+            ]);
+          }
           native.push({
             page: currentPage,
             pass: currentPass,
             source: { ...event.source },
             changedPixels,
+            changedRGBA,
+            changedRGBAOmitted: changedPixels - changedRGBA.length,
+            priorContributionRGBA,
+            priorContributionRGBAOmitted: priorPixels.size - priorContributionRGBA.length,
           });
         };
         globalThis.__NOOP_BRIDGE__ = ({ effects, assessments, paints, support }) => {
@@ -623,8 +653,67 @@ for (const kind of [
   "visible-fill",
 ]) {
   test(`public ${kind} retains temporal, clip and nontext rejection`, async () => {
-    const value = await readPublic(kind),
-      bridge = prerequisites(value),
+    const value = await readPublic(kind);
+    if (kind === "late-samecolor") {
+      const fills = value.bridges.flatMap((b) =>
+        b.paints
+          .filter((paint) => paint.source.kind === "geometry-fill")
+          .map((fill) => {
+            const native = value.native
+              .filter(
+                (row) =>
+                  row.source.operatorOrder === fill.source.operatorOrder &&
+                  row.source.callOrdinal === fill.source.callOrdinal &&
+                  row.source.kind === fill.source.kind,
+              )
+              .map((row) => {
+                const rgba = row.priorContributionRGBA.filter(([pixel]) =>
+                  fill.support.includes(pixel),
+                );
+                const seen = new Set(rgba.map(([pixel]) => pixel));
+                return {
+                  ...row,
+                  priorContributionRGBA: rgba,
+                  missingNativeJoin: fill.support.filter((pixel) => !seen.has(pixel)),
+                };
+              });
+            return {
+              source: fill.source,
+              support: fill.support,
+              native,
+              missingNativePasses: [1, 2].filter((pass) => !native.some((r) => r.pass === pass)),
+              effect: b.effects.find((row) => row.paintId === fill.source.paintId),
+              earlierNativeText: value.nativeText.flatMap((row) => {
+                const paint = b.paints.find(
+                  (paint) =>
+                    paint.source.paintId < fill.source.paintId &&
+                    paint.source.kind === row.source.kind &&
+                    paint.source.operatorOrder === row.source.operatorOrder &&
+                    paint.source.glyphOrdinal === row.source.glyphOrdinal &&
+                    paint.source.callOrdinal === row.source.callOrdinal,
+                );
+                const contribution = row.contribution.filter(([pixel]) =>
+                  fill.support.includes(pixel),
+                );
+                return paint && contribution.length
+                  ? [{ pass: row.pass, source: row.source, contribution }]
+                  : [];
+              }),
+              disturbedText: b.assessments.filter((row) => row.disturbedAt === fill.source.paintId),
+            };
+          }),
+      );
+      console.log(
+        "PUBLIC_LATE_SAMECOLOR_DIAGNOSTIC=" +
+          JSON.stringify({
+            fills,
+            missingBridgeFill: fills.length === 0,
+            changedRGBACopyLimit: 256,
+            priorContributionRGBACopyLimit: 4096,
+          }),
+      );
+    }
+    const bridge = prerequisites(value),
       e = fillEvidence(bridge);
     if (kind === "late-samecolor") {
       assert.equal(
