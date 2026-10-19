@@ -921,12 +921,21 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               visiting = true;
               if (++strokeQueries > 100_000) throw new Error(LIMIT);
               const pixels = strokeOffLine.get(paintId);
-              if (!pixels || !Array.isArray(boxes) || boxes.length > 4000) reject();
-              reserve(boxes.length * 32);
+              if (!pixels || !Array.isArray(boxes)) reject();
+              const count = boxes.length;
+              checked();
+              if (!Number.isSafeInteger(count) || count < 0 || count > 4000) reject();
+              const borrowedBytes = count * 32;
+              reserve(borrowedBytes);
               try {
                 const copied: number[][] = [];
-                for (const box of boxes) {
-                  if (!Array.isArray(box) || box.length !== 4) reject();
+                for (let index = 0; index < count; index++) {
+                  const box = boxes[index];
+                  checked();
+                  if (!Array.isArray(box)) reject();
+                  const length = box.length;
+                  checked();
+                  if (length !== 4) reject();
                   const x = box[0];
                   checked();
                   const y = box[1];
@@ -965,7 +974,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 checked();
                 return false;
               } finally {
-                release(boxes.length * 32);
+                release(borrowedBytes);
               }
             } catch (error) {
               session.revoke();
