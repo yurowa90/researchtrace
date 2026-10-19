@@ -480,7 +480,9 @@ function successful(value) {
   assert.equal(a.releases[0].bytes, workspace[0].bytes);
   assert.equal(a.releases[0].resident, workspace[0].resident - workspace[0].bytes);
   assert.equal(eventsOf(value, "sparse-created")[0].alive, true, pre);
-  assert.equal(eventsOf(value, "sparse-created")[0].pool, 64 * 2 ** 20, pre);
+  const actualPool = eventsOf(value, "sparse-created")[0].pool;
+  assert.equal(actualPool, a.reserves.find((e) => e.stage === "sparse").bytes, pre);
+  assert.ok(actualPool > 0 && actualPool <= 64 * 2 ** 20, pre);
   assert.equal(eventsOf(value, "text-created")[0].bytes, Math.ceil((750 * 1050) / 8), pre);
 }
 let control, bounds;
@@ -509,7 +511,9 @@ test("stage budget: genuine control observes allocations, release and unchanged 
     stageLower,
     stageCap: Math.floor((stageLower + concurrentPlanner) / 2),
     wholeObservedPeak: Math.max(a.peakOutsideWorkspace, sequentialPlanner),
-    lower: sparse.resident - 1,
+    // The adaptive pool is not a mandatory 64MiB allocation. The measured
+    // planner workspace remains mandatory before any pool is constructed.
+    lower: sequentialPlanner - 1,
     R,
     S,
     plannerPeak: a.plannerPeak,
@@ -572,7 +576,7 @@ test("stage budget: constrained planner workspace permits sequential planning at
   assert.deepEqual(eventsOf(value, "finished"), eventsOf(control, "finished"));
   assert.equal(value.allocations.plannerPeak, control.allocations.plannerPeak);
 });
-test("stage budget: lower than mandatory genuine sparse reservation remains rejected", async () => {
+test("stage budget: below actual mandatory planner workspace remains rejected", async () => {
   assert.ok(control && bounds, pre);
   assert.ok(bounds.lower > 0 && bounds.lower < bounds.wholeObservedPeak, pre);
   const value = await run({ wholeCap: bounds.lower });

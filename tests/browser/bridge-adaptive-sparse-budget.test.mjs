@@ -18,6 +18,17 @@ const observer = {
   name: "public-adaptive-sparse-budget",
   enforce: "pre",
   transform(source, id) {
+    if (id.split("?")[0] === resolve(root, "lib/trace/record-extract/sparse-pixel-provenance.ts")) {
+      return {
+        code: once(
+          source,
+          "  const { width, height } = input;",
+          `  const { width, height } = input;
+      globalThis.__ADAPTIVE_EVENTS__.push({kind:'local',bytes:input.limits.peakBytes,reads:input.limits.readBytes,memberships:input.limits.memberships,visits:input.limits.originVisits});`,
+        ),
+        map: null,
+      };
+    }
     if (id.split("?")[0] !== resolve(root, "lib/trace/record-extract/two-pass-pixel-bridge.ts"))
       return;
     // Independent of the production expression: leave precisely 70 MiB live
@@ -37,13 +48,6 @@ const observer = {
       "        reserve(sparsePool);",
       `        reserve(sparsePool);
         globalThis.__ADAPTIVE_EVENTS__.push({kind:'pool', bytes:sparsePool});`,
-    );
-    s = once(
-      s,
-      "            peakBytes: sparsePool,",
-      `            peakBytes: sparsePool,
-            // Observer records the exact unmodified local cap.
-            ...((globalThis.__ADAPTIVE_EVENTS__.push({kind:'local', bytes:sparsePool, reads:READ_LIMIT, memberships:8000000, visits:8000000})), {}),`,
     );
     s = once(
       s,

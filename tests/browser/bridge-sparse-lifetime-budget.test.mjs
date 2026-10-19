@@ -66,7 +66,7 @@ const lifetimeObserver = {
       `        if (!provenance.finalFrameVerified) reject();
         publicLifePhase='copy';
         globalThis.__SPARSE_LIFE_RAW__?.(provenance);
-        globalThis.__SPARSE_LIFE_EVENT__?.({type:'final-verified',resident,maxPeak,peak,reads,compositionVisits,effectVisits});
+        globalThis.__SPARSE_LIFE_EVENT__?.({type:'final-verified',resident,maxPeak,peak,reads,compositionVisits,effectVisits,pool:sparsePool});
         if(globalThis.__SPARSE_LIFE_MODE__==='copy-limit') maxPeak=resident;`,
     );
     s = once(
@@ -377,7 +377,11 @@ async function run(options = {}) {
 
 const select = (value, type) => value.events.filter((e) => e.type === type);
 const pre = "NATIVE PREREQUISITE NOT ESTABLISHED";
-const pool = 64 * 2 ** 20;
+function poolOf(v) {
+  const pool = select(v, "final-verified")[0]?.pool;
+  assert.ok(Number.isSafeInteger(pool) && pool > 0 && pool <= 64 * 2 ** 20, pre);
+  return pool;
+}
 function nativePrerequisites(v) {
   assert.equal(v.sha256, hash, pre);
   assert.deepEqual(v.dimensions, [750, 1050], pre);
@@ -413,6 +417,7 @@ function successful(v) {
   );
 }
 function reclaimed(v) {
+  const pool = poolOf(v);
   const final = select(v, "final-verified")[0];
   const start = select(v, "copy-start")[0],
     done = select(v, "copy-complete")[0];
@@ -467,6 +472,7 @@ test("sparse lifetime: genuine final verification and owned copy precede early d
   assert.ok(region, pre);
   // Reconstruct the old overlap from actual allocation observation on either
   // implementation. Only this later stage receives a LOWER test ceiling.
+  const pool = poolOf(control);
   const concurrent = region.resident + (region.sparsePresent ? 0 : pool) + region.bytes;
   const sequential = concurrent - pool;
   regionCap = Math.floor((sequential + concurrent) / 2);

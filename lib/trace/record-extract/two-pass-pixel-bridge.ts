@@ -960,7 +960,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         }
         // Separate reserved pool bounds sparse live state while tile buffers and
         // both final frames remain charged to this bridge's working buffers.
-        const sparsePool = PEAK_LIMIT / 2;
+        const sparsePool = Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2));
         reserve(sparsePool);
         sparse = createSparsePixelProvenance({
           width,
