@@ -105,10 +105,12 @@ const reservationObserver = {
     );
     s = once(
       s,
-      "        reserve(textBitBytes + paints.length * 32);\n        textSupport = new Uint8Array(textBitBytes);",
+      "        reserve(textBitBytes + paints.length * 32);\n        // One additional owned temporal-sideband scalar per effect row.\n        reserve(paints.length * 8);\n        textSupport = new Uint8Array(textBitBytes);",
       `        publicStage='text-support';
         reserve(textBitBytes + paints.length * 32);
         publicStage='ordinary';
+        // One additional owned temporal-sideband scalar per effect row.
+        reserve(paints.length * 8);
         textSupport = new Uint8Array(textBitBytes);
         globalThis.__PUBLIC_STAGE_EVENT__?.({type:'text-created',bytes:textSupport.byteLength,resident});`,
     );

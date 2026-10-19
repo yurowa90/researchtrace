@@ -247,6 +247,23 @@ async function readPublic(kind, scale = 1) {
         context.sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
           .map((byte) => byte.toString(16).padStart(2, "0"))
           .join("");
+        // Independent owned native context: Canvas normalizes the requested
+        // double through its intrinsic setter/getter. No epsilon/fround model.
+        const widthCanvas = document.createElement("canvas");
+        widthCanvas.width = widthCanvas.height = 1;
+        let nativeCanonicalWidth;
+        try {
+          const widthContext = widthCanvas.getContext("2d");
+          const widthDescriptor = Object.getOwnPropertyDescriptor(
+            CanvasRenderingContext2D.prototype,
+            "lineWidth",
+          );
+          const requested = 0.525 * (1 / (scale * 0.525));
+          Reflect.apply(widthDescriptor.set, widthContext, [requested]);
+          nativeCanonicalWidth = Reflect.apply(widthDescriptor.get, widthContext, []);
+        } finally {
+          widthCanvas.width = widthCanvas.height = 0;
+        }
         const reader = createObservedRecordReader(document, pdfjs);
         const loading = pdfjs.getDocument({
           data: new Uint8Array(bytes),
@@ -351,6 +368,7 @@ async function readPublic(kind, scale = 1) {
           await reader.destroy();
           return {
             native,
+            nativeCanonicalWidth,
             frames,
             baselines,
             scale,
@@ -556,7 +574,11 @@ function prerequisite(value) {
       [value.scale, 0, 0, -value.scale, 0, 1050 * value.scale],
       pre,
     );
-    assert.equal(pen.nativeLineWidth, 1 / value.scale, pre + ": native minimum width");
+    assert.equal(
+      pen.nativeLineWidth,
+      value.nativeCanonicalWidth,
+      pre + ": native canonical minimum width",
+    );
     assert.ok(row.geometry.segments.length > 0, pre);
     const joined = value.trace.calls
       .filter((c) => c.kind === "geometry" && c.page === 2)
