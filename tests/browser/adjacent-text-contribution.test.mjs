@@ -38,7 +38,7 @@ after(async () => {
 const cases = [
   "preserved",
   "earlier-rounded-away",
-  "later-rounded-away",
+  "later-no-contribution",
   "opaque-earlier",
   "opaque-later",
   "foreign-token",
@@ -91,14 +91,14 @@ for (const kind of cases) {
           return context;
         };
         const lossA = kind === "earlier-rounded-away",
-          lossB = kind === "later-rounded-away";
+          lossB = kind === "later-no-contribution";
         const opaqueA = kind === "opaque-earlier",
           opaqueB = kind === "opaque-later";
         const sameOrigin = lossA || lossB || opaqueA || opaqueB;
-        const a = { x: 4.25, alpha: lossA ? 1 / 255 : lossB ? 254 / 255 : opaqueA ? 1 : 0.375 };
+        const a = { x: 4.25, alpha: lossA ? 1 / 255 : lossB ? 0.5 : opaqueA ? 1 : 0.375 };
         const b = {
           x: sameOrigin ? 4.25 : 14.25,
-          alpha: lossA ? 254 / 255 : lossB ? 1 / 255 : opaqueB ? 1 : 0.375,
+          alpha: lossA ? 254 / 255 : lossB ? 0.5 : opaqueB ? 1 : 0.375,
         };
         const state = (context, spec) => {
           context.setTransform(1, 0, 0, 1, 0, 0);
@@ -106,7 +106,7 @@ for (const kind of cases) {
           context.direction = "ltr";
           context.textAlign = "left";
           context.textBaseline = "alphabetic";
-          context.fillStyle = "#000";
+          context.fillStyle = spec.color ?? "#000";
           context.globalCompositeOperation = "source-over";
           context.globalAlpha = spec.alpha;
         };
@@ -119,6 +119,20 @@ for (const kind of cases) {
           for (const spec of specs) draw(c, spec);
           return c.getImageData(0, 0, width, height).data;
         };
+        let laterColorBinding;
+        if (lossB) {
+          // A black/black rounding loss for B was NOT established. This is a
+          // separate no-contribution case: bind B's solid color to A's actual
+          // native gray, retaining nonzero, nonopaque source alpha for B.
+          const mask = raster([a], false),
+            onlyA = raster([a], true);
+          let pixel = 0;
+          for (let p = 1; p < width * height; p++)
+            if (mask[4 * p + 3] > mask[4 * pixel + 3]) pixel = p;
+          const color = Array.from(onlyA.slice(4 * pixel, 4 * pixel + 3));
+          b.color = `rgb(${color.join(",")})`;
+          laterColorBinding = { pixel, color, alpha: b.alpha };
+        }
         // These are independent native draws, before looking for the new export.
         const alphaA = raster([a], false),
           alphaB = raster([b], false);
@@ -153,6 +167,7 @@ for (const kind of cases) {
         }
         const pixels = candidates.slice(0, 3);
         const native = {
+          ...(lossB ? { laterColorBinding } : {}),
           candidates: candidates.length,
           shared,
           privateA,
@@ -249,15 +264,21 @@ for (const kind of cases) {
       assert.deepEqual(errors, []);
       // An unavailable API is RED only after genuine native prerequisites pass.
       assert.ok(value.native.shared > 0, "native glyph supports must actually intersect");
-      assert.ok(value.native.candidates > 0, `NATIVE PREREQUISITE NOT ESTABLISHED: ${kind}`);
+      assert.ok(
+        value.native.candidates > 0,
+        `NATIVE PREREQUISITE NOT ESTABLISHED: ${kind}${kind === "later-no-contribution" ? " " + JSON.stringify(value.native.laterColorBinding) : ""}`,
+      );
       assert.ok(value.native.samples.length > 0);
       for (const s of value.native.samples) {
         if (kind === "earlier-rounded-away") {
           assert.ok(s.alphaA > 0 && s.alphaA < 255 && s.alphaB > 0 && s.alphaB < 255);
           assert.deepEqual(s.cab, s.cb, "A must really disappear under native rounding");
           assert.notDeepEqual(s.cab, s.ca);
-        } else if (kind === "later-rounded-away") {
+        } else if (kind === "later-no-contribution") {
           assert.ok(s.alphaA > 0 && s.alphaA < 255 && s.alphaB > 0 && s.alphaB < 255);
+          assert.equal(value.native.laterColorBinding.alpha, 0.5);
+          assert.ok(value.native.laterColorBinding.color.every((c) => c > 0 && c < 255));
+          assert.deepEqual(s.ca.slice(0, 3), value.native.laterColorBinding.color);
           assert.notDeepEqual(s.cab, s.cb);
           assert.deepEqual(s.cab, s.ca, "B must really have no observable contribution");
         } else if (kind === "opaque-earlier") assert.equal(s.alphaA, 255);
