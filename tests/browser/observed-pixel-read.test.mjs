@@ -63,7 +63,13 @@ after(async () => {
   await server?.close();
   if (cache) await rm(cache, { recursive: true, force: true });
 });
-for (const mode of ["normal", "parse-failure", "partial-failure", "early-abort"])
+for (const mode of [
+  "normal",
+  "parse-failure",
+  "partial-failure",
+  "early-abort",
+  "invalid-callback",
+])
   test("closed native reader pixel capability: " + mode, async () => {
     const page = await browser.newPage();
     const external = [];
@@ -167,7 +173,7 @@ for (const mode of ["normal", "parse-failure", "partial-failure", "early-abort"]
                 return true;
               }
             };
-            if (mode !== "normal") {
+            if (mode !== "normal" && mode !== "invalid-callback") {
               const proofPresentBeforeFailure = !!capturedProof;
               const revoked =
                 !capturedProof ||
@@ -192,6 +198,37 @@ for (const mode of ["normal", "parse-failure", "partial-failure", "early-abort"]
             if (readError) throw Error(readError);
             const ink = original && requireObservedInk(original);
             const proof = ink?.pixels;
+            if (mode === "invalid-callback") {
+              if (!proof || parsed.identity !== "matched")
+                throw Error("REAL_PIXEL_READER_REQUIRED");
+              // Find an actually empty query; never infer emptiness from layout bbox.
+              let emptyRect;
+              for (let y = 0; y < 8 && !emptyRect; y++) {
+                for (let x = 0; x < 8 && !emptyRect; x++) {
+                  const rect = [x / 8, y / 8, 1 / 512, 1 / 512];
+                  let hits = 0;
+                  proof.visit(rect, "clipped", () => {
+                    hits++;
+                  });
+                  if (hits === 0) emptyRect = rect;
+                }
+              }
+              if (!emptyRect) throw Error("PUBLIC_FIXTURE_HAS_NO_TESTED_EMPTY_REGION");
+              let controlHits = 0;
+              proof.visit(emptyRect, "clipped", () => {
+                controlHits++;
+              });
+              const invalidRejected = rejectCall(() => proof.visit(emptyRect, "clipped", null));
+              const assessmentsRevoked = rejectCall(() => proof.assessments());
+              const statsRevoked = rejectCall(() => proof.stats);
+              return {
+                identity: parsed.identity,
+                controlHits,
+                invalidRejected,
+                assessmentsRevoked,
+                statsRevoked,
+              };
+            }
             const assessments = proof?.assessments();
             const cloneRejected = !!original && requireObservedInk({ ...original }) === undefined;
             const hits = [];
@@ -240,7 +277,20 @@ for (const mode of ["normal", "parse-failure", "partial-failure", "early-abort"]
         },
         { context: ruledRecordFixture().context, mode },
       );
-      if (mode !== "normal") {
+      if (mode === "invalid-callback") {
+        assert.equal(result.identity, "matched");
+        assert.equal(result.controlHits, 0, "positive control queried an actual empty region");
+        assert.equal(
+          result.invalidRejected,
+          true,
+          "null callback must reject even without paint hits",
+        );
+        assert.equal(result.assessmentsRevoked, true);
+        assert.equal(result.statsRevoked, true);
+        assert.deepEqual(external, []);
+        return;
+      }
+      if (mode !== "normal" && mode !== "invalid-callback") {
         assert.equal(result.failed, true, JSON.stringify(result));
         assert.ok(result.early.length > 0, "at least one real page completed before failure");
         assert.ok(result.early.every(Boolean), "no early page is privately registered");
