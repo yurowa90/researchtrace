@@ -59,4 +59,6 @@ jobs:
       - name: Install browser
         run: pnpm exec playwright install --with-deps chromium
       - name: Browser regression tests
-        run: pnpm test:e2e
+        # Emit each assertion failure immediately, including on a later timeout.
+        # Keep the same files and serial execution as test:e2e.
+        run: pnpm exec node --test --test-concurrency=1 --test-reporter=tap tests/browser/*.test.mjs
