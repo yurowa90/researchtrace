@@ -485,6 +485,22 @@ async function run(limits = {}) {
             a: aid,
             b: aid + 1,
             pixels: shared.map((v) => v[0]),
+            // Public native evidence only. Retain the failing predicate inputs,
+            // not production support or planner results, for Linux diagnostics.
+            pixelEvidence: shared.map((v) => {
+              const w = bm.get(v[0]);
+              return {
+                pixel: v[0],
+                alphaA: v[1],
+                alphaB: w[1],
+                C0: v[2],
+                A: v[3],
+                beforeB: w[2],
+                AB: w[3],
+                B: w[4],
+                participants: participants.get(v[0]),
+              };
+            }),
             exact,
             privateA,
             privateB,
@@ -516,6 +532,7 @@ async function run(limits = {}) {
         );
         // Every shared pixel of a planned glyph must be explained by qualifying edges.
         let eligible = new Set(valid.flatMap((p) => [p.a, p.b]));
+        const exclusions = [];
         let changed = true;
         while (changed) {
           changed = false;
@@ -525,11 +542,12 @@ async function run(limits = {}) {
                 .filter((p) => (p.a === id || p.b === id) && eligible.has(p.a) && eligible.has(p.b))
                 .flatMap((p) => p.pixels),
             );
-            if (
-              raster
-                .find((p) => p.id === id)
-                .values.some((v) => participants.get(v[0]).length > 1 && !permitted.has(v[0]))
-            ) {
+            const unexplained = raster
+              .find((p) => p.id === id)
+              .values.filter((v) => participants.get(v[0]).length > 1 && !permitted.has(v[0]))
+              .map((v) => ({ pixel: v[0], participants: participants.get(v[0]) }));
+            if (unexplained.length) {
+              exclusions.push({ id, unexplained });
               eligible.delete(id);
               changed = true;
             }
@@ -540,6 +558,7 @@ async function run(limits = {}) {
         return {
           focused: qualified,
           candidates: focused,
+          exclusions,
           allNative,
           pendingHook: !!currentPaint,
           nativeClips,
@@ -762,7 +781,74 @@ function sourcePrerequisites(value) {
   assert.ok(value.calls[0].length > 0, pre);
   assert.equal(value.released, true, "all genuine render canvases released");
 }
+function diagnosePairMismatches(value) {
+  const planned = eventsOf(value, "planned")[0]?.pairs ?? [];
+  const qualified = value.oracle.focused;
+  const key = (p) => `${p.a}/${p.b}`;
+  const finished = eventsOf(value, "finished");
+  const predicateFailures = (p) => [
+    ...(!p.pixels.length ? ["zero-overlap"] : []),
+    ...[
+      "exact",
+      "sameSource",
+      "sameState",
+      "positive",
+      "noTJ",
+      "participantsTwo",
+      "preserved",
+    ].filter((name) => !p[name]),
+    ...(p.privateA <= 0 ? ["privateA"] : []),
+    ...(p.privateB <= 0 ? ["privateB"] : []),
+  ];
+  const mismatches = value.oracle.candidates.filter((p) => {
+    const actual = planned.find((q) => key(q) === key(p));
+    const expected = qualified.some((q) => key(q) === key(p));
+    return (
+      !!actual !== expected ||
+      (actual && JSON.stringify(actual.pixels) !== JSON.stringify(p.pixels))
+    );
+  });
+  // Include planned edges absent from the complete adjacent native census too.
+  const uncensused = planned.filter((p) => !value.oracle.candidates.some((q) => key(q) === key(p)));
+  if (!mismatches.length && !uncensused.length) return;
+  const related = new Set(mismatches.flatMap((p) => [p.a, p.b]));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const p of value.oracle.candidates)
+      if (p.pixels.length && (related.has(p.a) || related.has(p.b)))
+        for (const id of [p.a, p.b])
+          if (!related.has(id)) {
+            related.add(id);
+            changed = true;
+          }
+  }
+  console.log(
+    "PUBLIC_STAGE_PAIR_MISMATCH",
+    JSON.stringify({
+      // No verdict is changed by this observation. Separate planning predicates
+      // from native contribution predicates only after a genuine negative pretest.
+      mismatches: mismatches.map((p) => key(p)),
+      uncensused,
+      relatedCandidates: value.oracle.candidates
+        .filter((p) => related.has(p.a) || related.has(p.b))
+        .map((p) => ({
+          ...p,
+          predicateFailures: predicateFailures(p),
+          qualified: qualified.some((q) => key(q) === key(p)),
+          planned: planned.find((q) => key(q) === key(p)) ?? null,
+          finished: finished.filter((q) => key(q) === key(p)),
+          composed: [p.a, p.b].map((id) => ({
+            id,
+            value: value.compositions?.find((q) => q.id === id)?.composed ?? null,
+          })),
+        })),
+      propagation: value.oracle.exclusions.filter((row) => related.has(row.id)),
+    }),
+  );
+}
 function successful(value) {
+  diagnosePairMismatches(value);
   sourcePrerequisites(value);
   assert.equal(
     value.failure,
