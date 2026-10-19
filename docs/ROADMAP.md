@@ -1,3 +1,11 @@
+## P8 작업 공간 수명 보완 (2026-10-19 · b70aa32 / d3ee3fb)
+
+- 실제 대표1건의 region 생성 전 메모리 거부를 숫자 전용 계측으로 확인했다. 원문 최종 RGBA 검증·owned assessment 사전 예산 청구·deep copy 후 sparse를 폐기하고 두 참조를 비운 뒤64MiB 예약을 반환한다. frame/trace/capture/support 비용은 임의 환급하지 않는다. 공개 선 테스트3개 genuine RED(8b427e7)→제품 보완(b70aa32)→총괄 샌드박스 밖 로컬 Chromium3/3 PASS, Astra scope후속1 새 차단 없음이다. JS heap/RSS/GC 상한 증명이 아니다.
+- 실제 대표1건 재검사는 정상 결과를 반환하지 못했다. 표시 오류는 PDF_TEXT이며 비공개 숫자 계측에서 앞선 예약 실패와 cleanup 검증 실패를 확인했다. 최초 원인과 다중 페이지 생존 예산을 더 좁혀 확인한다. 외부/쓰기0·원문 해시1/1 유지이며25건 성공으로 세지 않는다.
+- 전체 서버3,151/3,151·타입·대상 lint/format을 확인했다. canvas fixture는20/58 PASS, 미이식38개 missingAPI 실패를 숨기지 않는다. 정상 public parser와 거부경계13개는10PASS/3FAIL이다. 정상 테두리 AA 픽셀을 내부 잉크로 오인하는 공개 사례를 확보했으며 source geometry·가림·두꺼운선/추가선 차단을 유지하는 계약을 검토한다.
+- CI 검사는 동일 전체 browser 파일을 native Node4개 shard로 나누고 모든 build/artifact와 전체 shard 성공을 기존 이름의 집계 gate에서 요구하도록 보완했다(7892d07). 테스트 제거/skip/타임아웃 확대는 없다. 실제 shard CI는 아직 실행·통과하지 않았다.
+- 실제25건 정상 필드 대조·서술형22건·공식 Opus 최종 검토·최종 HEAD CI는 미완료다. 병합·배포·운영 자료 변경은 하지 않는다.
+
 ## P8 원문 재현 기준 연결 (2026-10-19 · d869a16)
 
 - 사용자 승인에 따라 source-faithful 숫자 후보를 실제 support receipt·원본 글꼴 재검사·기여 보존 probe에 연결했다. 자연 자간·판독성·tiny-width 배치의 자동 보증은 하지 않으며 교사의 원문 확인 후 저장 조건을 유지한다.
