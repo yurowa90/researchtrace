@@ -55,3 +55,16 @@
 - 공개3쪽 기준 자료와 변형6개를 커밋했다(`4c0614f`, `b276303`). 총괄 실제 로컬 Chromium에서6개 모두 RED를 확인했다.5개는 세 parser 경로의 실제 support 소비가 없고, 추가1개는 빈 성적 셀 내부의 열린 stroke를 잘못 빈 셀로 허용한다. 선 테스트 실패를 제품 완료로 기록하지 않는다.
 - 다음 구현은 source-exact 테두리·전체 expected glyph·가림 이력을 보호 셀/빈 성적 본문/빈 합계 셀의 실제 판단에 연결한다. 무변화 흰 fill도 빈 셀에서는 거부하며, 보호 텍스트의 무해한 공백 사례는 실제 RGBA 변화0과 전체 text support 비접촉을 입증해야 한다.
 - 원격 `37a26f7` CI39193606078은 completed/cancelled다. 이후 로컬 커밋의 최종 CI 성공은 아직 없다.25건 전체 정상 필드/sourceRef/귀속 대조·최종 공식 Opus 검토·최종 HEAD CI가 남으며 병합·배포하지 않는다.
+
+## 2026-10-19 실제 parser 연결 WIP와 차단 사항
+
+WIP 제품 `64363d1`은 빈 본문·빈 합계·보호 셀 세 경로를 private 픽셀 질의에 연결했다. source rule opt-in ID와 exact geometry를 결합하고 전체 stroke 경계를 검사한다. 전체 expected glyph의 assessment와 가림 이력을 확인하며, 기존 RGBA로 paint effects를 계산한다. 중심선에서 떨어진 stroke support의 내부 침범도 별도 검사한다. 이 체크포인트는 정상 추출 완료가 아니다.
+
+- 공개 선 회귀의 굵은 테두리·혼합 path·미인증 연장부3개는 수정 전 고정 worktree `07b571e`에서 총괄 실제 Chromium3/3 RED를 확인하고 `d1242c6`에 커밋했다.
+- 첫9개 실행은2PASS/7FAIL이었다. 이 중4개는 테스트가 physical 좌표를 normalized authority 좌표로 잘못 기대한 오라클 오류였다. 독립 작성자가 기존 source binding 회귀와 대조해 확인했고 epsilon 없이 viewport 크기로 나누도록 보완했다(`74da6ce`). 재실행은6PASS/3FAIL이다. 빈 셀 내부 stroke·굵은 경계·혼합 path·연장부와 body/summary marker의 실제 거부/양쪽 픽셀 소비는 통과했다. 정상 base/wide는 차단되며 protected-cover도 의도한 page2 판정에 도달하지 못했다.
+- 공개 base의 최초 거부를 관측 전용 hook으로 좁혔다. page1의 glyph assessment는 clip loss·동색 가림·경계 접촉0이나 다음 paint의 disturbance가 있다. 정상 인접 글자의 AA 중첩인지 아직 확인되지 않았고, 같은 operator/셀이라는 이유만으로 면제하지 않는다.
+- 기존 정상 noop-gap 회귀도 실제 Chromium1/1 FAIL(예상 성적 대신 빈 결과)이다. 새 정책의 정상 경로 회귀이며 미해결이다.
+- Astra 제한 후속1차는 입력 getter 변조 예약/해제, expected layout owner 연결 누락, stroke support 문서 전체 retained 예산 누락을 차단으로 확인했다. getter2개를 실제2/2 RED 확인·`74da6ce`에 커밋한 뒤 입력 snapshot·고정 반환만 수정했다(`2f214c2`). 총괄 실제 Chromium2/2 PASS, 제한 후속2차는 이 getter 경로 해소만 확인했다. 나머지 두 차단은 미해결이다.
+- `2f214c2`의 총괄 전체 서버3,088/3,088은 통과했다. 앞선 관련108/68·타입/대상lint는 담당자 결과이며 최종 전체 정적/빌드/E2E·원격CI 검증을 대신하지 않는다.
+
+다음은 glyph의 source layout owner 결합, 여러 페이지 retained 합산의 독립 선 회귀, 정상 native text disturbance/공백 회귀의 실제 픽셀 진단이다. fully-clipped glyph 회귀·cell background/부분 stroke 지원도 미완료다. 정상 공개 경로부터 해결한 후 승인된25건 전체 필드/sourceRef/귀속 대조로 돌아간다. 최종 공식 Opus·최종 HEAD CI 전 병합하지 않고 배포하지 않는다.
