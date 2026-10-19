@@ -6,6 +6,8 @@
 // opaqueOverwritePixels:number[],fullyClearedPixels:number[],boundaryContact:boolean}.
 // Array order is actual native order; IDs need not be sorted. Malformed/over-budget
 // inputs throw; valid but unsafe relationships are excluded, transitively.
+// Only declared own data fields are projected; unknown keys/values are ignored
+// without enumeration. This projection does not authenticate caller objects.
 // No persistent budget, callback, renderer lease or certificate is created here.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -262,18 +264,90 @@ test("returned plan owns frozen pixel sets and is unaffected by caller source mu
   assert.deepEqual(result.pairs, [{ earlierPaintId: 41, laterPaintId: 7, pixels: [11] }]);
 });
 
-test("undeclared numeric slot state fields reject even when both paints agree", () => {
+test("undeclared numeric slot state fields are ignored without entering the owned plan", () => {
   const paints = pair();
-  for (const p of paints) p.sourceSlot.state.extra = 1;
-  // The state schema is closed; matching extensions are not new authorization.
-  assert.throws(() => plan(paints));
+  paints[0].sourceSlot.state.extra = 1;
+  paints[1].sourceSlot.state.extra = 2;
+  // Fixed-field projection: extensions neither authorize nor disqualify a pair.
+  assert.deepEqual(plan(paints), plan(pair()));
 });
 
-test("undeclared large-array slot state fields reject instead of recursive comparison", () => {
+test("undeclared large-array slot state fields are not copied or compared", () => {
   const paints = pair();
-  for (const p of paints) p.sourceSlot.state.extra = Array(4096).fill(0);
-  // This fits the ordinary limits: rejection must be schema-based, not exhaustion.
-  assert.throws(() => plan(paints));
+  let reads = 0;
+  const extra = Array(4096).fill(0);
+  Object.defineProperty(extra, 0, { get() { reads++; throw new Error("unknown array read"); } });
+  paints[0].sourceSlot.state.extra = extra;
+  paints[1].sourceSlot.state.extra = [];
+  assert.deepEqual(plan(paints), plan(pair()));
+  assert.equal(reads, 0);
+});
+
+test("many unknown keys and unknown getters do not affect projection or its budget", () => {
+  const paints = pair();
+  let reads = 0;
+  for (const p of paints) {
+    for (const object of [p, p.source, p.sourceSlot, p.sourceSlot.state]) {
+      for (let i = 0; i < 10_000; i++) object[`unknown_${i}`] = i;
+      Object.defineProperty(object, "unknownGetter", {
+        enumerable: true,
+        get() { reads++; throw new Error("unknown getter read"); },
+      });
+    }
+  }
+  // Exact result equality includes stats and forbids extension data in the output.
+  assert.deepEqual(plan(paints), plan(pair()));
+  assert.equal(reads, 0);
+});
+
+test("fixed-field projection never enumerates caller object keys", () => {
+  let enumerations = 0;
+  const watch = (object) => new Proxy(object, {
+    ownKeys() { enumerations++; throw new Error("caller keys enumerated"); },
+    getOwnPropertyDescriptor(target, key) {
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const wrap = (paints) => paints.map((p) => {
+    p.source = watch(p.source);
+    p.sourceSlot.state = watch(p.sourceSlot.state);
+    p.sourceSlot.tjBefore = p.sourceSlot.tjBefore.map(watch);
+    p.sourceSlot = watch(p.sourceSlot);
+    return watch(p);
+  });
+  // Proxy is only an enumeration sentinel, not a renderer/source identity.
+  assert.deepEqual(plan(wrap(pair())), plan(pair()));
+  const withTJ = pair();
+  withTJ[1].sourceSlot.tjBefore = [{ rawIndex: 0, value: 20, textDelta: -0.2 }];
+  const expected = plan(withTJ);
+  assert.deepEqual(plan(wrap(withTJ)), expected);
+  assert.equal(enumerations, 0);
+});
+
+test("known field accessors reject without invoking their getters", () => {
+  for (const field of ["signature", "paintId", "origin", "fontRef", "value"]) {
+    const paints = pair();
+    let reads = 0;
+    const tj = { rawIndex: 0, value: 20, textDelta: -0.2 };
+    const targets = {
+      signature: paints[0], paintId: paints[0].source,
+      origin: paints[0].sourceSlot, fontRef: paints[0].sourceSlot.state, value: tj,
+    };
+    if (field === "value") paints[0].sourceSlot.tjBefore = [tj];
+    Object.defineProperty(targets[field], field, {
+      enumerable: true,
+      get() { reads++; throw new Error("known getter invoked"); },
+    });
+    assert.throws(() => plan(paints));
+    assert.equal(reads, 0);
+  }
+});
+
+test("owned known-field copies must fit the peak budget", () => {
+  const paints = pair();
+  for (const p of paints) p.signature = "s".repeat(65_536);
+  assert.deepEqual(plan(paints).eligiblePaintIds, [41, 7]);
+  assert.throws(() => plan(paints, { peakBytes: 4096 }), /PDF_RASTER_LIMIT/);
 });
 
 test("closed pixel squares touching the exact slot edge retain both shared pixels", () => {
