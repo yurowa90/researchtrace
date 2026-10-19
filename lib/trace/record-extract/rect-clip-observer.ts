@@ -193,6 +193,9 @@ export function createRectClipObserver(input: {
   afterStateNative?(event: NativeStateEvent, nativeResult?: unknown): unknown;
 }): RectClipObserver {
   const { source, viewport, OPS, context, ownerDocument } = input;
+  const viewportWidth = finite(viewport.width),
+    viewportHeight = finite(viewport.height);
+  if (viewportWidth <= 0 || viewportHeight <= 0) reject();
   if (input.supportedGeometry !== undefined && input.supportedGeometry !== "source-paths") reject();
   const geometryPolicy = input.supportedGeometry === "source-paths";
   const geometry = new Map<number, Geometry>();
@@ -358,7 +361,7 @@ export function createRectClipObserver(input: {
   leases.add(realm);
   const records: SavedDescriptor[] = [];
   const traces = new WeakMap<object, Trace>();
-  const boxes = new Map<Node, Bounds>([[root, [0, 0, viewport.width, viewport.height]]]);
+  const boxes = new Map<Node, Bounds>([[root, [0, 0, viewportWidth, viewportHeight]]]);
   const nativeStack: Node[] = [];
   let current = root,
     order = -1,
@@ -675,17 +678,16 @@ export function createRectClipObserver(input: {
             kind: method === "fill" ? "geometry-fill" : "geometry-stroke",
           };
           if (method === "stroke") {
-            if (!(viewport.width > 0) || !(viewport.height > 0)) reject();
             const segments: SourceSegment[] = [];
             let first: [number, number] | undefined, previous: [number, number] | undefined;
             const point = (x: number, y: number): [number, number] => [
               finite(
                 (expected.matrix[0] * x + expected.matrix[2] * y + expected.matrix[4]) /
-                  viewport.width,
+                  viewportWidth,
               ),
               finite(
                 (expected.matrix[1] * x + expected.matrix[3] * y + expected.matrix[5]) /
-                  viewport.height,
+                  viewportHeight,
               ),
             ];
             for (let i = 0; i < expected.commands.length;) {

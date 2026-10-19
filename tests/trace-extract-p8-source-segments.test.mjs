@@ -133,25 +133,28 @@ test("source segments: combined paint retains stroke call ID after fill", () => 
 });
 
 for (const dimension of ["width", "height"])
-  test("source segments: post-acquisition " + dimension + " change cannot renormalize geometry", () => {
-    const f = fixture([0, 10, 10, 1, 90, 10]);
-    try {
-      f.viewport[dimension] = 200;
-      let result;
+  test(
+    "source segments: post-acquisition " + dimension + " change cannot renormalize geometry",
+    () => {
+      const f = fixture([0, 10, 10, 1, 90, 10]);
       try {
-        result = f.owner.verifyGeometryCall("stroke", [f.path]);
-      } catch (error) {
-        // Rejecting a live input mutation is also safe, provided failure latches.
-        assert.equal(error.message, "PDF_GLYPH_INK_NOT_VERIFIED");
-        assert.throws(() => f.owner.finish(), /PDF_GLYPH_INK_NOT_VERIFIED/);
-        return;
+        f.viewport[dimension] = 200;
+        let result;
+        try {
+          result = f.owner.verifyGeometryCall("stroke", [f.path]);
+        } catch (error) {
+          // Rejecting a live input mutation is also safe, provided failure latches.
+          assert.equal(error.message, "PDF_GLYPH_INK_NOT_VERIFIED");
+          assert.throws(() => f.owner.finish(), /PDF_GLYPH_INK_NOT_VERIFIED/);
+          return;
+        }
+        assert.deepEqual(segments(result), [segment(0, 0.1, 0.9, 0.9, 0.9)]);
+        f.owner.finish();
+      } finally {
+        f.close();
       }
-      assert.deepEqual(segments(result), [segment(0, .1, .9, .9, .9)]);
-      f.owner.finish();
-    } finally {
-      f.close();
-    }
-  });
+    },
+  );
 test("source segments: a forged path DTO cannot authorize geometry", () => {
   const f = fixture([0, 10, 10, 1, 90, 10]);
   try {

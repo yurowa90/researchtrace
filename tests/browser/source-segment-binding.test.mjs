@@ -108,9 +108,7 @@ for (const mode of ["normal", "dispose", "abort"]) {
         const samples = [];
         let renders = 0,
           result,
-          second,
-          lastFrame,
-          baselineDifferences = null;
+          lastFrame;
         const checks = [];
         const require = (condition, label) => {
           if (!condition) throw Error(label);

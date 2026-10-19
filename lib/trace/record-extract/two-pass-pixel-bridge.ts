@@ -120,6 +120,23 @@ function primitiveArgs(args: readonly unknown[]): readonly (string | number)[] {
 function equal(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+function sameGeometry(a: StrokeGeometry | undefined, b: StrokeGeometry | undefined): boolean {
+  if (!a || !b) return a === b;
+  if (a.segments.length !== b.segments.length) return false;
+  for (let i = 0; i < a.segments.length; i++) {
+    const left = a.segments[i],
+      right = b.segments[i];
+    if (
+      left.segmentOrdinal !== right.segmentOrdinal ||
+      left.x0 !== right.x0 ||
+      left.y0 !== right.y0 ||
+      left.x1 !== right.x1 ||
+      left.y1 !== right.y1
+    )
+      return false;
+  }
+  return true;
+}
 
 export function createTwoPassPixelBridge(ownerDocument: Document) {
   // Issue before glyph/rect instrumentation can replace the global constructor.
@@ -359,18 +376,17 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   method: paints[paintAt]?.method,
                   args: paints[paintAt]?.args,
                   signature: paints[paintAt]?.signature,
-                  geometry: paints[paintAt]?.geometry,
                 },
                 {
                   source: paint.source,
                   method,
                   args: paint.args,
                   signature: paint.signature,
-                  geometry: paint.geometry,
                 },
               )
             )
               reject();
+            if (pass === 1 && !sameGeometry(paints[paintAt]?.geometry, paint.geometry)) reject();
             const tiles: Tile[] = [];
             let borrowed = 0;
             if (pass === 1) {
