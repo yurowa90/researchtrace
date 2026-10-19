@@ -15,6 +15,7 @@ import {
 import { createFontCmap, type FontCmap } from "./font-cmap";
 import {
   collectTextLayouts,
+  type SourceGlyphSlot,
   type ExpectedGlyph,
   type ExpectedPaintGlyph,
   type ExpectedStrokeState,
@@ -98,9 +99,11 @@ export type GlyphInkDocument = {
 };
 /** Provisional finite device-coordinate measurement, never verified ink evidence. */
 export type GlyphCandidate = Omit<GlyphInk, "bbox"> & {
+  readonly sourceSlot: SourceGlyphSlot;
   candidateBBox: GlyphInk["bbox"];
 };
 export type PaintedGlyphCandidate = Omit<PaintedGlyphInk, "paints"> & {
+  readonly sourceSlot: SourceGlyphSlot;
   paints: { kind: "fill" | "stroke"; callOrdinal: number; candidateBBox: GlyphInk["bbox"] }[];
 };
 export type GlyphCandidateDocument = {
@@ -396,16 +399,29 @@ export function createGlyphCandidateDocument(ownerDocument: Document): GlyphCand
   return {
     async observeCandidatePage(input: PageInput) {
       const result = await core.observePage(input);
+      // Two owned sideband references per glyph (core + candidate) are bounded
+      // before allocation: 32 nominal bytes each, at most 2 * GLYPHS * 32.
+      // Slot payload remains the producer's single immutable allocation.
+      if (result.glyphs.length > GLYPHS || result.glyphs.length * 64 > 64 * 2 ** 20) reject();
       const glyphCandidates = result.glyphs.map((glyph): GlyphCandidate | PaintedGlyphCandidate => {
+        const sourceSlot = (glyph as typeof glyph & { readonly sourceSlot: SourceGlyphSlot })
+          .sourceSlot;
+        if (!sourceSlot) reject();
+        let candidate;
         if ("paints" in glyph) {
           const { paints, ...source } = glyph;
-          return {
+          candidate = {
             ...source,
             paints: paints.map(({ bbox, ...paint }) => ({ ...paint, candidateBBox: bbox })),
           };
+        } else {
+          const { bbox, ...source } = glyph;
+          candidate = { ...source, candidateBBox: bbox };
         }
-        const { bbox, ...source } = glyph;
-        return { ...source, candidateBBox: bbox };
+        // Explicit copy: nonenumerable slots deliberately do not survive spread
+        // or JSON equality. Numeric source arithmetic is not admission evidence.
+        Object.defineProperty(candidate, "sourceSlot", { value: sourceSlot });
+        return candidate as GlyphCandidate | PaintedGlyphCandidate;
       });
       return { layoutCandidates: result.layoutItems, glyphCandidates };
     },
@@ -1218,6 +1234,13 @@ function createGlyphDocumentCore(
           );
           if (events.length !== sourceGlyphs.length) reject();
           const glyphs: (GlyphInk | PaintedGlyphInk)[] = [];
+          // Reserve the fixed sideband-reference envelope before creating rows;
+          // no lookup Map or per-paint slot payload copies are needed.
+          if (candidateOnly && events.length * 64 > 64 * 2 ** 20) reject();
+          const publishGlyph = (glyph: GlyphInk | PaintedGlyphInk, slot: SourceGlyphSlot) => {
+            if (candidateOnly) Object.defineProperty(glyph, "sourceSlot", { value: slot });
+            glyphs.push(glyph);
+          };
           let count = 0;
           for (let i = 0; i < events.length; i++) {
             const event = events[i],
@@ -1234,14 +1257,17 @@ function createGlyphDocumentCore(
             if (event.kind === "no-draw-whitespace") {
               if (event.callOrdinal !== null || event.reason !== "pdfjs-isInFont-false") reject();
               if (strokePolicy)
-                glyphs.push({
-                  operatorOrder: event.operatorOrder,
-                  glyphOrdinal: event.glyphOrdinal,
-                  fontRef: event.fontRef,
-                  unicode: event.unicode,
-                  fontChar: row.fontChar,
-                  paints: [],
-                });
+                publishGlyph(
+                  {
+                    operatorOrder: event.operatorOrder,
+                    glyphOrdinal: event.glyphOrdinal,
+                    fontRef: event.fontRef,
+                    unicode: event.unicode,
+                    fontChar: row.fontChar,
+                    paints: [],
+                  },
+                  event.slot,
+                );
               continue;
             }
             const expectedPaints =
@@ -1284,9 +1310,12 @@ function createGlyphDocumentCore(
               unicode: event.unicode,
               fontChar: event.fontChar,
             };
-            if (strokePolicy) glyphs.push({ ...common, paints });
+            if (strokePolicy) publishGlyph({ ...common, paints }, event.slot);
             else
-              glyphs.push({ ...common, callOrdinal: paints[0].callOrdinal, bbox: paints[0].bbox });
+              publishGlyph(
+                { ...common, callOrdinal: paints[0].callOrdinal, bbox: paints[0].bbox },
+                event.slot,
+              );
           }
           if (
             count !== actual.length ||
