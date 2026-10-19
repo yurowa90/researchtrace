@@ -31,6 +31,15 @@ const reservationObserver = {
   enforce: "pre",
   transform(source, id) {
     const path = id.split("?")[0];
+    if (path === resolve(root, "lib/trace/record-extract/pdf-text-layout.ts"))
+      return {
+        code: once(
+          source,
+          "              onExpectedGlyph(event);",
+          "              globalThis.__PUBLIC_STAGE_SLOT__?.(event);\n              onExpectedGlyph(event);",
+        ),
+        map: null,
+      };
     if (path === resolve(root, "lib/trace/record-extract/text-composition-plan.ts")) {
       let s = once(
         source,
@@ -147,6 +156,16 @@ const reservationObserver = {
                   globalThis.__PUBLIC_STAGE_NATIVE__?.(pass,paintAt,event);
                   if (pass === 1) probeBefore(event, paintAt);`,
     );
+    s = once(
+      s,
+      "                beforeGeometry(event) {",
+      "                beforeGeometry(event) {\n                  globalThis.__PUBLIC_STAGE_GEOMETRY__?.(pass,paintAt,event);",
+    );
+    s = once(
+      s,
+      "                  if (pass === 1) probeBefore(event, paintAt);",
+      "                  if (pass === 1) probeBefore(event, paintAt);\n                  if(pass===1)globalThis.__PUBLIC_STAGE_EVENT__?.({type:'live-probes',pairs:pairs.filter(p=>p.probe).map(p=>[p.earlierPaintId,p.laterPaintId])});",
+    );
     return { code: s, map: null };
   },
 };
@@ -228,6 +247,306 @@ async function run(limits = {}) {
         if (this === context) calls[phase - 1].push(callKey(this, args));
         return Reflect.apply(nativeFill, this, args);
       };
+      // Test-owned raster oracle: no production support/plan supplies expected pixels.
+      const slots = new Map(),
+        oracleHooks = [],
+        allNative = [],
+        raster = [],
+        nativeMethods = new Map();
+      let currentPaint,
+        nativeClips = 0,
+        scratch;
+      const rgba = (d, i) => d[i] + d[i + 1] * 256 + d[i + 2] * 65536 + d[i + 3] * 16777216;
+      globalThis.__PUBLIC_STAGE_SLOT__ = (event) => {
+        const key = event.operatorOrder + "/" + event.glyphOrdinal;
+        if (!slots.has(key)) slots.set(key, JSON.parse(JSON.stringify(event.slot)));
+      };
+      globalThis.__PUBLIC_STAGE_GEOMETRY__ = (pass, id, event) => {
+        if (pass === 0) {
+          if (currentPaint) throw Error("ORACLE_UNCONSUMED_HOOK");
+          currentPaint = { id, event, method: event.method, geometry: true };
+          if (event.source !== null) oracleHooks.push({ id, method: event.method });
+        }
+      };
+      function measuredNative(ctx, method, args, original) {
+        if (ctx !== context || phase !== 1) return Reflect.apply(original, ctx, args);
+        const p = currentPaint;
+        allNative.push({
+          method,
+          id: p?.id ?? null,
+          bootstrap: p?.event.source === null,
+          hook: !!p,
+        });
+        currentPaint = undefined;
+        if (!p) {
+          Reflect.apply(original, ctx, args);
+          throw Error("ORACLE_UNHOOKED_NATIVE_PAINT");
+        }
+        if (p.method !== method) throw Error("ORACLE_NATIVE_METHOD_MISMATCH");
+        if (p.event.source === null) {
+          const t = ctx.getTransform();
+          if (
+            allNative.length !== 1 ||
+            method !== "fillRect" ||
+            args.length !== 4 ||
+            args[0] !== 0 ||
+            args[1] !== 0 ||
+            args[2] !== ctx.canvas.width ||
+            args[3] !== ctx.canvas.height ||
+            t.a !== 1 ||
+            t.b !== 0 ||
+            t.c !== 0 ||
+            t.d !== 1 ||
+            t.e !== 0 ||
+            t.f !== 0 ||
+            ctx.globalAlpha !== 1 ||
+            ctx.globalCompositeOperation !== "source-over"
+          )
+            throw Error("ORACLE_BOOTSTRAP_MISMATCH");
+          const result = Reflect.apply(original, ctx, args);
+          const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height).data;
+          if (!pixels.every((v) => v === 255)) throw Error("ORACLE_BOOTSTRAP_NOT_OPAQUE_WHITE");
+          return result;
+        }
+        p.event.assertBoundFont?.();
+        if (!scratch) {
+          scratch = document.createElement("canvas");
+          scratch.width = ctx.canvas.width;
+          scratch.height = ctx.canvas.height;
+        }
+        const sc = scratch.getContext("2d", { willReadFrequently: true });
+        const W = scratch.width,
+          H = scratch.height;
+        sc.reset();
+        const keys = [
+          "font",
+          "fontKerning",
+          "fontStretch",
+          "fontVariantCaps",
+          "letterSpacing",
+          "wordSpacing",
+          "textAlign",
+          "textBaseline",
+          "direction",
+          "fillStyle",
+          "strokeStyle",
+          "globalAlpha",
+          "globalCompositeOperation",
+          "lineWidth",
+          "lineCap",
+          "lineJoin",
+          "miterLimit",
+          "lineDashOffset",
+          "filter",
+          "shadowBlur",
+          "shadowColor",
+          "shadowOffsetX",
+          "shadowOffsetY",
+        ];
+        for (const key of keys) if (key in ctx) sc[key] = ctx[key];
+        sc.setLineDash(ctx.getLineDash());
+        sc.setTransform(ctx.getTransform());
+        if (
+          ctx.globalCompositeOperation !== "source-over" ||
+          ctx.filter !== "none" ||
+          ctx.shadowBlur !== 0
+        )
+          throw Error("ORACLE_UNSUPPORTED_STATE");
+        Reflect.apply(original, sc, args);
+        const mask = sc.getImageData(0, 0, W, H).data,
+          support = [],
+          alpha = [];
+        let x0 = W,
+          y0 = H,
+          x1 = 0,
+          y1 = 0;
+        for (let pixel = 0; pixel < W * H; pixel++)
+          if (mask[4 * pixel + 3]) {
+            support.push(pixel);
+            alpha.push(mask[4 * pixel + 3]);
+            const x = pixel % W,
+              y = Math.floor(pixel / W);
+            x0 = Math.min(x0, x);
+            y0 = Math.min(y0, y);
+            x1 = Math.max(x1, x + 1);
+            y1 = Math.max(y1, y + 1);
+          }
+        // B-only on opaque white is independently rasterized, not alpha arithmetic.
+        sc.reset();
+        sc.fillStyle = "#fff";
+        sc.fillRect(0, 0, W, H);
+        for (const key of keys) if (key in ctx) sc[key] = ctx[key];
+        sc.setLineDash(ctx.getLineDash());
+        sc.setTransform(ctx.getTransform());
+        Reflect.apply(original, sc, args);
+        const solo = sc.getImageData(0, 0, W, H).data;
+        const before = support.length ? ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data : [];
+        const result = Reflect.apply(original, ctx, args);
+        const after = support.length ? ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data : [];
+        const values = support.map((pixel, i) => {
+          const offset = ((Math.floor(pixel / W) - y0) * (x1 - x0) + (pixel % W) - x0) * 4;
+          return [
+            pixel,
+            alpha[i],
+            rgba(before, offset),
+            rgba(after, offset),
+            rgba(solo, pixel * 4),
+          ];
+        });
+        const event = p.event;
+        raster.push({
+          id: p.id,
+          method,
+          geometry: p.geometry,
+          op: event.operatorOrder ?? event.source?.operatorOrder,
+          glyph: event.glyphOrdinal,
+          slot: slots.get(event.operatorOrder + "/" + event.glyphOrdinal),
+          values,
+        });
+        p.event.assertBoundFont?.();
+        return result;
+      }
+      for (const method of [
+        "fillText",
+        "strokeText",
+        "fill",
+        "stroke",
+        "fillRect",
+        "strokeRect",
+        "clearRect",
+        "drawImage",
+        "putImageData",
+      ]) {
+        const original = CanvasRenderingContext2D.prototype[method];
+        nativeMethods.set(method, original);
+        CanvasRenderingContext2D.prototype[method] = function (...args) {
+          return measuredNative(this, method, args, original);
+        };
+      }
+      const nativeClip = CanvasRenderingContext2D.prototype.clip;
+      CanvasRenderingContext2D.prototype.clip = function (...args) {
+        if (this === context) nativeClips++;
+        return Reflect.apply(nativeClip, this, args);
+      };
+      function independentPairs() {
+        // The real source collector publishes expected slots after the native
+        // render. Join now, not inside fillText before those callbacks exist.
+        for (const paint of raster)
+          if (!paint.geometry) paint.slot = slots.get(paint.op + "/" + paint.glyph);
+        const participants = new Map();
+        for (const paint of raster)
+          for (const v of paint.values) {
+            const rows = participants.get(v[0]) ?? [];
+            rows.push(paint.id);
+            participants.set(v[0], rows);
+          }
+        const focused = [];
+        for (const candidate of raster) {
+          const aid = candidate.id;
+          if (candidate.geometry) continue;
+          const a = raster.find((p) => p.id === aid),
+            b = raster.find((p) => p.id === aid + 1);
+          if (!a.slot)
+            throw Error(
+              "ORACLE_SLOT_MISSING " +
+                JSON.stringify({
+                  id: aid,
+                  op: a.op,
+                  glyph: a.glyph,
+                  slots: slots.size,
+                  paints: raster.length,
+                }),
+            );
+          if (!b || b.geometry) continue;
+          if (!b.slot) throw Error("ORACLE_SLOT_MISSING_NEXT");
+          if (a.op !== b.op || b.glyph !== a.glyph + 1 || b.slot.rawIndex !== a.slot.rawIndex + 1)
+            continue;
+          const bm = new Map(b.values.map((v) => [v[0], v])),
+            shared = a.values.filter((v) => bm.has(v[0]));
+          const edge = a.slot.end[0],
+            exact = a.slot.end[0] === b.slot.origin[0] && a.slot.end[1] === b.slot.origin[1];
+          const privateA = a.values.filter((v) => participants.get(v[0]).length === 1).length;
+          const privateB = b.values.filter((v) => participants.get(v[0]).length === 1).length;
+          const participantsTwo = shared.every((v) => participants.get(v[0]).length === 2);
+          const preserved = shared.every((v) => {
+            const w = bm.get(v[0]);
+            return (
+              v[1] < 255 &&
+              w[1] < 255 &&
+              v[2] === 4294967295 &&
+              w[2] === v[3] &&
+              w[3] !== w[4] &&
+              w[3] !== v[3]
+            );
+          });
+          focused.push({
+            a: aid,
+            b: aid + 1,
+            pixels: shared.map((v) => v[0]),
+            exact,
+            privateA,
+            privateB,
+            participantsTwo,
+            preserved,
+            overhang: shared.some((v) => v[0] % 750 > edge),
+            sameSource: a.op === b.op && b.glyph === a.glyph + 1,
+            sameState: JSON.stringify(a.slot.state) === JSON.stringify(b.slot.state),
+            positive:
+              a.slot.advance[0] > 0 &&
+              b.slot.advance[0] > 0 &&
+              a.slot.advance[1] === 0 &&
+              b.slot.advance[1] === 0,
+            noTJ: b.slot.tjBefore.every((t) => t.value === 0),
+          });
+        }
+        const valid = focused.filter(
+          (p) =>
+            p.pixels.length &&
+            p.exact &&
+            p.sameSource &&
+            p.sameState &&
+            p.positive &&
+            p.noTJ &&
+            p.privateA > 0 &&
+            p.privateB > 0 &&
+            p.participantsTwo &&
+            p.preserved,
+        );
+        // Every shared pixel of a planned glyph must be explained by qualifying edges.
+        let eligible = new Set(valid.flatMap((p) => [p.a, p.b]));
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (const id of [...eligible]) {
+            const permitted = new Set(
+              valid
+                .filter((p) => (p.a === id || p.b === id) && eligible.has(p.a) && eligible.has(p.b))
+                .flatMap((p) => p.pixels),
+            );
+            if (
+              raster
+                .find((p) => p.id === id)
+                .values.some((v) => participants.get(v[0]).length > 1 && !permitted.has(v[0]))
+            ) {
+              eligible.delete(id);
+              changed = true;
+            }
+          }
+        }
+        const qualified = valid.filter((p) => eligible.has(p.a) && eligible.has(p.b));
+        const chain = qualified.find((p) => qualified.some((q) => q.a === p.b));
+        return {
+          focused: qualified,
+          candidates: focused,
+          allNative,
+          pendingHook: !!currentPaint,
+          nativeClips,
+          paints: raster.length,
+          hooks: oracleHooks,
+          consumed: raster.map((p) => ({ id: p.id, method: p.method })),
+          chain: chain ? [chain.a, chain.b, qualified.find((q) => q.a === chain.b).b] : null,
+        };
+      }
       const allocations = {
         peakOutsideWorkspace: 0,
         plannerPeak: 0,
@@ -258,6 +577,16 @@ async function run(limits = {}) {
         if (row.stage === "planner-workspace") allocations.releases.push(row);
       };
       globalThis.__PUBLIC_STAGE_NATIVE__ = (pass, id, event) => {
+        if (pass === 0) {
+          if (currentPaint) throw Error("ORACLE_UNCONSUMED_HOOK");
+          currentPaint = {
+            id,
+            event,
+            method: event.kind === "fill" ? "fillText" : "strokeText",
+            geometry: false,
+          };
+          oracleHooks.push({ id, method: currentPaint.method });
+        }
         nativeEvents.push({
           pass,
           id,
@@ -290,6 +619,8 @@ async function run(limits = {}) {
           await pdfPage.getOperatorList(),
           pdfjs.OPS.constructPath,
         );
+        if (source.fnArray.some((op) => op === pdfjs.OPS.clip || op === pdfjs.OPS.eoClip))
+          throw Error("ORACLE_SOURCE_CLIP_PRESENT");
         const sourceBefore = JSON.stringify(source),
           viewport = pdfPage.getViewport({ scale: 1 });
         const refs = [
@@ -353,6 +684,7 @@ async function run(limits = {}) {
           failure = error instanceof Error ? error.message : String(error);
         }
         result = {
+          oracle: independentPairs(),
           sha256,
           dimensions: [viewport.width, viewport.height],
           phase,
@@ -390,7 +722,13 @@ async function run(limits = {}) {
       } finally {
         bridge?.dispose();
         await loading?.destroy();
+        for (const [method, original] of nativeMethods)
+          CanvasRenderingContext2D.prototype[method] = original;
         CanvasRenderingContext2D.prototype.fillText = nativeFill;
+        CanvasRenderingContext2D.prototype.clip = nativeClip;
+        if (scratch) scratch.width = scratch.height = 0;
+        delete globalThis.__PUBLIC_STAGE_SLOT__;
+        delete globalThis.__PUBLIC_STAGE_GEOMETRY__;
         delete globalThis.__PUBLIC_STAGE_WHOLE_CAP__;
         delete globalThis.__PUBLIC_STAGE_PLANNER_CAP__;
         delete globalThis.__PUBLIC_STAGE_EVENT__;
@@ -449,13 +787,83 @@ function successful(value) {
     pre,
   );
   const pairs = eventsOf(value, "planned")[0]?.pairs;
-  assert.ok(pairs?.length >= 33, pre);
+  assert.ok(pairs?.length > 0, pre);
+  assert.equal(value.oracle.nativeClips, 0, pre);
+  assert.ok(value.oracle.paints > 0, pre);
+  const independent = value.oracle.focused;
+  assert.ok(
+    independent.some((p) => p.pixels.length > 0 && p.overhang && p.preserved),
+    pre + ": genuine overhang absent",
+  );
+  for (const p of independent) {
+    assert.equal(p.exact, true, pre);
+    assert.equal(p.sameSource, true, pre);
+    assert.equal(p.sameState, true, pre);
+    assert.equal(p.positive, true, pre);
+    assert.equal(p.noTJ, true, pre);
+    assert.ok(p.privateA > 0 && p.privateB > 0, pre);
+    assert.equal(p.participantsTwo, true, pre);
+    if (p.pixels.length) assert.equal(p.preserved, true, pre);
+    const actual = pairs.filter((q) => q.a === p.a && q.b === p.b);
+    assert.deepEqual(actual, p.pixels.length ? [{ a: p.a, b: p.b, pixels: p.pixels }] : [], pre);
+  }
+  assert.ok(
+    value.oracle.candidates.some((p) => p.pixels.length === 0),
+    pre + ": zero-overlap candidates must be measured",
+  );
+  for (const p of value.oracle.candidates) {
+    const admitted = independent.some((q) => q.a === p.a && q.b === p.b);
+    if (!admitted)
+      assert.deepEqual(
+        pairs.filter((q) => q.a === p.a && q.b === p.b),
+        [],
+        pre + ": independently excluded pair must remain absent",
+      );
+  }
+  assert.equal(value.oracle.pendingHook, false, pre);
+  assert.equal(value.oracle.allNative.length, value.oracle.paints + 1, pre);
   assert.deepEqual(
-    pairs.filter((p) => p.a === 855 || p.a === 856).map((p) => [p.a, p.b, p.pixels.length]),
-    [
-      [855, 856, 1],
-      [856, 857, 4],
-    ],
+    value.oracle.allNative[0],
+    { method: "fillRect", id: 0, bootstrap: true, hook: true },
+    pre,
+  );
+  assert.ok(
+    value.oracle.allNative.every((p) => p.hook),
+    pre,
+  );
+  assert.ok(
+    value.oracle.allNative.slice(1).every((p) => !p.bootstrap),
+    pre,
+  );
+  assert.deepEqual(
+    value.oracle.allNative.slice(1).map(({ id, method }) => ({ id, method })),
+    value.oracle.consumed,
+    pre,
+  );
+  // Independent chain and simultaneous real probes are mandatory prerequisites.
+  assert.ok(value.oracle.chain, pre + ": actual independent two-edge native chain absent");
+  const [chainA, chainB, chainC] = value.oracle.chain;
+  assert.ok(
+    eventsOf(value, "live-probes").some(
+      (e) =>
+        e.pairs.some((p) => p[0] === chainA && p[1] === chainB) &&
+        e.pairs.some((p) => p[0] === chainB && p[1] === chainC),
+    ),
+    pre + ": two actual probes must coexist",
+  );
+  assert.deepEqual(
+    value.oracle.consumed,
+    value.oracle.hooks,
+    pre + ": native/hook 1:1 consumption",
+  );
+  assert.equal(
+    value.oracle.paints,
+    value.compositions.length,
+    pre + ": complete native paint census",
+  );
+  assert.deepEqual(
+    value.oracle.consumed.map((p) => p.id),
+    Array.from({ length: value.oracle.paints }, (_, i) => i),
     pre,
   );
   const finished = eventsOf(value, "finished");
@@ -464,7 +872,8 @@ function successful(value) {
     pairs.map((p) => [p.a, p.b]),
   );
   assert.ok(finished.every((p) => p.preserved === true));
-  for (const id of [855, 856, 857]) assert.equal(value.compositions[id].composed, true);
+  for (const p of independent.filter((p) => p.pixels.length))
+    for (const id of [p.a, p.b]) assert.equal(value.compositions[id].composed, true);
   assert.equal(eventsOf(value, "planner-denied").length, 0);
   assert.equal(eventsOf(value, "reserve-denied").length, 0);
   const a = value.allocations;
@@ -486,9 +895,12 @@ function successful(value) {
   assert.equal(eventsOf(value, "text-created")[0].bytes, Math.ceil((750 * 1050) / 8), pre);
 }
 let control, bounds;
-test("stage budget: genuine control observes allocations, release and unchanged native frames", async () => {
+test("stage budget: genuine control observes allocations, release and unchanged native frames", async (t) => {
   control = await run();
   successful(control);
+  t.diagnostic(
+    `Independent native two-edge chain established: ${control.oracle.chain}; actual chain must have two simultaneous native probes.`,
+  );
   const a = control.allocations;
   const start = eventsOf(control, "planner-start")[0];
   const sparse = a.reserves.find((e) => e.stage === "sparse");
