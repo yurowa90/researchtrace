@@ -45,3 +45,16 @@
 이 숫자 계산기는 renderer 인증이나 parser proof가 아니다. public 입력에 verified/ignoreBorder 같은 승인 필드를 추가하지 않으며, bridge 소유 픽셀과 private registry 연결·실제 stroke 경계 증명·정상25건 대조를 후속 완료 조건으로 유지한다.
 
 다음 bridge 연결에서는 실제 glyph bbox와 질의의 좌표계를 함께 확인해야 한다. 현재 bridge는 raster의 정수 ceil 크기로 bbox를 나누지만 기존 layout/cell은 원래 viewport 크기로 정규화한다. fractional viewport의 마지막 부분 pixel과 source cell의 대응은 공개 회귀를 먼저 정하고 수정한다. 공간 좌표계가 같다는 가정으로 연결하지 않는다.
+
+## 다음 구현 단위: bridge가 소유하는 공간 질의
+
+Astra 선계약의 제안 API는 page input의 opaque `regionBudget`, 결과의 `pixels.visit(normalizedRect, channel, callback)`과 `pixels.stats.regionRetainedBytes`다. 기존 assessments getter는 유지한다. 외부 budget은 빌려 쓰고 bridge가 소유한 page index만 해제한다. 미지정 시 bridge 문서가 내부 공유 budget을 소유한다. 최종 two-pass/trace/source/RGBA와 cleanup 성공 뒤에만 결과를 반환하며, 실패·abort·dispose·callback 중 수명 변경 뒤에는 공간 질의를 발급하지 않는다.
+
+정규화는 원래 viewport Vw/Vh로 수행한다. 정수 canvas 영역은 ceil(Vw)×ceil(Vh)지만 query에는 Vw/Vh를 곱한다. 실제 glyph bbox는 관측한 clipped pixel square와 [0,Vw)×[0,Vh)의 교집합을 Vw/Vh로 나눈다. 예를 들어 Vw=2.5에서 마지막 pixel x=2의 페이지 내 normalized 구간은 [0.8,1)다. 이는 subpixel을 별도 관측했다는 뜻이 아니며 기존 boundary/outside-unknown 판정을 완화하지 않는다.
+
+source·assessment·support paintId의 일대일 연결, shared budget 합산, cleanup 실패·최종 프레임 불일치·callback 중 취소, fractional 좌표와 bbox 대신 실제 support를 확인하는 공개 브라우저 회귀를 먼저 실행한다. 이 단계에서도 테두리 예외나 parser 승인을 추가하지 않는다.
+
+
+## 실제 원문 관측 체크포인트
+
+2026-10-19 총괄 비공개 로컬에서 고정 렌더 코드로 원문25건/269쪽·해시25/25를 재검사했다. 269승인/0거부, native render538회, image25쪽의 기준 렌더 전체 RGBA 차이0이며 검사 중 코드 불변을 확인했다. 이 검사는 `normalExtraction=false`이고, 공간 질의·정상 reader·성적/출결/세특 필드 대조를 대신하지 않는다.
