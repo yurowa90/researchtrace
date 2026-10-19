@@ -45,6 +45,8 @@ const cases = [
   "copied-result",
   "disposed-after-begin",
   "disposed-capture-after-begin",
+  "token-getter-swap",
+  "owner-getter-swap",
 ];
 for (const kind of cases) {
   test("support-bound native contribution: " + kind, async () => {
@@ -221,17 +223,39 @@ for (const kind of cases) {
           };
           out.roi = roi;
           out.readLimit = 7 * roi.w * roi.h * 4;
+          const probeInput = {
+            owner,
+            earlier: original.a,
+            later: original.b,
+            support,
+            context,
+            pixels,
+            limits: { readBytes: out.readLimit, peakBytes: 4 * 2 ** 20, visits: 1_000_000 },
+          };
+          if (kind.endsWith("getter-swap")) {
+            const replacementOwner =
+              kind === "owner-getter-swap" ? P.createPageSupportOwner(document) : owner;
+            const replacement = capture(replacementOwner);
+            out.distinctTokens = replacement.a !== original.a && replacement.b !== original.b;
+            out.distinctOwner = replacementOwner !== owner;
+            out.getterReads = { earlier: 0, later: 0, owner: 0 };
+            // Only A/B have an actual support receipt. C/D draw the same glyphs,
+            // so native pixels alone cannot expose a receipt/token mismatch.
+            for (const [key, first, second] of [
+              ["earlier", original.a, replacement.a],
+              ["later", original.b, replacement.b],
+              ...(kind === "owner-getter-swap" ? [["owner", owner, replacementOwner]] : []),
+            ])
+              Object.defineProperty(probeInput, key, {
+                enumerable: true,
+                get() {
+                  return ++out.getterReads[key] === 1 ? first : second;
+                },
+              });
+          }
           try {
             observeReads = true;
-            probe = P.beginSupportBoundContributionProbe({
-              owner,
-              earlier: original.a,
-              later: original.b,
-              support,
-              context,
-              pixels,
-              limits: { readBytes: out.readLimit, peakBytes: 4 * 2 ** 20, visits: 1_000_000 },
-            });
+            probe = P.beginSupportBoundContributionProbe(probeInput);
             out.began = true;
             if (kind === "disposed-after-begin") actual.dispose();
             if (kind === "disposed-capture-after-begin") original.lease.dispose();
@@ -297,6 +321,20 @@ for (const kind of cases) {
             [r.x, r.y, r.w, r.h],
             [value.roi.x, value.roi.y, value.roi.w, value.roi.h],
           );
+        }
+      } else if (kind.endsWith("getter-swap")) {
+        assert.equal(value.distinctTokens, true);
+        assert.equal(value.distinctOwner, kind === "owner-getter-swap");
+        // Either reject accessor descriptors without invocation or use one
+        // owned input snapshot for BOTH receipt validation and native replay.
+        for (const count of Object.values(value.getterReads))
+          assert.ok(count <= 1, "receipt and helper must not re-read caller identity fields");
+        if (value.error !== undefined) {
+          assert.equal(value.error, ERROR);
+          assert.equal(value.result, undefined);
+        } else {
+          assert.equal(value.result?.preserved, true);
+          assert.equal(value.result.pixelCount, value.native.samples.length);
         }
       } else {
         assert.equal(value.error, ERROR);
