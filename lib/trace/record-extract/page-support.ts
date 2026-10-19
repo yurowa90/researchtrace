@@ -536,6 +536,43 @@ export function createPageCapture(input: {
   return lease;
 }
 
+/** One replay primitive for both whole-page support and contribution isolation.
+ * Fresh isolated surfaces start transparent; clearRect support alone uses an
+ * opaque sentinel supplied by its caller. */
+function replayCapturedPaint(
+  owner: Owner,
+  context: CanvasRenderingContext2D,
+  capture: Capture,
+  clipped: boolean,
+): void {
+  if (!capture.live()) fail();
+  if (clipped)
+    for (const clip of capture.state.clips) {
+      context.setTransform(...clip.matrix);
+      context.clip(clip.path, clip.rule);
+    }
+  for (const [key, value] of Object.entries(capture.state.properties))
+    (context as unknown as Record<string, unknown>)[key] =
+      key === "imageSmoothingEnabled" ? !!value : value;
+  context.setLineDash(capture.state.dash);
+  context.setTransform(...capture.state.matrix);
+  Reflect.apply(
+    capture.method === "fillText" ? owner.fillText : context[capture.method],
+    context,
+    capture.args,
+  );
+  if (!capture.live()) fail();
+}
+
+type SupportReceipt = {
+  owner: PageSupportOwner;
+  width: number;
+  height: number;
+  captures: Map<PageCapturedPaint, Capture>;
+  check(): void;
+};
+const supportReceipts = new WeakMap<object, SupportReceipt>();
+
 type Tile = { x: number; y: number; width: number; height: number };
 type Support = {
   id: number;
@@ -624,18 +661,8 @@ export function observePageSupport(input: {
         drawCalls++;
         context.fillRect(0, 0, width, height);
       }
-      if (clipped)
-        for (const clip of capture.state.clips) {
-          context.setTransform(...clip.matrix);
-          context.clip(clip.path, clip.rule);
-        }
-      for (const [key, value] of Object.entries(capture.state.properties))
-        (context as unknown as Record<string, unknown>)[key] =
-          key === "imageSmoothingEnabled" ? !!value : value;
-      context.setLineDash(capture.state.dash);
-      context.setTransform(...capture.state.matrix);
       drawCalls++;
-      Reflect.apply(context[capture.method], context, capture.args);
+      replayCapturedPaint(owner.value, context, capture, clipped);
       return context;
     } catch (error) {
       free(context);
@@ -664,18 +691,8 @@ export function observePageSupport(input: {
   ) => {
     context.save();
     try {
-      if (clipped)
-        for (const clip of capture.state.clips) {
-          context.setTransform(...clip.matrix);
-          context.clip(clip.path, clip.rule);
-        }
-      for (const [key, value] of Object.entries(capture.state.properties))
-        (context as unknown as Record<string, unknown>)[key] =
-          key === "imageSmoothingEnabled" ? !!value : value;
-      context.setLineDash(capture.state.dash);
-      context.setTransform(...capture.state.matrix);
       drawCalls++;
-      Reflect.apply(context[capture.method], context, capture.args);
+      replayCapturedPaint(owner.value, context, capture, clipped);
     } finally {
       context.restore();
     }
@@ -726,7 +743,15 @@ export function observePageSupport(input: {
       store(results[2][index], pixel);
     }
   };
+  // Charge the private identity receipt and its token/capture associations before
+  // retaining them. It shares the observer's existing working-buffer budget.
+  const receiptBytes = 128 + all.length * 64;
+  let receiptCaptures: Map<PageCapturedPaint, Capture> | undefined;
   try {
+    reserve(receiptBytes);
+    retained += receiptBytes;
+    receiptCaptures = new Map();
+    for (let i = 0; i < input.paints.length; i++) receiptCaptures.set(input.paints[i], all[i]);
     for (let pass = 0; pass < 2; pass++) {
       const clipped = pass === 1;
       if (input.mode === "reference") {
@@ -881,7 +906,7 @@ export function observePageSupport(input: {
     );
     const domain = Object.freeze({ width, height, outside: "unknown" as const });
     for (const rows of results) for (const row of rows) Object.freeze(row);
-    return Object.freeze({
+    const result = Object.freeze({
       get domain() {
         check();
         return domain;
@@ -895,6 +920,8 @@ export function observePageSupport(input: {
         return Object.freeze({
           readBytes: reads,
           peakBytes: peak,
+          // Owned numeric arrays and private receipt that survive observation.
+          retainedBytes: retained,
           drawCalls,
           accounting: "observer-working-buffers" as const,
         });
@@ -902,13 +929,27 @@ export function observePageSupport(input: {
       dispose() {
         if (!live) return;
         live = false;
+        supportReceipts.delete(result);
+        receiptCaptures?.clear();
+        receiptCaptures = undefined;
+        all.length = 0;
         // Drop all module-owned references; previously returned numeric snapshots are inert.
         paints = [];
         results.length = 0;
         unreserve(retained);
       },
     });
+    supportReceipts.set(result, {
+      owner: owner.token,
+      width,
+      height,
+      captures: receiptCaptures,
+      check,
+    });
+    return result;
   } catch (error) {
+    receiptCaptures?.clear();
+    all.length = 0;
     results.length = 0;
     if (error instanceof Error && error.message === LIMIT) throw error;
     return fail();
@@ -922,14 +963,88 @@ export function observePageSupport(input: {
  * Source trace, slot/cell ownership, exact two-paint participation and later
  * third-paint invalidation belong to the integrating bridge. The caller must
  * place these synchronous reads around the original A/B native calls. */
-export function beginContributionProbe(input: {
+type ContributionProbeInput = {
   owner?: PageSupportOwner;
   earlier: PageCapturedPaint;
   later: PageCapturedPaint;
   context: CanvasRenderingContext2D;
   pixels: readonly number[];
   limits: { readBytes: number; peakBytes: number; visits: number };
-}) {
+};
+
+export function beginContributionProbe(input: ContributionProbeInput) {
+  return contributionProbe(input);
+}
+
+/** Binds numeric contribution observation to the actual live whole-D support
+ * result for these exact captures. This does not certify PDF fonts or source. */
+export function beginSupportBoundContributionProbe(
+  input: ContributionProbeInput & { support: ReturnType<typeof observePageSupport> },
+) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) fail();
+  // Read only fixed own data fields. Accessors cannot change identity between
+  // receipt validation and the numeric helper; unknown extensions are ignored.
+  const ownData = <T>(object: object, key: string, optional = false): T => {
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    if (!descriptor) {
+      if (optional) return undefined as T;
+      return fail();
+    }
+    if (!Object.hasOwn(descriptor, "value")) fail();
+    return descriptor.value as T;
+  };
+  const sourceLimits = ownData<ContributionProbeInput["limits"]>(input, "limits");
+  if (!sourceLimits || typeof sourceLimits !== "object" || Array.isArray(sourceLimits)) fail();
+  const limits = Object.freeze({
+    readBytes: ownData<number>(sourceLimits, "readBytes"),
+    peakBytes: ownData<number>(sourceLimits, "peakBytes"),
+    visits: ownData<number>(sourceLimits, "visits"),
+  });
+  const snapshot = Object.freeze({
+    owner: ownData<PageSupportOwner | undefined>(input, "owner", true),
+    support: ownData<ReturnType<typeof observePageSupport>>(input, "support"),
+    earlier: ownData<PageCapturedPaint>(input, "earlier"),
+    later: ownData<PageCapturedPaint>(input, "later"),
+    context: ownData<CanvasRenderingContext2D>(input, "context"),
+    pixels: ownData<readonly number[]>(input, "pixels"),
+    limits,
+  });
+  let receipt: SupportReceipt | undefined = supportReceipts.get(snapshot.support);
+  const ownerToken = resolveOwner(snapshot.owner).token;
+  const earlierToken = snapshot.earlier,
+    laterToken = snapshot.later;
+  const check = () => {
+    if (!receipt) fail();
+    receipt.check();
+    const a = captures.get(earlierToken),
+      b = captures.get(laterToken);
+    if (
+      receipt.owner !== ownerToken ||
+      !a ||
+      !b ||
+      !a.live() ||
+      !b.live() ||
+      receipt.captures.get(earlierToken) !== a ||
+      receipt.captures.get(laterToken) !== b ||
+      receipt.width !== a.width ||
+      receipt.height !== a.height ||
+      receipt.width !== b.width ||
+      receipt.height !== b.height
+    )
+      fail();
+  };
+  check();
+  return contributionProbe(snapshot, check, () => {
+    receipt = undefined;
+  });
+}
+
+function contributionProbe(
+  input: ContributionProbeInput,
+  supportCheck?: () => void,
+  releaseSupport?: () => void,
+) {
+  supportCheck?.();
   if (!input || typeof input !== "object") fail();
   const owner = resolveOwner(input.owner).value;
   const earlierToken = input.earlier,
@@ -1011,7 +1126,8 @@ export function beginContributionProbe(input: {
   // This numeric observation does not authenticate source slots or intervening paints.
   // Peak includes the borrowed actual canvas, owned frames, full-D scratch,
   // request snapshot and fixed metadata. Preflight precedes native allocation.
-  const metadata = 192;
+  // Bound mode also owns fixed-field input/limit snapshots and receipt guards.
+  const metadata = 192 + (supportCheck ? 512 : 0);
   const requiredPeak = bytes + count * 12 + metadata;
   if (peakLimit < requiredPeak || visitLimit < 4 * count + 3) throw new Error(LIMIT);
   let phase: "earlier" | "later" | "done" | "failed" | "disposed" = "earlier",
@@ -1052,11 +1168,15 @@ export function beginContributionProbe(input: {
   };
   const guard = () => {
     if (phase === "failed" || phase === "disposed" || phase === "done") fail();
+    supportCheck?.();
     safeCapture(earlier);
     safeCapture(later);
     nativeContext(context);
   };
   const cleanup = () => {
+    releaseSupport?.();
+    releaseSupport = undefined;
+    supportCheck = undefined;
     c0 = undefined;
     ca = undefined;
     pixels = undefined;
@@ -1097,16 +1217,7 @@ export function beginContributionProbe(input: {
   };
   const replay = (target: CanvasRenderingContext2D, capture: Capture) => {
     visit();
-    for (const clip of capture.state.clips) {
-      target.setTransform(...clip.matrix);
-      target.clip(clip.path, clip.rule);
-    }
-    for (const [key, value] of Object.entries(capture.state.properties))
-      (target as unknown as Record<string, unknown>)[key] =
-        key === "imageSmoothingEnabled" ? !!value : value;
-    target.setLineDash(capture.state.dash);
-    target.setTransform(...capture.state.matrix);
-    Reflect.apply(owner.fillText, target, capture.args);
+    replayCapturedPaint(owner, target, capture, true);
     guard();
   };
   try {
