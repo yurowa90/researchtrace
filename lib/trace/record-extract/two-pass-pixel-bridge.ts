@@ -662,40 +662,59 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         // identities must agree before retaining any spatial result.
         if (assessments.length !== paints.length || support.paints.length !== paints.length)
           reject();
-        const regionPaints = paints.map((paint, index) => {
-          const assessment = assessments[index],
-            ink = support!.paints[index];
-          if (
-            paint.source.paintId !== index ||
-            ink.id !== paint.source.paintId ||
-            assessment.paintId !== paint.source.paintId ||
-            assessment.source.paintId !== paint.source.paintId ||
-            assessment.source.operatorOrder !== paint.source.operatorOrder ||
-            assessment.source.callOrdinal !== paint.source.callOrdinal ||
-            assessment.source.glyphOrdinal !== paint.source.glyphOrdinal ||
-            assessment.source.kind !== paint.source.kind
-          )
-            reject();
-          return { paintId: paint.source.paintId, support: ink.support, clipped: ink.clipped };
-        });
-        const nowRetained = getPixelRegionStats(regionBudget).retainedBytes;
-        if (nowRetained > priorRegionRetained) reserve(nowRetained - priorRegionRetained);
-        else release(priorRegionRetained - nowRetained);
-        // Input number arrays already belong to resident support buffers. Only
-        // extra staging + owned metadata and worst-case run storage are new to
-        // this bridge's peak. The shared calculator also checks its own peak.
-        let regionExtra = paints.length * 64;
-        for (const paint of regionPaints)
-          regionExtra += (paint.support.length + paint.clipped.length) * 12;
-        reserve(regionExtra);
-        region = createPixelRegionIndex({
-          width,
-          height,
-          paints: regionPaints,
-          budget: regionBudget,
-        });
+        const regionInputBytes = paints.length * 32;
+        reserve(regionInputBytes);
+        const regionPaints: {
+          paintId: number;
+          support: readonly number[];
+          clipped: readonly number[];
+        }[] = [];
+        try {
+          for (let index = 0; index < paints.length; index++) {
+            const paint = paints[index];
+            const assessment = assessments[index],
+              ink = support!.paints[index];
+            if (
+              paint.source.paintId !== index ||
+              ink.id !== paint.source.paintId ||
+              assessment.paintId !== paint.source.paintId ||
+              assessment.source.paintId !== paint.source.paintId ||
+              assessment.source.operatorOrder !== paint.source.operatorOrder ||
+              assessment.source.callOrdinal !== paint.source.callOrdinal ||
+              assessment.source.glyphOrdinal !== paint.source.glyphOrdinal ||
+              assessment.source.kind !== paint.source.kind
+            )
+              reject();
+            regionPaints.push({
+              paintId: paint.source.paintId,
+              support: ink.support,
+              clipped: ink.clipped,
+            });
+          }
+          const nowRetained = getPixelRegionStats(regionBudget).retainedBytes;
+          if (nowRetained > priorRegionRetained) reserve(nowRetained - priorRegionRetained);
+          else release(priorRegionRetained - nowRetained);
+          // Input number arrays already belong to resident support buffers. Only
+          // extra staging + owned metadata and worst-case run storage are new to
+          // this bridge's peak. The shared calculator also checks its own peak.
+          let regionExtra = paints.length * 64;
+          for (const paint of regionPaints)
+            regionExtra += (paint.support.length + paint.clipped.length) * 12;
+          reserve(regionExtra);
+          region = createPixelRegionIndex({
+            width,
+            height,
+            paints: regionPaints,
+            budget: regionBudget,
+          });
+          release(regionExtra - region.stats.retainedBytes);
+        } finally {
+          // These adapter input rows coexist with the calculator's staging and
+          // owned metadata; drop references and return their separate charge.
+          regionPaints.length = 0;
+          release(regionInputBytes);
+        }
         const pageRegion = region;
-        release(regionExtra - pageRegion.stats.retainedBytes);
         const session: Session = {
           live: true,
           revoke() {
@@ -724,6 +743,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const layoutItems = owned(verification.output.layoutCandidates),
           actualGlyphs = owned(glyphs);
         reserve(JSON.stringify({ assessments, layoutItems, actualGlyphs }).length * 2);
+        let visiting = false;
         const pixels = Object.freeze({
           visit(
             rect: readonly number[],
@@ -732,6 +752,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           ): void {
             try {
               checked();
+              if (visiting) reject();
+              visiting = true;
               if (!Array.isArray(rect) || rect.length !== 4) reject();
               const x = rect[0];
               checked();
@@ -772,6 +794,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             } catch (error) {
               session.revoke();
               throw error;
+            } finally {
+              visiting = false;
             }
           },
           get passes() {
