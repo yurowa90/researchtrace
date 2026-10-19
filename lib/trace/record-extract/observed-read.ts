@@ -642,6 +642,7 @@ export function createObservedRecordReader(
               assessments: Map<number, BridgePixels["assessments"][number]>;
               borders: Set<number>;
               geometryById: Map<number, ReturnType<BridgePixels["geometry"]>[number]>;
+              minimumRectangles: Set<number>;
               effects: Map<number, ReturnType<BridgePixels["paintEffects"]>[number]>;
               keys: Map<string, BridgePixels["assessments"][number]>;
               edges: Segment[];
@@ -876,7 +877,119 @@ export function createObservedRecordReader(
               })
             )
               borders.add(row.paintId);
-          prepared = { assessments, borders, geometryById, effects: effectMap, keys, edges };
+          // Only the explicit source MLLLZ form may use the closed-rectangle
+          // minimum-raster policy. Returning L and multi-cell contours differ.
+          reserveSource(geometry.length * 32);
+          const minimumRectangles = new Set<number>();
+          for (const row of geometry) {
+            if (
+              !borders.has(row.paintId) ||
+              row.callOrdinal !== 0 ||
+              row.segments.length !== 4 ||
+              !row.pen
+            )
+              continue;
+            step();
+            const args = captured.argsArray[row.operatorOrder] as readonly unknown[];
+            if (
+              captured.fnArray[row.operatorOrder] !== OPS.constructPath ||
+              !Array.isArray(args) ||
+              args.length !== 3 ||
+              args[0] !== OPS.stroke ||
+              !Array.isArray(args[1]) ||
+              args[1].length !== 1
+            )
+              continue;
+            const commands = args[1][0] as readonly number[],
+              bounds = args[2] as readonly number[];
+            if (
+              !Array.isArray(commands) ||
+              commands.length !== 13 ||
+              !Array.isArray(bounds) ||
+              bounds.length !== 4 ||
+              commands[0] !== 0 ||
+              commands[3] !== 1 ||
+              commands[6] !== 1 ||
+              commands[9] !== 1 ||
+              commands[12] !== 4
+            )
+              continue;
+            let left = Infinity,
+              top = Infinity,
+              right = -Infinity,
+              bottom = -Infinity;
+            let sourceLeft = Infinity,
+              sourceTop = Infinity,
+              sourceRight = -Infinity,
+              sourceBottom = -Infinity;
+            let valid = true;
+            const m = row.pen.sourceTransform;
+            for (let i = 0; i < 4; i++) {
+              const segment = row.segments[i],
+                next = row.segments[(i + 1) % 4];
+              const x = commands[i * 3 + 1],
+                y = commands[i * 3 + 2];
+              if (
+                !Number.isFinite(x) ||
+                !Number.isFinite(y) ||
+                segment.segmentOrdinal !== i ||
+                segment.x1 !== next.x0 ||
+                segment.y1 !== next.y0 ||
+                (segment.x0 === segment.x1) === (segment.y0 === segment.y1) ||
+                segment.x0 !== (m[0] * x + m[2] * y + m[4]) / viewport.width ||
+                segment.y0 !== (m[1] * x + m[3] * y + m[5]) / viewport.height
+              )
+                valid = false;
+              left = Math.min(left, segment.x0);
+              top = Math.min(top, segment.y0);
+              right = Math.max(right, segment.x0);
+              bottom = Math.max(bottom, segment.y0);
+              sourceLeft = Math.min(sourceLeft, x);
+              sourceTop = Math.min(sourceTop, y);
+              sourceRight = Math.max(sourceRight, x);
+              sourceBottom = Math.max(sourceBottom, y);
+            }
+            if (
+              !valid ||
+              !(left < right && top < bottom) ||
+              bounds[0] !== sourceLeft ||
+              bounds[1] !== sourceTop ||
+              bounds[2] !== sourceRight ||
+              bounds[3] !== sourceBottom
+            )
+              continue;
+            let corners = 0;
+            for (const segment of row.segments) {
+              if (
+                (segment.x0 !== left && segment.x0 !== right) ||
+                (segment.y0 !== top && segment.y0 !== bottom)
+              ) {
+                valid = false;
+                break;
+              }
+              const bit = 1 << ((segment.x0 === right ? 1 : 0) + (segment.y0 === bottom ? 2 : 0));
+              if (corners & bit) valid = false;
+              corners |= bit;
+            }
+            if (!valid || corners !== 15) continue;
+            let matches = 0;
+            for (const cellId of ownerBuckets[bucketAt(top) * 32 + bucketAt(left)]) {
+              step();
+              const cell = sourceCells[cellId];
+              if (cell.x0 === left && cell.y0 === top && cell.x1 === right && cell.y1 === bottom)
+                matches++;
+            }
+            if (matches === 1) minimumRectangles.add(row.paintId);
+          }
+          prepared = {
+            assessments,
+            borders,
+            geometryById,
+            minimumRectangles,
+            effects: effectMap,
+            keys,
+            edges,
+          };
           return prepared;
         };
         const unsupportedPixels = (
@@ -977,7 +1090,7 @@ export function createObservedRecordReader(
             // branch, not a general allowance for raster width or near borders.
             const minimumBorder =
               row.source.kind === "geometry-stroke" &&
-              geometryRow?.segments.length === 1 &&
+              (geometryRow?.segments.length === 1 || evidence.minimumRectangles.has(id)) &&
               pen?.minimumDeviceStroke === true &&
               pen.lineCap === "butt" &&
               pen.lineJoin === "miter" &&
