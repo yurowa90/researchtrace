@@ -16,7 +16,7 @@ import {
 import type { StrokeGeometry } from "./rect-clip-observer";
 import type { NativeGeometryEvent } from "./native-geometry-owner";
 import {
-  beginContributionProbe,
+  beginSupportBoundContributionProbe,
   createPageCapture,
   createPageSupportOwner,
   observePageSupport,
@@ -390,7 +390,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           earlierPaintId: number;
           laterPaintId: number;
           pixels: readonly number[];
-          probe?: ReturnType<typeof beginContributionProbe>;
+          probe?: ReturnType<typeof beginSupportBoundContributionProbe>;
           guardA?: () => void;
           peak: number;
           success: boolean;
@@ -419,6 +419,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           const prior = ends.get(id),
             next = starts.get(id);
           if (!prior && !next) return;
+          first.output.assertSourceFonts();
           event.assertBoundFont();
           prior?.guardA?.();
           if (next) {
@@ -441,8 +442,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             const readBytes = 7 * roiArea * 4,
               visits = 4 * count + 3 + 2 * roiArea;
             const helperPeak = Math.max(
-              pageBytes + 12 * count + 192,
-              2 * pageBytes + 16 * roiArea + 4 * count + 192,
+              pageBytes + 12 * count + 192 + 512,
+              2 * pageBytes + 16 * roiArea + 4 * count + 192 + 512,
             );
             if (helperPeak > PEAK_LIMIT || visits > 8_000_000 - compositionVisits)
               throw new Error(LIMIT);
@@ -453,8 +454,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             // Helper's borrowed actual D is conservatively reserved again. Live
             // A-B/B-C reservations coexist; reads/visits are never refunded.
             numericProbe(next, () => {
-              next.probe = beginContributionProbe({
+              next.probe = beginSupportBoundContributionProbe({
                 owner,
+                support: support!,
                 earlier: paints[next.earlierPaintId].token,
                 later: paints[next.laterPaintId].token,
                 context: event.context,
@@ -464,11 +466,14 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             });
             event.assertBoundFont();
           }
+          prior?.guardA?.();
+          first.output.assertSourceFonts();
         };
         const probeAfter = (event: NativeGlyphEvent, id: number) => {
           const prior = ends.get(id),
             next = starts.get(id);
           if (!prior && !next) return;
+          first.output.assertSourceFonts();
           event.assertBoundFont();
           prior?.guardA?.();
           if (next?.probe) numericProbe(next, () => next.probe!.afterEarlier(event.context));
@@ -481,6 +486,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           }
           event.assertBoundFont();
           prior?.guardA?.();
+          first.output.assertSourceFonts();
         };
         // Producer slot payload + bridge-owned first-pass snapshot/reference
         // envelopes are reserved before collectTextLayouts allocates either pass.
@@ -840,6 +846,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             paint.sourceSlot = slot;
           }
         const beforeSupport = resident;
+        first.output.assertSourceFonts();
         support = observePageSupport({
           width,
           height,
@@ -848,17 +855,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           mode: "partition",
           limits: { readBytes: READ_LIMIT - reads, peakBytes: maxPeak - resident },
         });
+        first.output.assertSourceFonts();
         charge(support.stats.readBytes);
         peak = Math.max(peak, beforeSupport + support.stats.peakBytes);
-        let supportBytes = 0;
-        for (const paint of support.paints)
-          supportBytes +=
-            (paint.support.length +
-              paint.clipped.length +
-              paint.opaqueOverwritePixels.length +
-              paint.fullyClearedPixels.length) *
-            8;
-        reserve(supportBytes);
+        // Include the private live receipt as well as numeric support arrays.
+        reserve(support.stats.retainedBytes);
         // Retain only support pixels whose closed pixel square does not touch
         // this stroke's actual axis-aligned source centerline. Full source/cell
         // certification remains the private reader's responsibility.
@@ -930,6 +931,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           reserve(workspace);
           try {
             plan = planTextCompositions({
+              // Preserves actual source raster contribution; no readability or
+              // natural-spacing claim follows from overhang admission.
+              policy: "source-faithful",
               width,
               height,
               paints: planInput,

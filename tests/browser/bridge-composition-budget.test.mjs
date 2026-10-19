@@ -13,7 +13,8 @@ import { chromium } from "playwright";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const hash = "45e667125973f594c9797da06cbd9577ecb10fd4bbb2836673c2dddaad7c2e5f";
-const independentPeak = [6_300_212, 6_300_304];
+// Bound-support fixed-field snapshots retain an additional 512 bytes per live probe.
+const independentPeak = [6_300_212 + 512, 6_300_304 + 512];
 // Independent actual helper observations on frozen fc80377, before canonical
 // producer endpoints admitted more pairs. Never derive this retained baseline
 // from current planner output/slot metadata. Entries are [earlier, later, pixels].
@@ -101,7 +102,7 @@ const reservationObserver = {
             if(next.earlierPaintId===855) {
               const priorMaxPeak = maxPeak;
               if(globalThis.__PUBLIC_BUDGET_LOWER__===true)
-                maxPeak = Math.min(maxPeak, resident + 6_300_304 + 100_000);
+                maxPeak = Math.min(maxPeak, resident + 6_300_304 + 512 + 100_000);
               globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'chain-start',resident,maxPeak,priorMaxPeak});
             }
             globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'probe-before',a:next.earlierPaintId,b:next.laterPaintId,pixels:Array.from(next.pixels),resident,maxPeak});
@@ -109,8 +110,8 @@ const reservationObserver = {
     );
     s = once(
       s,
-      "              next.probe = beginContributionProbe({",
-      "              globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'helper-enter',a:next.earlierPaintId,b:next.laterPaintId});\n              next.probe = beginContributionProbe({",
+      "              next.probe = beginSupportBoundContributionProbe({",
+      "              globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'helper-enter',a:next.earlierPaintId,b:next.laterPaintId});\n              next.probe = beginSupportBoundContributionProbe({",
     );
     s = once(
       s,
@@ -129,8 +130,8 @@ const reservationObserver = {
     );
     s = once(
       s,
-      "            });\n            event.assertBoundFont();\n          }\n        };\n        const probeAfter",
-      "            });\n            publicBudgetPair = undefined;\n            event.assertBoundFont();\n          }\n        };\n        const probeAfter",
+      "            });\n            event.assertBoundFont();\n          }\n          prior?.guardA?.();\n          first.output.assertSourceFonts();\n        };\n        const probeAfter",
+      "            });\n            publicBudgetPair = undefined;\n            event.assertBoundFont();\n          }\n          prior?.guardA?.();\n          first.output.assertSourceFonts();\n        };\n        const probeAfter",
     );
     s = once(
       s,

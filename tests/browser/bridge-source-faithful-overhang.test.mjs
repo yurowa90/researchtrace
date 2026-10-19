@@ -67,7 +67,7 @@ const observe = {
         "\n            globalThis.__OH__?.('guard-issued', assertSourceFonts);",
       );
       put(
-        "                if (sourceGuardFailed || sourceSignal.aborted) reject();",
+        "                  !checkingSourceFonts ||\n                  sourceSignal.aborted\n                )\n                  reject();",
         "\n                globalThis.__OH__?.('guard-ok', assertSourceFonts);",
       );
     } else if (file === resolve(root, "lib/trace/record-extract/pdf-text-layout.ts")) {
