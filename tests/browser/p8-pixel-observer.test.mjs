@@ -1,5 +1,5 @@
-// Public synthetic canvas fixtures only. Core support matrix migrated; other
-// assertions remain genuine isolated legacy failures until their adapters migrate.
+// Public synthetic canvas fixtures only. 39 assertions use current native/source
+// adapters; 19 removed-contract assertions remain genuine isolated legacy failures.
 import { test as nodeTest, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -56,6 +56,9 @@ const migrated = new Set([
   "P8 former capsule counterexamples: observed support equals independent native alpha",
   "P8 glyphs: observed support equals independent native alpha",
   "P8 alpha-1 native edge pixel is inside observed support",
+  "P8 source rect owner refuses implicit current-path clip, native kept",
+  "P8 readBytes exhaustion fails with limit, native kept",
+  "P8 owned capture/support/budget disposal releases resources",
 ]);
 function test(name, assertion) {
   nodeTest(name, async () => {
@@ -700,6 +703,15 @@ async function finiteAdditionalScenes() {
     const a = execute([[0, text("M", 40, 80)]], { width: 640, height: 800 });
     out.largeBackground = { ...a, text: info(a, 1) };
   }
+  // The current support observer owns readBytes/peakBytes budgets, rather than
+  // the removed observer's paints/ROI/deadline/checkpoint options.
+  out.limit_readBytes = execute(
+    [
+      [0, text("M", 30, 80)],
+      [1, text("N", 90, 100)],
+    ],
+    { limits: { readBytes: 4096, peakBytes: 32 * 2 ** 20 } },
+  );
   {
     const lease = P.createPageCapture({ width: W, height: H });
     lease.context.direction = "ltr";
@@ -744,6 +756,174 @@ async function finiteAdditionalScenes() {
   }
   for (const value of Object.values(out)) delete value.final;
   return out;
+}
+
+async function currentClipAndDisposalScenes() {
+  const P = await import("/lib/trace/record-extract/page-support.ts");
+  const B = await import("/lib/trace/record-extract/pixel-region-index.ts");
+  const { createRectClipObserver } =
+    await import("/lib/trace/record-extract/rect-clip-observer.ts");
+  const { OPS } = await import("/trace-pdfjs/6.3.289/pdf.mjs");
+  const W = 160,
+    H = 128;
+  const attempt = (fn) => {
+    try {
+      return { ok: true, value: fn() };
+    } catch (error) {
+      return { ok: false, message: error.message };
+    }
+  };
+  const fresh = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    return canvas.getContext("2d", { willReadFrequently: true });
+  };
+  const actual = fresh(),
+    control = fresh();
+  const nativeClip = actual.clip,
+    pathBefore = Path2D;
+  const methods = ["clip", "save", "restore"];
+  const descriptors = methods.map((name) => Object.getOwnPropertyDescriptor(actual, name));
+  let calls = 0,
+    failed = false,
+    owner,
+    clipImplicit;
+  const countedClip = function (...args) {
+    calls++;
+    return Reflect.apply(nativeClip, this, args);
+  };
+  Object.defineProperty(actual, "clip", {
+    configurable: true,
+    writable: true,
+    value: countedClip,
+  });
+  const draw = (context) => {
+    context.beginPath();
+    context.rect(0, 0, 40, H);
+    context.clip();
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, W, H);
+  };
+  try {
+    owner = createRectClipObserver({
+      source: {
+        fnArray: [OPS.clip, OPS.constructPath],
+        argsArray: [
+          null,
+          [
+            OPS.endPath,
+            [new Float32Array([0, 0, 0, 1, 40, 0, 1, 40, H, 1, 0, H, 4])],
+            new Float32Array([0, 0, 40, H]),
+          ],
+        ],
+      },
+      OPS,
+      viewport: { width: W, height: H, transform: [1, 0, 0, 1, 0, 0] },
+      ownerDocument: document,
+      context: actual,
+      fail: () => {
+        failed = true;
+      },
+      restorationFailed: () => {
+        failed = true;
+      },
+    });
+    owner.beforeOperation(0);
+    owner.beforeOperation(1);
+    draw(actual);
+    draw(control);
+    const done = attempt(() => owner.finish());
+    const a = actual.getImageData(0, 0, W, H).data;
+    const b = control.getImageData(0, 0, W, H).data;
+    owner.restore();
+    clipImplicit = {
+      ok: done.ok,
+      message: done.message,
+      failed,
+      calls,
+      native: a.every((value, i) => value === b[i]),
+      restored:
+        Path2D === pathBefore &&
+        actual.clip === countedClip &&
+        !Object.hasOwn(actual, "save") &&
+        !Object.hasOwn(actual, "restore"),
+    };
+  } finally {
+    owner?.restore();
+    methods.forEach((name, i) => {
+      if (descriptors[i]) Object.defineProperty(actual, name, descriptors[i]);
+      else delete actual[name];
+    });
+    actual.canvas.width = actual.canvas.height = control.canvas.width = control.canvas.height = 0;
+  }
+  const createBefore = Object.getOwnPropertyDescriptor(document, "createElement");
+  const createElement = document.createElement,
+    scratch = [];
+  let capture, support, budget, retained;
+  const disposal = {};
+  try {
+    Object.defineProperty(document, "createElement", {
+      configurable: true,
+      writable: true,
+      value: function (...args) {
+        const element = Reflect.apply(createElement, this, args);
+        if (args[0] === "canvas") scratch.push(element);
+        return element;
+      },
+    });
+    capture = P.createPageCapture({ width: W, height: H });
+    capture.context.direction = "ltr";
+    capture.context.font = "32px sans-serif";
+    const token = capture.capture({ id: 1, method: "fillText", args: ["M", 30, 80] });
+    support = P.observePageSupport({
+      width: W,
+      height: H,
+      paints: [token],
+      mode: "reference",
+      limits: { readBytes: 16 * 2 ** 20, peakBytes: 4 * 2 ** 20 },
+    });
+    const paint = support.paints[0];
+    disposal.supportRetainedBefore = support.stats.retainedBytes;
+    disposal.supportPixelsBefore = paint.support.length;
+    budget = B.createPixelRegionBudget();
+    retained = B.reservePixelRegionRetained(budget, 64);
+    disposal.budgetRetainedBefore = B.getPixelRegionStats(budget).retainedBytes;
+    support.dispose();
+    capture.dispose();
+    B.disposePixelRegionBudget(budget);
+    // Observe the budget's automatic release before explicit lease cleanup can
+    // conceal a missing release callback.
+    disposal.budgetRetainedAfter = B.getPixelRegionStats(budget).retainedBytes;
+    disposal.leaseAfter = attempt(() => retained.stats).ok;
+    retained.dispose();
+    // Idempotent disposal must not revive handles or allocate replacement surfaces.
+    support.dispose();
+    capture.dispose();
+    B.disposePixelRegionBudget(budget);
+    disposal.supportAfter = attempt(() => paint.support).ok;
+    disposal.statsAfter = attempt(() => support.stats).ok;
+    disposal.captureAfter = attempt(() =>
+      capture.capture({
+        id: 2,
+        method: "fillText",
+        args: ["N", 30, 80],
+      }),
+    ).ok;
+    disposal.scratchSizes = scratch.map((canvas) => [canvas.width, canvas.height]);
+    disposal.captureWrappersAfter = ["save", "restore", "clip"].filter((name) =>
+      Object.hasOwn(capture.context, name),
+    ).length;
+  } finally {
+    support?.dispose();
+    capture?.dispose();
+    retained?.dispose();
+    if (budget) B.disposePixelRegionBudget(budget);
+    if (createBefore) Object.defineProperty(document, "createElement", createBefore);
+    else delete document.createElement;
+  }
+  disposal.factoryRestored = document.createElement === createElement;
+  return { clipImplicit, disposal };
 }
 
 // Source-owner tests use one real public decoded font/FontFace, explicit
@@ -1956,6 +2136,7 @@ before(async () => {
     ...(await page.evaluate(finiteAdditionalScenes)),
   };
   r.sourceOwner = await page.evaluate(actualSourceOwnerScenes);
+  Object.assign(r, await page.evaluate(currentClipAndDisposalScenes));
   await page.close();
   await writeFile(resolve(root, "work/p8-review/pixel-observer-pretest.json"), JSON.stringify(r));
 });
@@ -2057,9 +2238,13 @@ test("P8 full clip: no change, all support lost", () => {
   assert.equal(p.clipLoss, p.support);
   assert.equal(p.verified, false);
 });
-test("P8 implicit current-path clip is refused, native kept", () => {
-  refused(r.clipImplicit);
-  nativeKept(r.clipImplicit);
+test("P8 source rect owner refuses implicit current-path clip, native kept", () => {
+  // This is the current source owner's error, without legacy code translation.
+  refused(r.clipImplicit, sourceError);
+  assert.equal(r.clipImplicit.failed, true);
+  assert.equal(r.clipImplicit.calls, 1);
+  assert.equal(r.clipImplicit.native, true);
+  assert.equal(r.clipImplicit.restored, true);
 });
 test("P8 canvas-edge loss blocks verification", () => {
   assert.equal(r.canvasEdge.ok, true);
@@ -2173,7 +2358,19 @@ for (const name of [
     assert.equal(r[name].ok, true);
     assert.equal(r[name].admitted, false);
   });
-test("P8 nothing retained after all sessions", () => assert.equal(r.retainedAtEnd, 0));
+test("P8 owned capture/support/budget disposal releases resources", () => {
+  const d = r.disposal;
+  assert.ok(d.supportRetainedBefore > 0);
+  assert.ok(d.supportPixelsBefore > 0);
+  assert.equal(d.budgetRetainedBefore, 64);
+  assert.equal(d.budgetRetainedAfter, 0);
+  for (const key of ["supportAfter", "statsAfter", "captureAfter", "leaseAfter"])
+    assert.equal(d[key], false, key);
+  assert.ok(d.scratchSizes.length > 1);
+  assert.ok(d.scratchSizes.every(([width, height]) => width === 0 && height === 0));
+  assert.equal(d.captureWrappersAfter, 0);
+  assert.equal(d.factoryRestored, true);
+});
 
 test("P8 full-page support cannot hide disconnected same-colour regions", () => {
   assert.equal(r.disconnectedHidden.ok, true);
