@@ -19,6 +19,14 @@ type SavedDescriptor = {
   before: PropertyDescriptor | undefined;
   installed?: PropertyDescriptor;
 };
+export type SourceSegment = Readonly<{
+  segmentOrdinal: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}>;
+export type StrokeGeometry = Readonly<{ segments: readonly SourceSegment[] }>;
 export type RectClipObserver = {
   beforeOperation(index: number): void;
   assertInk(index: number, box: Bounds | null): void;
@@ -29,6 +37,7 @@ export type RectClipObserver = {
     operatorOrder: number;
     callOrdinal: number;
     kind: "geometry-fill" | "geometry-stroke";
+    readonly geometry?: StrokeGeometry;
   }>;
   finish(): void;
   restore(): boolean;
@@ -655,11 +664,56 @@ export function createRectClipObserver(input: {
           expected.path = path;
           trace.sealed = true;
           const callOrdinal = expected.count++;
-          return Object.freeze({
+          const result: {
+            operatorOrder: number;
+            callOrdinal: number;
+            kind: "geometry-fill" | "geometry-stroke";
+            geometry?: StrokeGeometry;
+          } = {
             operatorOrder: order,
             callOrdinal,
-            kind: method === "fill" ? ("geometry-fill" as const) : ("geometry-stroke" as const),
-          });
+            kind: method === "fill" ? "geometry-fill" : "geometry-stroke",
+          };
+          if (method === "stroke") {
+            if (!(viewport.width > 0) || !(viewport.height > 0)) reject();
+            const segments: SourceSegment[] = [];
+            let first: [number, number] | undefined, previous: [number, number] | undefined;
+            const point = (x: number, y: number): [number, number] => [
+              finite(
+                (expected.matrix[0] * x + expected.matrix[2] * y + expected.matrix[4]) /
+                  viewport.width,
+              ),
+              finite(
+                (expected.matrix[1] * x + expected.matrix[3] * y + expected.matrix[5]) /
+                  viewport.height,
+              ),
+            ];
+            for (let i = 0; i < expected.commands.length;) {
+              const op = expected.commands[i++];
+              const next =
+                op === 4 ? first! : point(expected.commands[i++], expected.commands[i++]);
+              if (op === 0) first = next;
+              else {
+                if (!previous || !next) reject();
+                segments.push(
+                  Object.freeze({
+                    segmentOrdinal: segments.length,
+                    x0: previous[0],
+                    y0: previous[1],
+                    x1: next[0],
+                    y1: next[1],
+                  }),
+                );
+              }
+              previous = next;
+            }
+            // Preserve the enumerable scalar authorization shape for existing
+            // consumers. Native owner forwards this owned sideband separately.
+            Object.defineProperty(result, "geometry", {
+              value: Object.freeze({ segments: Object.freeze(segments) }),
+            });
+          }
+          return Object.freeze(result);
         } catch {
           mark();
           return reject();

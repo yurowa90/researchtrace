@@ -1,3 +1,4 @@
+import type { StrokeGeometry } from "./rect-clip-observer";
 import type { ImageResourceTicket } from "./image-source-authority";
 
 /** Internal native-call observation, never parser evidence or pixel coverage proof. */
@@ -10,6 +11,7 @@ export type NativeGeometryEvent = Readonly<{
     callOrdinal: number;
     kind: "geometry-fill" | "geometry-stroke" | "image";
   }> | null;
+  geometry?: StrokeGeometry;
   imageTicket?: ImageResourceTicket;
 }>;
 const methods = [
@@ -28,7 +30,10 @@ export function createNativeGeometryOwner(input: {
   context: CanvasRenderingContext2D;
   fail(): void;
   active(): boolean;
-  verify(method: string, args: readonly unknown[]): NonNullable<NativeGeometryEvent["source"]>;
+  verify(
+    method: string,
+    args: readonly unknown[],
+  ): NonNullable<NativeGeometryEvent["source"]> & { readonly geometry?: StrokeGeometry };
   verifyImage?(args: readonly unknown[]): {
     source: Readonly<{ operatorOrder: number; callOrdinal: 0; kind: "image" }>;
     ticket: ImageResourceTicket;
@@ -136,11 +141,21 @@ export function createNativeGeometryOwner(input: {
                 : image
                   ? image.source
                   : reject();
+          const geometry = source && "geometry" in source ? source.geometry : undefined;
+          if (source?.kind === "geometry-stroke" && !geometry) reject();
           event = Object.freeze({
             method,
             context,
             args: Object.freeze([...args]),
-            source: source === null ? null : Object.freeze({ ...source }),
+            source:
+              source === null
+                ? null
+                : Object.freeze({
+                    operatorOrder: source.operatorOrder,
+                    callOrdinal: source.callOrdinal,
+                    kind: source.kind,
+                  }),
+            ...(geometry ? { geometry } : {}),
             ...(image ? { imageTicket: image.ticket } : {}),
           });
           input.beforeGeometry?.(event);

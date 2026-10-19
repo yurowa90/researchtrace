@@ -39,6 +39,7 @@ type BridgePixels = Awaited<ReturnType<Bridge["observePage"]>>["pixels"];
 export type VerifiedPageInk = {
   readonly pixels: {
     assessments(): BridgePixels["assessments"];
+    geometry(): ReturnType<BridgePixels["geometry"]>;
     visit(
       rect: readonly number[],
       channel: "support" | "clipped",
@@ -586,6 +587,9 @@ export function createObservedRecordReader(
         const pixels = Object.freeze({
           assessments() {
             return guarded(() => output.pixels.assessments);
+          },
+          geometry() {
+            return guarded(() => output.pixels.geometry());
           },
           visit(
             rect: readonly number[],

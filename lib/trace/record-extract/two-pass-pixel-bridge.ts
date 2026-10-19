@@ -11,6 +11,7 @@ import {
   type GlyphCandidateDocument,
   type NativeGlyphEvent,
 } from "./glyph-ink-observer";
+import type { StrokeGeometry } from "./rect-clip-observer";
 import type { NativeGeometryEvent } from "./native-geometry-owner";
 import {
   createPageCapture,
@@ -65,6 +66,7 @@ type Paint = {
   args: readonly (string | number)[];
   signature: string;
   token: PageCapturedPaint;
+  geometry?: StrokeGeometry;
   glyph?: NativeGlyphEvent["glyph"];
   imageTicket?: ImageResourceTicket;
 };
@@ -262,7 +264,12 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const run = async (pass: 0 | 1) => {
           check();
           stable();
-          reserve(pageBytes + imageSnapshotPool);
+          // Each source path has at most five commands (four stroke segments).
+          // Reserve authorization/event sideband before native callbacks allocate
+          // it; bridge-owned copies and serialized trace are charged separately.
+          const geometryCallPool =
+            operators.fnArray.filter((op) => op === OPS.constructPath).length * (64 + 4 * 40);
+          reserve(pageBytes + imageSnapshotPool + geometryCallPool);
           const lease = createPageCapture({
             width,
             height,
@@ -308,6 +315,12 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               },
               event.context,
             );
+            const observedGeometry = "geometry" in event ? event.geometry : undefined;
+            if (
+              source.kind === "geometry-stroke" ? !observedGeometry : observedGeometry !== undefined
+            )
+              reject();
+            if (observedGeometry) reserve(32 + observedGeometry.segments.length * 40);
             const paint: Paint = {
               source: Object.freeze({ ...source }),
               method,
@@ -316,6 +329,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               token: snapshot.paint,
               glyph: glyph === undefined ? undefined : owned(glyph),
               imageTicket: "imageTicket" in event ? event.imageTicket : undefined,
+              geometry: observedGeometry ? owned(observedGeometry) : undefined,
             };
             if (source.kind === "image") {
               if (!paint.imageTicket || !imageAuthority) reject();
@@ -335,6 +349,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               args: paint.args,
               state: paint.signature,
               glyph,
+              geometry: paint.geometry,
             });
             if (pass === 0) paints.push(paint);
             else if (
@@ -344,8 +359,15 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   method: paints[paintAt]?.method,
                   args: paints[paintAt]?.args,
                   signature: paints[paintAt]?.signature,
+                  geometry: paints[paintAt]?.geometry,
                 },
-                { source: paint.source, method, args: paint.args, signature: paint.signature },
+                {
+                  source: paint.source,
+                  method,
+                  args: paint.args,
+                  signature: paint.signature,
+                  geometry: paint.geometry,
+                },
               )
             )
               reject();
@@ -479,7 +501,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   } else
                     before(event, event.method, {
                       paintId: paintAt,
-                      ...event.source,
+                      operatorOrder: event.source.operatorOrder,
+                      callOrdinal: event.source.callOrdinal,
+                      kind: event.source.kind,
                       glyphOrdinal: null,
                     });
                 },
@@ -744,8 +768,41 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const layoutItems = owned(verification.output.layoutCandidates),
           actualGlyphs = owned(glyphs);
         reserve(JSON.stringify({ assessments, layoutItems, actualGlyphs }).length * 2);
+        let geometryCount = 0,
+          geometrySegmentBytes = 0;
+        for (const paint of paints)
+          if (paint.source.kind === "geometry-stroke") {
+            if (!paint.geometry) reject();
+            geometryCount++;
+            geometrySegmentBytes += paint.geometry.segments.length * 40;
+          }
+        // Staging rows reference existing segments; final owned rows/segments
+        // coexist with them and retained first-pass metadata during this copy.
+        reserve(geometryCount * 64 + geometrySegmentBytes);
+        const geometryRows: {
+          paintId: number;
+          operatorOrder: number;
+          callOrdinal: number;
+          segments: StrokeGeometry["segments"];
+        }[] = [];
+        for (const paint of paints)
+          if (paint.source.kind === "geometry-stroke") {
+            geometryRows.push({
+              paintId: paint.source.paintId,
+              operatorOrder: paint.source.operatorOrder,
+              callOrdinal: paint.source.callOrdinal,
+              segments: paint.geometry!.segments,
+            });
+          }
+        const geometry = owned(geometryRows);
+        geometryRows.length = 0;
+        release(geometryCount * 32);
         let visiting = false;
         const pixels = Object.freeze({
+          geometry() {
+            checked();
+            return geometry;
+          },
           visit(
             rect: readonly number[],
             channel: "support" | "clipped",
