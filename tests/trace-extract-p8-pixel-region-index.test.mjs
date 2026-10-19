@@ -376,3 +376,56 @@ test("run queries match dense pixel enumeration across fractional rectangles", (
     index.dispose();
   });
 });
+
+test("index stats reports owned retention without consuming queries and revokes on disposal", () =>
+  scoped((budget) => {
+    const first = make(budget, [row(1, [0, 2, 4])]);
+    const second = make(budget, [row(2, [8, 10])]);
+    const before = getPixelRegionStats(budget);
+    const firstStats = first.stats,
+      secondStats = second.stats;
+    assert.ok(firstStats && secondStats, "index.stats API is required");
+    assert.equal(Number.isSafeInteger(firstStats.retainedBytes), true);
+    assert.ok(firstStats.retainedBytes > 0 && secondStats.retainedBytes > 0);
+    assert.equal(firstStats.retainedBytes + secondStats.retainedBytes, before.retainedBytes);
+    assert.equal(Object.isFrozen(firstStats), true);
+    assert.throws(() => {
+      firstStats.retainedBytes = 0;
+    });
+    for (let i = 0; i < 3; i++) assert.equal(first.stats.retainedBytes, firstStats.retainedBytes);
+    assert.equal(getPixelRegionStats(budget).queries, before.queries);
+    assert.equal(getPixelRegionStats(budget).visits, before.visits);
+    first.dispose();
+    first.dispose();
+    assert.throws(() => first.stats);
+    assert.equal(second.stats.retainedBytes, getPixelRegionStats(budget).retainedBytes);
+    second.dispose();
+    assert.throws(() => second.stats);
+    assert.equal(getPixelRegionStats(budget).retainedBytes, 0);
+  }));
+
+test("index stats rejects shared failure or budget disposal while administrative stats remain readable", () => {
+  for (const mode of ["exhaustion", "dispose"]) {
+    const budget = createPixelRegionBudget({ queries: 0 });
+    const first = make(budget, [row(1, [0])]),
+      second = make(budget, []);
+    try {
+      assert.ok(first.stats, "index.stats API is required");
+      assert.ok(second.stats, "blank index also has live stats");
+      assert.equal(getPixelRegionStats(budget).queries, 0);
+      if (mode === "exhaustion") assert.throws(() => hits(first, [0, 0, 1, 1]));
+      else disposePixelRegionBudget(budget);
+      const queries = getPixelRegionStats(budget).queries;
+      assert.throws(() => first.stats);
+      assert.throws(() => second.stats);
+      assert.equal(getPixelRegionStats(budget).queries, queries);
+      first.dispose();
+      second.dispose();
+      assert.equal(getPixelRegionStats(budget).retainedBytes, 0);
+    } finally {
+      first.dispose();
+      second.dispose();
+      disposePixelRegionBudget(budget);
+    }
+  }
+});
