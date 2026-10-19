@@ -912,31 +912,6 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               throw error;
             }
           }
-        // Separate reserved pool bounds sparse live state while tile buffers and
-        // both final frames remain charged to this bridge's working buffers.
-        const sparsePool = PEAK_LIMIT / 2;
-        reserve(sparsePool);
-        sparse = createSparsePixelProvenance({
-          width,
-          height,
-          initialPixel: [255, 255, 255, 255],
-          manifest: paints.map((paint) => paint.source),
-          limits: {
-            readBytes: READ_LIMIT,
-            peakBytes: sparsePool,
-            memberships: 8_000_000,
-            originVisits: 8_000_000,
-          },
-        });
-        const textBitBytes = Math.ceil((width * height) / 8);
-        reserve(textBitBytes + paints.length * 32);
-        textSupport = new Uint8Array(textBitBytes);
-        for (const paint of paints)
-          if (paint.glyph)
-            for (const pixel of support.paints[paint.source.paintId].support) {
-              visitEffect();
-              textSupport[pixel >>> 3] |= 1 << (pixel & 7);
-            }
         const plannerInputBytes = paints.length * 96;
         reserve(plannerInputBytes);
         let plan: ReturnType<typeof planTextCompositions>;
@@ -979,6 +954,31 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           starts.set(pair.earlierPaintId, pair);
           ends.set(pair.laterPaintId, pair);
         }
+        // Separate reserved pool bounds sparse live state while tile buffers and
+        // both final frames remain charged to this bridge's working buffers.
+        const sparsePool = PEAK_LIMIT / 2;
+        reserve(sparsePool);
+        sparse = createSparsePixelProvenance({
+          width,
+          height,
+          initialPixel: [255, 255, 255, 255],
+          manifest: paints.map((paint) => paint.source),
+          limits: {
+            readBytes: READ_LIMIT,
+            peakBytes: sparsePool,
+            memberships: 8_000_000,
+            originVisits: 8_000_000,
+          },
+        });
+        const textBitBytes = Math.ceil((width * height) / 8);
+        reserve(textBitBytes + paints.length * 32);
+        textSupport = new Uint8Array(textBitBytes);
+        for (const paint of paints)
+          if (paint.glyph)
+            for (const pixel of support.paints[paint.source.paintId].support) {
+              visitEffect();
+              textSupport[pixel >>> 3] |= 1 << (pixel & 7);
+            }
         const verification = await run(1);
         if (first.output.glyphCandidates.length !== verification.output.glyphCandidates.length)
           reject();
