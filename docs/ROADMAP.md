@@ -1,3 +1,10 @@
+## P8 source/native pen 로컬 체크포인트 (2026-10-19 · cd30eb4)
+
+- 독립 선 테스트14개 genuine RED(ca6b1ec) 뒤 source pen 상태·q/Q 복원·native exact 대조·두 pass metadata 비교·최종 DTO·비용 선청구를 구현했다. 부분 OPS는 segment-only이며 실제 bridge의 stroke에는 pen을 필수로 요구한다. reader의 테두리 허용 정책은 아직 변경하지 않았다.
+- 총괄 샌드박스 밖 로컬 Chromium 신규14/14·인접 source 연결3/3, 전체 서버3,151/3,151 PASS. 담당 전체 타입·대상 lint/format PASS다. 공식 Opus 검토가 아니다.
+- Astra 초기 정적 검토 중 GState dash 정상 입력의 바인딩 depth와 native dash snapshot 예산 순서의 보완 후보가 나왔다. 검토·회귀 보완 전 완료 처리하지 않는다. 후속 reader 선 테스트는 scale1 native/fullRGBA/metadata 전제 통과 후 정책 RED1, scale1.25는 RenderingCancelledException 전제 실패라 정책 RED로 세지 않는다.
+- 실제25건 읽기는 이전 동결 제품2c6ab05의 결과다. 새 pen 구현으로25건 필드 검수가 성공했다고 합산하지 않는다. 공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 변경하지 않는다.
+
 ## P8 정상 읽기 25건 재검사 (2026-10-19 · 고정 제품 2c6ab05)
 
 - 가용 공간 분할 보완 후 별도 동결 worktree에서 승인된25건을 정상 browserRecordSession으로 재실행했다. 읽기25/25·학생 일치25/25·원본 해시25/25·검사 중 코드 불변·외부/쓰기/페이지 오류0을 확인했다. 이는 읽기 성공이며 필드 대조 성공이 아니다.
