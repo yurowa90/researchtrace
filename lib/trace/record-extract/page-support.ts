@@ -35,6 +35,12 @@ type Owner = {
   document: Document;
   realm: Window;
   Path: typeof Path2D;
+  Context: typeof CanvasRenderingContext2D;
+  contextCanvas: (this: CanvasRenderingContext2D) => HTMLCanvasElement;
+  readFrame: CanvasRenderingContext2D["getImageData"];
+  putFrame: CanvasRenderingContext2D["putImageData"];
+  contextAttributes: CanvasRenderingContext2D["getContextAttributes"];
+  fillText: CanvasRenderingContext2D["fillText"];
   imageSize(source: unknown): [number, number];
 };
 const owners = new WeakMap<PageSupportOwner, Owner>();
@@ -86,9 +92,23 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
       }
       return fail();
     };
+    const Context = realm.CanvasRenderingContext2D;
+    const contextCanvas = Object.getOwnPropertyDescriptor(Context.prototype, "canvas")?.get;
+    if (!contextCanvas) fail();
     owners.set(
       token,
-      Object.freeze({ document: ownerDocument, realm, Path: realm.Path2D, imageSize }),
+      Object.freeze({
+        document: ownerDocument,
+        realm,
+        Path: realm.Path2D,
+        imageSize,
+        Context,
+        contextCanvas,
+        readFrame: Context.prototype.getImageData,
+        putFrame: Context.prototype.putImageData,
+        contextAttributes: Context.prototype.getContextAttributes,
+        fillText: Context.prototype.fillText,
+      }),
     );
     return token;
   } catch {
@@ -893,4 +913,338 @@ export function observePageSupport(input: {
     if (error instanceof Error && error.message === LIMIT) throw error;
     return fail();
   }
+}
+
+/** Numeric native contribution observation only, never a registered proof.
+ * This helper does not bind FontFace resources or certify a stable font
+ * environment. Its numeric result must not authorize extraction until the
+ * integrating source observer's private font binding and stability checks pass.
+ * Source trace, slot/cell ownership, exact two-paint participation and later
+ * third-paint invalidation belong to the integrating bridge. The caller must
+ * place these synchronous reads around the original A/B native calls. */
+export function beginContributionProbe(input: {
+  owner?: PageSupportOwner;
+  earlier: PageCapturedPaint;
+  later: PageCapturedPaint;
+  context: CanvasRenderingContext2D;
+  pixels: readonly number[];
+  limits: { readBytes: number; peakBytes: number; visits: number };
+}) {
+  if (!input || typeof input !== "object") fail();
+  const owner = resolveOwner(input.owner).value;
+  const earlierToken = input.earlier,
+    laterToken = input.later,
+    context = input.context;
+  const a = captures.get(earlierToken),
+    b = captures.get(laterToken);
+  if (
+    !a ||
+    !b ||
+    earlierToken === laterToken ||
+    earlierToken.id === laterToken.id ||
+    a.owner !== b.owner ||
+    owners.get(a.owner) !== owner ||
+    a.width !== b.width ||
+    a.height !== b.height
+  )
+    fail();
+  const earlier = a!,
+    later = b!;
+  const width = earlier.width,
+    height = earlier.height,
+    bytes = width * height * 4;
+  dimensions(width, height);
+  const safeCapture = (capture: Capture) => {
+    const p = capture.state.properties;
+    if (
+      !capture.live() ||
+      capture.method !== "fillText" ||
+      typeof p.fillStyle !== "string" ||
+      p.globalCompositeOperation !== "source-over" ||
+      (p.filter !== undefined && p.filter !== "none") ||
+      p.shadowBlur !== 0 ||
+      p.shadowOffsetX !== 0 ||
+      p.shadowOffsetY !== 0 ||
+      !["rgba(0, 0, 0, 0)", "#00000000", "transparent"].includes(p.shadowColor as string)
+    )
+      fail();
+  };
+  const nativeContext = (target: CanvasRenderingContext2D) => {
+    if (target !== context || !(target instanceof owner.Context)) fail();
+    const canvas = Reflect.apply(owner.contextCanvas, target, []) as HTMLCanvasElement;
+    if (canvas.ownerDocument !== owner.document) fail();
+    const size = owner.imageSize(canvas);
+    if (size[0] !== width || size[1] !== height) fail();
+  };
+  safeCapture(earlier);
+  safeCapture(later);
+  nativeContext(context);
+  const requested = input.pixels,
+    limits = input.limits;
+  if (
+    !Array.isArray(requested) ||
+    !limits ||
+    typeof limits !== "object" ||
+    Array.isArray(limits) ||
+    Reflect.ownKeys(limits).some(
+      (key) => key !== "readBytes" && key !== "peakBytes" && key !== "visits",
+    )
+  )
+    fail();
+  const count = requested.length;
+  const readLimit = limits.readBytes,
+    peakLimit = limits.peakBytes,
+    visitLimit = limits.visits;
+  if (
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > width * height ||
+    ![readLimit, peakLimit, visitLimit].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    ) ||
+    readLimit > 512 * 2 ** 20 ||
+    peakLimit > 128 * 2 ** 20 ||
+    visitLimit > 8_000_000
+  )
+    fail();
+  // Full-D native replay preserves phase; only the requested bounding ROI is read.
+  // This numeric observation does not authenticate source slots or intervening paints.
+  // Peak includes the borrowed actual canvas, owned frames, full-D scratch,
+  // request snapshot and fixed metadata. Preflight precedes native allocation.
+  const metadata = 192;
+  const requiredPeak = bytes + count * 12 + metadata;
+  if (peakLimit < requiredPeak || visitLimit < 4 * count + 3) throw new Error(LIMIT);
+  let phase: "earlier" | "later" | "done" | "failed" | "disposed" = "earlier",
+    busy = false;
+  let resident = bytes + metadata,
+    peak = resident,
+    reads = 0,
+    visits = 0;
+  let rx = width,
+    ry = height,
+    rw = 0,
+    rh = 0,
+    roiBytes = 0;
+  let c0: ImageData | undefined, ca: ImageData | undefined;
+  const attributes = (target: CanvasRenderingContext2D) => {
+    const value = Reflect.apply(
+      owner.contextAttributes,
+      target,
+      [],
+    ) as CanvasRenderingContext2DSettings & { colorType?: string };
+    guard();
+    if (
+      value.colorSpace !== "srgb" ||
+      (value.colorType !== undefined && value.colorType !== "unorm8")
+    )
+      fail();
+  };
+  let pixels: Uint32Array | undefined;
+  const scratches = new Set<CanvasRenderingContext2D>();
+  const reserve = (n: number) => {
+    if (n > peakLimit - resident) throw new Error(LIMIT);
+    resident += n;
+    peak = Math.max(peak, resident);
+  };
+  const visit = () => {
+    if (visits >= visitLimit) throw new Error(LIMIT);
+    visits++;
+  };
+  const guard = () => {
+    if (phase === "failed" || phase === "disposed" || phase === "done") fail();
+    safeCapture(earlier);
+    safeCapture(later);
+    nativeContext(context);
+  };
+  const cleanup = () => {
+    c0 = undefined;
+    ca = undefined;
+    pixels = undefined;
+    for (const scratch of scratches) release(scratch);
+    scratches.clear();
+    resident = 0;
+  };
+  const failed = (error: unknown): never => {
+    if (phase !== "disposed") phase = "failed";
+    cleanup();
+    throw error;
+  };
+  const read = (target: CanvasRenderingContext2D): ImageData => {
+    if (roiBytes > readLimit - reads) throw new Error(LIMIT);
+    reserve(roiBytes);
+    reads += roiBytes;
+    try {
+      const frame = Reflect.apply(owner.readFrame, target, [rx, ry, rw, rh]) as ImageData;
+      guard();
+      if (frame.colorSpace !== "srgb" || frame.data.BYTES_PER_ELEMENT !== 1) fail();
+      return frame;
+    } catch (error) {
+      resident -= roiBytes;
+      throw error;
+    }
+  };
+  const scratch = () => {
+    reserve(bytes);
+    const target = surface(owner, width, height);
+    scratches.add(target);
+    attributes(target);
+    return target;
+  };
+  const free = (target: CanvasRenderingContext2D) => {
+    release(target);
+    scratches.delete(target);
+    resident -= bytes;
+  };
+  const replay = (target: CanvasRenderingContext2D, capture: Capture) => {
+    visit();
+    for (const clip of capture.state.clips) {
+      target.setTransform(...clip.matrix);
+      target.clip(clip.path, clip.rule);
+    }
+    for (const [key, value] of Object.entries(capture.state.properties))
+      (target as unknown as Record<string, unknown>)[key] =
+        key === "imageSmoothingEnabled" ? !!value : value;
+    target.setLineDash(capture.state.dash);
+    target.setTransform(...capture.state.matrix);
+    Reflect.apply(owner.fillText, target, capture.args);
+    guard();
+  };
+  try {
+    reserve(count * 12);
+    pixels = new Uint32Array(count);
+    let previous = -1;
+    for (let i = 0; i < count; i++) {
+      const p = requested[i];
+      guard();
+      visit();
+      if (!Number.isSafeInteger(p) || p < 0 || p >= width * height || p <= previous) fail();
+      pixels[i] = p;
+      previous = p;
+      const x = p % width,
+        y = Math.floor(p / width);
+      rx = Math.min(rx, x);
+      ry = Math.min(ry, y);
+      rw = Math.max(rw, x + 1);
+      rh = Math.max(rh, y + 1);
+    }
+    resident -= count * 8;
+    rw -= rx;
+    rh -= ry;
+    roiBytes = rw * rh * 4;
+    // Seven ROI reads include the lossless C0 restoration check.
+    if (
+      readLimit < 7 * roiBytes ||
+      peakLimit < 2 * bytes + 4 * roiBytes + count * 4 + metadata ||
+      visitLimit < 4 * count + 3 + 2 * rw * rh
+    )
+      throw new Error(LIMIT);
+    attributes(context);
+    c0 = read(context);
+    for (let i = 3; i < c0.data.length; i += 4) {
+      visit();
+      if (c0.data[i] !== 255) fail();
+    }
+  } catch (error) {
+    return failed(error);
+  }
+  return Object.freeze({
+    afterEarlier(target: CanvasRenderingContext2D): void {
+      try {
+        guard();
+        if (busy || phase !== "earlier") fail();
+        busy = true;
+        nativeContext(target);
+        ca = read(context);
+        guard();
+        phase = "later";
+      } catch (error) {
+        failed(error);
+      } finally {
+        busy = false;
+      }
+    },
+    finish(target: CanvasRenderingContext2D) {
+      try {
+        guard();
+        if (busy || phase !== "later") fail();
+        busy = true;
+        nativeContext(target);
+        const cab = read(context);
+        const alphaTarget = scratch();
+        try {
+          for (const capture of [earlier, later]) {
+            const target = alphaTarget;
+            target.setTransform(1, 0, 0, 1, 0, 0);
+            target.clearRect(0, 0, width, height);
+            target.save();
+            try {
+              replay(target, capture);
+              const mask = read(target);
+              try {
+                for (const p of pixels!) {
+                  visit();
+                  const alpha =
+                    mask.data[((Math.floor(p / width) - ry) * rw + (p % width) - rx) * 4 + 3];
+                  if (alpha === 0 || alpha === 255) fail();
+                }
+              } finally {
+                resident -= roiBytes;
+              }
+            } finally {
+              target.restore();
+            }
+          }
+        } finally {
+          free(alphaTarget);
+        }
+        const targetB = scratch();
+        try {
+          Reflect.apply(owner.putFrame, targetB, [c0!, rx, ry]);
+          guard();
+          const restored = read(targetB);
+          try {
+            for (let i = 0; i < restored.data.length; i += 4) {
+              visit();
+              for (let c = 0; c < 4; c++) if (restored.data[i + c] !== c0!.data[i + c]) fail();
+            }
+          } finally {
+            resident -= roiBytes;
+          }
+          replay(targetB, later);
+          const cb = read(targetB);
+          try {
+            for (const p of pixels!) {
+              visit();
+              const offset = ((Math.floor(p / width) - ry) * rw + (p % width) - rx) * 4;
+              let sameA = true,
+                sameB = true;
+              for (let channel = 0; channel < 4; channel++) {
+                if (cab.data[offset + channel] !== ca!.data[offset + channel]) sameA = false;
+                if (cab.data[offset + channel] !== cb.data[offset + channel]) sameB = false;
+              }
+              if (sameA || sameB) fail();
+            }
+          } finally {
+            resident -= roiBytes;
+          }
+        } finally {
+          free(targetB);
+        }
+        guard();
+        const stats = Object.freeze({ readBytes: reads, peakBytes: peak, visits });
+        phase = "done";
+        cleanup();
+        return Object.freeze({ preserved: true as const, pixelCount: count, stats });
+      } catch (error) {
+        return failed(error);
+      } finally {
+        busy = false;
+      }
+    },
+    dispose() {
+      if (phase === "disposed") return;
+      phase = "disposed";
+      cleanup();
+    },
+  });
 }
