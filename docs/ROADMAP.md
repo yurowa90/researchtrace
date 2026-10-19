@@ -3,6 +3,7 @@
 - 사용자 승인에 따라 source-faithful 숫자 후보를 실제 support receipt·원본 글꼴 재검사·기여 보존 probe에 연결했다. 자연 자간·판독성·tiny-width 배치의 자동 보증은 하지 않으며 교사의 원문 확인 후 저장 조건을 유지한다.
 - 총괄의 샌드박스 밖 로컬 Chromium에서 글꼴 수명/변경 회귀50/50, 정상 overhang·동시 메모리 회귀3/3, source-slot/retained/단계 예산/세 번째 글자·가림 회귀10/10을 통과했다. support helper512바이트와 실제 support retained 비용을 예산에 포함했으며 전역 한도를 올리지 않았다. Astra 범위 한정 정적 검토에서 새 차단 결함은 발견되지 않았다. 공식 Opus 최종 검토는 아니다.
 - 실제25건 정상 추출·전체 필드 원문 대조와 서술형22건 구간 검토는 미완료다. 대표1건 정상 reader를 고정 코드로 재검사했으나 PDF_RASTER_LIMIT로 계속 거부됐다(원문 해시1/1·외부/쓰기0). 공개 회귀 성공을 실제25건 성공으로 합산하지 않는다. 구 테스트 API 이식도 남았다.
+- 기존 PDF 픽셀 fixture6개를 현재 two-pass API로 이식해 총괄 로컬 Chromium6/6을 통과했다. 독립 native 전체 RGBA·글자별 support·최종 nonwhite 설명·dispose/revoke를 확인했다. abort는 정상 baseline 완성이 아닌 취소1회·settle 계약이다. canvas fixture 이식은 계속 남아 있다.
 - 원격 최종 CI는 미통과 상태다. 공식 Opus·최종 HEAD CI 전 병합하지 않으며 배포·운영 자료 변경은 하지 않는다.
 
 ## P8 후속 상태 (2026-10-19 · 제품 b881eab, 문서 f865517)
