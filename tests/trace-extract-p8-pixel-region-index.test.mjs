@@ -271,3 +271,66 @@ test("retained cap applies across pages rather than independently to each index"
     { retainedBytes: pageBytes },
   );
 });
+
+test("query rejects positive dimensions whose floating-point endpoints collapse", () => {
+  for (const rect of [
+    [1, 1, Number.MIN_VALUE, 1],
+    [1, 1, 1, Number.MIN_VALUE],
+  ])
+    scoped((budget) => {
+      const index = make(budget, []);
+      const before = getPixelRegionStats(budget).queries;
+      assert.throws(() => hits(index, rect));
+      assert.equal(getPixelRegionStats(budget).queries, before + 1);
+      assert.throws(() => hits(index, [0, 0, 1, 1]));
+      index.dispose();
+    });
+});
+
+test("rectangle getter disposal and caught reentry cannot return a clean query", () => {
+  for (const mode of ["dispose-index", "dispose-budget", "reenter", "throw"])
+    scoped((budget) => {
+      const index = make(budget, [row(1, [0])]);
+      const rect = [0, 0, 1, 1];
+      Object.defineProperty(rect, 0, {
+        get() {
+          if (mode === "dispose-index") index.dispose();
+          if (mode === "dispose-budget") disposePixelRegionBudget(budget);
+          if (mode === "reenter") {
+            try {
+              index.visit([0, 0, 1, 1], "clipped", () => {});
+            } catch {}
+          }
+          if (mode === "throw") throw Error("synthetic rect getter failure");
+          return 0;
+        },
+      });
+      let callbacks = 0;
+      assert.throws(() =>
+        index.visit(rect, "clipped", () => {
+          callbacks++;
+        }),
+      );
+      assert.equal(callbacks, 0);
+      assert.throws(() => hits(index, [0, 0, 1, 1]));
+      index.dispose();
+      assert.equal(getPixelRegionStats(budget).retainedBytes, 0);
+    });
+});
+
+test("construction getter failure releases temporary charges without poisoning shared pages", () =>
+  scoped((budget) => {
+    const survivor = make(budget, [row(1, [0])]);
+    const retained = getPixelRegionStats(budget).retainedBytes;
+    const pixels = [0];
+    Object.defineProperty(pixels, 0, {
+      get() {
+        throw Error("synthetic pixel getter failure");
+      },
+    });
+    assert.throws(() => make(budget, [row(2, pixels, [0])]));
+    assert.equal(getPixelRegionStats(budget).retainedBytes, retained);
+    assert.deepEqual(hits(survivor, [0, 0, 1, 1]), [1]);
+    survivor.dispose();
+    assert.equal(getPixelRegionStats(budget).retainedBytes, 0);
+  }));
