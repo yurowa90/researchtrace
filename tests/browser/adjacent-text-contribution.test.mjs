@@ -225,6 +225,30 @@ for (const kind of cases) {
           }
           return out;
         }
+        const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+        const counts = { allocations: 0, reads: 0 };
+        const roiReads = [];
+        let observingHelper = false;
+        const observeNativeRead = function (...args) {
+          if (observingHelper) {
+            counts.reads++;
+            if (kind === "roi-read-budget")
+              roiReads.push({
+                canvasWidth: this.canvas.width,
+                canvasHeight: this.canvas.height,
+                x: args[0],
+                y: args[1],
+                width: args[2],
+                height: args[3],
+              });
+          }
+          return Reflect.apply(getImageData, this, args);
+        };
+        // Explicit owners capture their native reader at construction. Install
+        // the forwarding ROI observer after oracle reads but before that capture;
+        // the gate excludes all owner/lease/context preparation from the count.
+        if (kind === "roi-read-budget")
+          CanvasRenderingContext2D.prototype.getImageData = observeNativeRead;
         const owner = P.createPageSupportOwner(document);
         const lease = P.createPageCapture({ owner, width, height });
         let foreignLease, probe;
@@ -254,27 +278,14 @@ for (const kind of cases) {
         // Observable preflight: the zero-cap requests may neither allocate a
         // native canvas nor read native pixels before reporting the limit.
         const create = document.createElement;
-        const getImageData = CanvasRenderingContext2D.prototype.getImageData;
-        const counts = { allocations: 0, reads: 0 };
-        const roiReads = [];
         document.createElement = function (...args) {
           if (String(args[0]).toLowerCase() === "canvas") counts.allocations++;
           return Reflect.apply(create, this, args);
         };
-        CanvasRenderingContext2D.prototype.getImageData = function (...args) {
-          counts.reads++;
-          if (kind === "roi-read-budget")
-            roiReads.push({
-              canvasWidth: this.canvas.width,
-              canvasHeight: this.canvas.height,
-              x: args[0],
-              y: args[1],
-              width: args[2],
-              height: args[3],
-            });
-          return Reflect.apply(getImageData, this, args);
-        };
+        if (kind !== "roi-read-budget")
+          CanvasRenderingContext2D.prototype.getImageData = observeNativeRead;
         try {
+          observingHelper = true;
           probe = P.beginContributionProbe({ owner, earlier, later, context, pixels, limits });
           out.began = true;
           if (kind === "disposed-probe") {
@@ -293,6 +304,7 @@ for (const kind of cases) {
         } catch (error) {
           out.error = error.message;
         } finally {
+          observingHelper = false;
           out.counts = { ...counts };
           if (kind === "roi-read-budget") out.roiReads = roiReads;
           document.createElement = create;
