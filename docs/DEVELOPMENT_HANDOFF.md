@@ -2,7 +2,7 @@
 
 - 독립 선 테스트14개 genuine RED(ca6b1ec) 뒤 source pen 상태·q/Q 복원·native exact 대조·두 pass metadata 비교·최종 DTO·비용 선청구를 구현했다. 부분 OPS는 segment-only이며 실제 bridge의 stroke에는 pen을 필수로 요구한다. reader의 테두리 허용 정책은 아직 변경하지 않았다.
 - 총괄 샌드박스 밖 로컬 Chromium 신규14/14·인접 source 연결3/3, 전체 서버3,151/3,151 PASS. 담당 전체 타입·대상 lint/format PASS다. 공식 Opus 검토가 아니다.
-- Astra 초기 정적 검토 중 GState dash 정상 입력의 바인딩 depth와 native dash snapshot 예산 순서의 보완 후보가 나왔다. 검토·회귀 보완 전 완료 처리하지 않는다. 후속 reader 선 테스트는 scale1 native/fullRGBA/metadata 전제 통과 후 정책 RED1, scale1.25는 RenderingCancelledException 전제 실패라 정책 RED로 세지 않는다.
+- Astra 초기 정적 검토는 GState dash 정상 입력의 바인딩 depth 거부1개를 확정했다. source 기반 pool은 선청구되므로 native dash를 정상 회계 누락으로 단정하지 않는다. 단 custom render의 적대적 native heap 상한은 미입증이며 선예약만으로 해결됐다고 주장하지 않는다. D 정상 회귀·보완 전 완료 처리하지 않는다. 후속 reader 선 테스트는 scale1 native/fullRGBA/metadata 전제 통과 후 정책 RED1, scale1.25는 PDF_OBSERVED_READ_NOT_VERIFIED(후속 렌더 취소) 전제 실패라 정책 RED로 세지 않는다. 이 구분을4411c79에 선 테스트로 기록했다.
 - 실제25건 읽기는 이전 동결 제품2c6ab05의 결과다. 새 pen 구현으로25건 필드 검수가 성공했다고 합산하지 않는다. 공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 변경하지 않는다.
 
 ## P8 정상 읽기 25건 재검사 (2026-10-19 · 고정 제품 2c6ab05)
