@@ -20,6 +20,8 @@
 
 첫 연결에서는 검증된 빈 셀 테두리의 AA 픽셀만 분리하며, 문자 support와 테두리가 겹쳐 생긴 가림 판정은 그대로 거부한다. 같은 색 겹침을 허용하려면 별도의 source/pixel 단위 계약과 선 테스트가 필요하다. 최종 흰색이어도 그 전에 문자·이미지·삭제가 있었던 이력은 지우지 않는다.
 
+읽기 전용 조사에서 `pdf-structure.ts`의 rules 생성과 `ruled-layout.ts`의 coverage/cell 생성이 source order·segment ordinal·부분구간 정보를 보존하지 않는 것을 확인했다. `rect-clip-observer.ts`는 source별 정확한 commands·CTM·예상 call을 검증하지만 반환에는 operator/call/kind만 있다. bridge는 그 key를 paintId와 연결하고 실제 support를 소유한다. 따라서 rules 좌표를 인증 정보로 재사용하지 않고 이 연결에서 누락된 source metadata를 보완해야 한다. 여러 선분의 union인 stroke support를 특정 경계의 픽셀로 통째로 면제하지 않는다. 현재 코드에는 `rect-paint-bridge.ts`라는 파일이 없으며 실제 경로는 rect-clip observer와 native geometry owner다.
+
 ## 독립 선 테스트
 
 - 정상 경계 stroke의 AA 픽셀과 같은 색의 별개 내부 선을 구분한다.
@@ -31,3 +33,11 @@
 - checkerboard/run 폭증, 반복 질의, 소유 복사 중 예산 초과는 fail-closed 처리하고 partial 등록하지 않는다.
 
 이 문서는 Astra의 공개 코드 선계약과 읽기 전용 연결 조사를 정리한 것이며, 실행한 테스트나 구현된 API로 오인하지 않는다.
+
+## 첫 구현 단위: 숫자 공간 인덱스
+
+별도 `pixel-region-index.ts`는 정렬된 source별 support/clipped pixel 집합을 소유한 행별 run으로 복사하고, device 좌표의 반열린 사각형과 양의 면적으로 교차하는 paint ID를 검색한다. bbox·색·최종 프레임에서 픽셀을 추측하지 않는다. clipped는 support의 부분집합이어야 한다.
+
+공유 문서 budget은 retained bytes·복사 peak·query 시도·paint/run 방문량을 각각 제한한다. 기본 상한은 retained 64 MiB, 논리 peak 128 MiB, query 100,000회, visits 8,000,000회이며 낮추기만 허용한다. 원래 입력의 숫자당 8 bytes와 새 Uint32 run·paint metadata를 복사 peak에 함께 포함한다. 이는 논리 버퍼 계산이며 RSS 측정이 아니다. 페이지 해제는 retained를 한 번만 반환하고, 누적 query/visits를 되돌리지 않는다.
+
+이 숫자 계산기는 renderer 인증이나 parser proof가 아니다. public 입력에 verified/ignoreBorder 같은 승인 필드를 추가하지 않으며, bridge 소유 픽셀과 private registry 연결·실제 stroke 경계 증명·정상25건 대조를 후속 완료 조건으로 유지한다.
