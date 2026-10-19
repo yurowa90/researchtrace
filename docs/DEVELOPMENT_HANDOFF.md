@@ -1,3 +1,13 @@
+## P8 단일 테두리 cap 및 CI 분류 (2026-10-20 · 제품15f2b28, 진단af311d1)
+
+- Astra 독립 cap 선회귀9222150은 native/source/fullRGBA·실제 interior 전제를 통과한 정상 round/square2RED와 거부13PASS였다. 단일 선분 cap에만 butt/round/square를 명시하고 닫힌 사각형은butt만 유지했다. 전역 text-support 비접촉·원문/native·CTM·최소 폭·clip·가림 조건은 유지한다.
+- 총괄 샌드박스 밖 로컬 cap15/15, 서버3,175/3,175 PASS. 범위 한정 Astra 초기 검토에서 추가 차단 없음이다. 이는 공식 Opus·전체 최종 HEAD CI가 아니다.
+- 글꼴 회귀0d4ccae는 measureText의 잘못된 잉크 enclosure 전제를 제거하고32glyph×3size×3scale×4offset×2mode=2,304개에서 독립 native 전체 support/bbox/분할/폐기를 정확 대조했다. 총괄 실제 브라우저와 독립 후속 검토 통과다. 실제 잉크가 metric 밖인 반례도 남기며 padding·허용 오차를 추가하지 않는다.
+- 기존 Canvas 검사3건을 이식했다(2d59c5c): clip·readBytes·실제 정리/접근 폐기. 총괄58개39PASS/19FAIL/skip0, 독립 후속 검토 통과.19개는 구 API 계약으로 남으며 [분류](P8_LEGACY_CANVAS_REVIEW.md)를 따른다.
+- 원격 f6629a7 CI39226554173 최종FAILURE: 정적/서버/빌드 성공, 브라우저518개463PASS/55FAIL/skip0. 구 graphics 계약22하위+부모1, 제거 API22, glyph metric1, stage control+전제연쇄3과 나머지 실제 assertion6을 구분했다. 후속 로컬 수정은 해당 CI 성공으로 표시하지 않는다.
+- Linux stage의 후보 선정과 최종 실제 기여 검증은 다른 단계다. 불일치 쌍의 실제 predicate·기여·최종 composed 진단을 추가했고 mac3/3은 통과했다. assertion은 완화하지 않았으며 Linux 원인과 genuine 반올림 부정 선회귀는 아직 미완료다.
+- 대표 실제 원문은cap보완 후에도 읽기/신원/해시1/1·코드불변·외부/쓰기0이나 반환 필드0이다. 추가 차단 위치 진단 중이며25건 필드 대조 성공으로 합산하지 않는다. native scratch 중 Path2D 변조 쟁점은 추가 검토 승인 대기다. 공식 Opus·최종 CI 전 병합하지 않고 배포·운영 변경하지 않는다.
+
 ## P8 시간순 배경·native 선 두께 체크포인트 (2026-10-19 · a093d0d)
 
 - 원문 재현·기여 보존 승인 기준으로 시간순 text-support와 무변화 배경 판정을 보완했다(f4b7a78). 숫자 선회귀61개52PASS/9RED 확인·0b14909 커밋 뒤 구현했고, 총괄 샌드박스 밖 로컬 Chromium13/13·전체 서버3,175/3,175·독립 Astra 초기 범위 검토를 통과했다. 늦은 동일색 덮기·실제 변화 배경·clip 거부는 유지한다.
