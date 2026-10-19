@@ -1,3 +1,5 @@
+import { planTextCompositions } from "./text-composition-plan";
+import type { SourceGlyphSlot } from "./pdf-text-layout";
 import {
   createImageSourceAuthority,
   disposeImageSourceAuthority,
@@ -14,6 +16,7 @@ import {
 import type { StrokeGeometry } from "./rect-clip-observer";
 import type { NativeGeometryEvent } from "./native-geometry-owner";
 import {
+  beginContributionProbe,
   createPageCapture,
   createPageSupportOwner,
   observePageSupport,
@@ -63,6 +66,7 @@ type Tile = {
 };
 type Paint = {
   source: Source;
+  sourceSlot?: SourceGlyphSlot;
   method: string;
   args: readonly (string | number)[];
   signature: string;
@@ -139,6 +143,52 @@ function sameGeometry(a: StrokeGeometry | undefined, b: StrokeGeometry | undefin
   return true;
 }
 
+function sameSlot(a: SourceGlyphSlot, b: SourceGlyphSlot, visit: () => void): boolean {
+  visit();
+  if (
+    a.rawIndex !== b.rawIndex ||
+    a.glyphWidth !== b.glyphWidth ||
+    a.tjBefore.length !== b.tjBefore.length
+  )
+    return false;
+  for (let i = 0; i < 2; i++) {
+    visit();
+    if (a.origin[i] !== b.origin[i] || a.advance[i] !== b.advance[i]) return false;
+  }
+  for (let i = 0; i < a.tjBefore.length; i++) {
+    visit();
+    const x = a.tjBefore[i],
+      y = b.tjBefore[i];
+    if (x.rawIndex !== y.rawIndex || x.value !== y.value || x.textDelta !== y.textDelta)
+      return false;
+  }
+  const x = a.state,
+    y = b.state;
+  if (
+    x.fontRef !== y.fontRef ||
+    x.fontSize !== y.fontSize ||
+    x.hscale !== y.hscale ||
+    x.charSpacing !== y.charSpacing ||
+    x.wordSpacing !== y.wordSpacing ||
+    x.rise !== y.rise ||
+    x.mode !== y.mode ||
+    x.fillAlpha !== y.fillAlpha ||
+    x.strokeAlpha !== y.strokeAlpha ||
+    x.fontMatrix.length !== y.fontMatrix.length ||
+    x.deviceTextMatrix.length !== y.deviceTextMatrix.length
+  )
+    return false;
+  for (let i = 0; i < x.fontMatrix.length; i++) {
+    visit();
+    if (x.fontMatrix[i] !== y.fontMatrix[i]) return false;
+  }
+  for (let i = 0; i < x.deviceTextMatrix.length; i++) {
+    visit();
+    if (x.deviceTextMatrix[i] !== y.deviceTextMatrix[i]) return false;
+  }
+  return true;
+}
+
 export function createTwoPassPixelBridge(ownerDocument: Document) {
   // Issue before glyph/rect instrumentation can replace the global constructor.
   const owner = createPageSupportOwner(ownerDocument);
@@ -194,12 +244,17 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let resultSession: Session | undefined;
       let regionLifetime: ReturnType<typeof reservePixelRegionRetained> | undefined;
       let region: ReturnType<typeof createPixelRegionIndex> | undefined;
+      let composedFlags: Uint8Array | undefined;
+      let compositionRetained: ReturnType<typeof reservePixelRegionRetained> | undefined;
       const strokeOffLine = new Map<number, Uint32Array>();
       const strokeRetainedLeases: ReturnType<typeof reservePixelRegionRetained>[] = [];
       const releaseStrokeBuffers = () => {
         // Buffer references/capabilities belong to this bridge. Numeric leases
         // only return logical accounting and never clear arbitrary buffers.
         strokeOffLine.clear();
+        composedFlags = undefined;
+        compositionRetained?.dispose();
+        compositionRetained = undefined;
         for (const lease of strokeRetainedLeases) lease.dispose();
         strokeRetainedLeases.length = 0;
       };
@@ -317,6 +372,118 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const visitEffect = () => {
           if (++effectVisits > 8_000_000) throw new Error(LIMIT);
         };
+        const paintKey = (order: number, glyph: number, call: number, kind: string) =>
+          `${order}/${glyph}/${call}/${kind}`;
+        let compositionVisits = 0;
+        const visitComposition = () => {
+          if (++compositionVisits > 8_000_000) throw new Error(LIMIT);
+        };
+        type Pair = {
+          earlierPaintId: number;
+          laterPaintId: number;
+          pixels: readonly number[];
+          probe?: ReturnType<typeof beginContributionProbe>;
+          guardA?: () => void;
+          peak: number;
+          success: boolean;
+        };
+        const pairs: Pair[] = [];
+        const starts = new Map<number, Pair>(),
+          ends = new Map<number, Pair>();
+        const closeProbe = (pair: Pair) => {
+          pair.probe?.dispose();
+          pair.probe = undefined;
+          if (pair.peak) {
+            release(pair.peak);
+            pair.peak = 0;
+          }
+        };
+        const numericProbe = (pair: Pair, action: () => void) => {
+          try {
+            action();
+          } catch (error) {
+            closeProbe(pair);
+            if (!(error instanceof Error) || error.message !== "PDF_PIXEL_INK_NOT_VERIFIED")
+              throw error;
+          }
+        };
+        const probeBefore = (event: NativeGlyphEvent, id: number) => {
+          const prior = ends.get(id),
+            next = starts.get(id);
+          if (!prior && !next) return;
+          event.assertBoundFont();
+          prior?.guardA?.();
+          if (next) {
+            next.guardA = event.assertBoundFont;
+            let left = width,
+              top = height,
+              right = 0,
+              bottom = 0;
+            for (const pixel of next.pixels) {
+              visitComposition();
+              const x = pixel % width,
+                y = Math.floor(pixel / width);
+              left = Math.min(left, x);
+              top = Math.min(top, y);
+              right = Math.max(right, x + 1);
+              bottom = Math.max(bottom, y + 1);
+            }
+            const roiArea = (right - left) * (bottom - top),
+              count = next.pixels.length;
+            const readBytes = 7 * roiArea * 4,
+              visits = 4 * count + 3 + 2 * roiArea;
+            const helperPeak = Math.max(
+              pageBytes + 12 * count + 192,
+              2 * pageBytes + 16 * roiArea + 4 * count + 192,
+            );
+            if (helperPeak > PEAK_LIMIT || visits > 8_000_000 - compositionVisits)
+              throw new Error(LIMIT);
+            compositionVisits += visits;
+            charge(readBytes);
+            reserve(helperPeak);
+            next.peak = helperPeak;
+            // Helper's borrowed actual D is conservatively reserved again. Live
+            // A-B/B-C reservations coexist; reads/visits are never refunded.
+            numericProbe(next, () => {
+              next.probe = beginContributionProbe({
+                owner,
+                earlier: paints[next.earlierPaintId].token,
+                later: paints[next.laterPaintId].token,
+                context: event.context,
+                pixels: next.pixels,
+                limits: { readBytes, peakBytes: helperPeak, visits },
+              });
+            });
+            event.assertBoundFont();
+          }
+        };
+        const probeAfter = (event: NativeGlyphEvent, id: number) => {
+          const prior = ends.get(id),
+            next = starts.get(id);
+          if (!prior && !next) return;
+          event.assertBoundFont();
+          prior?.guardA?.();
+          if (next?.probe) numericProbe(next, () => next.probe!.afterEarlier(event.context));
+          if (prior?.probe) {
+            numericProbe(prior, () => {
+              const result = prior.probe!.finish(event.context);
+              prior.success = result.preserved;
+            });
+            closeProbe(prior);
+          }
+          event.assertBoundFont();
+          prior?.guardA?.();
+        };
+        // Producer slot payload + bridge-owned first-pass snapshot/reference
+        // envelopes are reserved before collectTextLayouts allocates either pass.
+        let rawTextEntries = 0;
+        for (let i = 0; i < operators.fnArray.length; i++)
+          if (operators.fnArray[i] === OPS.showText) {
+            const row = operators.argsArray[i] as readonly unknown[];
+            if (!Array.isArray(row) || !Array.isArray(row[0])) reject();
+            rawTextEntries += row[0].length;
+            if (rawTextEntries > 50_000) throw new Error(LIMIT);
+          }
         const run = async (pass: 0 | 1) => {
           check();
           stable();
@@ -325,7 +492,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           // it; bridge-owned copies and serialized trace are charged separately.
           const geometryCallPool =
             operators.fnArray.filter((op) => op === OPS.constructPath).length * (64 + 4 * 40);
-          reserve(pageBytes + imageSnapshotPool + geometryCallPool);
+          reserve(pageBytes + imageSnapshotPool + geometryCallPool + rawTextEntries * 2048);
           const lease = createPageCapture({
             width,
             height,
@@ -545,6 +712,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   });
                 },
                 beforeNative(event) {
+                  if (pass === 1) probeBefore(event, paintAt);
                   before(
                     event,
                     event.kind === "fill" ? "fillText" : "strokeText",
@@ -559,6 +727,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   );
                 },
                 afterNative(event) {
+                  if (pass === 1) probeAfter(event, paintAt);
                   after(event);
                 },
                 beforeGeometry(event) {
@@ -630,12 +799,38 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               reject();
             return { output, final };
           } finally {
+            for (const pair of pairs) closeProbe(pair);
             release(pageBytes);
           }
         };
         const first = await run(0);
         firstFrame = first.final;
         check();
+        reserve(paints.length * 64);
+        const sourceSlots = new Map<string, SourceGlyphSlot>();
+        for (const glyph of first.output.glyphCandidates) {
+          if (!("paints" in glyph) || !glyph.sourceSlot) reject();
+          const slot = owned(glyph.sourceSlot);
+          for (const paint of glyph.paints) {
+            const id = paintKey(
+              glyph.operatorOrder,
+              glyph.glyphOrdinal,
+              paint.callOrdinal,
+              `text-${paint.kind}`,
+            );
+            if (sourceSlots.has(id)) reject();
+            sourceSlots.set(id, slot);
+          }
+        }
+        for (const paint of paints)
+          if (paint.glyph) {
+            const source = paint.source;
+            const slot = sourceSlots.get(
+              paintKey(source.operatorOrder, source.glyphOrdinal!, source.callOrdinal, source.kind),
+            );
+            if (!slot) reject();
+            paint.sourceSlot = slot;
+          }
         const beforeSupport = resident;
         support = observePageSupport({
           width,
@@ -734,7 +929,72 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               visitEffect();
               textSupport[pixel >>> 3] |= 1 << (pixel & 7);
             }
+        const plannerInputBytes = paints.length * 96;
+        reserve(plannerInputBytes);
+        let plan: ReturnType<typeof planTextCompositions>;
+        try {
+          const planInput = paints.map((paint, index) => ({
+            source: paint.source,
+            sourceSlot: paint.sourceSlot,
+            signature: paint.signature,
+            support: support!.paints[index].support,
+            clipped: support!.paints[index].clipped,
+            opaqueOverwritePixels: support!.paints[index].opaqueOverwritePixels,
+            fullyClearedPixels: support!.paints[index].fullyClearedPixels,
+            boundaryContact: support!.paints[index].pageBoundaryContact,
+          }));
+          const workspace = Math.min(PEAK_LIMIT, maxPeak - resident);
+          reserve(workspace);
+          try {
+            plan = planTextCompositions({
+              width,
+              height,
+              paints: planInput,
+              limits: { peakBytes: workspace, visits: 8_000_000 - compositionVisits },
+            });
+          } finally {
+            release(workspace);
+          }
+          compositionVisits += plan.stats.visits;
+        } finally {
+          release(plannerInputBytes);
+        }
+        reserve(
+          paints.length * 32 +
+            plan.pairs.length * 256 +
+            plan.pairs.reduce((sum, pair) => sum + pair.pixels.length * 8, 0),
+        );
+        for (const planned of plan.pairs) {
+          const pair: Pair = { ...planned, peak: 0, success: false };
+          pairs.push(pair);
+          if (starts.has(pair.earlierPaintId) || ends.has(pair.laterPaintId)) reject();
+          starts.set(pair.earlierPaintId, pair);
+          ends.set(pair.laterPaintId, pair);
+        }
         const verification = await run(1);
+        if (first.output.glyphCandidates.length !== verification.output.glyphCandidates.length)
+          reject();
+        for (let i = 0; i < first.output.glyphCandidates.length; i++) {
+          const a = first.output.glyphCandidates[i],
+            b = verification.output.glyphCandidates[i];
+          // Explicit sideband comparison: sourceSlot is intentionally absent
+          // from enumerable candidate JSON, including no-draw whitespace rows.
+          if (
+            a.operatorOrder !== b.operatorOrder ||
+            a.glyphOrdinal !== b.glyphOrdinal ||
+            !a.sourceSlot ||
+            !b.sourceSlot ||
+            !sameSlot(a.sourceSlot, b.sourceSlot, visitComposition)
+          )
+            reject();
+          if (!("paints" in b)) reject();
+          for (const paint of b.paints) {
+            const expected = sourceSlots.get(
+              paintKey(b.operatorOrder, b.glyphOrdinal, paint.callOrdinal, `text-${paint.kind}`),
+            );
+            if (!expected || !sameSlot(expected, b.sourceSlot, visitComposition)) reject();
+          }
+        }
         textSupport = undefined;
         release(textBitBytes);
         check();
@@ -758,6 +1018,41 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const paintEffects = owned(effects);
         effects.length = 0;
         release(paints.length * 32);
+        const flagBytes = paints.length + 32;
+        compositionRetained = reservePixelRegionRetained(regionBudget, flagBytes);
+        reserve(flagBytes);
+        composedFlags = new Uint8Array(paints.length);
+        for (const id of plan.eligiblePaintIds) composedFlags[id] = 1;
+        reserve(paints.length * 8);
+        const failedComposition: number[] = [];
+        const failComposition = (id: number) => {
+          if (composedFlags![id]) {
+            composedFlags![id] = 0;
+            failedComposition.push(id);
+          }
+        };
+        for (const pair of pairs)
+          if (!pair.success) {
+            failComposition(pair.earlierPaintId);
+            failComposition(pair.laterPaintId);
+          }
+        for (let at = 0; at < failedComposition.length; at++) {
+          visitComposition();
+          const id = failedComposition[at];
+          const prior = ends.get(id),
+            next = starts.get(id);
+          if (prior) failComposition(prior.earlierPaintId);
+          if (next) failComposition(next.laterPaintId);
+        }
+        release(paints.length * 8);
+        for (const pair of pairs) {
+          closeProbe(pair);
+          pair.guardA = undefined;
+        }
+        starts.clear();
+        ends.clear();
+        pairs.length = 0;
+        sourceSlots.clear();
         const textPaints = new Map<string, number>();
         const key = (order: number, glyph: number, call: number, kind: string) =>
           `${order}/${glyph}/${call}/${kind}`;
@@ -870,7 +1165,10 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           // include only other retained pages when refreshing its shared baseline.
           let ownStrokeRetained = 0;
           for (const lease of strokeRetainedLeases) ownStrokeRetained += lease.stats.retainedBytes;
-          const nowRetained = getPixelRegionStats(regionBudget).retainedBytes - ownStrokeRetained;
+          const nowRetained =
+            getPixelRegionStats(regionBudget).retainedBytes -
+            ownStrokeRetained -
+            (compositionRetained?.stats.retainedBytes ?? 0);
           if (nowRetained > priorRegionRetained) reserve(nowRetained - priorRegionRetained);
           else release(priorRegionRetained - nowRetained);
           // Input number arrays already belong to resident support buffers. Only
@@ -1101,6 +1399,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           get paintCount() {
             checked();
             return paintCount;
+          },
+          composedText(paintId: number) {
+            checked();
+            if (!Number.isSafeInteger(paintId) || paintId < 0) reject();
+            return composedFlags?.[paintId] === 1;
           },
           get finalFrameVerified() {
             checked();
