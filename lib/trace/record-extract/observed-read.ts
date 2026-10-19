@@ -592,7 +592,10 @@ export function createObservedRecordReader(
             channel: "support" | "clipped",
             callback: (paintId: number) => unknown,
           ) {
-            guarded(() => output.pixels.visit(rect, channel, (id) => guarded(() => callback(id))));
+            guarded(() => {
+              if (typeof callback !== "function") reject();
+              output.pixels.visit(rect, channel, (id) => guarded(() => callback(id)));
+            });
           },
           get stats() {
             return guarded(() => output.pixels.stats);
