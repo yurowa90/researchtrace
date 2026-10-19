@@ -37,6 +37,7 @@ for (const mode of [
   "mutated-source",
   "create-element-restore",
   "get-context-restore",
+  "factory-mutates-native-width",
 ])
   test(`intrinsic native width canonicalization: ${mode}`, async () => {
     const tab = await browser.newPage(),
@@ -127,14 +128,17 @@ for (const mode of [
         const createDescriptor = Object.getOwnPropertyDescriptor(document, "createElement");
         const createElement = document.createElement;
         const scratches = [];
-        let restoreCalls = 0;
+        let restoreCalls = 0,
+          widthMutations = 0;
         const reentry = mode === "create-element-restore" || mode === "get-context-restore";
         const fail = () => {
           failed = true;
         };
         try {
           // Baseline uses precisely the same actual native width, including negatives.
-          Reflect.apply(descriptor.set, control, [actualInput]);
+          Reflect.apply(descriptor.set, control, [
+            mode === "factory-mutates-native-width" ? 8 : actualInput,
+          ]);
           const p = new Path2D();
           p.moveTo(10, 20);
           p.lineTo(50, 20);
@@ -170,7 +174,7 @@ for (const mode of [
           if (mode === "own-getter")
             Object.defineProperty(ctx, "lineWidth", { get: () => canonical, configurable: true });
           if (mode === "mutated-source") source.argsArray[0][0] = 0.526;
-          if (reentry)
+          if (reentry || mode === "factory-mutates-native-width")
             Object.defineProperty(document, "createElement", {
               configurable: true,
               writable: true,
@@ -178,7 +182,10 @@ for (const mode of [
                 const element = Reflect.apply(createElement, this, args);
                 if (args[0] === "canvas") {
                   scratches.push(element);
-                  if (mode === "create-element-restore") {
+                  if (mode === "factory-mutates-native-width") {
+                    widthMutations++;
+                    Reflect.apply(descriptor.set, ctx, [8]);
+                  } else if (mode === "create-element-restore") {
                     restoreCalls++;
                     clip.restore();
                   } else {
@@ -214,6 +221,7 @@ for (const mode of [
           failed,
           scratchSizes: scratches.map((c) => [c.width, c.height]),
           restoreCalls,
+          widthMutations,
           factoryRestored: document.createElement === createElement,
           error,
           requested,
@@ -257,6 +265,13 @@ for (const mode of [
           "product must clear scratch even when restore precedes publication",
         );
         assert.equal(r.factoryRestored, true);
+      }
+      if (mode === "factory-mutates-native-width") {
+        assert.equal(r.widthMutations, 1, "real factory must mutate the actual source context");
+        assert.equal(r.actualWidth, 8, "original native stroke must see the changed width");
+        assert.equal(r.sourceUnchanged, true);
+        assert.equal(r.factoryRestored, true);
+        assert.deepEqual(r.scratchSizes, [[0, 0]]);
       }
       if (mode === "minimum")
         assert.notEqual(
