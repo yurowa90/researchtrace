@@ -58,6 +58,10 @@ for (const mode of [
   "signal-abort",
   "document-dispose",
   "later-page-font-scope",
+  "resolver-source-during-guard",
+  "resolver-viewport-during-guard",
+  "resolver-abort-during-guard",
+  "resolver-reentry-caught",
 ]) {
   test("post-render source font lifetime: " + mode, async () => {
     const tab = await browser.newPage();
@@ -141,11 +145,27 @@ for (const mode of [
             const source = snapshotPdfOperators(raw, pdfjs.OPS.constructPath),
               viewport = page.getViewport({ scale: 1 });
             const controller = new AbortController();
+            // The same real resolver serves rendering and post-render checks.
+            // The test arms it only after genuine rendering and a clean guard.
+            let resolverAction;
+            const resolverObservation = { calls: 0, completed: 0, originalFont: true };
+            const resolvePageFont = (ref) => {
+              const font = resources.get(ref);
+              if (resolverAction) {
+                const action = resolverAction;
+                resolverAction = undefined;
+                resolverObservation.calls++;
+                action();
+                resolverObservation.completed++;
+                resolverObservation.originalFont &&= font === resources.get(ref);
+              }
+              return font;
+            };
             const input = {
               operators: source,
               viewport,
               OPS: pdfjs.OPS,
-              resolveFont: (ref) => resources.get(ref),
+              resolveFont: resolvePageFont,
               signal: controller.signal,
               nativeHooks: {
                 afterNative(event) {
@@ -177,7 +197,18 @@ for (const mode of [
               },
             };
             const output = await observer.observeCandidatePage(input);
-            return { output, source, input, controller, refs };
+            return {
+              output,
+              source,
+              input,
+              controller,
+              refs,
+              resolvePageFont,
+              resolverObservation,
+              armResolver(action) {
+                resolverAction = action;
+              },
+            };
           };
           try {
             const first = await observe();
@@ -202,7 +233,67 @@ for (const mode of [
               independentError = null,
               resolverCalls = 0;
             let undo = () => {};
-            if (mode === "normal") {
+            let resolverDuringGuard;
+            if (mode.startsWith("resolver-") && mode !== "resolver-replaced") {
+              const beforeNativeCount = nativeCount;
+              const beforeCalls = first.resolverObservation.calls;
+              let nestedRejection = null,
+                remainsChanged = false;
+              if (mode === "resolver-source-during-guard") {
+                const index = first.source.fnArray.indexOf(pdfjs.OPS.setFont);
+                const row = first.source.argsArray[index],
+                  old = row[1];
+                if (!Number.isFinite(old)) throw Error("PREREQUISITE: numeric source font size");
+                first.armResolver(() => {
+                  row[1] = old + 0.125;
+                  mutationEffective = row[1] !== old;
+                });
+                undo = () => {
+                  remainsChanged = row[1] !== old;
+                  row[1] = old;
+                };
+              } else if (mode === "resolver-viewport-during-guard") {
+                const transform = first.input.viewport.transform,
+                  old = transform[4];
+                if (!Number.isFinite(old)) throw Error("PREREQUISITE: numeric viewport transform");
+                first.armResolver(() => {
+                  transform[4] = old + 0.125;
+                  mutationEffective = transform[4] !== old;
+                });
+                undo = () => {
+                  remainsChanged = transform[4] !== old;
+                  transform[4] = old;
+                };
+              } else if (mode === "resolver-abort-during-guard") {
+                if (first.controller.signal.aborted)
+                  throw Error("PREREQUISITE: live original signal");
+                first.armResolver(() => {
+                  first.controller.abort();
+                  mutationEffective = first.controller.signal.aborted;
+                });
+              } else {
+                first.armResolver(() => {
+                  // Catch the nested error: the outer call must still reject its
+                  // independent failure latch, even though the resolver returns.
+                  nestedRejection = error(() => guard());
+                  mutationEffective = nestedRejection !== null;
+                });
+              }
+              try {
+                rejection = error(() => guard());
+              } finally {
+                undo();
+              }
+              latched = error(() => guard());
+              resolverDuringGuard = {
+                beforeCalls,
+                ...first.resolverObservation,
+                sameResolver: first.input.resolveFont === first.resolvePageFont,
+                noNativeCall: nativeCount === beforeNativeCount,
+                remainsChanged,
+                nestedRejection,
+              };
+            } else if (mode === "normal") {
               // Receiver changes cannot select new page/font inputs.
               independentError = error(() =>
                 Reflect.apply(guard, { fontRef: "FORGED", resolveFont: () => null }, []),
@@ -294,6 +385,7 @@ for (const mode of [
               latched,
               independentError,
               resolverCalls,
+              resolverDuringGuard,
               disposed: error(() => guard()),
             };
           } finally {
@@ -314,6 +406,22 @@ for (const mode of [
       );
       assert.equal(report.apiMissing, false, "SOURCE_FONT_LIFETIME_API_MISSING");
       assert.equal(report.initialError, null);
+      if (mode.startsWith("resolver-") && mode !== "resolver-replaced") {
+        const observed = report.resolverDuringGuard;
+        assert.equal(observed.beforeCalls, 0, "callback must not run during genuine rendering");
+        assert.equal(observed.calls, 1, "owned original resolver must run the armed callback");
+        assert.equal(
+          observed.completed,
+          1,
+          "resolver must finish without propagating callback errors",
+        );
+        assert.equal(observed.originalFont, true, "resolver must return its original font object");
+        assert.equal(observed.sameResolver, true, "resolver function identity remains unchanged");
+        assert.equal(observed.noNativeCall, true, "post-render callback cannot add native paints");
+        if (mode === "resolver-source-during-guard" || mode === "resolver-viewport-during-guard")
+          assert.equal(observed.remainsChanged, true, "mutation persists until the guard returns");
+        if (mode === "resolver-reentry-caught") assert.ok(observed.nestedRejection);
+      }
       if (mode === "normal") assert.equal(report.independentError, null);
       else {
         assert.equal(report.mutationEffective, true, "native/source mutation must really apply");
