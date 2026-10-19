@@ -16,6 +16,8 @@
 | translucent initial base 거부 | 현재 numeric provenance는 해당 조건만으로 거부하지 않음 | source/native 전체 초기 프레임의 계약을 따로 확인한다 |
 | diagonal marker 승인·거부7종 | source 후보 검사만 존재, 관측 픽셀 승인 API 없음 | source 후보 함수를 actual ink 판정으로 대체하지 않는다 |
 
+현재 첫3개를 현 API로 이식했다(2d59c5c). 총괄 로컬 재실행58개 중39PASS/19FAIL/skip0이며19개는 삭제된 API import 실패로 남는다. budget 자동 해제를 명시적 lease 정리보다 먼저 확인하도록 독립 초기 검토의 false-positive1건을 보완했고 후속 검토를 통과했다. 전체58개 성공이 아니다.
+
 이번 파일 수정은 첫3개만 대상으로 한다. 나머지는 자동 삭제·skip·dummy throw·가짜 proof로 성공 처리하지 않는다. 정책의 유효성, 제품 누락, 폐기된 구현 전제를 구분한 뒤 필요한 독립 선 테스트와 최종 검토를 받는다. 이 문서는 과거 계약을 복원하거나 새로운 제품 요구사항을 확정하지 않는다.
 
 ## 검사 원칙
