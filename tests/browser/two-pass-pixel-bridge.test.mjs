@@ -42,6 +42,7 @@ for (const [fault, pdfName] of [
   .concat([
     ["none", "synthetic-native-2022.pdf"],
     ["none", "synthetic-image-scaled.pdf"],
+    ["none", "synthetic-image-mixed.pdf"],
   ])) {
   test(`two-pass pixel bridge observes real public PDF (${pdfName}; ${fault})`, async () => {
     const page = await browser.newPage();
@@ -137,13 +138,15 @@ for (const [fault, pdfName] of [
                 supportedPaints: "fill-and-stroke",
                 supportedClips: "rectangular-end-path",
                 supportedGeometry: "source-paths",
-                ...(pdfName === "synthetic-image-scaled.pdf"
+                ...(pdfName.startsWith("synthetic-image-")
                   ? {
                       supportedImages: "bitmap-xobject",
-                      resolveImage: (id) =>
-                        id.startsWith("g_")
-                          ? sourcePage.commonObjs.get(id)
-                          : sourcePage.objs.get(id),
+                      resolveImage: (id) => {
+                        const currentID = replay.resolveImageID(id);
+                        return currentID.startsWith("g_")
+                          ? sourcePage.commonObjs.get(currentID)
+                          : sourcePage.objs.get(currentID);
+                      },
                     }
                   : {}),
                 operators: source,
@@ -183,7 +186,7 @@ for (const [fault, pdfName] of [
                           0,
                         ]);
                       }
-                      if (pdfName === "synthetic-image-scaled.pdf")
+                      if (pdfName.startsWith("synthetic-image-"))
                         lastPixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
                       if (fault === "abort-between" && current === 1) abort.abort();
                     }),
@@ -209,7 +212,7 @@ for (const [fault, pdfName] of [
               error = e.message;
             }
             let baselineDifferences = null;
-            if (result && pdfName === "synthetic-image-scaled.pdf") {
+            if (result && pdfName.startsWith("synthetic-image-")) {
               const baseline = document.createElement("canvas");
               baseline.width = Math.ceil(viewport.width);
               baseline.height = Math.ceil(viewport.height);
@@ -258,12 +261,12 @@ for (const [fault, pdfName] of [
         assert.equal(out.summary.verified, true);
         assert.ok(out.summary.paintCount > 0);
         assert.ok(
-          pdfName === "synthetic-image-scaled.pdf"
+          pdfName.startsWith("synthetic-image-")
             ? out.summary.glyphs === 0
             : out.summary.glyphs > 0,
         );
         assert.equal(out.revoked, true);
-        if (pdfName === "synthetic-image-scaled.pdf") {
+        if (pdfName.startsWith("synthetic-image-")) {
           assert.equal(out.summary.nativeImageCalls, 2);
           assert.equal(out.summary.baselineDifferences, 0);
         }

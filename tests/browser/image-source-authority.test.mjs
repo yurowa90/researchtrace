@@ -40,6 +40,8 @@ for (const scenario of [
   "duplicate",
   "missing",
   "resource-change",
+  "resource-interpolate",
+  "resource-default-interpolate",
   "abort",
   "budget",
 ]) {
@@ -167,7 +169,9 @@ for (const scenario of [
             scenario === "disabled-mask" ||
             scenario === "restored-alpha" ||
             scenario === "source-disposed" ||
-            scenario === "resource-change"
+            scenario === "resource-change" ||
+            scenario === "resource-interpolate" ||
+            scenario === "resource-default-interpolate"
           ) {
             first = token;
             const replacement = document.createElement("canvas");
@@ -181,7 +185,17 @@ for (const scenario of [
               rc.putImageData(d, 0, 0);
             }
             const replacementBitmap = await createImageBitmap(replacement);
-            resource = { width: W, height: H, bitmap: replacementBitmap, interpolate: false };
+            resource = {
+              width: W,
+              height: H,
+              bitmap: replacementBitmap,
+              interpolate:
+                scenario === "resource-interpolate"
+                  ? true
+                  : scenario === "resource-default-interpolate"
+                    ? undefined
+                    : false,
+            };
             const secondScaled = document.createElement("canvas");
             secondScaled.width = 32;
             secondScaled.height = 32;
@@ -224,6 +238,7 @@ for (const scenario of [
       }, scenario);
       if (
         scenario === "normal" ||
+        scenario === "resource-default-interpolate" ||
         scenario === "disabled-mask" ||
         scenario === "restored-alpha" ||
         scenario === "source-disposed"
