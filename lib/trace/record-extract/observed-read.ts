@@ -641,6 +641,7 @@ export function createObservedRecordReader(
           | {
               assessments: Map<number, BridgePixels["assessments"][number]>;
               borders: Set<number>;
+              geometryById: Map<number, ReturnType<BridgePixels["geometry"]>[number]>;
               effects: Map<number, ReturnType<BridgePixels["paintEffects"]>[number]>;
               keys: Map<string, BridgePixels["assessments"][number]>;
               edges: Segment[];
@@ -875,7 +876,7 @@ export function createObservedRecordReader(
               })
             )
               borders.add(row.paintId);
-          prepared = { assessments, borders, effects: effectMap, keys, edges };
+          prepared = { assessments, borders, geometryById, effects: effectMap, keys, edges };
           return prepared;
         };
         const unsupportedPixels = (
@@ -969,14 +970,37 @@ export function createObservedRecordReader(
                 return true;
               continue;
             }
+            const effect = evidence.effects.get(id);
+            const geometryRow = evidence.geometryById.get(id),
+              pen = geometryRow?.pen;
+            // This is the already source/native-joined pinned minimum-width
+            // branch, not a general allowance for raster width or near borders.
+            const minimumBorder =
+              row.source.kind === "geometry-stroke" &&
+              geometryRow?.segments.length === 1 &&
+              pen?.minimumDeviceStroke === true &&
+              pen.lineCap === "butt" &&
+              pen.lineJoin === "miter" &&
+              pen.dash.length === 0 &&
+              pen.sourceTransform.length === 6 &&
+              pen.nativeTransform.length === 6 &&
+              pen.sourceTransform[1] === 0 &&
+              pen.sourceTransform[2] === 0 &&
+              Math.abs(pen.sourceTransform[0]) > 0 &&
+              Math.abs(pen.sourceTransform[0]) === Math.abs(pen.sourceTransform[3]) &&
+              pen.sourceTransform.every((value, index) => value === pen.nativeTransform[index]) &&
+              !row.clipLoss &&
+              !row.boundaryContact &&
+              !row.occludedSameColor &&
+              row.disturbedAt === null &&
+              effect?.intersectsTextSupport === false;
             if (
               row.source.kind === "geometry-stroke" &&
               evidence.borders.has(id) &&
               !row.clipLoss &&
-              !pixels.hasStrokeInteriorPixels(id, boxes)
+              (minimumBorder || !pixels.hasStrokeInteriorPixels(id, boxes))
             )
               continue;
-            const effect = evidence.effects.get(id);
             if (
               !blank &&
               row.source.kind === "geometry-fill" &&
