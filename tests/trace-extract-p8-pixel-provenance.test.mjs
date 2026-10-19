@@ -48,11 +48,34 @@ const whiteOverwrite = (support = [1]) => ({
   opaqueOverwritePixels: support,
 });
 
-test("clean glyph and same-colour text sharing are admitted", () => {
-  const p = evaluate([{}, {}]);
+test("clean glyph is admitted but entirely unchanged text adds no observed contribution", () => {
+  const input = fixture([{}, {}]);
+  assert.notDeepEqual(input.events[0].beforeRGBA, input.events[0].afterRGBA);
+  assert.deepEqual(input.events[1].beforeRGBA, input.events[1].afterRGBA);
+  const p = evaluatePixelProvenance(input).paints;
+  assert.equal(p[0].verified, true);
+  assert.equal(p[1].verified, false);
+  assert.equal(p[0].disturbedAt, null);
+});
+test("unchanged white text on explicit white initial pixels has no observed contribution", () => {
+  const input = fixture([{ color: W }]);
+  assert.deepEqual(input.events[0].beforeRGBA, input.events[0].afterRGBA);
+  assert.equal(evaluatePixelProvenance(input).paints[0].verified, false);
+});
+test("partly shared same-colour text remains valid when another support pixel actually changes", () => {
+  const input = fixture([
+    { support: [0], color: G },
+    { support: [0, 1], color: G },
+  ]);
+  const second = input.events[1];
+  assert.deepEqual(second.beforeRGBA.slice(0, 4), second.afterRGBA.slice(0, 4));
+  assert.deepEqual(second.beforeRGBA.slice(4, 8), W);
+  assert.deepEqual(second.afterRGBA.slice(4, 8), G);
+  const p = evaluatePixelProvenance(input).paints;
   assert.equal(p[0].verified, true);
   assert.equal(p[1].verified, true);
   assert.equal(p[0].disturbedAt, null);
+  assert.equal(p[1].occludedSameColor, 0);
 });
 test("nontext origin survives text-to-text same-colour sharing", () => {
   const p = evaluate([{ kind: "geometry-fill" }, {}, {}]);
