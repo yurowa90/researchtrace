@@ -13,6 +13,8 @@ import {
   type GlyphInkDocument,
   type PaintedGlyphInk,
 } from "./glyph-ink-observer";
+import { createTwoPassPixelBridge } from "./two-pass-pixel-bridge";
+import { createPinnedPageReplay } from "./pinned-page-replay";
 import { collectPageStructure, type PageStructure } from "./pdf-structure";
 import {
   snapshotPdfOperators,
@@ -32,7 +34,18 @@ export type NumericObservedGlyph = {
     readonly bbox: readonly number[] | null;
   }[];
 };
+type Bridge = ReturnType<typeof createTwoPassPixelBridge>;
+type BridgePixels = Awaited<ReturnType<Bridge["observePage"]>>["pixels"];
 export type VerifiedPageInk = {
+  readonly pixels: {
+    assessments(): BridgePixels["assessments"];
+    visit(
+      rect: readonly number[],
+      channel: "support" | "clipped",
+      callback: (paintId: number) => unknown,
+    ): void;
+    readonly stats: BridgePixels["stats"];
+  };
   readonly glyphs: readonly NumericObservedGlyph[];
   readonly ink: InkOcclusionIndex;
   readonly opaque: InkOcclusionIndex;
@@ -70,6 +83,8 @@ type Registration = {
   viewport: Viewport;
   ink: Readonly<VerifiedPageInk>;
 };
+type NativeBBoxes = NonNullable<Registration["originalPage"]["recordedBBoxes"]>;
+type ReplayPage = Parameters<typeof createPinnedPageReplay<NativeBBoxes>>[0]["page"];
 const registry = new WeakMap<TextPage, Registration>();
 const ERROR = "PDF_OBSERVED_READ_NOT_VERIFIED";
 const PARSE_ERROR = "PDF_OBSERVED_PARSE_FAILED";
@@ -158,6 +173,7 @@ function registration(page: TextPage): Registration | undefined {
     !Object.isFrozen(entry.source)
   )
     reject();
+  void entry.ink.pixels.stats;
   return entry;
 }
 function viewportData(viewport: {
@@ -340,16 +356,24 @@ export function createObservedRecordReader(
   runtime: PinnedPdfRuntime,
 ): ObservedRecordReader {
   let observer: GlyphInkDocument | undefined;
+  let bridge: Bridge | undefined;
   // Capture the face baseline now, before the caller loads this PDF's fonts.
   try {
-    observer = createGlyphInkDocument(ownerDocument);
+    bridge = createTwoPassPixelBridge(ownerDocument);
   } catch {
-    /* Canonical/legacy need no face instrumentation. */
+    // Legacy synthetic protocol realms cannot mint pixel proof. Preserve their
+    // font dependency/abort protocol, but never admit native output without bridge.
+    try {
+      observer = createGlyphInkDocument(ownerDocument);
+    } catch {
+      /* Legacy needs no faces. */
+    }
   }
   let started = false,
     disposed = false;
   let pending: Promise<ObservedReadResult> | undefined, closing: Promise<void> | undefined;
   let controller: AbortController | undefined, session: Session | undefined;
+  let detachAbort: (() => void) | undefined;
   const run = async (
     document: PDFDocumentProxy,
     input: ParseContext,
@@ -465,14 +489,38 @@ export function createObservedRecordReader(
       }
       let structure: PageStructure | undefined;
       if (native) {
-        if (!observer) reject();
+        if (!bridge && !observer) reject();
         for (const reference of fontReferences(captured, OPS)) {
           await fontReady(page, reference, signal);
           check();
         }
-        const output = await observer.observePage({
+        if (!bridge) reject();
+        // PDF.js public typings omit the pinned task's private operator list and
+        // require the full PageViewport. Runtime task/source ownership is checked
+        // by replay; pass the original viewport to the native renderer unchanged.
+        const replay = createPinnedPageReplay<NativeBBoxes>({
+          page: page as unknown as ReplayPage,
+          source: captured,
+          OPS,
+          viewport: actualViewport,
+          signal,
+        });
+        const output = await bridge.observePage({
           supportedPaints: "fill-and-stroke",
           supportedClips: "rectangular-end-path",
+          supportedGeometry: "source-paths",
+          ...(hasImages
+            ? {
+                supportedImages: "bitmap-xobject" as const,
+                resolveImage(id: string) {
+                  check();
+                  const actualID = replay.resolveImageID(id);
+                  return actualID.startsWith("g_")
+                    ? page.commonObjs.get(actualID)
+                    : page.objs.get(actualID);
+                },
+              }
+            : {}),
           operators: captured,
           viewport,
           OPS,
@@ -480,17 +528,11 @@ export function createObservedRecordReader(
           signal,
           render({ canvas, context, operationsFilter }) {
             check();
-            return page.render({
-              canvas,
-              canvasContext: context,
-              viewport: actualViewport,
-              recordOperations: true,
-              operationsFilter,
-            });
+            return replay.render({ canvas, context, operationsFilter });
           },
           getTextPaints() {
             check();
-            const boxes = page.recordedBBoxes;
+            const boxes = replay.getRecordedBBoxes();
             if (!boxes) reject();
             structure = collectPageStructure(captured, { page: number, ...viewport }, OPS, boxes);
             if (!structure.textPaints) reject();
@@ -506,15 +548,87 @@ export function createObservedRecordReader(
         const opaque = index(sourcePaints);
         const visibleText = index((structure.textPaints ?? []).filter((paint) => paint.visible));
         let occlusionAttempted = false;
-        const ink = Object.freeze({
-          glyphs: numeric.glyphs,
-          ink: actualInk,
-          opaque,
-          visibleText,
-          budget,
-          hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean {
+        const pageSession = session,
+          generation = session.generation;
+        const guarded = <T>(action: () => T): T => {
+          try {
+            check();
+            if (
+              !pageSession.active ||
+              !pageSession.complete ||
+              pageSession.generation !== generation ||
+              pageSession.document !== document ||
+              session !== pageSession
+            )
+              reject();
+            void output.pixels.stats;
+            const result = action();
+            check();
+            if (
+              !pageSession.active ||
+              !pageSession.complete ||
+              pageSession.generation !== generation
+            )
+              reject();
+            void output.pixels.stats;
+            return result;
+          } catch (error) {
+            pageSession.active = false;
+            controller?.abort();
             try {
-              // Every attempt is consumed before validating inputs or session state.
+              bridge?.dispose();
+            } catch {
+              /* Session is already revoked. */
+            }
+            throw scrub(error);
+          }
+        };
+        const pixels = Object.freeze({
+          assessments() {
+            return guarded(() => output.pixels.assessments);
+          },
+          visit(
+            rect: readonly number[],
+            channel: "support" | "clipped",
+            callback: (paintId: number) => unknown,
+          ) {
+            guarded(() => output.pixels.visit(rect, channel, (id) => guarded(() => callback(id))));
+          },
+          get stats() {
+            return guarded(() => output.pixels.stats);
+          },
+        });
+        const guardedIndex = (geometry: InkOcclusionIndex): InkOcclusionIndex =>
+          Object.freeze({
+            intersectsAny(box: readonly number[], afterOrder?: number) {
+              return guarded(() => geometry.intersectsAny(box, afterOrder));
+            },
+            intersectsAnySource(box: readonly number[], afterOrder?: number) {
+              return guarded(() => geometry.intersectsAnySource(box, afterOrder));
+            },
+          });
+        const ink = Object.freeze({
+          get glyphs() {
+            return guarded(() => numeric.glyphs);
+          },
+          get ink() {
+            return guarded(() => guardedIndex(actualInk));
+          },
+          get opaque() {
+            return guarded(() => guardedIndex(opaque));
+          },
+          get visibleText() {
+            return guarded(() => guardedIndex(visibleText));
+          },
+          get budget() {
+            return guarded(() => budget);
+          },
+          get pixels() {
+            return guarded(() => pixels);
+          },
+          hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean {
+            return guarded(() => {
+              // Every live attempt is consumed before validating protected boxes.
               if (occlusionAttempted) reject();
               occlusionAttempted = true;
               check();
@@ -536,9 +650,7 @@ export function createObservedRecordReader(
                   )
                     return true;
               return false;
-            } catch (error) {
-              throw scrub(error);
-            }
+            });
           },
         });
         registrations.push({ originalPage: page, number, source: captured, viewport, ink });
@@ -673,16 +785,27 @@ export function createObservedRecordReader(
         if (!signal || typeof signal.addEventListener !== "function") reject();
         controller = new AbortController();
         signal.addEventListener("abort", abort, { once: true });
+        detachAbort = () => signal.removeEventListener("abort", abort);
         if (signal.aborted) controller.abort();
         pending = run(document, context, controller.signal);
         return await pending;
       } catch (error) {
         if (session) session.active = false;
         controller?.abort();
+        try {
+          bridge?.dispose();
+        } catch {
+          /* Already revoked. */
+        }
         throw scrub(error);
       } finally {
         try {
-          signal?.removeEventListener("abort", abort);
+          // Issued native capabilities retain the caller's abort lifetime until
+          // destroy; protocol-only reads need no listener after completion.
+          if (!session?.active || !session.complete) {
+            detachAbort?.();
+            detachAbort = undefined;
+          }
         } catch (error) {
           if (session) session.active = false;
           throw scrub(error);
@@ -694,9 +817,12 @@ export function createObservedRecordReader(
       disposed = true;
       if (session) session.active = false;
       controller?.abort();
+      detachAbort?.();
+      detachAbort = undefined;
       closing = (async () => {
         await pending?.catch(() => undefined);
         try {
+          bridge?.dispose();
           observer?.dispose();
         } catch (error) {
           throw scrub(error);
