@@ -567,6 +567,51 @@ export function createRectClipObserver(input: {
     }
   const nativeDash = penPrototype?.getLineDash;
   if (penPolicy && typeof nativeDash !== "function") reject();
+  const nativeWidthSetter = Object.getOwnPropertyDescriptor(penPrototype ?? {}, "lineWidth")?.set;
+  if (penPolicy && !nativeWidthSetter) reject();
+  let widthCanvas: HTMLCanvasElement | undefined;
+  let widthContext: CanvasRenderingContext2D | undefined;
+  const activeWidthOwner = () => {
+    if (restored) reject();
+    integrity();
+  };
+  const canonicalWidth = (requested: number): number => {
+    activeWidthOwner();
+    if (!widthContext) {
+      // Reserve even the element's initial default backing size before creation.
+      // Only the private 1x1 surface is retained; the rendered source is untouched.
+      reservePen(300 * 150 * 4 + 1024);
+      const canvas = ownerDocument.createElement("canvas");
+      if (canvas === context.canvas) reject();
+      let retained = false;
+      try {
+        activeWidthOwner();
+        canvas.width = canvas.height = 1;
+        activeWidthOwner();
+        const scratch = canvas.getContext("2d");
+        activeWidthOwner();
+        if (
+          !scratch ||
+          !(scratch instanceof Context!) ||
+          scratch === context ||
+          scratch.canvas !== canvas
+        )
+          reject();
+        activeWidthOwner();
+        widthCanvas = canvas;
+        widthContext = scratch;
+        retained = true;
+      } finally {
+        // A factory can restore the observer before this surface is published.
+        if (!retained) canvas.width = canvas.height = 0;
+      }
+    }
+    Reflect.apply(nativeWidthSetter!, widthContext, [requested]);
+    activeWidthOwner();
+    const canonical = finite(Reflect.apply(penGetters.get("lineWidth")!, widthContext, []));
+    activeWidthOwner();
+    return canonical;
+  };
   const nativePen = (expected: Geometry, observed: Matrix): StrokePen | undefined => {
     if (!penPolicy) return undefined;
     stablePenEnums();
@@ -578,6 +623,28 @@ export function createRectClipObserver(input: {
     const scaled = finite(scale * declared.width);
     const multiplier = declared.width === 0 ? 1 / scale : scaled < 1 ? 1 / scaled : 1;
     const expectedWidth = finite((declared.width || 1) * multiplier);
+    // Scratch factories may run caller code. Finish that work before sampling
+    // the source/native state that authorizes the imminent real paint.
+    const createsScratch = !widthContext;
+    const canonical = canonicalWidth(expectedWidth);
+    expected.stable();
+    stableOperation(order);
+    // Full dependency revalidation is needed only after external factories run.
+    // This visits at most sourceLength (200,000) entries once per observer.
+    if (createsScratch)
+      for (const index of stateBindings.keys()) if (index <= order) stableOperation(index);
+    if (current !== chains[order]) reject();
+    const transform = Reflect.apply(getTransform, context, []) as DOMMatrix;
+    const actualTransform = matrix([
+      transform.a,
+      transform.b,
+      transform.c,
+      transform.d,
+      transform.e,
+      transform.f,
+    ]);
+    if (actualTransform.some((value, i) => value !== expected.matrix[i] || value !== observed[i]))
+      reject();
     const get = (key: string) => Reflect.apply(penGetters.get(key)!, context, []);
     const actualWidth = finite(get("lineWidth")),
       cap = get("lineCap"),
@@ -586,7 +653,7 @@ export function createRectClipObserver(input: {
       offset = finite(get("lineDashOffset"));
     const dash = Reflect.apply(nativeDash!, context, []) as number[];
     if (
-      actualWidth !== expectedWidth ||
+      actualWidth !== canonical ||
       cap !== declared.cap ||
       join !== declared.join ||
       miter !== declared.miter ||
@@ -596,6 +663,10 @@ export function createRectClipObserver(input: {
       dash.some((v, i) => v !== declared.dash[i])
     )
       reject();
+    activeWidthOwner();
+    expected.stable();
+    stableOperation(order);
+    for (const index of declared.bindings) if (index >= 0) stableOperation(index);
     reservePen(1024);
     return Object.freeze({
       sourceLineWidth: declared.width,
@@ -674,6 +745,14 @@ export function createRectClipObserver(input: {
         clean = false;
         mark();
       }
+    }
+    try {
+      if (widthCanvas) widthCanvas.width = widthCanvas.height = 0;
+      widthContext = undefined;
+      widthCanvas = undefined;
+    } catch {
+      clean = false;
+      mark();
     }
     // A realm with instrumentation that could not be removed remains leased.
     if (clean) leases.delete(realm);
