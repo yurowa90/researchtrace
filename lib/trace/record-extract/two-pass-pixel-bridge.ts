@@ -24,6 +24,7 @@ import {
   createPixelRegionIndex,
   disposePixelRegionBudget,
   getPixelRegionStats,
+  reservePixelRegionRetained,
   type PixelRegionBudget,
 } from "./pixel-region-index";
 import { createSparsePixelProvenance } from "./sparse-pixel-provenance";
@@ -176,6 +177,14 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let resultSession: Session | undefined;
       let region: ReturnType<typeof createPixelRegionIndex> | undefined;
       const strokeOffLine = new Map<number, Uint32Array>();
+      const strokeRetainedLeases: ReturnType<typeof reservePixelRegionRetained>[] = [];
+      const releaseStrokeBuffers = () => {
+        // Buffer references/capabilities belong to this bridge. Numeric leases
+        // only return logical accounting and never clear arbitrary buffers.
+        strokeOffLine.clear();
+        for (const lease of strokeRetainedLeases) lease.dispose();
+        strokeRetainedLeases.length = 0;
+      };
       const suppliedRegionBudget = input.regionBudget;
       const regionBudget =
         suppliedRegionBudget === undefined ? defaultRegionBudget : suppliedRegionBudget;
@@ -665,11 +674,21 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             };
             let count = 0;
             for (const pixel of pixels) if (offLine(pixel)) count++;
-            reserve(32 + count * 4);
-            const retained = new Uint32Array(count);
-            let at = 0;
-            for (const pixel of pixels) if (offLine(pixel)) retained[at++] = pixel;
-            strokeOffLine.set(paint.source.paintId, retained);
+            const strokeBytes = 40 + count * 4; // map row + lease reference + owned pixels
+            reserve(strokeBytes);
+            const retainedLease = reservePixelRegionRetained(regionBudget, strokeBytes);
+            strokeRetainedLeases.push(retainedLease);
+            try {
+              const retained = new Uint32Array(count);
+              let at = 0;
+              for (const pixel of pixels) if (offLine(pixel)) retained[at++] = pixel;
+              strokeOffLine.set(paint.source.paintId, retained);
+            } catch (error) {
+              retainedLease.dispose();
+              strokeRetainedLeases.pop();
+              release(strokeBytes);
+              throw error;
+            }
           }
         // Separate reserved pool bounds sparse live state while tile buffers and
         // both final frames remain charged to this bridge's working buffers.
@@ -828,7 +847,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               clipped: ink.clipped,
             });
           }
-          const nowRetained = getPixelRegionStats(regionBudget).retainedBytes;
+          // Current-page stroke buffers are already resident in this bridge;
+          // include only other retained pages when refreshing its shared baseline.
+          let ownStrokeRetained = 0;
+          for (const lease of strokeRetainedLeases) ownStrokeRetained += lease.stats.retainedBytes;
+          const nowRetained = getPixelRegionStats(regionBudget).retainedBytes - ownStrokeRetained;
           if (nowRetained > priorRegionRetained) reserve(nowRetained - priorRegionRetained);
           else release(priorRegionRetained - nowRetained);
           // Input number arrays already belong to resident support buffers. Only
@@ -857,7 +880,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           revoke() {
             session.live = false;
             pageRegion.dispose();
-            strokeOffLine.clear();
+            releaseStrokeBuffers();
             sessions.delete(session);
             signal.removeEventListener("abort", session.revoke);
           },
@@ -1089,7 +1112,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           resultSession.revoke();
         }
         region?.dispose();
-        strokeOffLine.clear();
+        releaseStrokeBuffers();
         if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
         return reject();
       } finally {
@@ -1124,7 +1147,10 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           resultSession.revoke();
           reject();
         }
-        if (cleanupFailed) reject();
+        if (cleanupFailed) {
+          releaseStrokeBuffers();
+          reject();
+        }
       }
     },
     dispose() {

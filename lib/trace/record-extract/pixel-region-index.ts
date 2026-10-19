@@ -102,6 +102,37 @@ export function disposePixelRegionBudget(token: PixelRegionBudget) {
   b.state = "disposed";
   for (const release of [...b.releases]) release();
 }
+/** Logical buffer accounting only: no caller buffer, callback, or proof is owned.
+ * The caller must allocate after reservation and clear its own references. */
+export function reservePixelRegionRetained(token: PixelRegionBudget, bytes: number) {
+  if (!integer(bytes)) return invalid();
+  const b = lookup(token);
+  open(b);
+  if (b.building) {
+    b.buildInvalid = true;
+    return invalid();
+  }
+  if (bytes > b.limits.retainedBytes - b.retainedBytes) limit(b);
+  reserve(b, bytes);
+  b.retainedBytes += bytes;
+  let live = true;
+  const dispose = () => {
+    if (!live) return;
+    live = false;
+    b.retainedBytes -= bytes;
+    b.working -= bytes;
+    b.releases.delete(dispose);
+  };
+  b.releases.add(dispose);
+  return Object.freeze({
+    get stats() {
+      open(b);
+      if (!live) invalid();
+      return Object.freeze({ retainedBytes: bytes });
+    },
+    dispose,
+  });
+}
 type InputPaint = { paintId: number; support: ArrayLike<number>; clipped: ArrayLike<number> };
 type Paint = { paintId: number; support: Uint32Array; clipped: Uint32Array };
 export function createPixelRegionIndex(input: {
