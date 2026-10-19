@@ -1090,9 +1090,10 @@ export function createObservedRecordReader(
             // branch, not a general allowance for raster width or near borders.
             const minimumBorder =
               row.source.kind === "geometry-stroke" &&
-              (geometryRow?.segments.length === 1 || evidence.minimumRectangles.has(id)) &&
               pen?.minimumDeviceStroke === true &&
-              pen.lineCap === "butt" &&
+              ((geometryRow?.segments.length === 1 &&
+                (pen.lineCap === "butt" || pen.lineCap === "round" || pen.lineCap === "square")) ||
+                (evidence.minimumRectangles.has(id) && pen.lineCap === "butt")) &&
               pen.lineJoin === "miter" &&
               pen.dash.length === 0 &&
               pen.sourceTransform.length === 6 &&
