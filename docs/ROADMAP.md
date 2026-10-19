@@ -1,3 +1,10 @@
+## P8 가용 작업 공간 분할 (2026-10-19 · 8c58bb9 / 695f96c)
+
+- 실제 다중 페이지 진행 중 read 버퍼 예약이 거부돼, sparse pool을 기존64MiB와 현재 가용 논리 작업 공간 절반 중 작은 값으로 한 번 고정한다. 동일 금액을 예약·sparse 내부 상한·해제에 쓰며 전역128MiB/read/visit 상한을 올리지 않는다. 이는 보수적 분할이며 전체 heap 측정이나 모든 정상 PDF 지원 보장이 아니다.
+- 독립 공개 pressure 선 테스트 genuine RED(2015c91) 후 보완했다. 총괄 샌드박스 밖 Chromium에서 adaptive3·stage3·lifetime3 모두 PASS; 실제 source/assessment·독립 native baseline의 전체 RGBA와 부족 시 거부/정리를 확인했다. 내부 한도 관측도 sparse 실제 input 값으로 확인했다. Astra 범위 한정 후속1 새 차단 없음이다. 실제 대표 원문 재검사는 실행 중이며 정상 필드 대조 성공을 아직 주장하지 않는다.
+- canvas 이식은36/58 PASS, 나머지22개는 legacy API 부재 FAIL이며 skip0이다. 합성 source 소유권·native 호출검증을 PDF 전체 인증으로 확대하지 않는다. single-active와 single-use, 단일 fill 상태와 전체 clip-stack의 차이는 별도 경계다. marker·구 예산·GPU 등22개 이식은 남았다.
+- 원격 e7b1db8 CI39213055756은20분 제한으로 cancelled 종료했다. 4shard CI 보완은 커밋했으나 실제 최종 HEAD 통과는 아직 없다. 정상 public parser13개 중3개 실패와 실제25건 필드 대조·서술형22건·공식 Opus 최종 검토는 계속 미완료다. 병합·배포·운영 자료 변경은 하지 않는다.
+
 ## P8 작업 공간 수명 보완 (2026-10-19 · b70aa32 / d3ee3fb)
 
 - 실제 대표1건의 region 생성 전 메모리 거부를 숫자 전용 계측으로 확인했다. 원문 최종 RGBA 검증·owned assessment 사전 예산 청구·deep copy 후 sparse를 폐기하고 두 참조를 비운 뒤64MiB 예약을 반환한다. frame/trace/capture/support 비용은 임의 환급하지 않는다. 공개 선 테스트3개 genuine RED(8b427e7)→제품 보완(b70aa32)→총괄 샌드박스 밖 로컬 Chromium3/3 PASS, Astra scope후속1 새 차단 없음이다. JS heap/RSS/GC 상한 증명이 아니다.
