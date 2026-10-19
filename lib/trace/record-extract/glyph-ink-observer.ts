@@ -40,6 +40,7 @@ type RenderTask = { promise: Promise<unknown>; cancel(): void };
 /** Trusted internal hook DTO, not parser evidence. Context and any host argument
  * retain identity; only the copied containers and numeric/string metadata freeze. */
 export type NativeGlyphEvent = Readonly<{
+  assertBoundFont(): void;
   context: CanvasRenderingContext2D;
   args: readonly unknown[];
   operatorOrder: number;
@@ -125,6 +126,7 @@ type Binding = {
   cmap: FontCmap;
   matrix: number[];
   face?: FontFace;
+  faceDescriptors?: readonly (string | undefined)[];
 };
 type SourceGlyph = {
   order: number;
@@ -153,6 +155,20 @@ type Actual = {
 };
 const ERROR = "PDF_GLYPH_INK_NOT_VERIFIED";
 const GLYPHS = 50_000;
+const FACE_DESCRIPTORS = [
+  "style",
+  "weight",
+  "stretch",
+  "variant",
+  "sizeAdjust",
+  "unicodeRange",
+  "featureSettings",
+  "variationSettings",
+  "display",
+  "ascentOverride",
+  "descentOverride",
+  "lineGapOverride",
+] as const;
 const FONT_BYTES = 4 * 1024 * 1024;
 const METHODS = ["fillText", "measureText", "clip", "strokeText"] as const;
 const SPACING = ["letterSpacing", "wordSpacing"] as const;
@@ -488,7 +504,20 @@ function createGlyphDocumentCore(
         (binding.face && binding.face !== face)
       )
         reject();
+      const descriptors = FACE_DESCRIPTORS.map((key) => {
+        const value = (face as unknown as Record<string, unknown>)[key];
+        // Missing optional descriptors remain compatible with finite test realms;
+        // presence and every available value are pinned on first use.
+        if (value !== undefined && (typeof value !== "string" || value.length > 1024)) reject();
+        return value;
+      });
+      if (
+        binding.faceDescriptors &&
+        descriptors.some((value, i) => value !== binding.faceDescriptors![i])
+      )
+        reject();
       if (!binding.face) capture.assertBinding(face, binding.name, binding.bytes);
+      binding.faceDescriptors ??= Object.freeze(descriptors);
       binding.face = face;
     };
     return {
@@ -503,7 +532,8 @@ function createGlyphDocumentCore(
           cancelled = false,
           cancelRequested = false;
         let failed = false,
-          claimed = false;
+          claimed = false,
+          pageOpen = true;
         const descriptors = new Map<string, PropertyDescriptor | undefined>();
         const originals = new Map<string, (...args: unknown[]) => unknown>();
         const wrappers = new Map<string, (...args: unknown[]) => unknown>();
@@ -1045,7 +1075,24 @@ function createGlyphDocumentCore(
               baseline,
               bbox,
             });
+            const boundReference = row.fontRef;
+            const assertBoundFont = () => {
+              try {
+                if (!pageOpen || !claimed || !hooksAlive()) reject();
+                alive();
+                const current = bind(boundReference, input.resolveFont);
+                if (current !== binding) reject();
+                loadedFace(binding);
+                if (!pageOpen || !hooksAlive()) reject();
+              } catch {
+                latch();
+                reject();
+              }
+            };
             return Object.freeze({
+              // Lexically bound source guard: event copies/receiver metadata cannot
+              // select another font. This checks this phase, not unseen mutation history.
+              assertBoundFont,
               context: context!,
               args: Object.freeze([...args]),
               operatorOrder: last,
@@ -1263,6 +1310,7 @@ function createGlyphDocumentCore(
           cancel();
           return reject();
         } finally {
+          pageOpen = false;
           if (claimed) {
             // Cancellation must settle before wrappers and the bitmap are released.
             if (task && !taskSettled) {
