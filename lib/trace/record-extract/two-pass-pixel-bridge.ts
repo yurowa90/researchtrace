@@ -1018,9 +1018,20 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         for (let i = 0; i < firstFrame.length; i++)
           if (firstFrame[i] !== verification.final[i]) reject();
         if (imageAuthority) actualImageReads = getImageSourceStats(imageAuthority).readBytes;
-        const provenance = sparse.finish({ finalRGBA: verification.final });
+        let provenance: ReturnType<Sparse["finish"]> | undefined = sparse.finish({
+          finalRGBA: verification.final,
+        });
         if (!provenance.finalFrameVerified) reject();
+        // Precharge the surviving deep copy while the sparse pool is still live:
+        // array/header plus 768 bytes per fixed Assessment + five-field Source,
+        // bounded kind/outside strings, and owned()/key-array staging metadata.
+        // This is logical working-buffer accounting, not heap or GC measurement.
+        reserve(64 + paints.length * 768);
         const assessments = owned(provenance.paints);
+        sparse.dispose();
+        sparse = undefined;
+        provenance = undefined;
+        release(sparsePool);
         if (
           effects.length !== paints.length ||
           effects.some((row, index) => row.paintId !== paints[index].source.paintId)
@@ -1238,6 +1249,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const paintCount = paints.length;
         const layoutItems = owned(verification.output.layoutCandidates),
           actualGlyphs = owned(glyphs);
+        // This existing charge covers a separate serialized temporary, not the
+        // Assessment/Source objects precharged before sparse disposal above.
         reserve(JSON.stringify({ assessments, layoutItems, actualGlyphs }).length * 2);
         let geometryCount = 0,
           geometrySegmentBytes = 0;
