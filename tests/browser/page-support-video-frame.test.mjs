@@ -30,7 +30,7 @@ after(async () => {
   if (cache) await rm(cache, { recursive: true, force: true });
 });
 
-for (const mode of ["snapshot", "limit", "overload", "closed", "forged"])
+for (const mode of ["snapshot", "ownership", "limit", "overload", "closed", "forged"])
   test(`private VideoFrame capture (${mode})`, async () => {
     const page = await browser.newPage();
     try {
@@ -64,14 +64,15 @@ for (const mode of ["snapshot", "limit", "overload", "closed", "forged"])
         });
         let rejected = false,
           support,
-          retained;
+          retained,
+          frameLiveAfterDispose;
         try {
           const token = lease.capture({
             id: 0,
             method: "drawImage",
             args: mode === "overload" ? [source, 4, 5] : [source, 0, 0, 8, 8, 4, 5, 8, 8],
           });
-          frame.close();
+          if (mode !== "ownership") frame.close();
           image.width = 0;
           image.height = 0;
           const result = observePageSupport({
@@ -88,11 +89,18 @@ for (const mode of ["snapshot", "limit", "overload", "closed", "forged"])
           rejected = true;
         } finally {
           lease.dispose();
+          frameLiveAfterDispose =
+            Reflect.apply(
+              Object.getOwnPropertyDescriptor(VideoFrame.prototype, "displayWidth").get,
+              frame,
+              [],
+            ) === 8;
           frame.close();
         }
-        return { rejected, support, retained };
+        return { rejected, support, retained, frameLiveAfterDispose };
       }, mode);
-      if (mode === "snapshot") {
+      if (mode === "snapshot" || mode === "ownership") {
+        if (mode === "ownership") assert.equal(out.frameLiveAfterDispose, true);
         assert.equal(out.rejected, false);
         assert.equal(out.retained, 256);
         const expected = [];

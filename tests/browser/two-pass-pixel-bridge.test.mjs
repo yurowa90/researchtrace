@@ -44,6 +44,7 @@ for (const [fault, pdfName] of [
     ["none", "synthetic-image-scaled.pdf"],
     ["none", "synthetic-image-mixed.pdf"],
     ["none", "synthetic-image-video-frame.pdf"],
+    ["none", "synthetic-image-video-frame-direct.pdf"],
     ["resource-byte", "synthetic-image-mixed.pdf"],
     ["resource-interpolate", "synthetic-image-mixed.pdf"],
   ])) {
@@ -300,7 +301,7 @@ for (const [fault, pdfName] of [
         assert.equal(out.revoked, true);
         if (pdfName.startsWith("synthetic-image-")) {
           assert.equal(out.summary.nativeImageCalls, 2);
-          if (pdfName === "synthetic-image-video-frame.pdf")
+          if (pdfName.startsWith("synthetic-image-video-frame"))
             assert.equal(out.summary.sawVideoFrame, true);
           assert.equal(out.summary.baselineDifferences, 0);
           assert.equal(

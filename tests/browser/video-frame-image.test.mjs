@@ -282,3 +282,82 @@ for (const mode of [
     }
   });
 }
+
+test("native image owners retain Bitmap paths when VideoFrame constructor is absent", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route("**/*", (route) => {
+      const u = new URL(route.request().url());
+      if (u.origin !== new URL(origin).origin) return route.abort();
+      if (u.pathname === "/")
+        return route.fulfill({
+          contentType: "text/html",
+          body: "<!doctype html><title>Public no-frame realm</title>",
+        });
+      return route.continue();
+    });
+    await page.goto(origin);
+    const out = await page.evaluate(async () => {
+      const descriptor = Object.getOwnPropertyDescriptor(window, "VideoFrame");
+      Object.defineProperty(window, "VideoFrame", { value: undefined, configurable: true });
+      let a, lease, bitmap, I;
+      try {
+        I = await import("/lib/trace/record-extract/image-source-authority.ts");
+        const P = await import("/lib/trace/record-extract/page-support.ts");
+        const image = document.createElement("canvas");
+        image.width = image.height = 8;
+        image.getContext("2d").fillRect(0, 0, 8, 8);
+        bitmap = await createImageBitmap(image);
+        const source = {
+            fnArray: [1, 2],
+            argsArray: [
+              [8, 0, 0, 8, 0, 0],
+              ["public-bitmap", 8, 8],
+            ],
+          },
+          OPS = { transform: 1, paintImageXObject: 2 },
+          viewport = { width: 8, height: 8, transform: [1, 0, 0, -1, 0, 8] };
+        const target = document.createElement("canvas");
+        target.width = target.height = 8;
+        const ctx = target.getContext("2d");
+        ctx.imageSmoothingEnabled = true;
+        const args = [bitmap, 0, 0, 8, 8, 0, 0, 8, 8];
+        a = I.createImageSourceAuthority({
+          ownerDocument: document,
+          source,
+          OPS,
+          viewport,
+          resolveImage: () => ({ bitmap, width: 8, height: 8, interpolate: false }),
+          signal: new AbortController().signal,
+        });
+        I.beginImagePass(a, ctx, source, OPS, viewport);
+        I.beforeImageOperation(a, 0);
+        I.beforeImageOperation(a, 1);
+        I.authorizeImageDraw(a, ctx, args);
+        I.finishImagePass(a);
+        lease = P.createPageCapture({ width: 8, height: 8 });
+        const token = lease.capture({ id: 0, method: "drawImage", args });
+        bitmap.close();
+        const support = P.observePageSupport({
+          width: 8,
+          height: 8,
+          paints: [token],
+          mode: "reference",
+          limits: { readBytes: 1e6, peakBytes: 1e6 },
+        });
+        const count = support.paints[0].support.length;
+        support.dispose();
+        return count;
+      } finally {
+        if (a) I.disposeImageSourceAuthority(a);
+        lease?.dispose();
+        bitmap?.close();
+        if (descriptor) Object.defineProperty(window, "VideoFrame", descriptor);
+        else Reflect.deleteProperty(window, "VideoFrame");
+      }
+    });
+    assert.equal(out, 64);
+  } finally {
+    await page.close();
+  }
+});

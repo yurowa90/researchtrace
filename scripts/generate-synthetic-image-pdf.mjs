@@ -12,14 +12,16 @@ for (const [name, prefix] of [
   ["synthetic-image-scaled.pdf", ""],
   ["synthetic-image-mixed.pdf", "q 0 g 1 1 m 4 1 l 4 4 l 1 4 l h f Q\n"],
   ["synthetic-image-video-frame.pdf", "q 0 g 1 1 m 4 1 l 4 4 l 1 4 l h f Q\n"],
+  ["synthetic-image-video-frame-direct.pdf", "q 0 g 1 1 m 4 1 l 4 4 l 1 4 l h f Q\n"],
 ]) {
-  const jpeg = name === "synthetic-image-video-frame.pdf";
+  const jpeg = name.startsWith("synthetic-image-video-frame");
   const payload = jpeg
     ? await readFile(
         new URL("../tests/fixtures/record-extract/pdf/synthetic-image-source.jpg", import.meta.url),
       )
     : image;
-  const content = Buffer.from(prefix + "q 16 0 0 16 2.49 2.51 cm /Im0 Do Q\n");
+  const placement = name.endsWith("-direct.pdf") ? "64 0 0 64 0 0" : "16 0 0 16 2.49 2.51";
+  const content = Buffer.from(prefix + `q ${placement} cm /Im0 Do Q\n`);
   const objects = [
     Buffer.from("<< /Type /Catalog /Pages 2 0 R >>"),
     Buffer.from("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
