@@ -1,3 +1,10 @@
+## P8 GState dash 후속 보완 (2026-10-19 · 9f063b1)
+
+- Astra 초기 검토의 정상 D 입력 거부를 독립 선 회귀91dcdd4에서 확인했다(기존14PASS·정상2RED·변조1은 정상D 전제실패). 일반 재귀 depth 제한을 넓히지 않고 D에만 고정 스키마·최대32행/32dash·중첩 identity/length/scalar 변경 검사를 적용했다.
+- 총괄 샌드박스 밖 로컬 Chromium17/17, 전체 서버3,151/3,151, 전체 타입 검사 PASS. 담당 대상 lint/format PASS이며 Astra 범위 한정 후속1에서 새 상위 차단 없음이다. 적대적 custom render의 native heap 전체 상한은 계속 미입증이며 이를 정상 pinned 회계 결함 또는 해결된 보장으로 기록하지 않는다.
+- 정상 reader 최소 테두리 정책은 미구현이다. 선 테스트4411c79의 scale1은 원문/source/native/fullRGBA 전제 후 정책 RED1, 실험적1.25배는 PDF_OBSERVED_READ_NOT_VERIFIED 전제 실패다. 두 결과를 합쳐 정책 RED2로 세지 않는다.
+- 실제25건 필드/sourceRef/귀속 대조·서술형 경계·미이식 회귀·최종 공식 Opus·최종 HEAD CI가 남는다. 병합·배포·운영 변경하지 않는다.
+
 ## P8 source/native pen 로컬 체크포인트 (2026-10-19 · cd30eb4)
 
 - 독립 선 테스트14개 genuine RED(ca6b1ec) 뒤 source pen 상태·q/Q 복원·native exact 대조·두 pass metadata 비교·최종 DTO·비용 선청구를 구현했다. 부분 OPS는 segment-only이며 실제 bridge의 stroke에는 pen을 필수로 요구한다. reader의 테두리 허용 정책은 아직 변경하지 않았다.
