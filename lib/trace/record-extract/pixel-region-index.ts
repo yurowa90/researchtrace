@@ -312,6 +312,16 @@ export function createPixelRegionIndex(input: {
           for (const paint of owned) {
             charge(b, "visits");
             const runs = paint[channel];
+            if (!runs.length) continue;
+            // Runs are in validated pixel order, so their first/last y values
+            // bound this channel without allocating duplicate spatial metadata.
+            // Charge those actual run inspections too. Bounds only reject;
+            // every possible hit still goes through the exact run test below.
+            charge(b, "visits");
+            if (runs[0] >= y + h) continue;
+            const last = runs.length - 3;
+            if (last !== 0) charge(b, "visits");
+            if (runs[last] + 1 <= y) continue;
             let hit = false;
             for (let i = 0; i < runs.length; i += 3) {
               charge(b, "visits");
