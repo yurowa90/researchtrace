@@ -7,6 +7,7 @@ export const PROTECTED_PIXEL_CASES = Object.freeze([
   "body-marker",
   "summary-marker",
   "protected-cover",
+  "body-stroke",
 ]);
 export const protectedPixelFilename = (kind) => `synthetic-protected-pixel-${kind}.pdf`;
 export const EXPECTED_GRADES = [
@@ -98,5 +99,13 @@ export function protectedPixelFixture(kind = "base") {
     "protected-cover": { box: [0.046, 0.63, 0.72, 0.011], color: 1 },
   };
   if (overlays[kind]) page.publicTestOverlays.push(overlays[kind]);
+  if (kind === "body-stroke") {
+    // A single open M/L path strictly inside the empty liberal subject cell.
+    // It neither touches a boundary nor creates a new closed parser cell.
+    // Existing variants receive no new rendering instruction or geometry.
+    page.publicTestStrokeOverlays = [
+      { x0: 0.3, y0: 0.5, x1: 0.32, y1: 0.5, width: 0.75, color: 0 },
+    ];
+  }
   return fixture;
 }

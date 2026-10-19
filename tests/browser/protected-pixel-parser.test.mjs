@@ -1,4 +1,4 @@
-// Independent public pretests. Requires the five generated PDFs; never skips a
+// Independent public pretests. Requires the generated PDFs; never skips a
 // missing fixture. Publishing geometry alone must NOT satisfy these contracts.
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
@@ -429,6 +429,52 @@ function assertMarkerConsumed(value, route) {
     );
 }
 
+function assertBodyStrokeConsumed(value) {
+  const run = value.trace.runs.find((entry) => entry.route === "body" && entry.page === 2);
+  const calls = value.trace.calls.slice(0, run.end).filter((call) => call.page === 2);
+  const geometry = calls.filter((call) => call.kind === "geometry").flatMap((call) => call.rows);
+  const matches = geometry.filter((row) => {
+    if (row.segments.length !== 1) return false;
+    const segment = row.segments[0];
+    // Independently specified physical viewport coordinates, not a bbox or a
+    // copied corpus lookup. One M/L segment is the entire offending paint.
+    return (
+      segment.segmentOrdinal === 0 &&
+      segment.x0 === 225 &&
+      segment.y0 === 525 &&
+      segment.x1 === 240 &&
+      segment.y1 === 525
+    );
+  });
+  assert.equal(
+    new Set(matches.map((row) => row.paintId)).size,
+    1,
+    "the exact open interior stroke must have one native source paint",
+  );
+  const marker = matches[0];
+  const assessment = calls
+    .filter((call) => call.kind === "assessments")
+    .flatMap((call) => call.rows)
+    .find((row) => row.paintId === marker.paintId);
+  assert.ok(assessment, "interior stroke must have a genuine assessment");
+  assert.equal(assessment.source.kind, "geometry-stroke");
+  assert.equal(assessment.source.operatorOrder, marker.operatorOrder);
+  assert.equal(assessment.source.callOrdinal, marker.callOrdinal);
+  for (const channel of ["support", "clipped"])
+    assert.ok(
+      value.trace.calls
+        .slice(run.start, run.end)
+        .some(
+          (call) =>
+            call.kind === "visit" &&
+            call.page === 2 &&
+            call.channel === channel &&
+            call.ids.includes(marker.paintId),
+        ),
+      `body must consume the exact open interior stroke's ${channel}`,
+    );
+}
+
 test("combined public base consumes pixels in all three normal parser paths", async () => {
   const value = await readPublic("base");
   assertNormal(value);
@@ -498,6 +544,24 @@ for (const [kind, route, outcome] of [
         assert.deepEqual(value.result.data[key], []);
     }
   });
+
+test("open interior body stroke changes explicit-empty admission to parser refusal", async () => {
+  const value = await readPublic("body-stroke");
+  // This is a functional assertion BEFORE the query instrumentation checks:
+  // the former bbox path admits explicit-empty here, even if dummy queries
+  // are added. A late global UNSUPPORTED_CONTENT cannot satisfy this test.
+  const body = value.trace.runs.find((entry) => entry.route === "body" && entry.page === 2);
+  assert.ok(body, "the normal empty-liberal body predicate must execute");
+  assert.equal(body.threw, undefined);
+  assert.equal(body.outcome, false, "an open interior stroke is not an explicit-empty body");
+  assertConsumption(value, "body", false);
+  assertBodyStrokeConsumed(value);
+  assert.ok(value.result.issues.some((issue) => issue.severity === "blocking"));
+  assert.equal(
+    value.result.data.grades.some((row) => row.subjectGroup === "교양"),
+    false,
+  );
+});
 
 // Next independent stage: white-only/erased-marker history, same-color glyph
 // origin, mixed-path whole-paint refusal, and explicit expired-proof rejection.

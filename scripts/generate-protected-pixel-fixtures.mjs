@@ -2,6 +2,7 @@
 // TRACE_SYNTHETIC_PYTHON=/existing/python TRACE_SYNTHETIC_FONT=/existing/font.ttf
 // node scripts/generate-protected-pixel-fixtures.mjs --all
 // Without --all, generate only the combined three-path base.
+// To add only the open-stroke case without touching existing PDFs, pass body-stroke.
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -73,6 +74,13 @@ for v in p['variants']:
    x,y,w,h=overlay['box']; color=overlay['color']
    c.saveState(); c.setFillColorRGB(color,color,color)
    c.rect(x*750,(1-y-h)*1050,w*750,h*1050,stroke=0,fill=1); c.restoreState()
+  for overlay in page.get('publicTestStrokeOverlays',[]):
+   color=overlay['color']
+   c.saveState(); c.setStrokeColorRGB(color,color,color); c.setLineWidth(overlay['width'])
+   path=c.beginPath()
+   path.moveTo(overlay['x0']*750,(1-overlay['y0'])*1050)
+   path.lineTo(overlay['x1']*750,(1-overlay['y1'])*1050)
+   c.drawPath(path,stroke=1,fill=0); c.restoreState()
   c.showPage()
  c.save(); data=stream.getvalue()
  if len(data)>=1000000: raise RuntimeError('SYNTHETIC_PDF_TOO_LARGE')
