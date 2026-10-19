@@ -146,8 +146,25 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
   let disposed = false,
     active = false;
   const defaultRegionBudget = createPixelRegionBudget();
-  type Session = { live: boolean; revoke(): void };
+  type Session = { live: boolean; budget: PixelRegionBudget; budgetLive(): void; revoke(): void };
   const sessions = new Set<Session>();
+  const revokeClosedBudget = (budget: PixelRegionBudget) => {
+    // A page-local index failure is not a shared-budget failure. The zero-byte
+    // lifetime lease stays live for local failures, but shared failure/disposal
+    // revokes it together with every owner in that exact budget.
+    let closed = false;
+    for (const session of sessions)
+      if (session.budget === budget) {
+        try {
+          session.budgetLive();
+        } catch {
+          closed = true;
+          break;
+        }
+      }
+    if (closed)
+      for (const session of [...sessions]) if (session.budget === budget) session.revoke();
+  };
   return {
     async observePage(input: PageInput) {
       if (disposed || active || !input || input.nativeHooks !== undefined) reject();
@@ -175,6 +192,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let actualImageReads = 0;
       const leases: CaptureLease[] = [];
       let resultSession: Session | undefined;
+      let regionLifetime: ReturnType<typeof reservePixelRegionRetained> | undefined;
       let region: ReturnType<typeof createPixelRegionIndex> | undefined;
       const strokeOffLine = new Map<number, Uint32Array>();
       const strokeRetainedLeases: ReturnType<typeof reservePixelRegionRetained>[] = [];
@@ -213,6 +231,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       active = true;
       try {
         check();
+        regionLifetime = reservePixelRegionRetained(regionBudget, 0);
         const priorRegionRetained = getPixelRegionStats(regionBudget).retainedBytes;
         reserve(priorRegionRetained);
         const operators = owned(input.operators),
@@ -877,10 +896,15 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const pageRegion = region;
         const session: Session = {
           live: true,
+          budget: regionBudget,
+          budgetLive() {
+            void regionLifetime!.stats;
+          },
           revoke() {
             session.live = false;
             pageRegion.dispose();
             releaseStrokeBuffers();
+            regionLifetime?.dispose();
             sessions.delete(session);
             signal.removeEventListener("abort", session.revoke);
           },
@@ -895,6 +919,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             // query. Administrative budget counters alone cannot authorize use.
             return pageRegion.stats;
           } catch (error) {
+            revokeClosedBudget(regionBudget);
             session.revoke();
             throw error;
           }
@@ -1000,6 +1025,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 release(borrowedBytes);
               }
             } catch (error) {
+              revokeClosedBudget(regionBudget);
               session.revoke();
               throw error;
             } finally {
@@ -1061,6 +1087,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               );
               checked();
             } catch (error) {
+              revokeClosedBudget(regionBudget);
               session.revoke();
               throw error;
             } finally {
@@ -1108,6 +1135,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           },
         });
       } catch (error) {
+        revokeClosedBudget(regionBudget);
+        regionLifetime?.dispose();
         if (resultSession) {
           resultSession.revoke();
         }
