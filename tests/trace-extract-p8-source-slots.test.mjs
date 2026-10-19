@@ -171,8 +171,14 @@ test("no-draw whitespace retains source slot without inventing a native call", (
   position(events[2], 2, [17.5, 180], [6, 0]);
 });
 
-test("zero advance remains source metadata, not slot admission", () => {
-  const { events } = run([glyph("A", 0), B()]);
+test("nonblank zero advance preserves the existing source layout rejection", () => {
+  assert.throws(() => run([glyph("A", 0), B()]), /PDF_TEXT_LAYOUT_NOT_VERIFIED/);
+});
+
+test("no-draw zero-advance whitespace keeps a slot without inventing a paint", () => {
+  const { events } = run([glyph(" ", 0, { fontChar: "", isInFont: false }), B()]);
+  assert.equal(events[0].kind, "no-draw-whitespace");
+  assert.equal(events[0].callOrdinal, null);
   position(events[0], 0, [10, 180], [0, 0]);
   position(events[1], 1, [10, 180], [6, 0]);
 });
