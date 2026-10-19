@@ -199,7 +199,8 @@ export function createPixelRegionIndex(input: {
       }
       return runs;
     };
-    // Metadata storage is owned once; source references below exist only while building.
+    // Staging rows coexist with owned Paint metadata while building. Charge
+    // their 32 bytes separately, then release staging in the outer finally.
     reserve(b, count * 32);
     transient += count * 32;
     for (let i = 0; i < count; i++) {
@@ -232,8 +233,8 @@ export function createPixelRegionIndex(input: {
     let bytes = count * 32;
     for (const row of rows) bytes += (row.sr + row.cr) * 12;
     if (bytes > b.limits.retainedBytes - b.retainedBytes) limit(b);
-    reserve(b, bytes - count * 32);
-    transient += bytes - count * 32;
+    reserve(b, bytes);
+    transient += bytes;
     for (const row of rows) {
       const support = new Uint32Array(row.sr * 3),
         clipped = new Uint32Array(row.cr * 3);
@@ -298,6 +299,8 @@ export function createPixelRegionIndex(input: {
             y < 0 ||
             w <= 0 ||
             h <= 0 ||
+            !(x + w > x) ||
+            !(y + h > y) ||
             x + w > width ||
             y + h > height
           )
