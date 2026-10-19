@@ -3,6 +3,7 @@
 // node scripts/generate-protected-pixel-fixtures.mjs --all
 // Without --all, generate only the combined three-path base.
 // To add only the open-stroke case without touching existing PDFs, pass body-stroke.
+// New boundary cases may likewise be passed by name, without --all.
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -80,6 +81,15 @@ for v in p['variants']:
    path=c.beginPath()
    path.moveTo(overlay['x0']*750,(1-overlay['y0'])*1050)
    path.lineTo(overlay['x1']*750,(1-overlay['y1'])*1050)
+   c.drawPath(path,stroke=1,fill=0); c.restoreState()
+  for overlay in page.get('publicTestPathOverlays',[]):
+   color=overlay['color']
+   c.saveState(); c.setStrokeColorRGB(color,color,color); c.setLineWidth(overlay['width'])
+   path=c.beginPath()
+   for op,x,y in overlay['commands']:
+    if op=='M': path.moveTo(x*750,(1-y)*1050)
+    elif op=='L': path.lineTo(x*750,(1-y)*1050)
+    else: raise RuntimeError('PUBLIC_PATH_COMMAND_NOT_ALLOWED')
    c.drawPath(path,stroke=1,fill=0); c.restoreState()
   c.showPage()
  c.save(); data=stream.getvalue()

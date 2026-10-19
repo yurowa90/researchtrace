@@ -475,6 +475,54 @@ function assertBodyStrokeConsumed(value) {
     );
 }
 
+function assertAppendedBodyPathConsumed(value, expectedSegments) {
+  const run = value.trace.runs.find((entry) => entry.route === "body" && entry.page === 2);
+  const calls = value.trace.calls.slice(0, run.end).filter((call) => call.page === 2);
+  const rows = calls.filter((call) => call.kind === "geometry").flatMap((call) => call.rows);
+  const matches = rows
+    .filter(
+      (row) =>
+        row.segments.length === expectedSegments.length &&
+        row.segments.every((segment, index) => {
+          const expected = expectedSegments[index];
+          return (
+            segment.segmentOrdinal === index &&
+            segment.x0 === expected[0] &&
+            segment.y0 === expected[1] &&
+            segment.x1 === expected[2] &&
+            segment.y1 === expected[3]
+          );
+        }),
+    )
+    .sort((a, b) => b.operatorOrder - a.operatorOrder);
+  assert.ok(matches.length > 0, "the entire appended path must match native source segments");
+  const marker = matches[0];
+  // Thick-border repeats an existing centerline. The appended, last source
+  // paint is the marker; an earlier thin rule cannot satisfy this assertion.
+  assert.equal(marker.operatorOrder, Math.max(...rows.map((row) => row.operatorOrder)));
+  const assessment = calls
+    .filter((call) => call.kind === "assessments")
+    .flatMap((call) => call.rows)
+    .find((row) => row.paintId === marker.paintId);
+  assert.ok(assessment);
+  assert.equal(assessment.source.kind, "geometry-stroke");
+  assert.equal(assessment.source.operatorOrder, marker.operatorOrder);
+  assert.equal(assessment.source.callOrdinal, marker.callOrdinal);
+  for (const channel of ["support", "clipped"])
+    assert.ok(
+      value.trace.calls
+        .slice(run.start, run.end)
+        .some(
+          (call) =>
+            call.kind === "visit" &&
+            call.page === 2 &&
+            call.channel === channel &&
+            call.ids.includes(marker.paintId),
+        ),
+      `body must consume the appended whole path's ${channel}`,
+    );
+}
+
 test("combined public base consumes pixels in all three normal parser paths", async () => {
   const value = await readPublic("base");
   assertNormal(value);
@@ -563,6 +611,43 @@ test("open interior body stroke changes explicit-empty admission to parser refus
   );
 });
 
+for (const [kind, expectedSegments, reason] of [
+  [
+    "body-thick-border",
+    [[180, 509.25, 390, 509.25]],
+    "a boundary centerline does not excuse thick interior ink",
+  ],
+  [
+    "body-mixed-path",
+    [
+      [180, 509.25, 390, 509.25],
+      [285, 519.75, 285, 540.75],
+    ],
+    "one valid edge does not excuse another segment in the same paint",
+  ],
+  [
+    "body-extended-border",
+    [[180, 509.25, 735, 509.25]],
+    "a matched portion does not authenticate the unowned extension",
+  ],
+])
+  test(`source-bound body refuses ${kind}`, async () => {
+    const value = await readPublic(kind);
+    const body = value.trace.runs.find((entry) => entry.route === "body" && entry.page === 2);
+    assert.ok(body, "renderer or global hazard rejection is not this parser regression");
+    assert.equal(body.threw, undefined);
+    assert.equal(body.outcome, false, reason);
+    assertConsumption(value, "body", false);
+    assertAppendedBodyPathConsumed(value, expectedSegments);
+    assert.ok(value.result.issues.some((issue) => issue.severity === "blocking"));
+    assert.equal(
+      value.result.data.grades.some((row) => row.subjectGroup === "교양"),
+      false,
+    );
+  });
+
 // Next independent stage: white-only/erased-marker history, same-color glyph
-// origin, mixed-path whole-paint refusal, and explicit expired-proof rejection.
+// origin, fully clipped expected glyphs, and explicit expired-proof rejection.
 // Cell-sized fills remain unsupported: stroke metadata is not a fill exemption.
+// These boundary regressions check native whole-paint identity and the parser
+// verdict, not an independent per-segment raster attribution or a width API.

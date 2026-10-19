@@ -8,6 +8,9 @@ export const PROTECTED_PIXEL_CASES = Object.freeze([
   "summary-marker",
   "protected-cover",
   "body-stroke",
+  "body-thick-border",
+  "body-mixed-path",
+  "body-extended-border",
 ]);
 export const protectedPixelFilename = (kind) => `synthetic-protected-pixel-${kind}.pdf`;
 export const EXPECTED_GRADES = [
@@ -107,5 +110,40 @@ export function protectedPixelFixture(kind = "base") {
       { x0: 0.3, y0: 0.5, x1: 0.32, y1: 0.5, width: 0.75, color: 0 },
     ];
   }
+  const pathOverlays = {
+    // Centerline is exactly an existing cell edge, but an 8pt stroke paints
+    // four physical pixels into the body. A source edge alone is insufficient.
+    "body-thick-border": {
+      commands: [
+        ["M", 0.24, 0.485],
+        ["L", 0.52, 0.485],
+      ],
+      width: 8,
+      color: 0,
+    },
+    // Both subpaths are emitted by ONE drawPath/stroke. Finding the first
+    // genuine edge must not exempt the second, isolated internal segment.
+    "body-mixed-path": {
+      commands: [
+        ["M", 0.24, 0.485],
+        ["L", 0.52, 0.485],
+        ["M", 0.38, 0.495],
+        ["L", 0.38, 0.515],
+      ],
+      width: 0.75,
+      color: 0,
+    },
+    // The table ends at .96. The final .02 extension has no structural owner,
+    // even though the queried body's portion coincides with genuine edges.
+    "body-extended-border": {
+      commands: [
+        ["M", 0.24, 0.485],
+        ["L", 0.98, 0.485],
+      ],
+      width: 0.75,
+      color: 0,
+    },
+  };
+  if (pathOverlays[kind]) page.publicTestPathOverlays = [pathOverlays[kind]];
   return fixture;
 }
