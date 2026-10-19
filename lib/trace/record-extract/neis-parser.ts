@@ -1052,15 +1052,20 @@ export function parseNativeRecord(
       ];
       // Empty means no drawn evidence, even when no extraction item was recovered.
       if (
-        [
-          ...structure.paints,
-          ...structure.hazards,
-          ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
-        ].some((evidence) => boxes.some((box) => intersects(box, evidence.bbox))) ||
-        (pageInk !== undefined && boxes.some((box) => pageInk.ink.intersectsAny(box))) ||
-        structure.images.some((image) =>
-          boxes.some((box) => intersects(box, [image.x, image.y, image.width, image.height])),
-        )
+        pageInk
+          ? pageInk.hasUnsupportedBlankPaint(boxes) ||
+            structure.hazards.some((row) => boxes.some((box) => intersects(box, row.bbox))) ||
+            (structure.textPaints ?? []).some(
+              (row) => !row.visible && boxes.some((box) => intersects(box, row.bbox)),
+            )
+          : [
+              ...structure.paints,
+              ...structure.hazards,
+              ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
+            ].some((evidence) => boxes.some((box) => intersects(box, evidence.bbox))) ||
+            structure.images.some((image) =>
+              boxes.some((box) => intersects(box, [image.x, image.y, image.width, image.height])),
+            )
       )
         return null;
       return {
@@ -1499,18 +1504,24 @@ export function parseNativeRecord(
           const structure = sourcePage.structure!;
           const pageInk = observedByPage.get(sourcePage);
           // A visible number elsewhere cannot exempt drawing inside a registered blank cell.
-          const markedBlank =
-            [
-              ...structure.paints,
-              ...structure.hazards,
-              ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
-            ].some((evidence) => blankBoxes.some((box) => intersects(box, evidence.bbox))) ||
-            (pageInk !== undefined && blankBoxes.some((box) => pageInk.ink.intersectsAny(box))) ||
-            structure.images.some((image) =>
-              blankBoxes.some((box) =>
-                intersects(box, [image.x, image.y, image.width, image.height]),
-              ),
-            );
+          const markedBlank = pageInk
+            ? pageInk.hasUnsupportedBlankPaint(blankBoxes) ||
+              structure.hazards.some((row) =>
+                blankBoxes.some((box) => intersects(box, row.bbox)),
+              ) ||
+              (structure.textPaints ?? []).some(
+                (row) => !row.visible && blankBoxes.some((box) => intersects(box, row.bbox)),
+              )
+            : [
+                ...structure.paints,
+                ...structure.hazards,
+                ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
+              ].some((evidence) => blankBoxes.some((box) => intersects(box, evidence.bbox))) ||
+              structure.images.some((image) =>
+                blankBoxes.some((box) =>
+                  intersects(box, [image.x, image.y, image.width, image.height]),
+                ),
+              );
           if (
             !courses.length ||
             courses.length !== group.rows ||

@@ -175,6 +175,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       const leases: CaptureLease[] = [];
       let resultSession: Session | undefined;
       let region: ReturnType<typeof createPixelRegionIndex> | undefined;
+      const strokeOffLine = new Map<number, Uint32Array>();
       const suppliedRegionBudget = input.regionBudget;
       const regionBudget =
         suppliedRegionBudget === undefined ? defaultRegionBudget : suppliedRegionBudget;
@@ -278,6 +279,16 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         };
         const paints: Paint[] = [],
           trace: string[] = [];
+        const effects: {
+          paintId: number;
+          changedPixels: number;
+          intersectsTextSupport: boolean;
+        }[] = [];
+        let textSupport: Uint8Array | undefined,
+          effectVisits = 0;
+        const visitEffect = () => {
+          if (++effectVisits > 8_000_000) throw new Error(LIMIT);
+        };
         const run = async (pass: 0 | 1) => {
           check();
           stable();
@@ -434,6 +445,28 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 pending.borrowed += tile.afterRGBA.length;
               }
               const ink = support!.paints[paintAt];
+              let changedPixels = 0,
+                intersectsTextSupport = false;
+              for (const pixel of ink.support) {
+                visitEffect();
+                if (textSupport![pixel >>> 3] & (1 << (pixel & 7))) intersectsTextSupport = true;
+              }
+              for (const tile of pending.tiles)
+                for (let offset = 0; offset < tile.beforeRGBA.length; offset += 4) {
+                  visitEffect();
+                  if (
+                    tile.beforeRGBA[offset] !== tile.afterRGBA[offset] ||
+                    tile.beforeRGBA[offset + 1] !== tile.afterRGBA[offset + 1] ||
+                    tile.beforeRGBA[offset + 2] !== tile.afterRGBA[offset + 2] ||
+                    tile.beforeRGBA[offset + 3] !== tile.afterRGBA[offset + 3]
+                  )
+                    changedPixels++;
+                }
+              effects.push({
+                paintId: pending.paint.source.paintId,
+                changedPixels,
+                intersectsTextSupport,
+              });
               sparse!.push({
                 source: pending.paint.source,
                 support: ink.support,
@@ -595,6 +628,49 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               paint.fullyClearedPixels.length) *
             8;
         reserve(supportBytes);
+        // Retain only support pixels whose closed pixel square does not touch
+        // this stroke's actual axis-aligned source centerline. Full source/cell
+        // certification remains the private reader's responsibility.
+        let strokeChecks = 0;
+        const checkStroke = () => {
+          if (++strokeChecks > 8_000_000) throw new Error(LIMIT);
+        };
+        for (const paint of paints)
+          if (paint.source.kind === "geometry-stroke") {
+            const pixels = support.paints[paint.source.paintId].support;
+            const offLine = (pixel: number) => {
+              const x = pixel % width,
+                y = Math.floor(pixel / width);
+              for (const segment of paint.geometry!.segments) {
+                checkStroke();
+                const x0 = segment.x0 * viewport.width,
+                  x1 = segment.x1 * viewport.width;
+                const y0 = segment.y0 * viewport.height,
+                  y1 = segment.y1 * viewport.height;
+                if (
+                  (y0 === y1 &&
+                    y <= y0 &&
+                    y0 <= y + 1 &&
+                    x <= Math.max(x0, x1) &&
+                    Math.min(x0, x1) <= x + 1) ||
+                  (x0 === x1 &&
+                    x <= x0 &&
+                    x0 <= x + 1 &&
+                    y <= Math.max(y0, y1) &&
+                    Math.min(y0, y1) <= y + 1)
+                )
+                  return false;
+              }
+              return true;
+            };
+            let count = 0;
+            for (const pixel of pixels) if (offLine(pixel)) count++;
+            reserve(32 + count * 4);
+            const retained = new Uint32Array(count);
+            let at = 0;
+            for (const pixel of pixels) if (offLine(pixel)) retained[at++] = pixel;
+            strokeOffLine.set(paint.source.paintId, retained);
+          }
         // Separate reserved pool bounds sparse live state while tile buffers and
         // both final frames remain charged to this bridge's working buffers.
         const sparsePool = PEAK_LIMIT / 2;
@@ -611,7 +687,18 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             originVisits: 8_000_000,
           },
         });
+        const textBitBytes = Math.ceil((width * height) / 8);
+        reserve(textBitBytes + paints.length * 32);
+        textSupport = new Uint8Array(textBitBytes);
+        for (const paint of paints)
+          if (paint.glyph)
+            for (const pixel of support.paints[paint.source.paintId].support) {
+              visitEffect();
+              textSupport[pixel >>> 3] |= 1 << (pixel & 7);
+            }
         const verification = await run(1);
+        textSupport = undefined;
+        release(textBitBytes);
         check();
         if (
           !equal(first.output, verification.output) ||
@@ -624,6 +711,15 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const provenance = sparse.finish({ finalRGBA: verification.final });
         if (!provenance.finalFrameVerified) reject();
         const assessments = owned(provenance.paints);
+        if (
+          effects.length !== paints.length ||
+          effects.some((row, index) => row.paintId !== paints[index].source.paintId)
+        )
+          reject();
+        reserve(effects.length * 32);
+        const paintEffects = owned(effects);
+        effects.length = 0;
+        release(paints.length * 32);
         const textPaints = new Map<string, number>();
         const key = (order: number, glyph: number, call: number, kind: string) =>
           `${order}/${glyph}/${call}/${kind}`;
@@ -761,6 +857,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           revoke() {
             session.live = false;
             pageRegion.dispose();
+            strokeOffLine.clear();
             sessions.delete(session);
             signal.removeEventListener("abort", session.revoke);
           },
@@ -813,8 +910,74 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const geometry = owned(geometryRows);
         geometryRows.length = 0;
         release(geometryCount * 32);
-        let visiting = false;
+        let visiting = false,
+          strokeQueries = 0,
+          strokeVisits = 0;
         const pixels = Object.freeze({
+          hasStrokeInteriorPixels(paintId: number, boxes: readonly (readonly number[])[]): boolean {
+            try {
+              checked();
+              if (visiting) reject();
+              visiting = true;
+              if (++strokeQueries > 100_000) throw new Error(LIMIT);
+              const pixels = strokeOffLine.get(paintId);
+              if (!pixels || !Array.isArray(boxes) || boxes.length > 4000) reject();
+              reserve(boxes.length * 32);
+              try {
+                const copied: number[][] = [];
+                for (const box of boxes) {
+                  if (!Array.isArray(box) || box.length !== 4) reject();
+                  const x = box[0];
+                  checked();
+                  const y = box[1];
+                  checked();
+                  const w = box[2];
+                  checked();
+                  const h = box[3];
+                  checked();
+                  if (
+                    ![x, y, w, h].every(Number.isFinite) ||
+                    x < 0 ||
+                    y < 0 ||
+                    w <= 0 ||
+                    h <= 0 ||
+                    !(x + w > x) ||
+                    !(y + h > y) ||
+                    x + w > 1 ||
+                    y + h > 1
+                  )
+                    reject();
+                  copied.push([
+                    x * viewport.width,
+                    y * viewport.height,
+                    (x + w) * viewport.width,
+                    (y + h) * viewport.height,
+                  ]);
+                }
+                for (const pixel of pixels!) {
+                  const x = pixel % width,
+                    y = Math.floor(pixel / width);
+                  for (const box of copied) {
+                    if (++strokeVisits > 8_000_000) throw new Error(LIMIT);
+                    if (x < box[2] && x + 1 > box[0] && y < box[3] && y + 1 > box[1]) return true;
+                  }
+                }
+                checked();
+                return false;
+              } finally {
+                release(boxes.length * 32);
+              }
+            } catch (error) {
+              session.revoke();
+              throw error;
+            } finally {
+              visiting = false;
+            }
+          },
+          paintEffects() {
+            checked();
+            return paintEffects;
+          },
           geometry() {
             checked();
             return geometry;
@@ -917,6 +1080,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           resultSession.revoke();
         }
         region?.dispose();
+        strokeOffLine.clear();
         if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
         return reject();
       } finally {

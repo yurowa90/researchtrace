@@ -40,6 +40,8 @@ export type VerifiedPageInk = {
   readonly pixels: {
     assessments(): BridgePixels["assessments"];
     geometry(): ReturnType<BridgePixels["geometry"]>;
+    paintEffects(): ReturnType<BridgePixels["paintEffects"]>;
+    hasStrokeInteriorPixels(paintId: number, boxes: readonly (readonly number[])[]): boolean;
     visit(
       rect: readonly number[],
       channel: "support" | "clipped",
@@ -52,6 +54,7 @@ export type VerifiedPageInk = {
   readonly opaque: InkOcclusionIndex;
   readonly visibleText: InkOcclusionIndex;
   readonly budget: InkGeometryBudget;
+  hasUnsupportedBlankPaint(boxes: readonly (readonly number[])[]): boolean;
   hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean;
 };
 export type ObservedReadResult = ParseResult & {
@@ -399,6 +402,11 @@ export function createObservedRecordReader(
       layoutPages: TextItem[][] = [];
     const registrations: Omit<Registration, "session" | "generation" | "document">[] = [];
     const budget = createInkGeometryBudget();
+    let sourceMetadataBytes = 0;
+    const reserveSource = (bytes: number) => {
+      if (bytes > 64 * 2 ** 20 - sourceMetadataBytes) throw new Error("PDF_INK_GEOMETRY_LIMIT");
+      sourceMetadataBytes += bytes;
+    };
     let queries = 0,
       indexes = 0;
     // At most 4 indexes per page (40 pages), and a finite document-wide query
@@ -535,7 +543,9 @@ export function createObservedRecordReader(
             check();
             const boxes = replay.getRecordedBBoxes();
             if (!boxes) reject();
-            structure = collectPageStructure(captured, { page: number, ...viewport }, OPS, boxes);
+            structure = collectPageStructure(captured, { page: number, ...viewport }, OPS, boxes, {
+              sourceRules: true,
+            });
             if (!structure.textPaints) reject();
             return structure.textPaints;
           },
@@ -591,6 +601,12 @@ export function createObservedRecordReader(
           geometry() {
             return guarded(() => output.pixels.geometry());
           },
+          paintEffects() {
+            return guarded(() => output.pixels.paintEffects());
+          },
+          hasStrokeInteriorPixels(paintId: number, boxes: readonly (readonly number[])[]) {
+            return guarded(() => output.pixels.hasStrokeInteriorPixels(paintId, boxes));
+          },
           visit(
             rect: readonly number[],
             channel: "support" | "clipped",
@@ -614,6 +630,292 @@ export function createObservedRecordReader(
               return guarded(() => geometry.intersectsAnySource(box, afterOrder));
             },
           });
+        // Candidates come from closed-cell reconstruction; only exact authority
+        // source/segment joins below can certify their boundary edges.
+        const sourceCells = closedCells(number, structure.rules, items);
+        if (!sourceCells) reject();
+        const overlaps = (a: readonly number[], b: readonly number[]) =>
+          a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+        type Segment = ReturnType<BridgePixels["geometry"]>[number]["segments"][number];
+        let prepared:
+          | {
+              assessments: Map<number, BridgePixels["assessments"][number]>;
+              borders: Set<number>;
+              effects: Map<number, ReturnType<BridgePixels["paintEffects"]>[number]>;
+              keys: Map<string, BridgePixels["assessments"][number]>;
+              edges: Segment[];
+            }
+          | undefined;
+        reserveSource((structure.textPaints?.length ?? 0) * 96 + sourceCells.length * 128);
+        const sourceTextBoxes = new Map<number, number[][]>();
+        for (const row of structure.textPaints ?? []) {
+          let boxes = sourceTextBoxes.get(row.order);
+          if (!boxes) {
+            boxes = [];
+            sourceTextBoxes.set(row.order, boxes);
+          }
+          boxes.push(row.bbox);
+        }
+        const axisCache = new WeakMap<
+          readonly Segment[],
+          { horizontal: Map<number, [number, number][]>; vertical: Map<number, [number, number][]> }
+        >();
+        let sourceChecks = 0;
+        const step = () => {
+          if (++sourceChecks > 8_000_000) throw new Error("PDF_INK_GEOMETRY_LIMIT");
+        };
+        const covers = (
+          segments: readonly Segment[],
+          horizontal: boolean,
+          at: number,
+          start: number,
+          end: number,
+        ): boolean => {
+          let axis = axisCache.get(segments);
+          if (!axis) {
+            reserveSource(segments.length * 96);
+            axis = { horizontal: new Map(), vertical: new Map() };
+            for (const segment of segments) {
+              step();
+              let map: Map<number, [number, number][]>, coordinate: number, a: number, b: number;
+              if (segment.y0 === segment.y1 && segment.x0 !== segment.x1) {
+                map = axis.horizontal;
+                coordinate = segment.y0;
+                a = segment.x0;
+                b = segment.x1;
+              } else if (segment.x0 === segment.x1 && segment.y0 !== segment.y1) {
+                map = axis.vertical;
+                coordinate = segment.x0;
+                a = segment.y0;
+                b = segment.y1;
+              } else continue;
+              let ranges = map.get(coordinate);
+              if (!ranges) {
+                ranges = [];
+                map.set(coordinate, ranges);
+              }
+              ranges.push([Math.min(a, b), Math.max(a, b)]);
+            }
+            for (const map of [axis.horizontal, axis.vertical])
+              for (const ranges of map.values()) ranges.sort((a, b) => a[0] - b[0]);
+            axisCache.set(segments, axis);
+          }
+          const ranges = (horizontal ? axis.horizontal : axis.vertical).get(at) ?? [];
+          let cursor = start;
+          for (const [a, b] of ranges) {
+            step();
+            if (a > cursor) break;
+            if (b > cursor) cursor = b;
+            if (cursor >= end) return true;
+          }
+          return false;
+        };
+        const rectangleEdges = (segments: readonly Segment[], box: readonly number[]) =>
+          covers(segments, true, box[1], box[0], box[0] + box[2]) &&
+          covers(segments, true, box[1] + box[3], box[0], box[0] + box[2]) &&
+          covers(segments, false, box[0], box[1], box[1] + box[3]) &&
+          covers(segments, false, box[0] + box[2], box[1], box[1] + box[3]);
+        const prepare = () => {
+          if (prepared) return prepared;
+          const rows = pixels.assessments(),
+            geometry = pixels.geometry(),
+            effects = pixels.paintEffects();
+          reserveSource(rows.length * 256 + geometry.length * 64 + structure!.rules.length * 96);
+          const assessments = new Map<number, (typeof rows)[number]>(),
+            effectMap = new Map<number, (typeof effects)[number]>();
+          for (const row of rows) {
+            if (assessments.has(row.paintId) || row.source.paintId !== row.paintId) reject();
+            assessments.set(row.paintId, row);
+          }
+          for (const effect of effects) {
+            if (!assessments.has(effect.paintId) || effectMap.has(effect.paintId)) reject();
+            effectMap.set(effect.paintId, effect);
+          }
+          if (effectMap.size !== assessments.size) reject();
+          const keys = new Map<string, (typeof rows)[number]>();
+          for (const row of rows)
+            if (row.source.kind === "text-fill" || row.source.kind === "text-stroke") {
+              const key = `${row.source.operatorOrder}/${row.source.glyphOrdinal}/${row.source.callOrdinal}/${row.source.kind}`;
+              if (keys.has(key)) reject();
+              keys.set(key, row);
+            }
+          let expected = 0;
+          for (const glyph of output.glyphs)
+            for (const paint of glyph.paints) {
+              const key = `${glyph.operatorOrder}/${glyph.glyphOrdinal}/${paint.callOrdinal}/text-${paint.kind}`;
+              if (!keys.has(key)) reject();
+              expected++;
+            }
+          if (expected !== keys.size) reject();
+          const ruleMap = new Map<string, PageStructure["rules"][number]>();
+          for (const rule of structure!.rules)
+            if (rule.source) {
+              const key = `${rule.source.operatorOrder}/${rule.source.callOrdinal}/${rule.source.segmentOrdinal}`;
+              if (ruleMap.has(key)) reject();
+              ruleMap.set(key, rule);
+            }
+          const joined: Segment[] = [],
+            geometryById = new Map<number, (typeof geometry)[number]>();
+          for (const row of geometry) {
+            const assessment = assessments.get(row.paintId);
+            if (
+              !assessment ||
+              geometryById.has(row.paintId) ||
+              assessment.source.kind !== "geometry-stroke" ||
+              assessment.source.operatorOrder !== row.operatorOrder ||
+              assessment.source.callOrdinal !== row.callOrdinal
+            )
+              reject();
+            geometryById.set(row.paintId, row);
+            for (const segment of row.segments) {
+              step();
+              const rule = ruleMap.get(
+                `${row.operatorOrder}/${row.callOrdinal}/${segment.segmentOrdinal}`,
+              );
+              if (!rule) continue;
+              if (
+                (rule.x0 === segment.x0 &&
+                  rule.y0 === segment.y0 &&
+                  rule.x1 === segment.x1 &&
+                  rule.y1 === segment.y1) ||
+                (rule.x0 === segment.x1 &&
+                  rule.y0 === segment.y1 &&
+                  rule.x1 === segment.x0 &&
+                  rule.y1 === segment.y0)
+              )
+                joined.push(segment);
+            }
+          }
+          const edges: Segment[] = [];
+          for (const cell of sourceCells) {
+            if (
+              !covers(joined, true, cell.y0, cell.x0, cell.x1) ||
+              !covers(joined, true, cell.y1, cell.x0, cell.x1) ||
+              !covers(joined, false, cell.x0, cell.y0, cell.y1) ||
+              !covers(joined, false, cell.x1, cell.y0, cell.y1)
+            )
+              continue;
+            edges.push(
+              { segmentOrdinal: 0, x0: cell.x0, y0: cell.y0, x1: cell.x1, y1: cell.y0 },
+              { segmentOrdinal: 1, x0: cell.x0, y0: cell.y1, x1: cell.x1, y1: cell.y1 },
+              { segmentOrdinal: 2, x0: cell.x0, y0: cell.y0, x1: cell.x0, y1: cell.y1 },
+              { segmentOrdinal: 3, x0: cell.x1, y0: cell.y0, x1: cell.x1, y1: cell.y1 },
+            );
+          }
+          const borders = new Set<number>();
+          for (const row of geometry)
+            if (
+              row.segments.length &&
+              row.segments.every((segment) => {
+                if (segment.y0 === segment.y1 && segment.x0 !== segment.x1)
+                  return covers(
+                    edges,
+                    true,
+                    segment.y0,
+                    Math.min(segment.x0, segment.x1),
+                    Math.max(segment.x0, segment.x1),
+                  );
+                if (segment.x0 === segment.x1 && segment.y0 !== segment.y1)
+                  return covers(
+                    edges,
+                    false,
+                    segment.x0,
+                    Math.min(segment.y0, segment.y1),
+                    Math.max(segment.y0, segment.y1),
+                  );
+                return false;
+              })
+            )
+              borders.add(row.paintId);
+          prepared = { assessments, borders, effects: effectMap, keys, edges };
+          return prepared;
+        };
+        const unsupportedPixels = (
+          boxes: readonly (readonly number[])[],
+          blank: boolean,
+        ): boolean => {
+          if (!Array.isArray(boxes) || boxes.length > 4000) reject();
+          const evidence = prepare(),
+            ids = new Set<number>();
+          for (const box of boxes)
+            for (const channel of ["support", "clipped"] as const)
+              pixels.visit(box, channel, (id) => {
+                ids.add(id);
+              });
+          // Blank admission additionally needs an authenticated closed boundary;
+          // absence of query hits by itself is never a certificate.
+          if (blank && boxes.some((box) => !rectangleEdges(evidence.edges, box))) return true;
+          for (const glyph of output.glyphs) {
+            const sourceBoxes = sourceTextBoxes.get(glyph.operatorOrder) ?? [];
+            const relevant =
+              glyph.paints.some(
+                (paint) => paint.bbox && boxes.some((box) => overlaps(box, paint.bbox!)),
+              ) || sourceBoxes.some((row) => boxes.some((box) => overlaps(box, row)));
+            if (!relevant) continue;
+            for (const paint of glyph.paints)
+              if (paint.bbox && boxes.some((box) => overlaps(box, paint.bbox!))) {
+                const bbox = paint.bbox;
+                const owners = sourceCells.filter(
+                  (cell) =>
+                    bbox[0] >= cell.x0 &&
+                    bbox[1] >= cell.y0 &&
+                    bbox[0] + bbox[2] <= cell.x1 &&
+                    bbox[1] + bbox[3] <= cell.y1,
+                );
+                if (owners.length !== 1) return true;
+              }
+            if (!glyph.paints.length && glyph.unicode.trim()) return true;
+            for (const paint of glyph.paints) {
+              const row = evidence.keys.get(
+                `${glyph.operatorOrder}/${glyph.glyphOrdinal}/${paint.callOrdinal}/text-${paint.kind}`,
+              );
+              if (
+                !row ||
+                (!row.verified && glyph.unicode.trim()) ||
+                row.clipLoss ||
+                row.occludedSameColor ||
+                row.disturbedAt !== null ||
+                row.boundaryContact
+              )
+                return true;
+              if (blank && paint.bbox && boxes.some((box) => overlaps(box, paint.bbox!)))
+                return true;
+            }
+          }
+          for (const id of ids) {
+            const row = evidence.assessments.get(id);
+            if (!row) reject();
+            if (row.source.kind === "text-fill" || row.source.kind === "text-stroke") {
+              if (
+                blank ||
+                !row.verified ||
+                row.clipLoss ||
+                row.occludedSameColor ||
+                row.disturbedAt !== null ||
+                row.boundaryContact
+              )
+                return true;
+              continue;
+            }
+            if (
+              row.source.kind === "geometry-stroke" &&
+              evidence.borders.has(id) &&
+              !row.clipLoss &&
+              !pixels.hasStrokeInteriorPixels(id, boxes)
+            )
+              continue;
+            const effect = evidence.effects.get(id);
+            if (
+              !blank &&
+              row.source.kind === "geometry-fill" &&
+              effect?.changedPixels === 0 &&
+              !effect.intersectsTextSupport
+            )
+              continue;
+            return true;
+          }
+          return false;
+        };
         const ink = Object.freeze({
           get glyphs() {
             return guarded(() => numeric.glyphs);
@@ -633,30 +935,14 @@ export function createObservedRecordReader(
           get pixels() {
             return guarded(() => pixels);
           },
+          hasUnsupportedBlankPaint(boxes: readonly (readonly number[])[]): boolean {
+            return guarded(() => unsupportedPixels(boxes, true));
+          },
           hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean {
             return guarded(() => {
-              // Every live attempt is consumed before validating protected boxes.
               if (occlusionAttempted) reject();
               occlusionAttempted = true;
-              check();
-              if (!Array.isArray(protectedBoxes) || protectedBoxes.length > 4000) reject();
-              const boxes = owned(protectedBoxes);
-              const protectedIndex = index(boxes.map((bbox) => ({ order: 0, bbox })));
-              for (const paint of sourcePaints)
-                if (
-                  protectedIndex.intersectsAnySource(paint.bbox) &&
-                  !visibleText.intersectsAnySource(paint.bbox)
-                )
-                  return true;
-              for (const glyph of numeric.glyphs)
-                for (const paint of glyph.paints)
-                  if (
-                    paint.bbox !== null &&
-                    protectedIndex.intersectsAny(paint.bbox) &&
-                    opaque.intersectsAny(paint.bbox, glyph.order)
-                  )
-                    return true;
-              return false;
+              return unsupportedPixels(protectedBoxes, false);
             });
           },
         });
