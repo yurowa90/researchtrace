@@ -13,6 +13,27 @@ export type TextLayoutFont = {
 };
 type PaintProof = { order: number; visible: boolean; bbox: readonly number[] };
 export type TextLayoutItem = TextItem & { operatorOrder: number };
+/** Source-declared arithmetic only, not natural-font or pixel-contribution proof. */
+export type SourceGlyphSlot = Readonly<{
+  rawIndex: number;
+  glyphWidth: number;
+  origin: readonly [number, number];
+  advance: readonly [number, number];
+  tjBefore: readonly Readonly<{ rawIndex: number; value: number; textDelta: number }>[];
+  state: Readonly<{
+    fontRef: string;
+    fontSize: number;
+    fontMatrix: readonly number[];
+    deviceTextMatrix: readonly number[];
+    hscale: number;
+    charSpacing: number;
+    wordSpacing: number;
+    rise: number;
+    mode: number;
+    fillAlpha: number;
+    strokeAlpha: number;
+  }>;
+}>;
 type ExpectedGlyphCommon = {
   operatorOrder: number;
   glyphOrdinal: number;
@@ -20,6 +41,7 @@ type ExpectedGlyphCommon = {
   unicode: string;
   fontSize: number;
   baseline: [number, number];
+  readonly slot: SourceGlyphSlot;
 };
 export type ExpectedGlyph = ExpectedGlyphCommon &
   (
@@ -309,7 +331,12 @@ export function collectTextLayouts(
       "endCompat",
     ];
     let glyphCount = 0,
-      characterCount = 0;
+      characterCount = 0,
+      slotBytes = 0;
+    const reserveSlot = (bytes: number) => {
+      if (bytes > 64 * 2 ** 20 - slotBytes) fail();
+      slotBytes += bytes;
+    };
     const result: TextLayoutItem[] = [];
     for (let order = 0; order < source.fnArray.length; order++) {
       const op = source.fnArray[order],
@@ -440,10 +467,22 @@ export function collectTextLayouts(
           ? multiply(multiply(view, state.ctm, true), state.textMatrix, true)
           : null;
         const unicode: string[] = [];
+        let pendingTJ: Readonly<{ rawIndex: number; value: number; textDelta: number }>[] = [];
         for (let index = 0; index < glyphs.length; index++) {
           const glyph: unknown = glyphs[index];
           if (typeof glyph === "number") {
-            progress = number(progress - (number(glyph) * state.fontSize) / 1000);
+            const value = number(glyph);
+            progress = number(progress - (value * state.fontSize) / 1000);
+            if (onExpectedGlyph) {
+              reserveSlot(32);
+              pendingTJ.push(
+                Object.freeze({
+                  rawIndex: index,
+                  value,
+                  textDelta: number(-(value * state.fontSize) / 1000),
+                }),
+              );
+            }
             continue;
           }
           if (!glyph || typeof glyph !== "object") fail();
@@ -493,20 +532,63 @@ export function collectTextLayouts(
               fail();
             const scalar = (fontChar as string).codePointAt(0);
             if (scalar !== undefined && scalar >= 0xd800 && scalar <= 0xdfff) fail();
+            // Each TJ entry is attached only to the next glyph, never copied
+            // cumulatively into every later slot. Existing glyphCount bounds
+            // glyphs plus numeric TJ entries; this is an additional byte cap.
+            reserveSlot(512 + state.font!.reference.length * 2);
+            const origin: [number, number] = [
+              number(expectedMatrix[0] * start + expectedMatrix[4]),
+              number(expectedMatrix[3] * number(state.y + state.rise) + expectedMatrix[5]),
+            ];
+            const slot: SourceGlyphSlot = Object.freeze({
+              rawIndex: index,
+              glyphWidth,
+              origin: Object.freeze([...origin]) as readonly [number, number],
+              advance: Object.freeze([
+                number(expectedMatrix[0] * number(state.hscale * advance)) || 0,
+                number(expectedMatrix[1] * number(state.hscale * advance)) || 0,
+              ]) as readonly [number, number],
+              tjBefore: Object.freeze(pendingTJ),
+              state: Object.freeze({
+                fontRef: state.font!.reference,
+                fontSize: state.fontSize,
+                fontMatrix: Object.freeze([...state.font!.matrix]),
+                deviceTextMatrix: Object.freeze([...expectedMatrix]),
+                hscale: state.hscale,
+                charSpacing: state.charSpacing,
+                wordSpacing: state.wordSpacing,
+                rise: state.rise,
+                mode: state.mode,
+                fillAlpha: state.fillAlpha,
+                strokeAlpha: state.strokeAlpha,
+              }),
+            });
+            pendingTJ = [];
+            const publish = (event: ExpectedGlyph | ExpectedPaintGlyph) => {
+              // Keep legacy enumerable event shape; slot is an explicitly read,
+              // immutable sideband and does not grant observer admission.
+              // Future observer consumers must copy slot explicitly: spreading
+              // this event intentionally preserves only its legacy fields.
+              Object.defineProperty(event, "slot", {
+                value: slot,
+                enumerable: false,
+                writable: false,
+                configurable: false,
+              });
+              onExpectedGlyph(event);
+            };
             const common: ExpectedGlyphCommon = {
               operatorOrder: order,
               glyphOrdinal: glyphOrdinal++,
               fontRef: state.font!.reference,
               unicode: text,
               fontSize: state.fontSize,
-              baseline: [
-                number(expectedMatrix[0] * start + expectedMatrix[4]),
-                number(expectedMatrix[3] * number(state.y + state.rise) + expectedMatrix[5]),
-              ],
+              baseline: origin,
+              slot,
             };
             if (strokePolicy) {
               if (noDraw)
-                onExpectedGlyph({
+                publish({
                   ...common,
                   kind: "no-draw-whitespace",
                   callOrdinal: null,
@@ -546,10 +628,10 @@ export function collectTextLayouts(
                     miterLimit: state.miterLimit,
                   };
                 }
-                onExpectedGlyph(event);
+                publish(event);
               }
             } else
-              onExpectedGlyph(
+              publish(
                 noDraw
                   ? {
                       ...common,
