@@ -334,3 +334,45 @@ test("construction getter failure releases temporary charges without poisoning s
     survivor.dispose();
     assert.equal(getPixelRegionStats(budget).retainedBytes, 0);
   }));
+
+// Independent dense-pixel oracle for compressed run searches; public seed only.
+test("run queries match dense pixel enumeration across fractional rectangles", () => {
+  scoped((budget) => {
+    let seed = 0x51a7c3;
+    const next = () => {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      return seed >>> 0;
+    };
+    const width = 32,
+      height = 16;
+    const paints = Array.from({ length: 12 }, (_, paintId) => {
+      const support = [
+        ...new Set(Array.from({ length: 70 }, () => next() % (width * height))),
+      ].sort((a, b) => a - b);
+      const clipped = support.filter(() => next() % 3 !== 0);
+      return row(paintId, new Uint32Array(support), new Uint32Array(clipped));
+    });
+    const index = make(budget, paints, width, height);
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const x = (next() % (width * 8 - 1)) / 8;
+      const y = (next() % (height * 8 - 1)) / 8;
+      const w = ((next() % ((width - x) * 8)) + 1) / 8;
+      const h = ((next() % ((height - y) * 8)) + 1) / 8;
+      const rect = [x, y, w, h],
+        channel = attempt % 2 ? "support" : "clipped";
+      const expected = paints
+        .filter((paint) =>
+          Array.from(paint[channel]).some((pixel) => {
+            const px = pixel % width,
+              py = Math.floor(pixel / width);
+            return px < x + w && px + 1 > x && py < y + h && py + 1 > y;
+          }),
+        )
+        .map((paint) => paint.paintId);
+      assert.deepEqual(hits(index, rect, channel), expected);
+    }
+    index.dispose();
+  });
+});

@@ -38,6 +38,10 @@
 
 별도 `pixel-region-index.ts`는 정렬된 source별 support/clipped pixel 집합을 소유한 행별 run으로 복사하고, device 좌표의 반열린 사각형과 양의 면적으로 교차하는 paint ID를 검색한다. bbox·색·최종 프레임에서 픽셀을 추측하지 않는다. clipped는 support의 부분집합이어야 한다.
 
+2026-10-19 구현 체크포인트 `793179e`: 기본13개와 추가3개를 검사했다. 추가16개 중15PASS·1RED 뒤 소실되는 부동소수점 끝점을 거부하고 staging/owned 메타데이터를 별도로 과금했다. 총괄 전체 서버3,069개와 타입/lint가 통과했다. 독립 정적 후속은 숫자 모듈 한정이며 실제 PDF/reader 인증 검증이 아니다.
+
 공유 문서 budget은 retained bytes·복사 peak·query 시도·paint/run 방문량을 각각 제한한다. 기본 상한은 retained 64 MiB, 논리 peak 128 MiB, query 100,000회, visits 8,000,000회이며 낮추기만 허용한다. 원래 입력의 숫자당 8 bytes와 새 Uint32 run·paint metadata를 복사 peak에 함께 포함한다. 이는 논리 버퍼 계산이며 RSS 측정이 아니다. 페이지 해제는 retained를 한 번만 반환하고, 누적 query/visits를 되돌리지 않는다.
 
 이 숫자 계산기는 renderer 인증이나 parser proof가 아니다. public 입력에 verified/ignoreBorder 같은 승인 필드를 추가하지 않으며, bridge 소유 픽셀과 private registry 연결·실제 stroke 경계 증명·정상25건 대조를 후속 완료 조건으로 유지한다.
+
+다음 bridge 연결에서는 실제 glyph bbox와 질의의 좌표계를 함께 확인해야 한다. 현재 bridge는 raster의 정수 ceil 크기로 bbox를 나누지만 기존 layout/cell은 원래 viewport 크기로 정규화한다. fractional viewport의 마지막 부분 pixel과 source cell의 대응은 공개 회귀를 먼저 정하고 수정한다. 공간 좌표계가 같다는 가정으로 연결하지 않는다.
