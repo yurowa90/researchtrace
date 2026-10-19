@@ -9,7 +9,7 @@ declare const authorityBrand: unique symbol;
 declare const ticketBrand: unique symbol;
 export type ImageSourceAuthority = { readonly [authorityBrand]: true };
 export type ImageResourceTicket = { readonly [ticketBrand]: true };
-type Resource = { width: number; height: number; rgba: Uint8ClampedArray };
+type Resource = { width: number; height: number; interpolate: boolean; rgba: Uint8ClampedArray };
 type ImagePlan = { id: string; width: number; height: number; matrix: Matrix };
 type Surface = { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D; bytes: number };
 type Authority = {
@@ -50,6 +50,9 @@ type Authority = {
     canvasHeight(this: HTMLCanvasElement): number;
     bitmapWidth(this: ImageBitmap): number;
     bitmapHeight(this: ImageBitmap): number;
+    frameConstructor?: typeof VideoFrame;
+    frameWidth?: (this: VideoFrame) => number;
+    frameHeight?: (this: VideoFrame) => number;
     contextCanvas(this: CanvasRenderingContext2D): HTMLCanvasElement;
     ownerDocument(this: Node): Document | null;
     setTransform: CanvasRenderingContext2D["setTransform"];
@@ -411,6 +414,15 @@ export function createImageSourceAuthority(input: {
     typeof realm.ImageBitmap !== "function"
   )
     reject();
+  // Optional in realms without WebCodecs. Keep the original constructor and
+  // branded display getters; caller shadow accessors are never read.
+  const frameConstructor = typeof realm.VideoFrame === "function" ? realm.VideoFrame : undefined;
+  const frameWidth = frameConstructor
+    ? Object.getOwnPropertyDescriptor(frameConstructor.prototype, "displayWidth")?.get
+    : undefined;
+  const frameHeight = frameConstructor
+    ? Object.getOwnPropertyDescriptor(frameConstructor.prototype, "displayHeight")?.get
+    : undefined;
   const stateGetters: Authority["native"]["state"] = {};
   for (const key of [
     "globalAlpha",
@@ -463,6 +475,9 @@ export function createImageSourceAuthority(input: {
       canvasHeight: canvasHeight as Authority["native"]["canvasHeight"],
       bitmapWidth: bitmapWidth as Authority["native"]["bitmapWidth"],
       bitmapHeight: bitmapHeight as Authority["native"]["bitmapHeight"],
+      frameConstructor,
+      frameWidth: frameWidth as Authority["native"]["frameWidth"],
+      frameHeight: frameHeight as Authority["native"]["frameHeight"],
       contextCanvas: contextCanvas as Authority["native"]["contextCanvas"],
       ownerDocument: nodeOwnerDocument as Authority["native"]["ownerDocument"],
       setTransform: contextPrototype.setTransform,
@@ -577,12 +592,25 @@ export function authorizeImageDraw(
       rh = field("height"),
       interpolate = field("interpolate");
     check(a);
+    let nativeWidth: number, nativeHeight: number;
+    if (bitmap instanceof a.realm.ImageBitmap) {
+      nativeWidth = Reflect.apply(a.native.bitmapWidth, bitmap, []);
+      nativeHeight = Reflect.apply(a.native.bitmapHeight, bitmap, []);
+    } else if (a.native.frameConstructor && bitmap instanceof a.native.frameConstructor) {
+      // Pinned img.width ?? img.displayWidth would observe these properties.
+      // Reject their presence without executing an arbitrary shadow getter.
+      if ("width" in bitmap || "height" in bitmap || !a.native.frameWidth || !a.native.frameHeight)
+        reject();
+      nativeWidth = Reflect.apply(a.native.frameWidth!, bitmap, []);
+      nativeHeight = Reflect.apply(a.native.frameHeight!, bitmap, []);
+    } else {
+      return reject();
+    }
     if (
-      !(bitmap instanceof a.realm.ImageBitmap) ||
       rw !== plan.width ||
       rh !== plan.height ||
-      Reflect.apply(a.native.bitmapWidth, bitmap, []) !== rw ||
-      Reflect.apply(a.native.bitmapHeight, bitmap, []) !== rh ||
+      nativeWidth !== rw ||
+      nativeHeight !== rh ||
       (interpolate !== undefined && typeof interpolate !== "boolean") ||
       field("smask") ||
       field("sMask") ||
@@ -670,11 +698,12 @@ export function authorizeImageDraw(
       const equal =
         ownedResource.width === rw &&
         ownedResource.height === rh &&
+        ownedResource.interpolate === !!interpolate &&
         equalRGBA(ownedResource.rgba, original);
       a.resident -= original.length;
       if (!equal) reject();
     } else {
-      ownedResource = { width: rw, height: rh, rgba: original };
+      ownedResource = { width: rw, height: rh, interpolate: !!interpolate, rgba: original };
       a.resources.set(plan.id, ownedResource);
     }
     let ws = Math.max(Math.hypot(inverse[0], inverse[1]), 1),
@@ -827,6 +856,7 @@ export function sameImageResources(left: ImageResourceTicket, right: ImageResour
     a.id === b.id &&
     a.resource.width === b.resource.width &&
     a.resource.height === b.resource.height &&
+    a.resource.interpolate === b.resource.interpolate &&
     equalRGBA(a.resource.rgba, b.resource.rgba) &&
     a.scaledWidth === b.scaledWidth &&
     a.scaledHeight === b.scaledHeight &&

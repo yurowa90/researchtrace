@@ -53,7 +53,8 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
       fail();
     const token = Object.freeze({}) as PageSupportOwner;
     const Canvas = realm.HTMLCanvasElement,
-      Bitmap = realm.ImageBitmap;
+      Bitmap = realm.ImageBitmap,
+      Frame = realm.VideoFrame;
     const canvasWidth = Object.getOwnPropertyDescriptor(Canvas.prototype, "width")?.get;
     const canvasHeight = Object.getOwnPropertyDescriptor(Canvas.prototype, "height")?.get;
     const bitmapWidth =
@@ -64,11 +65,25 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
       typeof Bitmap === "function"
         ? Object.getOwnPropertyDescriptor(Bitmap.prototype, "height")?.get
         : undefined;
+    const frameWidth =
+      typeof Frame === "function"
+        ? Object.getOwnPropertyDescriptor(Frame.prototype, "displayWidth")?.get
+        : undefined;
+    const frameHeight =
+      typeof Frame === "function"
+        ? Object.getOwnPropertyDescriptor(Frame.prototype, "displayHeight")?.get
+        : undefined;
     const imageSize = (source: unknown): [number, number] => {
       if (source instanceof Canvas && canvasWidth && canvasHeight)
         return [Reflect.apply(canvasWidth, source, []), Reflect.apply(canvasHeight, source, [])];
       if (typeof Bitmap === "function" && source instanceof Bitmap && bitmapWidth && bitmapHeight)
         return [Reflect.apply(bitmapWidth, source, []), Reflect.apply(bitmapHeight, source, [])];
+      if (typeof Frame === "function" && source instanceof Frame && frameWidth && frameHeight) {
+        // Pinned image sizing falls back to display dimensions only when width/
+        // height are absent. Do not silently authorize shadowed host semantics.
+        if (Object.hasOwn(source, "width") || Object.hasOwn(source, "height")) fail();
+        return [Reflect.apply(frameWidth, source, []), Reflect.apply(frameHeight, source, [])];
+      }
       return fail();
     };
     owners.set(
@@ -373,14 +388,11 @@ export function createPageCapture(input: {
       if (tokens.size >= 100_000) throw new Error(LIMIT);
       const args: unknown[] = [...call.args];
       const method = call.method;
-      let imageSource: HTMLCanvasElement | ImageBitmap | undefined;
+      let imageSource: CanvasImageSource | undefined;
       let imageWidth = 0,
         imageHeight = 0;
       if (method === "drawImage") {
-        const realm = owner.value.document.defaultView!;
         const source = args[0];
-        if (!(source instanceof realm.HTMLCanvasElement) && !(source instanceof realm.ImageBitmap))
-          fail();
         if (
           args.length !== 9 ||
           !args.slice(1).every((v) => typeof v === "number" && Number.isFinite(v)) ||
@@ -390,7 +402,7 @@ export function createPageCapture(input: {
         [imageWidth, imageHeight] = owner.value.imageSize(source);
         dimensions(imageWidth, imageHeight);
         if (imageWidth * imageHeight * 4 > imageLimit - retainedImageBytes) throw new Error(LIMIT);
-        imageSource = source;
+        imageSource = source as CanvasImageSource;
       } else if (method === "fill" || method === "stroke") {
         if (!(args[0] instanceof Path)) fail();
         if (method === "stroke" ? args.length !== 1 : args.length < 1 || args.length > 2) fail();

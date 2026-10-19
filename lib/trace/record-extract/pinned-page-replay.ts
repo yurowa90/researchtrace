@@ -91,6 +91,61 @@ export function createPinnedPageReplay<BBox>(input: {
   const canonical = own(snapshotPdfOperators(input.source, constructPath));
   const hasPaths = (canonical as Operators).fnArray.includes(constructPath);
   const operators = own(input.OPS);
+  const imageOp = input.OPS.paintImageXObject;
+  const dependencyOp = input.OPS.dependency;
+  const imageMapping = (fresh: Operators): Map<string, string> => {
+    const base = canonical as Operators;
+    if (!same(base.fnArray, fresh.fnArray)) reject();
+    const mapping = new Map<string, string>();
+    const reverse = new Map<string, string>();
+    for (let i = 0; i < base.fnArray.length; i++) {
+      if (base.fnArray[i] !== imageOp || !Number.isInteger(imageOp)) continue;
+      const a = base.argsArray[i],
+        b = fresh.argsArray[i];
+      if (
+        !Array.isArray(a) ||
+        !Array.isArray(b) ||
+        a.length !== 3 ||
+        b.length !== 3 ||
+        typeof a[0] !== "string" ||
+        !a[0].length ||
+        typeof b[0] !== "string" ||
+        !b[0].length ||
+        !Number.isSafeInteger(a[1]) ||
+        a[1] <= 0 ||
+        !Number.isSafeInteger(a[2]) ||
+        a[2] <= 0 ||
+        a[1] !== b[1] ||
+        a[2] !== b[2]
+      )
+        reject();
+      const canonicalID = (a as unknown[])[0] as string;
+      const freshID = (b as unknown[])[0] as string;
+      if (
+        (mapping.has(canonicalID) && mapping.get(canonicalID) !== freshID) ||
+        (reverse.has(freshID) && reverse.get(freshID) !== canonicalID)
+      )
+        reject();
+      mapping.set(canonicalID, freshID);
+      reverse.set(freshID, canonicalID);
+    }
+    // Only declared image paint slots and the same dependency slots may rename.
+    // This is a resource-name join, never evidence of equal bitmap bytes.
+    const expected = base.argsArray.map((args, i) => {
+      if (base.fnArray[i] === imageOp && Number.isInteger(imageOp)) {
+        const a = args as unknown[];
+        return [mapping.get(a[0] as string), a[1], a[2]];
+      }
+      if (base.fnArray[i] === dependencyOp && Number.isInteger(dependencyOp) && Array.isArray(args))
+        return args.map((value) =>
+          typeof value === "string" && mapping.has(value) ? mapping.get(value) : value,
+        );
+      return args;
+    });
+    if (!same(expected, fresh.argsArray) || (!hasPaths && !same(base, fresh))) reject();
+    return mapping;
+  };
+  const initialMapping = imageMapping(canonical as Operators);
   const view = () => ({
     width: input.viewport.width,
     height: input.viewport.height,
@@ -111,6 +166,7 @@ export function createPinnedPageReplay<BBox>(input: {
     busy = false,
     passes = 0;
   let proof: unknown;
+  let resourceAccess: Map<string, string> | undefined;
   const seen = new WeakSet<object>();
   const check = () => {
     if (
@@ -131,6 +187,7 @@ export function createPinnedPageReplay<BBox>(input: {
     render(options: RenderInput): RenderTask {
       if (busy || failed || signal.aborted) reject();
       busy = true;
+      resourceAccess = undefined;
       proof = undefined;
       let cancelled = false,
         native: RenderTask | undefined,
@@ -139,6 +196,7 @@ export function createPinnedPageReplay<BBox>(input: {
         cancelled = true;
         failed = true;
         proof = undefined;
+        resourceAccess = undefined;
         if (native && !forwarded) {
           forwarded = true;
           try {
@@ -153,18 +211,22 @@ export function createPinnedPageReplay<BBox>(input: {
         try {
           check();
           if (typeof options.operationsFilter !== "function") reject();
+          let nextMapping = initialMapping;
           if (passes > 0) {
             if (hasPaths && page.cleanup() !== true) reject();
             const fresh = await page.getOperatorList();
             check();
-            if (cancelled || !same(own(snapshotPdfOperators(fresh, constructPath)), canonical))
-              reject();
+            if (cancelled) reject();
+            nextMapping = imageMapping(
+              own(snapshotPdfOperators(fresh, constructPath)) as Operators,
+            );
           }
           const prior = bboxDescriptor().value;
           if (prior && typeof prior === "object") seen.add(prior);
           page.recordedBBoxes = undefined;
           if (bboxDescriptor().value !== undefined) reject();
           check();
+          resourceAccess = nextMapping;
           native = page.render({
             canvas: options.canvas,
             canvasContext: options.context,
@@ -188,11 +250,30 @@ export function createPinnedPageReplay<BBox>(input: {
           proof = undefined;
           return reject();
         } finally {
+          resourceAccess = undefined;
           signal.removeEventListener("abort", cancel);
           busy = false;
         }
       })();
       return { promise, cancel };
+    },
+    resolveImageID(canonicalID: string): string {
+      try {
+        check();
+      } catch (error) {
+        failed = true;
+        resourceAccess = undefined;
+        proof = undefined;
+        throw error;
+      }
+      if (
+        !busy ||
+        !resourceAccess ||
+        typeof canonicalID !== "string" ||
+        !resourceAccess.has(canonicalID)
+      )
+        reject();
+      return resourceAccess!.get(canonicalID)!;
     },
     getRecordedBBoxes(): NonNullable<BBox> {
       try {
