@@ -130,6 +130,16 @@ export function planTextCompositions(input: unknown) {
       glyphWidth = number(data(v, "glyphWidth"));
     const origin = array(data(v, "origin"), 2, number),
       advance = array(data(v, "advance"), 2, number);
+    const endDescriptor = Object.getOwnPropertyDescriptor(v as object, "end");
+    step();
+    let end: [number, number] | undefined;
+    if (endDescriptor) {
+      if (!("value" in endDescriptor)) reject();
+      charge(32);
+      const copied = array(endDescriptor.value, 2, number);
+      if (copied.length !== 2) reject();
+      end = copied as [number, number];
+    }
     const tjBefore = array(data(v, "tjBefore"), 50_000, (tj) => {
       object(tj, 3);
       return {
@@ -145,6 +155,7 @@ export function planTextCompositions(input: unknown) {
       glyphWidth,
       origin: origin as [number, number],
       advance: advance as [number, number],
+      ...(end === undefined ? {} : { end }),
       tjBefore,
       state: {
         fontRef: string(data(state, "fontRef"), 200),
@@ -306,6 +317,8 @@ export function planTextCompositions(input: unknown) {
       slot.advance.length === 2 &&
       slot.advance[0] > 0 &&
       slot.advance[1] === 0 &&
+      (slot.end === undefined ||
+        (slot.end[0] > slot.origin[0] && slot.end[1] === slot.origin[1])) &&
       Array.isArray(slot.tjBefore) &&
       slot.tjBefore.length === 0 &&
       slot.state &&
@@ -315,7 +328,11 @@ export function planTextCompositions(input: unknown) {
       for (const pixel of p.support) {
         step();
         const x = pixel % width;
-        if (!(x + 1 >= slot.origin[0] && x <= slot.origin[0] + slot.advance[0])) safe = false;
+        if (!(
+          x + 1 >= slot.origin[0] &&
+          x <= (slot.end === undefined ? slot.origin[0] + slot.advance[0] : slot.end[0])
+        ))
+          safe = false;
       }
     }
     if (!safe) invalid[i] = 1;
@@ -374,7 +391,7 @@ export function planTextCompositions(input: unknown) {
       a.source.glyphOrdinal! + 1 === b.source.glyphOrdinal &&
       a.source.callOrdinal + 1 === b.source.callOrdinal &&
       x!.rawIndex + 1 === y!.rawIndex &&
-      x!.origin[0] + x!.advance[0] === y!.origin[0] &&
+      (x!.end === undefined ? x!.origin[0] + x!.advance[0] : x!.end[0]) === y!.origin[0] &&
       x!.origin[1] === y!.origin[1] &&
       a.signature === b.signature &&
       equalState(x!.state, y!.state);

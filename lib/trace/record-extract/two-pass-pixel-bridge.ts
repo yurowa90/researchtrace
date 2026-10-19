@@ -151,8 +151,16 @@ function sameSlot(a: SourceGlyphSlot, b: SourceGlyphSlot, visit: () => void): bo
     a.tjBefore.length !== b.tjBefore.length
   )
     return false;
+  const hasEndA = Object.hasOwn(a, "end"),
+    hasEndB = Object.hasOwn(b, "end");
+  if (
+    hasEndA !== hasEndB ||
+    (hasEndA && (!a.end || !b.end || a.end.length !== 2 || b.end.length !== 2))
+  )
+    return false;
   for (let i = 0; i < 2; i++) {
     visit();
+    if (hasEndA && a.end![i] !== b.end![i]) return false;
     if (a.origin[i] !== b.origin[i] || a.advance[i] !== b.advance[i]) return false;
   }
   for (let i = 0; i < a.tjBefore.length; i++) {

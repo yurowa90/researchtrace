@@ -19,6 +19,7 @@ export type SourceGlyphSlot = Readonly<{
   glyphWidth: number;
   origin: readonly [number, number];
   advance: readonly [number, number];
+  end?: readonly [number, number];
   tjBefore: readonly Readonly<{ rawIndex: number; value: number; textDelta: number }>[];
   state: Readonly<{
     fontRef: string;
@@ -535,7 +536,7 @@ export function collectTextLayouts(
             // Each TJ entry is attached only to the next glyph, never copied
             // cumulatively into every later slot. Existing glyphCount bounds
             // glyphs plus numeric TJ entries; this is an additional byte cap.
-            reserveSlot(512 + state.font!.reference.length * 2);
+            reserveSlot(512 + 48 + state.font!.reference.length * 2);
             const origin: [number, number] = [
               number(expectedMatrix[0] * start + expectedMatrix[4]),
               number(expectedMatrix[3] * number(state.y + state.rise) + expectedMatrix[5]),
@@ -544,6 +545,15 @@ export function collectTextLayouts(
               rawIndex: index,
               glyphWidth,
               origin: Object.freeze([...origin]) as readonly [number, number],
+              // Preserve the next-origin arithmetic path before Tc/Tw/TJ. The
+              // legacy bbox endpoint and actual progress update stay independent.
+              end: Object.freeze([
+                number(
+                  expectedMatrix[0] * number(state.x + state.hscale * number(progress + advance)) +
+                    expectedMatrix[4],
+                ),
+                origin[1],
+              ]) as readonly [number, number],
               advance: Object.freeze([
                 number(expectedMatrix[0] * number(state.hscale * advance)) || 0,
                 number(expectedMatrix[1] * number(state.hscale * advance)) || 0,

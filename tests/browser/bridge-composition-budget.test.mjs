@@ -14,6 +14,44 @@ import { chromium } from "playwright";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const hash = "45e667125973f594c9797da06cbd9577ecb10fd4bbb2836673c2dddaad7c2e5f";
 const independentPeak = [6_300_212, 6_300_304];
+// Independent actual helper observations on frozen fc80377, before canonical
+// producer endpoints admitted more pairs. Never derive this retained baseline
+// from current planner output/slot metadata. Entries are [earlier, later, pixels].
+const genuineBaselinePairs = [
+  [379, 380, 1],
+  [410, 411, 3],
+  [440, 441, 3],
+  [485, 486, 3],
+  [500, 501, 3],
+  [532, 533, 1],
+  [646, 647, 3],
+  [712, 713, 2],
+  [723, 724, 2],
+  [733, 734, 1],
+  [746, 747, 1],
+  [780, 781, 1],
+  [792, 793, 1],
+  [797, 798, 1],
+  [799, 800, 1],
+  [802, 803, 7],
+  [807, 808, 7],
+  [815, 816, 2],
+  [817, 818, 4],
+  [819, 820, 1],
+  [825, 826, 4],
+  [827, 828, 2],
+  [846, 847, 1],
+  [852, 853, 1],
+  [855, 856, 1],
+  [856, 857, 4],
+  [859, 860, 1],
+  [864, 865, 1],
+  [867, 868, 6],
+  [874, 875, 4],
+  [878, 879, 2],
+  [882, 883, 1],
+  [885, 886, 1],
+];
 function once(source, anchor, replacement) {
   assert.equal(
     source.split(anchor).length,
@@ -358,7 +396,17 @@ for (const kind of ["control", "simultaneous-peak"]) {
       const select = (type) => value.events.filter((e) => e.type === type);
       const planned = select("planned");
       assert.equal(planned.length, 1, pre);
-      assert.equal(planned[0].pairs.length, 33, pre);
+      const plannedPairs = planned[0].pairs;
+      assert.equal(
+        new Set(plannedPairs.map((p) => `${p.a}/${p.b}`)).size,
+        plannedPairs.length,
+        pre,
+      );
+      for (const [a, b, pixels] of genuineBaselinePairs) {
+        const retained = plannedPairs.filter((p) => p.a === a && p.b === b);
+        assert.equal(retained.length, 1, `${pre}: genuine baseline pair ${a}/${b} missing`);
+        assert.equal(retained[0].pixels.length, pixels, pre);
+      }
       const chain = planned[0].pairs.filter((p) => p.a === 855 || p.a === 856);
       assert.deepEqual(
         chain.map((p) => [p.a, p.b, p.pixels.length]),
@@ -392,15 +440,18 @@ for (const kind of ["control", "simultaneous-peak"]) {
           value.chain.map((r) => r.composed),
           [true, true, true],
         );
-        assert.equal(select("finished").length, 33);
+        const pairIDs = (rows) =>
+          rows.map((row) => [row.a, row.b]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        for (const type of ["helper-enter", "begun", "finished", "disposed", "probe-charge"])
+          assert.deepEqual(
+            pairIDs(select(type)),
+            pairIDs(plannedPairs),
+            `every actual planned pair must have exactly one ${type} event`,
+          );
         assert.ok(select("finished").every((p) => p.success === true));
-        assert.equal(select("helper-enter").length, 33);
-        assert.equal(select("begun").length, 33);
-        assert.equal(select("disposed").length, 33);
         assert.equal(value.maxLive, 2);
         const charges = select("probe-charge"),
           finishes = select("finished");
-        assert.equal(charges.length, 33);
         for (let i = 0; i < charges.length; i++) {
           const charge = charges[i],
             done = finishes.find((row) => row.a === charge.a);
