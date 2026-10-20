@@ -292,6 +292,55 @@ ${anchor}
         globalThis.__MARKER_DIAGNOSTIC__?.("bridge:outer-catch", error);
         revokeClosedBudget(regionBudget);`,
       );
+      source = replaceOnce(
+        source,
+        "        const sparsePool = Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2));",
+        `        {
+          // Test-only source coverage census: counts do not authorize boundaries.
+          const diagonalCoverage = [];
+          let diagnosticVisits = 0, truncated = false;
+          for (const candidateId of backdropCandidates) {
+            const segment = paints[candidateId].geometry?.segments[0];
+            if (!segment) continue;
+            const x0=Math.min(segment.x0,segment.x1), x1=Math.max(segment.x0,segment.x1);
+            const y0=Math.min(segment.y0,segment.y1), y1=Math.max(segment.y0,segment.y1);
+            const edges=[[true,y0,x0,x1],[true,y1,x0,x1],
+              [false,x0,y0,y1],[false,x1,y0,y1]];
+            const intervals=edges.map(()=>[]), ids=new Set();
+            for (const paint of paints) {
+              if (paint.source.kind!=="geometry-stroke") continue;
+              for (const line of paint.geometry?.segments??[]) {
+                if (++diagnosticVisits>200000) { truncated=true; break; }
+                for(let i=0;i<edges.length;i++) {
+                  const [horizontal,at,start,end]=edges[i];
+                  if(horizontal ? line.y0!==at||line.y1!==at : line.x0!==at||line.x1!==at) continue;
+                  const a=horizontal?Math.min(line.x0,line.x1):Math.min(line.y0,line.y1);
+                  const b=horizontal?Math.max(line.x0,line.x1):Math.max(line.y0,line.y1);
+                  if(a<b && a<end && b>start) {
+                    intervals[i].push([Math.max(a,start),Math.min(b,end)]);
+                    ids.add(paint.source.paintId);
+                  }
+                }
+              }
+              if(truncated) break;
+            }
+            const covered=intervals.map((ranges,i)=>{
+              ranges.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+              let cursor=edges[i][2];
+              for(const [a,b] of ranges) { if(a>cursor) break; cursor=Math.max(cursor,b); }
+              return cursor>=edges[i][3];
+            });
+            diagonalCoverage.push({edgeSegmentCounts:intervals.map(v=>v.length),
+              axisPaintCount:ids.size,coveredEdges:covered});
+            if(truncated) break;
+          }
+          console.log("PUBLIC_MARKER_BRIDGE_BUDGET="+JSON.stringify({resident,reads,pageBytes,maxPeak,
+            paintCount:paints.length,candidateCount:backdropCandidates.size,backdropPool,
+            supportReadBytes:support.stats.readBytes,supportRetainedBytes:support.stats.retainedBytes,
+            diagonalCoverage,truncated,diagnosticVisits}));
+        }
+        const sparsePool = Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2));`,
+      );
       const anchor = "              sparse!.push({";
       return {
         code: replaceOnce(
@@ -362,6 +411,10 @@ async function runPublic(kind, accept, bridgeOnly = false) {
   const external = [],
     errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    const text = message.text();
+    if (text.startsWith("PUBLIC_MARKER_BRIDGE_BUDGET=")) console.log(text);
+  });
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== new URL(origin).origin) {
