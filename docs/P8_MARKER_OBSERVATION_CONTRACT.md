@@ -251,3 +251,9 @@ fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-patt
 정상 cell-up의 첫 의미상 셀 밖 픽셀(공개 합성 좌표179,557)은 실제 고정 group ROI 안에 있었다. source/native·실제 B에 동일 capture를 재생한 C와 actual after의 전체 RGBA, 모든 glyph·독립 전체 baseline 전제도 통과했다. 자연 round-cap/AA를 모두 셀 또는 grid alpha 안에 가두는 조건은 사용자 원문 재현 요구보다 강한 자체 조건이므로 source 연장과 구분한다.
 
 현재 query는 전체 native alpha+원 receipt에서 온 D를 고정 ranges 안에서 이진 탐색한다. 의미상 셀 밖이어도 관측·최종 비교된 원래 native stroke이면 수용할 수 있다. 실제 D가 고정 관측 범위 밖이면 거부하며 범위를 뒤늦게 늘리지 않는다. 단일 source M/L·정확 corner·최소 pen·1/2실제 셀·빈 의미·glyph 기여·D 본체 존재 검사와 source overrun/extra path 거부는 유지한다. 이 정정 자체를 실제25건 대조 또는 모든 통합 검사 통과로 기록하지 않는다.
+
+## 선행 배경 및 다중 paint 후속 경계 (2026-10-20)
+
+2587736에서 문자 경쟁 집계와 선행 비문자 배경을 구분했다. 배경 이후 문자는 실제 배경 B 위에서 검증하며 모든 문자 paint는 적격 여부와 무관하게 집계한다. 문자 뒤의 비문자 침입과 비인접 문자 순서는 허용하지 않는다. 숫자 계획 자체는 native 기여나 reader 권한이 아니다.
+
+같은 source glyph의 fill/stroke를 통째로 생략한 전체 크기 재생과 실제 F의 고정 witness 차이를 관측하는 후속 helper는 설계·선 테스트 단계다. 전체 control RGBA 일치가 선행되어야 하며 witness 차이0은 unknown이다. 선택 영역 밖 기여 부재나 판독성을 주장하지 않는다. 전체 backing/reset/replay 및 실제 읽는 ROI 면적을 예산에 포함하고 source·font·clip·resource 수명 및 모든 원 paint 결합은 bridge에서 별도로 증명해야 한다. 현재 해당 helper로 실제 자료를 허용하지 않았다.
