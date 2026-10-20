@@ -1,6 +1,6 @@
 # P8 제한 영역 실제 변화 관측
 
-상태: 설계 확정·독립 native 선 테스트 작성 중. 제품 구현·브라우저 통과 또는 marker 허용 증거가 아니다. 기존25건 필드 검수·공식 Opus·최종 HEAD CI 조건을 유지한다.
+상태: 43efd58 선 테스트·395a561 미완료 구현. 총괄 native34/34 PASS 뒤 독립 초기 검토에서 비용 관련 P2 두 건이 남아 후속 회귀를 작성한다. marker 허용 증거가 아니며 기존25건 필드 검수·공식 Opus·최종 HEAD CI 조건을 유지한다.
 
 ## 목적과 경계
 
@@ -46,3 +46,14 @@ readBytes = 8A
 이 primitive만으로 ROI 밖 변화 부재, source 사건 완전성, native alpha/clip의 완전성, 원래 기여 생존 또는 최종 전체 RGBA를 증명하지 못한다. 숫자 receipt를 reader 허용권한으로 사용하지 않는다.
 
 후속 bridge 연결은 모든 관련 실제 사건·순서·누락 검사를 별도로 갖추고 target footprint가 ROI 안에 완전히 포함됨을 먼저 입증해야 한다. 동일색 무변화 합성이 원래 기여를 약화시키는 문제는 별도 contribution 증거가 필요하다. 최종 색 일치·nontext disturbedAt null·호출자 survives bool로 이 공백을 메우지 않는다. 기대하는 marker/경계의 모서리 교차도 실제 관측과 source identity를 통해 별도 판단한다.
+
+## 실행과 독립 검토
+
+총괄 샌드박스 밖 macOS 로컬 Chromium에서34개 모두 독립 native ROI 전제 후 API 부재 RED였다. 395a561 추가307줄은 기존 backdrop helper를 변경하지 않는다. 총괄 같은34개 native 검사 PASS, 담당 타입·대상 lint/format PASS다. 근거는 Git 제외 `work/p8-review/native-region-chief-red-20261020.log` 및 `native-region-chief-green-20261020.log`다.
+
+독립 초기 검토는 다음 P2 두 건을 확인했다. 배열의 미청구 선할당이나 잘못된 픽셀 발급으로 확대하지 않는다.
+
+- A≥R이므로 R만으로도 최소 read/peak 한도가 부족함을 알 수 있는데 첫 scan이 모든 tuple descriptor를 먼저 읽는다. 불필요한 CPU·입력 접근을 최소비용 검사로 선차단해야 한다.
+- 반복 방문마다 앞쪽 range를 선형 재탐색하고 callback 방문 한도 검사도 그 뒤에 있다. 늦은 단일 변경 픽셀의 반복 방문이 누적 탐색 비용을 증폭시킨다. 소진 전 선검사와 제한된 조회가 필요하다.
+
+새 회귀로 실제 descriptor 접근과 range 탐색 횟수를 측정한 뒤 보완한다. 현재34PASS만으로 비용 계약 또는 bridge 시간순 이력 연결을 완료했다고 기록하지 않는다.
