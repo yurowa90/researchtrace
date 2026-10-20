@@ -1,5 +1,5 @@
-// Public synthetic fixtures only. 39 native/source assertions and 5 current
-// pixel-region budget assertions are migrated; 14 removed-contract assertions remain.
+// Public synthetic fixtures only. 40 native/source assertions and 5 current
+// pixel-region budget assertions are migrated; 13 removed-contract assertions remain.
 import { test as nodeTest, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -59,6 +59,7 @@ const migrated = new Set([
   "P8 source rect owner refuses implicit current-path clip, native kept",
   "P8 readBytes exhaustion fails with limit, native kept",
   "P8 owned capture/support/budget disposal releases resources",
+  "P8 actual bridge refuses transparent initial bitmap while preserving native bootstrap",
   ...["raise", "negative", "fraction", "unknown", "nonObject"].map(
     (name) => `P8 pixel region budget invalid limits ${name} refused`,
   ),
@@ -130,6 +131,137 @@ async function currentRegionBudgetScenes() {
     results[name] = { before, after, created: token !== undefined, error };
   }
   return results;
+}
+
+async function currentBridgeInitialBitmapScenes() {
+  const { createTwoPassPixelBridge } =
+    await import("/lib/trace/record-extract/two-pass-pixel-bridge.ts");
+  const { OPS } = await import("/trace-pdfjs/6.3.289/pdf.mjs");
+  const width = 32,
+    height = 24,
+    viewport = { width, height, transform: [1, 0, 0, -1, 0, height] };
+  const source = { fnArray: [], argsArray: [] };
+  const proto = CanvasRenderingContext2D.prototype;
+  const original = Object.getOwnPropertyDescriptor(proto, "fillRect");
+  const nativeFill = proto.fillRect,
+    NativePath = Path2D;
+  let actualContext, calls;
+  Object.defineProperty(proto, "fillRect", {
+    ...original,
+    value: function (...args) {
+      const result = Reflect.apply(nativeFill, this, args);
+      if (this === actualContext)
+        calls.push({ args: [...args], returnedUndefined: result === undefined });
+      return result;
+    },
+  });
+  const run = async (background) => {
+    const bridge = createTwoPassPixelBridge(document);
+    const contexts = [],
+      frames = [];
+    calls = [];
+    let issued = false,
+      returned = false,
+      error,
+      passes;
+    const baseline = document.createElement("canvas");
+    baseline.width = width;
+    baseline.height = height;
+    let expected;
+    try {
+      const context = baseline.getContext("2d", { willReadFrequently: true });
+      context.fillStyle = background;
+      Reflect.apply(nativeFill, context, [0, 0, width, height]);
+      expected = new Uint8ClampedArray(context.getImageData(0, 0, width, height).data);
+    } finally {
+      baseline.width = baseline.height = 0;
+    }
+    try {
+      const result = await bridge.observePage({
+        operators: source,
+        OPS,
+        viewport,
+        signal: new AbortController().signal,
+        supportedPaints: "fill-and-stroke",
+        supportedClips: "rectangular-end-path",
+        supportedGeometry: "source-paths",
+        resolveFont() {
+          throw Error("UNEXPECTED_FONT_REQUEST");
+        },
+        getTextPaints: () => [],
+        render({ context }) {
+          contexts.push(context);
+          actualContext = context;
+          return {
+            cancel() {},
+            promise: Promise.resolve()
+              .then(() => {
+                const prior = context.fillStyle;
+                context.fillStyle = background;
+                context.fillRect(0, 0, width, height);
+                context.fillStyle = prior;
+                // Sample the original bootstrap result before later state calls
+                // can surface the observer's already-latched refusal.
+                frames.push(new Uint8ClampedArray(context.getImageData(0, 0, width, height).data));
+                context.save();
+                context.transform(...viewport.transform);
+                context.restore();
+              })
+              .finally(() => {
+                actualContext = undefined;
+              }),
+          };
+        },
+      });
+      returned = true;
+      passes = result.pixels.passes;
+      issued = result.pixels.finalFrameVerified === true;
+    } catch (caught) {
+      error = caught.message;
+    } finally {
+      bridge.dispose();
+    }
+    const methods = [
+      "fillText",
+      "strokeText",
+      "fill",
+      "stroke",
+      "fillRect",
+      "strokeRect",
+      "clearRect",
+      "drawImage",
+      "putImageData",
+      "save",
+      "restore",
+      "clip",
+    ];
+    return {
+      issued,
+      returned,
+      error,
+      passes,
+      renders: contexts.length,
+      calls: [...calls],
+      native:
+        frames.length === contexts.length &&
+        frames.every((f) => f.length === expected.length && f.every((v, i) => v === expected[i])),
+      alpha: expected[3],
+      restored:
+        Path2D === NativePath &&
+        contexts.every((c) =>
+          methods.every((key) => !Object.hasOwn(c, key) && c[key] === proto[key]),
+        ),
+      released: contexts.every((c) => c.canvas.width === 0 && c.canvas.height === 0),
+    };
+  };
+  try {
+    const control = await run("#ffffff");
+    const transparent = await run("rgba(0, 0, 0, 0)");
+    return { control, transparent };
+  } finally {
+    Object.defineProperty(proto, "fillRect", original);
+    actualContext = undefined;
+  }
 }
 
 async function finiteSupportMatrix() {
@@ -2180,6 +2312,7 @@ before(async () => {
   r.sourceOwner = await page.evaluate(actualSourceOwnerScenes);
   Object.assign(r, await page.evaluate(currentClipAndDisposalScenes));
   r.regionBudgetLimits = await page.evaluate(currentRegionBudgetScenes);
+  r.bridgeInitialBitmap = await page.evaluate(currentBridgeInitialBitmapScenes);
   await page.close();
   await writeFile(resolve(root, "work/p8-review/pixel-observer-pretest.json"), JSON.stringify(r));
 });
@@ -2374,9 +2507,31 @@ for (const name of ["raise", "negative", "fraction", "unknown", "nonObject"])
     assert.equal(result.created, false);
     assert.equal(result.error, "PDF_PIXEL_REGION_NOT_VERIFIED");
   });
-test("P8 refuses translucentBase, native kept", () => {
-  refused(r.translucentBase);
-  assert.equal(r.translucentBase.own, 0);
+test("P8 actual bridge refuses transparent initial bitmap while preserving native bootstrap", () => {
+  const { control, transparent } = r.bridgeInitialBitmap;
+  assert.equal(control.issued, true, JSON.stringify(control));
+  assert.equal(control.returned, true);
+  assert.equal(control.error, undefined);
+  assert.equal(control.passes, 2);
+  assert.equal(control.renders, 2);
+  assert.equal(control.alpha, 255);
+  assert.equal(transparent.issued, false);
+  assert.equal(transparent.returned, false);
+  assert.equal(transparent.error, "PDF_TWO_PASS_PIXELS_NOT_VERIFIED");
+  assert.equal(transparent.renders, 1);
+  assert.equal(transparent.alpha, 0);
+  for (const result of [control, transparent]) {
+    assert.equal(result.native, true, "actual bootstrap equals independent native canvas");
+    assert.equal(result.restored, true, "actual bridge restores context wrappers and Path2D");
+    assert.equal(result.released, true);
+    assert.deepEqual(
+      result.calls,
+      Array.from({ length: result.renders }, () => ({
+        args: [0, 0, 32, 24],
+        returnedUndefined: true,
+      })),
+    );
+  }
 });
 for (const [name, mode] of [
   ["unsupported_globalAlpha", "globalAlpha"],
