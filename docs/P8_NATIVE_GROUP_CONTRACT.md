@@ -28,7 +28,7 @@ beginCapturedGroupObservation({
 
 ## 비용 초안과 검증 경계
 
-W×H 전체 page, A ROI 픽셀, R span, N member에 대해 첫 읽기·할당 전에 실제 canvas borrow 4WH, scratch 4WH, ROI 작업 배열 16A, span 32R, member 256N, 고정4096 bytes를 보수적으로 예약하는 초안이다. 읽기는 B/replay/실제 종료 각각4A로 총12A다. 방문·입력 탐색·replay도 누적 제한한다. 정확한 구현의 동시 보유량·native seed 임시 배열과 reentrancy를 선 테스트 및 검토에서 대조해야 한다. 전체 JS heap/RSS나 시간 상한으로 부르지 않는다.
+W×H 전체 page, A ROI 픽셀, R span, N member에 대해 첫 읽기·할당 전에 실제 canvas borrow 4WH, scratch 4WH, ROI 작업 배열 16A, span 32R, member 256N, 고정4096 bytes를 보수적으로 예약하는 초안이다. 256N은 기존 capture에 대한 고정 association의 논리 비용이며 가변 path/clip 자료의 전체 비용을 이 상수로 대체하지 않는다. capture 원소유자가 이미 청구한 보유량과 helper의 신규 보유량을 bridge 전체 예산에서 구분·합산해야 한다. 읽기는 B/replay/실제 종료 각각4A로 총12A다. 방문·입력 탐색·replay도 누적 제한한다. 정확한 구현의 동시 보유량·native seed 임시 배열과 reentrancy를 선 테스트 및 검토에서 대조해야 한다. 전체 JS heap/RSS나 시간 상한으로 부르지 않는다.
 
 ## 성공해도 입증하지 못하는 것
 
