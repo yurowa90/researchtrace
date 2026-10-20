@@ -1,5 +1,7 @@
 // Public synthetic fixtures only. 40 native/source assertions and 5 current
-// pixel-region budget assertions are migrated; 13 removed-contract assertions remain.
+// pixel-region budget assertions are migrated; 8 legacy assertions remain.
+// Five discontinued API contracts are retired, not migrated or skipped.
+// See docs/P8_LEGACY_CANVAS_REVIEW.md; their registrations remain in Git facc381.
 import { test as nodeTest, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -2332,8 +2334,6 @@ const nativeKept = (v) => {
 };
 
 test("P8 pixel pretest is local and public", () => assert.equal(external, 0));
-test("P8 pixel observer refuses a GPU/default-mode context", () =>
-  assert.equal(r.defaultMode, ERROR));
 test("P8 former capsule counterexamples: observed support equals independent native alpha", () => {
   assert.equal(r.line.cases, 80);
   for (const k of ["ok", "native", "changedExact", "supportExact", "changedInSupport"])
@@ -2487,11 +2487,10 @@ test("P8 capture tokens and support results are branded, frozen and revocable", 
     assert.equal(r.captureLifetime[key], false, key);
 });
 
-for (const name of ["paints", "readBytes", "roiPixels", "deadline", "checkpoints"])
-  test(`P8 ${name} exhaustion fails with limit, native kept`, () => {
-    refused(r["limit_" + name], LIMIT);
-    nativeKept(r["limit_" + name]);
-  });
+test("P8 readBytes exhaustion fails with limit, native kept", () => {
+  refused(r.limit_readBytes, LIMIT);
+  nativeKept(r.limit_readBytes);
+});
 for (const name of ["raise", "negative", "fraction", "unknown", "nonObject"])
   test(`P8 pixel region budget invalid limits ${name} refused`, () => {
     const result = r.regionBudgetLimits[name];
