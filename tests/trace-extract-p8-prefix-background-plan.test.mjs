@@ -136,6 +136,16 @@ test("three text participants remain ineligible even behind a valid prefix", () 
   refused([covering(), ...pair(), third]);
 });
 
+for (const kind of ["text-stroke", "ineligible-text-fill"]) {
+  test(`third ${kind} still counts as text, regardless of its own eligibility`, () => {
+    const third = paint(63, 2, 6, 1, [11, 14]);
+    if (kind === "text-stroke") third.source.kind = "text-stroke";
+    else third.sourceSlot.tjBefore = [0.125];
+    refused([...pair(), third]);
+    refused([covering(), ...pair(), third]);
+  });
+}
+
 test("noncontact suffix background preserves the adjacent pair", () => {
   accepted([...pair(), background(900, [0, 30, 31])]);
   accepted([covering(), ...pair(), background(901, [0, 30, 31])]);
