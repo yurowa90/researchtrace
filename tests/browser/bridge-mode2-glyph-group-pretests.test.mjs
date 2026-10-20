@@ -338,6 +338,14 @@ async function run(covered) {
             glyphOrdinal: g.glyphOrdinal,
             values: g.pair.map((p) => pixels.glyphGroupContribution(p.paintId)),
           }));
+          const memberIds = new Set(joined.flatMap((g) => g.pair.map((p) => p.paintId)));
+          report.nonmemberTextResults = events[1]
+            .filter((row) => !memberIds.has(row.source.paintId))
+            .map((row) => ({
+              paintId: row.source.paintId,
+              kind: row.source.kind,
+              value: pixels.glyphGroupContribution(row.source.paintId),
+            }));
           report.assessmentsUnchanged = originalAssessments === JSON.stringify(pixels.assessments);
         }
       } catch (error) {
@@ -354,6 +362,14 @@ async function run(covered) {
             report.revoked = false;
           } catch {
             report.revoked = true;
+          }
+        }
+        if (report.capability && report.joined?.[0]?.pair?.[0]) {
+          try {
+            pixels.glyphGroupContribution(report.joined[0].pair[0].paintId);
+            report.groupQueryRevoked = false;
+          } catch {
+            report.groupQueryRevoked = true;
           }
         }
         disposePixelRegionBudget(budget);
@@ -421,6 +437,21 @@ for (const covered of [false, true])
       "CAPABILITY RED after authenticated source/native mode2 pairs and independent omission oracle: glyphGroupContribution missing",
     );
     assert.equal(r.assessmentsUnchanged, true);
+    assert.ok(
+      r.nonmemberTextResults.length > 0,
+      "fixture must contain actual text outside mode2 groups",
+    );
+    assert.ok(
+      r.nonmemberTextResults.every(
+        (row) => (row.kind === "text-fill" || row.kind === "text-stroke") && row.value === false,
+      ),
+      "every actual text paint outside authenticated groups must remain unauthorized",
+    );
+    assert.equal(
+      r.groupQueryRevoked,
+      true,
+      "the new query must reject a previously queried member after dispose",
+    );
     assert.deepEqual(
       r.groupResults,
       r.omissions.map((o) => ({
