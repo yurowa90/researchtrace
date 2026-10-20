@@ -2,7 +2,8 @@
 
 - 실제 글자 기여 판정을 계획 단계와 분리한 합성 테스트를 보완했다. 총괄 샌드박스 밖 macOS Chromium 3/3 통과, Astra 독립 소스 검토에서 범위 한정 새 차단 문제 없음이다. 수정 후 Linux 검증은 별도 미완료다.
 - 빈 셀 대각선 공개 가상 PDF 26개를 생성했다. 최소 사례의 실제 native stroke에서 1단계 RGB 변화가 관측 support 밖에 생겨 sparse 이력 검사가 거부했다. 테스트 hook 예외나 marker 기능 부재 RED가 아니다. 투명 isolated raster·partition·native path/state 재현을 구분해 측정하며 검사 완화나 임의 padding을 하지 않는다.
-- CI 39382696669(20e26ba)는 정적·서버·빌드 성공, 브라우저 검사는 실행 중으로 확인했다. 이는 로컬590dd98의 최종 CI가 아니다.
+- 추가 native 관측: 동일 path/state의 투명 배경 support419, 흰 배경 변화424, 검정 배경 변화397이다. 원 path/native clone의 전체 RGBA는 세 배경 모두 동일하고 scratch 폐기를 확인했다. 배경 합성 차이로 좁혀졌으나 clip·partition 전체·임의 배경 보증은 아니다. alpha 증거와 실제 배경 기여를 구분하는 후속 선 테스트가 필요하다.
+- CI 39382696669(20e26ba)는 정적·서버·빌드 성공, 브라우저 shard3 실패·나머지 실행 중으로 확인했다. 이는 로컬590dd98의 최종 CI가 아니다.
 - 실제25건 필드/sourceRef/귀속 대조·공식 Opus 최종 검토·최종 HEAD CI는 미완료다. 병합·배포·운영 자료 변경하지 않는다.
 
 ## P8 단일 테두리 cap 및 CI 분류 (2026-10-20 · 제품15f2b28, 진단af311d1)

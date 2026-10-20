@@ -4,7 +4,9 @@
 
 새 공개 대각선 사례의 최초 실패는 실제 native stroke의 미세 RGB 변화가 isolated support 밖에 발생한 것이다. 순서 오류나 테스트 픽셀 복사 예외로 판정하지 않는다. 다음 작업은 같은 source stroke의 reference/partition과 투명·불투명 배경, 원 path/clone, native state를 구분하는 관측이다. 가상 PDF 생성이나 이 전제 실패를 marker 정책 RED·실자료 필드 성공으로 세지 않는다.
 
-CI 39382696669(20e26ba)의 정적·서버·빌드는 성공했고 브라우저는 실행 중으로 확인했다. 590dd98의 최종 CI는 아니다. 25건 원문 필드 대조·공식 Opus·최종 HEAD CI가 남아 있으며 병합·배포하지 않는다.
+추가 native 관측에서 동일 path/state의 투명 배경 support419, 흰 배경 변화424, 검정 배경 변화397을 확인했다. 문제 픽셀은 투명 배경에서는 alpha0, 흰 배경에서는 RGB254였다. 원 path와 native clone의 전체 RGBA는 세 배경 모두 동일했고 scratch 폐기를 확인했다. 배경 합성 차이로 좁혀졌지만 clip·partition 전체·임의 배경 보증은 아니다. 다음 선 테스트는 alpha 증거와 실제 배경 기여를 구분해야 한다.
+
+CI 39382696669(20e26ba)의 정적·서버·빌드는 성공했고 브라우저 shard3 실패·나머지 실행 중으로 확인했다. 590dd98의 최종 CI는 아니다. 25건 원문 필드 대조·공식 Opus·최종 HEAD CI가 남아 있으며 병합·배포하지 않는다.
 
 ## P8 단일 테두리 cap 및 CI 분류 (2026-10-20 · 제품15f2b28, 진단af311d1)
 
