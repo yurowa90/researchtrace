@@ -2,7 +2,7 @@
 
 - 공개744×1053·그룹19개에서 paint500/634회 모두 기존8M 방문·128MiB peak·512MiB read 한도 안에서 통과했다. 방문 수는 각각6,970,266 / 7,453,872다. 실제 원문 규모의 성공으로 확대하지 않는다.
 - 반복 replay guard와 append의 과거 전체 native 재검사를 줄였다. 현재 capture의 상태 검사, 최종 전체 deep 검사, 연속 native 경계와 마지막 clip/paint/restore 검사는 유지한다. 상한·전체 control 비교·실제 읽기 면적을 완화하지 않았다.
-- 총괄 샌드박스 밖 로컬 Chromium 신규49/49·서버3,227/3,227·타입·대상 lint/format PASS. Astra 비용 범위 최종 후속2/2 새 차단 없음이며 공식 Opus 검토가 아니다. 실제25건 원문 대조·source/font 그룹 결합 및 reader 연결·공식 Opus·최종 HEAD CI는 미완료다. 병합·배포하지 않는다.
+- 총괄 샌드박스 밖 로컬 Chromium 신규49/49·인접32/32(분리 실행)·서버3,227/3,227·타입·대상 lint/format PASS. Astra 비용 범위 최종 후속2/2 새 차단 없음이며 공식 Opus 검토가 아니다. 실제25건 원문 대조·source/font 그룹 결합 및 reader 연결·공식 Opus·최종 HEAD CI는 미완료다. 병합·배포하지 않는다.
 
 ## P8 동일 글자 그룹의 native witness 관측 (2026-10-20 · c6436d8)
 

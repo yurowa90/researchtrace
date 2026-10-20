@@ -262,7 +262,7 @@ fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-patt
 
 공개744×1053·그룹19개·paint500/634회는 동일8M 방문 상한 아래 각각6,970,266 / 7,453,872로 통과했다. 실제 읽기9,401,260 bytes, 논리 peak는15,808,958 / 15,843,262 bytes이며 진단용 독립 oracle 버퍼는 helper 통계에 포함하지 않는다. 폐기 후 retained0·원본 RGBA/상태 보존·외부요청0을 확인했다. 상한을 올리거나 control/read/전체 replay 방문을 생략하지 않았다.
 
-append의 이전 member 전체 native 검사는 finish 첫 deep 검사로 미루지만 현재 member 상태와 전체 pure 활성 검사는 유지한다. 연속 native 호출의 중복 light 검사를 공유하며 clip/paint/restore 마지막 경계는 별도로 검사한다. getter 재진입·setter 뒤 lease 폐기·이전 descriptor 변경 음성 회귀를 포함해 총괄 로컬 Chromium49/49, 서버3,227/3,227·타입·대상 lint/format PASS다. Astra 최종 비용 후속2/2는 새 차단 없음이다. 이는 source/font/reader 권한이나 실제25건 추출 완료를 뜻하지 않는다.
+append의 이전 member 전체 native 검사는 finish 첫 deep 검사로 미루지만 현재 member 상태와 전체 pure 활성 검사는 유지한다. 연속 native 호출의 중복 light 검사를 공유하며 clip/paint/restore 마지막 경계는 별도로 검사한다. getter 재진입·setter 뒤 lease 폐기·이전 descriptor 변경 음성 회귀를 포함해 총괄 로컬 Chromium49/49·인접32/32(분리 실행), 서버3,227/3,227·타입·대상 lint/format PASS다. Astra 최종 비용 후속2/2는 새 차단 없음이다. 이는 source/font/reader 권한이나 실제25건 추출 완료를 뜻하지 않는다.
 
 ## Native witness helper 구현 체크포인트 (c6436d8)
 
