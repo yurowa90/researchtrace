@@ -50,6 +50,7 @@ type Owner = {
     setLineDash: CanvasRenderingContext2D["setLineDash"];
     clip: CanvasRenderingContext2D["clip"];
     stroke: CanvasRenderingContext2D["stroke"];
+    save: CanvasRenderingContext2D["save"];
   };
   imageSize(source: unknown): [number, number];
 };
@@ -131,6 +132,7 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
           setLineDash: Context.prototype.setLineDash,
           clip: Context.prototype.clip,
           stroke: Context.prototype.stroke,
+          save: Context.prototype.save,
         }),
       }),
     );
@@ -1591,6 +1593,11 @@ export function beginActualBackdropObservation(input: {
     try {
       Reflect.apply(owner.putFrame, target, [before!, 0, 0]);
       const state = capture!.state;
+      // Native active-save spacing differs from the default state. Reproduce
+      // it only when the source snapshot records that exact empty-string state.
+      // Releasing the scratch dimensions discards this private stack.
+      if (state.properties.letterSpacing === "" || state.properties.wordSpacing === "")
+        Reflect.apply(owner.backdrop.save, target, []);
       if (applyClip)
         for (const clip of state.clips) {
           Reflect.apply(owner.backdrop.setTransform, target, clip.matrix);
@@ -1599,7 +1606,20 @@ export function beginActualBackdropObservation(input: {
       for (const [key, value] of Object.entries(state.properties)) {
         const descriptor = owner.backdrop.properties.get(key)!;
         Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);
-        const actual = Reflect.apply(descriptor.get!, target, []);
+        let actual = Reflect.apply(descriptor.get!, target, []);
+        if (
+          (key === "letterSpacing" || key === "wordSpacing") &&
+          value === "0px" &&
+          actual === ""
+        ) {
+          // The native active-save cache can skip an equal default setter.
+          // Reproduce the observed transition on this scratch only, checking
+          // both the intermediate native value and the exact captured result.
+          Reflect.apply(descriptor.set!, target, ["1px"]);
+          if (Reflect.apply(descriptor.get!, target, []) !== "1px") fail();
+          Reflect.apply(descriptor.set!, target, [value]);
+          actual = Reflect.apply(descriptor.get!, target, []);
+        }
         if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();
       }
       Reflect.apply(owner.backdrop.setLineDash, target, [state.dash]);
