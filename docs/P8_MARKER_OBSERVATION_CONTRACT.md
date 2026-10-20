@@ -210,6 +210,18 @@ bridge의 pass0과 pass1은 서로 다른 context/capture이므로 오래된 tok
 
 813fb0b는 연결부의 **미완료 작업 보존 커밋**이다. 현재 pass token으로 재획득한 alpha 대조·실제 배경 관측·tile 밖 변화 전달·sparse pool 이전 예약을 추가했으며 담당 타입/lint/format 검사는 통과했다. 총괄 native 재실행은 통과하지 못했다. c085b7e의 원래 거부 조건을 보존한 진단에서 geometry-stroke 재현 중 `letterSpacing`의 캡처 값 `""`와 scratch setter 이후 값 `"0px"`의 불일치를 확인했다. 이를 임의로 정규화하거나 검사를 없애지 않았으며 native 상태/설정 순서의 원인을 추가 조사한다. 기존 sparse 실패가 해결됐거나 전체 프레임 일치가 성립했다고 기록하지 않는다. 로그는 Git 제외 `work/p8-review/bridge-state-diagnostic-chief-20261020.log`다.
 
+## native 상태 재현 보완 (2026-10-20 · 3842b48 / 04fc929)
+
+총괄 순수 native 관측에서 초기 spacing `0px`가 save 직후 `""`로 바뀌고 restore 뒤 `0px`로 돌아오는 것을 확인했다. 처음 작성한 restore 후 빈 문자열 전제는 실패했으므로 제품 RED로 세지 않았다. d85855d는 active-save 전제·독립 stroke 전체 RGBA 동등성·owned actual/mirror 상태를 통과한 뒤 helper begin에서 genuine RED였다.
+
+첫 무조건 scratch-save 시도는 기존25개 중15개를 실패시켜 채택하지 않았다. source가 빈 spacing 상태일 때만 scratch save를 적용한 후 기존25개와 새9개가 통과했다. Astra 후속1/2가 제안한 두 혼합 상태는50d5181에서 native getter·전체 RGBA 전제 후 정상9PASS·혼합2RED로 확인했다. 3842b48은 spacing 원값이 `0px`인데 scratch getter가 `""`인 경우만 private scratch의 `1px → 원값` 전이를 실행하고 중간·최종 native getter를 모두 정확히 검사한다. 실제 context/capture 값·모든 exact 비교·전체 RGBA 검사는 유지하며 문자열 정규화나 속성 생략을 하지 않는다.
+
+총괄 샌드박스 밖 macOS 로컬 Chromium에서 기존25개·새11개 **36/36 PASS**, bridge 전용1개도 두 pass 전체 RGBA가 별도 문서 native baseline과 일치했다. 전체 서버 **3,211/3,211 PASS**, 타입·대상 lint/format 통과다. Astra 이 새 integration state 범위 최종 후속2/2는 새 차단 없음이며 공식 Opus 검토가 아니다.
+
+04fc929는 테스트 source DTO의 JSON key 순서를 identity로 오인하던 전제를 고쳤다. 필드5개와 중복·누락을 엄밀 비교한다. 대표 cell-down은 native/source/fullRGBA 전제 후 `pixels.inspectMarker` 부재에서 genuine RED로 진전했다. 나머지 marker 사례 전체의 전제·API/reader 구현·25건 필드 대조는 별도이며 완료하지 않았다. 근거는 Git 제외 `backdrop-state-bridge-final-chief-20261020.log`(36PASS·진단 anchor 변화2FAIL), anchor 수정 후 `bridge-marker-state-final-chief-20261020.log`(bridge1PASS·marker API 부재1RED), `backdrop-state-final-node-20261020.log`다. 병합·배포하지 않는다.
+
 ```sh
 fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='native backdrop observation: normal$' tests/browser/native-backdrop-observation-pretests.test.mjs
 ```
+
+전체 marker 선 테스트 후속 실행은16개 중1PASS·15FAIL이다.13개는 native/source/fullRGBA 전제 후 inspectMarker 부재 RED, clip-marker/mixed-path2개는 관측 전제 실패다. 근거는 Git 제외 `work/p8-review/marker-prerequisites-after-state-chief-20261020.log`이며 이 두 전제 실패를 정책/권한 RED로 합산하지 않는다.

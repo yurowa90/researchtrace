@@ -1,3 +1,10 @@
+## P8 실제 배경 연결 재현 통과 (2026-10-20 · 3842b48 / 04fc929)
+
+- 총괄 macOS 로컬 native에서 배경 관측 기존25개+active-save/혼합상태·거부11개=36/36 PASS, 공개 PDF의 두 pass 전체 RGBA와 별도 native baseline 일치1PASS를 확인했다. 실제 context 값이나 exact 검사를 완화하지 않고 private scratch의 native 상태 전이를 재현했다. 전체 서버3,211/3,211·타입·대상 lint/format PASS다.
+- Astra 새 integration state 범위 최종 후속2/2는 새 차단 없음이다. 공식 Opus 검토를 대체하지 않는다.
+- marker 전체 실행16개는1PASS·15FAIL:13개는 native/source/fullRGBA 전제 후 inspectMarker 부재 genuine RED, clip-marker/mixed-path2개는 관측 전제 거부다. 실패를 모두 같은 API RED로 세지 않는다. 다음은 marker 관측과 reader private registry의 정확한 hazard 해제 연결이며 실제25건 필드 대조·최종 CI·공식 Opus는 미완료다.
+- 원격bcb9d8b CI39386901383은 서버 성공·브라우저547개 중495PASS/52FAIL이다. 위 로컬 수정본의 CI가 아니다. 병합·배포·운영 자료 변경하지 않는다. [상세 근거](P8_MARKER_OBSERVATION_CONTRACT.md).
+
 ## P8 실제 배경 연결 점검 (2026-10-20 · 제품813fb0b)
 
 - 총괄 macOS 로컬 native 실행에서 별도 문서 baseline·원본 해시·source·외부 요청0 전제를 먼저 확인한 뒤 bridge 통합 실패를 재현해1e7a795에 선 테스트를 커밋했다. 실제 선이 바꾼 alpha 밖 픽셀을 별도 경로로 연결하는813fb0b는 미완료 보존본이다. 후속 실행은 `letterSpacing` native 상태 재현 불일치에서 거부되며 이를 임의 정규화하거나 검사 완화로 처리하지 않았다.
