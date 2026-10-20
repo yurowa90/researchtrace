@@ -41,6 +41,7 @@ const negative = [
   "cell-neighbor-intrusion",
   "cell-white-invisible",
 ];
+const observationRejects = ["clip-marker", "mixed-path"];
 function replaceOnce(source, anchor, replacement) {
   assert.equal(source.split(anchor).length, 2, `OBSERVATION ANCHOR CHANGED: ${anchor}`);
   return source.replace(anchor, replacement);
@@ -115,7 +116,51 @@ const observer = {
   enforce: "pre",
   transform(source, id) {
     const file = id.split("?")[0];
+    if (file === resolve(root, "lib/trace/record-extract/text-composition-plan.ts")) {
+      for (const [a, b] of [
+        ["clipped", "support"],
+        ["opaqueOverwritePixels", "clipped"],
+        ["fullyClearedPixels", "clipped"],
+      ]) {
+        const call = `    subset(p.${a}, p.${b});`;
+        source = replaceOnce(
+          source,
+          call,
+          `    globalThis.__MARKER_LAYER_SUBSET__?.("before",{channel:"${a}/${b}",source:p.source});\n${call}`,
+        );
+      }
+      source = replaceOnce(
+        source,
+        "      if (b[j] !== p) reject();",
+        `      if (b[j] !== p) {
+        globalThis.__MARKER_LAYER_SUBSET__?.("failure",{pixel:p,member:b[j]===p,compared:b[j]??null});
+        reject();
+      }`,
+      );
+      return { code: source, map: null };
+    }
     if (file === resolve(root, "lib/trace/record-extract/observed-read.ts")) {
+      source = replaceOnce(
+        source,
+        `        registry.set(finalPages[i], {
+          ...registrations[i],
+          session,
+          generation: session.generation,
+          document,
+        });`,
+        `        registry.set(finalPages[i], {
+          ...registrations[i],
+          session,
+          generation: session.generation,
+          document,
+        });
+        globalThis.__MARKER_LAYER_READER_EVENT__?.("registered");`,
+      );
+      source = replaceOnce(
+        source,
+        "      result = parseRecord(finalPages, selected);",
+        '      globalThis.__MARKER_LAYER_READER_EVENT__?.("parse");\n      result = parseRecord(finalPages, selected);',
+      );
       return {
         code: replaceOnce(
           source,
@@ -310,6 +355,11 @@ const observer = {
       if (diagnosticModule === "glyph-ink-observer.ts") {
         source = replaceOnce(
           source,
+          "          task = input.render({ canvas, context, operationsFilter });",
+          '          globalThis.__MARKER_LAYER_READER_EVENT__?.("render",canvas);\n          task = input.render({ canvas, context, operationsFilter });',
+        );
+        source = replaceOnce(
+          source,
           "                  canvas[dimension] = 0;",
           '                  globalThis.__MARKER_GROUP_EVENT__?.("canvas-release",context,undefined,{dimension});\n                  canvas[dimension] = 0;',
         );
@@ -321,6 +371,7 @@ const observer = {
         source,
         "          result = Reflect.apply(original, this, args);\n        } catch (error) {\n          input.fail();",
         `          result = Reflect.apply(original, this, args);
+          if(event) globalThis.__MARKER_LAYER_NATIVE__?.("complete",event);
         } catch (error) {
           globalThis.__MARKER_DIAGNOSTIC__?.("geometry:original-native-catch",error);
           input.fail();`,
@@ -362,6 +413,7 @@ const observer = {
                 nativeTransform:[t.a,t.b,t.c,t.d,t.e,t.f]}
             });
           }
+          globalThis.__MARKER_LAYER_NATIVE__?.("before",event);
           globalThis.__MARKER_DIAGONAL_RASTER__?.(event);
           globalThis.__MARKER_PUBLIC_DIAGONAL__ = event.method==="stroke" &&
             event.geometry?.segments.some(s=>s.x0!==s.x1 && s.y0!==s.y1) ? {...event.source} : null;
@@ -374,6 +426,11 @@ ${anchor}
       };
     }
     if (file === resolve(root, "lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
+      source = replaceOnce(
+        source,
+        "                afterStateNative(event) {",
+        "                afterStateNative(event) {\n                  globalThis.__MARKER_LAYER_CLIP__?.(event);",
+      );
       source = replaceOnce(
         source,
         "                afterNative(event) {\n                  if (pass === 1) probeAfter(event, paintAt);",
@@ -662,6 +719,14 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
         globalThis.__MARKER_NATIVE__ = native;
         globalThis.__MARKER_PACKETS__ = packets;
         const report = { kind, context };
+        const layeredReject = ["clip-marker", "mixed-path"].includes(kind);
+        if (layeredReject)
+          report.observationRejection = {
+            bridgeReturned: false,
+            inspectionCalled: false,
+            targetCalls: [],
+            clips: [],
+          };
         const groupTrace = { events: [], native: [], overflow: false };
         const groupContexts = new WeakMap(),
           groupKeys = new WeakMap();
@@ -982,6 +1047,91 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
                 op === pdfjs.OPS.constructPath && source.argsArray[i][0] === pdfjs.OPS.stroke,
             ).length,
           };
+          if (layeredReject) {
+            const evidence = report.observationRejection;
+            evidence.subsetFailures = [];
+            let subsetCheck;
+            globalThis.__MARKER_LAYER_SUBSET__ = (stage, detail) => {
+              if (stage === "before")
+                subsetCheck = { channel: detail.channel, source: { ...detail.source } };
+              else if (evidence.subsetFailures.length < 1)
+                evidence.subsetFailures.push({
+                  ...subsetCheck,
+                  pixel: detail.pixel,
+                  member: detail.member,
+                  compared: detail.compared,
+                });
+            };
+            globalThis.__MARKER_LAYER_CLIP__ = (event) => {
+              if (event.kind !== "clip") return;
+              if (evidence.clips.length >= 16) {
+                evidence.overflow = true;
+                return;
+              }
+              const order = event.operatorOrder,
+                path = source.argsArray[order];
+              const previous = source.fnArray[order - 1];
+              evidence.clips.push({
+                pass: canvases.length,
+                order,
+                sourceOp: source.fnArray[order],
+                sourceConsume:
+                  source.fnArray[order] === pdfjs.OPS.constructPath &&
+                  path[0] === pdfjs.OPS.endPath,
+                sourceRule:
+                  previous === pdfjs.OPS.eoClip
+                    ? "evenodd"
+                    : previous === pdfjs.OPS.clip
+                      ? "nonzero"
+                      : null,
+                commands: Array.from(path[1][0]),
+                bounds: Array.from(path[2]),
+                argCount: event.args.length,
+                nativePath: event.args[0] instanceof nativePath,
+                nativeRule: event.args[1],
+              });
+            };
+            globalThis.__MARKER_LAYER_NATIVE__ = (stage, event) => {
+              if (
+                event.method !== "stroke" ||
+                !event.geometry?.segments.some((v) => v.x0 !== v.x1 && v.y0 !== v.y1)
+              )
+                return;
+              if (evidence.targetCalls.length >= 8) {
+                evidence.overflow = true;
+                return;
+              }
+              const c = event.context,
+                m = c.getTransform(),
+                order = event.source.operatorOrder;
+              evidence.targetCalls.push({
+                stage,
+                pass: canvases.length,
+                source: { ...event.source },
+                geometry: event.geometry,
+                argCount: event.args.length,
+                nativePath: event.args[0] instanceof nativePath,
+                sourceStroke:
+                  source.fnArray[order] === pdfjs.OPS.constructPath &&
+                  source.argsArray[order][0] === pdfjs.OPS.stroke,
+                commands: [...source.argsArray[order][1][0]],
+                bounds: [...source.argsArray[order][2]],
+                actual: {
+                  strokeStyle: c.strokeStyle,
+                  nativeLineWidth: c.lineWidth,
+                  lineCap: c.lineCap,
+                  lineJoin: c.lineJoin,
+                  miterLimit: c.miterLimit,
+                  dash: c.getLineDash(),
+                  dashOffset: c.lineDashOffset,
+                  nativeTransform: [m.a, m.b, m.c, m.d, m.e, m.f],
+                },
+              });
+            };
+            evidence.sourceClipOps = source.fnArray.flatMap((op, order) =>
+              op === pdfjs.OPS.clip || op === pdfjs.OPS.eoClip ? [order] : [],
+            );
+          }
           const refs = new Set();
           source.fnArray.forEach((op, i) => {
             if (op === pdfjs.OPS.setFont) refs.add(source.argsArray[i][0]);
@@ -1047,6 +1197,11 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
                   replay.getRecordedBBoxes(),
                   { sourceRules: true },
                 );
+                if (layeredReject)
+                  report.observationRejection.hazards = structure.hazards.map((h) => ({
+                    ...h,
+                    bbox: [...h.bbox],
+                  }));
                 return structure.textPaints ?? [];
               } catch (error) {
                 globalThis.__MARKER_DIAGNOSTIC__("getTextPaints:callback", error);
@@ -1054,6 +1209,7 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
               }
             },
           });
+          if (layeredReject) report.observationRejection.bridgeReturned = true;
           report.fullRGBA =
             frames.length === 2 &&
             frames.every(
@@ -1208,6 +1364,7 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
             try {
               // Invoke live getters now, before bridge disposal. This plain copy
               // is report data only; the independent reader obtains its own proof.
+              if (layeredReject) report.observationRejection.inspectionCalled = true;
               report.inspection = structuredClone(pixels.inspectMarker(marker.paintId, boxes));
             } catch (error) {
               report.inspectionError = error.message;
@@ -1218,6 +1375,14 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
           report.prerequisiteError = error.message;
           report.failurePhase = phase;
         } finally {
+          if (layeredReject) {
+            report.observationRejection.completedFrames = frames.length;
+            report.observationRejection.firstFrameEqualsBaseline =
+              !!baselineRGBA &&
+              !!frames[0] &&
+              frames[0].length === baselineRGBA.length &&
+              frames[0].every((v, i) => v === baselineRGBA[i]);
+          }
           report.groupTrace = groupTrace;
           report.diagnostics = diagnostics;
           report.stateDiagnostics = stateDiagnostics;
@@ -1229,6 +1394,9 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
           report.released = canvases.every((c) => c.width === 0 && c.height === 0);
           await loading.destroy();
           await baselineLoading.destroy();
+          delete globalThis.__MARKER_LAYER_SUBSET__;
+          delete globalThis.__MARKER_LAYER_NATIVE__;
+          delete globalThis.__MARKER_LAYER_CLIP__;
           delete globalThis.__MARKER_GROUP_EVENT__;
           delete globalThis.__MARKER_NATIVE__;
           delete globalThis.__MARKER_PACKETS__;
@@ -1242,18 +1410,31 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
         // A verified bridge inspection is NOT reader authority. Exercise the real
         // reader/registry/parser, without replacing or clearing any hazard.
         if (
-          !report.prerequisiteError &&
-          (registryOnly ||
-            (accept && report.inspection?.status === "verified") ||
-            kind === "cell-white-invisible" ||
-            (kind === "cell-neighbor-intrusion" &&
-              ["refuse", "unknown"].includes(report.inspection?.status)))
+          layeredReject ||
+          (!report.prerequisiteError &&
+            (registryOnly ||
+              (accept && report.inspection?.status === "verified") ||
+              kind === "cell-white-invisible" ||
+              (kind === "cell-neighbor-intrusion" &&
+                ["refuse", "unknown"].includes(report.inspection?.status))))
         ) {
           const { createObservedRecordReader } =
             await import("/lib/trace/record-extract/observed-read.ts");
           const reader = createObservedRecordReader(document, pdfjs),
             readerLoading = load();
           const disposalProbes = [];
+          const readerCanvases = new Set();
+          if (layeredReject) {
+            report.layerReader = { registrations: 0, parseCalls: 0, renderCalls: 0 };
+            globalThis.__MARKER_LAYER_READER_EVENT__ = (stage, canvas) => {
+              if (stage === "registered") report.layerReader.registrations++;
+              if (stage === "parse") report.layerReader.parseCalls++;
+              if (stage === "render") {
+                report.layerReader.renderCalls++;
+                readerCanvases.add(canvas);
+              }
+            };
+          }
           if (registryOnly) {
             report.registryProbe = { pages: 0, hazards: [] };
             globalThis.__MARKER_REGISTERED_PAGE__ = (page, ink) => {
@@ -1307,6 +1488,13 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
             report.readerError = error.message;
           } finally {
             await reader.destroy();
+            if (layeredReject) {
+              report.layerReader.canvasCount = readerCanvases.size;
+              report.layerReader.released = [...readerCanvases].every(
+                (c) => c.width === 0 && c.height === 0,
+              );
+            }
+            delete globalThis.__MARKER_LAYER_READER_EVENT__;
             for (const probe of disposalProbes) probe();
             delete globalThis.__MARKER_REGISTERED_PAGE__;
             await readerLoading.destroy();
@@ -1547,7 +1735,9 @@ function prerequisites(value, kind, accept) {
   }
 }
 
-for (const kind of [...positive, ...negative]) {
+for (const kind of [...positive, ...negative].filter(
+  (kind) => !observationRejects.includes(kind),
+)) {
   const accept = positive.includes(kind);
   test(`P8 actual marker ${accept ? "accept" : "reject"}: ${kind}`, async () => {
     if (kind === "cell-white-invisible") {
@@ -1572,6 +1762,18 @@ for (const kind of [...positive, ...negative]) {
       );
     prerequisites(value, kind, accept);
     console.log(`MARKER_NATIVE_PREREQUISITES_VERIFIED=${kind}`);
+    for (const d of value.diagnostics ?? [])
+      if (d.stage === "marker:native-outside-cell")
+        console.log("PUBLIC_MARKER_NATIVE_OUTSIDE=" + JSON.stringify({ kind, ...d.detail }));
+    console.log(
+      "PUBLIC_MARKER_INSPECTION=" +
+        JSON.stringify({
+          kind,
+          status: value.inspection?.status,
+          reason: value.inspection?.reason,
+          error: value.inspectionError,
+        }),
+    );
     assert.equal(
       value.hasCapability,
       true,
@@ -1750,3 +1952,213 @@ test("P8 reader binds only original registered marker hazards and revokes on dis
   // This does not establish that all three parser hazard branches were exercised.
   acceptedReader(value);
 });
+
+for (const kind of observationRejects) {
+  test(`P8 observation safely rejects ${kind} before marker authority`, async () => {
+    const control = await runPublic("cell-down", true);
+    prerequisites(control, "cell-down", true);
+    assert.equal(
+      control.inspection?.status,
+      "verified",
+      "normal observed reader control must pass first",
+    );
+    acceptedReader(control);
+    const value = await runPublic(kind, false);
+    console.log(
+      "PUBLIC_MARKER_LAYER_REJECTION=" +
+        JSON.stringify({
+          kind,
+          evidence: value.observationRejection,
+          diagnostics: value.diagnostics,
+          reader: value.layerReader,
+          readerError: value.readerError,
+        }),
+    );
+    assert.equal(value.baseline.independentDocument, true);
+    assert.equal(value.baseline.beforeObservation, true);
+    assert.equal(value.baseline.finiteRGBA, true);
+    assert.equal(value.baseline.hasInk, true);
+    assert.equal(value.baseline.bytes, value.baseline.width * value.baseline.height * 4);
+    assert.equal(value.baselineReleased, true);
+    assert.ok(value.sourcePremise.operatorCount > 0);
+    assert.equal(value.sourcePremise.operatorCount, value.sourcePremise.argumentCount);
+    assert.equal(value.observationStarted, true);
+    const e = value.observationRejection;
+    assert.notEqual(e.overflow, true);
+    assert.equal(e.completedFrames, 1);
+    assert.equal(e.firstFrameEqualsBaseline, true);
+    assert.equal(e.bridgeReturned, false);
+    assert.equal(e.inspectionCalled, false);
+    assert.equal(value.inspection, undefined);
+    assert.equal(value.finalFrameVerified, undefined);
+    assert.equal(value.released, true);
+    const completed = e.targetCalls.filter((c) => c.stage === "complete");
+    const expectedPasses = kind === "clip-marker" ? [1] : [1, 2];
+    assert.deepEqual(
+      completed.map((c) => c.pass),
+      expectedPasses,
+      "actual native original returned, not merely a before-hook entry",
+    );
+    assert.equal(e.targetCalls.length, expectedPasses.length * 2);
+    for (const call of completed) {
+      const before = e.targetCalls.filter((c) => c.stage === "before" && c.pass === call.pass);
+      assert.equal(before.length, 1);
+      assert.deepEqual(before[0].source, call.source);
+      assert.deepEqual(before[0].geometry, call.geometry);
+      assert.deepEqual(before[0].actual, call.actual);
+      assert.equal(call.source.kind, "geometry-stroke");
+      assert.equal(call.source.callOrdinal, 0);
+      assert.equal(call.sourceStroke, true);
+      assert.equal(call.nativePath, true);
+      assert.equal(call.argCount, 1);
+      const count = kind === "clip-marker" ? 1 : 2;
+      assert.equal(call.geometry.segments.length, count);
+      assert.equal(call.commands.length, count * 6);
+      const xs = call.commands.filter((_, i) => i % 3 === 1);
+      const ys = call.commands.filter((_, i) => i % 3 === 2);
+      assert.deepEqual(call.bounds, [
+        Math.min(...xs),
+        Math.min(...ys),
+        Math.max(...xs),
+        Math.max(...ys),
+      ]);
+      for (let j = 0; j < count; j++) {
+        const offset = j * 6,
+          segment = call.geometry.segments[j],
+          m = call.geometry.pen.sourceTransform;
+        assert.equal(call.commands[offset], 0);
+        assert.equal(call.commands[offset + 3], 1);
+        const x = call.commands[offset + 1],
+          y = call.commands[offset + 2],
+          x1 = call.commands[offset + 4],
+          y1 = call.commands[offset + 5];
+        assert.deepEqual(
+          [segment.x0, segment.y0, segment.x1, segment.y1],
+          [
+            (m[0] * x + m[2] * y + m[4]) / value.baseline.width,
+            (m[1] * x + m[3] * y + m[5]) / value.baseline.height,
+            (m[0] * x1 + m[2] * y1 + m[4]) / value.baseline.width,
+            (m[1] * x1 + m[3] * y1 + m[5]) / value.baseline.height,
+          ],
+        );
+      }
+      assert.notEqual(call.geometry.segments[0].x0, call.geometry.segments[0].x1);
+      assert.notEqual(call.geometry.segments[0].y0, call.geometry.segments[0].y1);
+      for (const key of [
+        "nativeLineWidth",
+        "lineCap",
+        "lineJoin",
+        "miterLimit",
+        "dash",
+        "dashOffset",
+        "nativeTransform",
+      ])
+        assert.deepEqual(call.actual[key], call.geometry.pen[key]);
+      assert.equal(call.actual.strokeStyle, "#121212");
+      assert.equal(call.geometry.pen.sourceLineWidth, 0.525);
+      assert.equal(call.geometry.pen.minimumDeviceStroke, true);
+      assert.ok(
+        e.hazards.some(
+          (h) => h.reason === "diagonal_stroke" && h.order === call.source.operatorOrder,
+        ),
+      );
+    }
+    assert.equal(value.prerequisiteError, "PDF_TWO_PASS_PIXELS_NOT_VERIFIED");
+    const first = value.diagnostics[0];
+    if (kind === "clip-marker") {
+      const clips = e.clips.filter(
+        (c) => c.pass === 1 && c.order < completed[0].source.operatorOrder,
+      );
+      assert.equal(clips.length, 1, "actual completed clip consuming the source rectangle");
+      const clip = clips[0];
+      assert.equal(
+        clip.sourceConsume,
+        true,
+        "constructPath(endPath) consumes the pending source clip",
+      );
+      assert.ok(
+        e.sourceClipOps.includes(clip.order - 1),
+        "preceding clip/eoClip source operator is joined exactly",
+      );
+      assert.ok(["evenodd", "nonzero"].includes(clip.sourceRule));
+      assert.equal(clip.nativeRule, clip.sourceRule);
+      assert.equal(clip.nativePath, true);
+      assert.equal(clip.argCount, 2);
+      assert.equal(clip.commands.length, 13);
+      assert.deepEqual(
+        [0, 3, 6, 9, 12].map((i) => clip.commands[i]),
+        [0, 1, 1, 1, 4],
+      );
+      const xs = [1, 4, 7, 10].map((i) => clip.commands[i]);
+      const ys = [2, 5, 8, 11].map((i) => clip.commands[i]);
+      assert.deepEqual(clip.bounds, [
+        Math.min(...xs),
+        Math.min(...ys),
+        Math.max(...xs),
+        Math.max(...ys),
+      ]);
+      assert.ok(clip.bounds[0] < clip.bounds[2] && clip.bounds[1] < clip.bounds[3]);
+      assert.equal(value.failurePhase, "getTextPaints");
+      assert.equal(first.stage, "bridge:outer-catch");
+      assert.equal(first.message, "PDF_TEXT_COMPOSITION_NOT_VERIFIED");
+      assert.match(first.stack, /text-composition-plan/);
+      assert.equal(first.completedFrames, 1);
+      assert.equal(first.packets, 0);
+      assert.equal(
+        e.subsetFailures.length,
+        1,
+        "first actual subset predicate must identify the rejection",
+      );
+      const failure = e.subsetFailures[0];
+      assert.ok(
+        ["clipped/support", "opaqueOverwritePixels/clipped", "fullyClearedPixels/clipped"].includes(
+          failure.channel,
+        ),
+      );
+      assert.equal(
+        failure.source.operatorOrder,
+        completed[0].source.operatorOrder,
+        "a different paint's failure is not evidence for this clipped marker",
+      );
+      assert.equal(failure.source.callOrdinal, completed[0].source.callOrdinal);
+      assert.equal(failure.source.kind, completed[0].source.kind);
+      assert.ok(Number.isSafeInteger(failure.source.paintId));
+      assert.equal(failure.member, false);
+      assert.notEqual(failure.compared, failure.pixel);
+      assert.ok(
+        Number.isSafeInteger(failure.pixel) &&
+          failure.pixel >= 0 &&
+          failure.pixel < value.baseline.width * value.baseline.height,
+      );
+      // The channel is measured at the original predicate, not guessed from the
+      // outer exception. Chief native execution must confirm this source join.
+    } else {
+      assert.equal(value.failurePhase, "render:2");
+      assert.equal(first.stage, "sparse:changed-outside-clipped");
+      assert.equal(first.message, "PUBLIC_SPARSE_PREDICATE");
+      assert.equal(first.lastSource.operatorOrder, completed[1].source.operatorOrder);
+      assert.equal(first.detail.inSupport, false);
+      assert.notEqual(first.detail.before, first.detail.after);
+      assert.ok(
+        first.detail.pixel >= 0 &&
+          first.detail.pixel < value.baseline.width * value.baseline.height,
+      );
+      const second = value.diagnostics[1];
+      assert.equal(second.stage, "sparse-pixel-provenance.ts:reject");
+      assert.equal(second.message, "PDF_PIXEL_PROVENANCE_NOT_VERIFIED");
+      const segment = completed[0].geometry.segments[1];
+      assert.equal(segment.x0 === segment.x1 || segment.y0 === segment.y1, true);
+    }
+    assert.equal(value.readerError, "PDF_OBSERVED_READ_NOT_VERIFIED");
+    assert.equal(
+      value.reader,
+      undefined,
+      "no reader result/fields were issued; do not fabricate empty arrays",
+    );
+    assert.equal(value.layerReader.registrations, 0);
+    assert.equal(value.layerReader.parseCalls, 0);
+    assert.ok(value.layerReader.renderCalls > 0);
+    assert.ok(value.layerReader.canvasCount > 0);
+    assert.equal(value.layerReader.released, true);
+  });
+}
