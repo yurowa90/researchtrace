@@ -1,3 +1,11 @@
+## P8 대각선 관측 선행 검증 (2026-10-20 · 테스트590dd98)
+
+계획 단계와 실제 RGBA 기여 판정을 분리한 테스트는 총괄 샌드박스 밖 macOS Chromium 3/3과 Astra 범위 한정 독립 소스 검토를 통과했다. 제품 허용 기준은 변경하지 않았다. Linux 수정 후 성공은 아직 확인하지 않았다.
+
+새 공개 대각선 사례의 최초 실패는 실제 native stroke의 미세 RGB 변화가 isolated support 밖에 발생한 것이다. 순서 오류나 테스트 픽셀 복사 예외로 판정하지 않는다. 다음 작업은 같은 source stroke의 reference/partition과 투명·불투명 배경, 원 path/clone, native state를 구분하는 관측이다. 가상 PDF 생성이나 이 전제 실패를 marker 정책 RED·실자료 필드 성공으로 세지 않는다.
+
+CI 39382696669(20e26ba)의 정적·서버·빌드는 성공했고 브라우저는 실행 중으로 확인했다. 590dd98의 최종 CI는 아니다. 25건 원문 필드 대조·공식 Opus·최종 HEAD CI가 남아 있으며 병합·배포하지 않는다.
+
 ## P8 단일 테두리 cap 및 CI 분류 (2026-10-20 · 제품15f2b28, 진단af311d1)
 
 - Astra 독립 cap 선회귀9222150은 native/source/fullRGBA·실제 interior 전제를 통과한 정상 round/square2RED와 거부13PASS였다. 단일 선분 cap에만 butt/round/square를 명시하고 닫힌 사각형은butt만 유지했다. 전역 text-support 비접촉·원문/native·CTM·최소 폭·clip·가림 조건은 유지한다.
