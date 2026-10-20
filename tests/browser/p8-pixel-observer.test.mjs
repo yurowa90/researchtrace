@@ -1,5 +1,5 @@
-// Public synthetic canvas fixtures only. 39 assertions use current native/source
-// adapters; 19 removed-contract assertions remain genuine isolated legacy failures.
+// Public synthetic fixtures only. 39 native/source assertions and 5 current
+// pixel-region budget assertions are migrated; 14 removed-contract assertions remain.
 import { test as nodeTest, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -59,6 +59,9 @@ const migrated = new Set([
   "P8 source rect owner refuses implicit current-path clip, native kept",
   "P8 readBytes exhaustion fails with limit, native kept",
   "P8 owned capture/support/budget disposal releases resources",
+  ...["raise", "negative", "fraction", "unknown", "nonObject"].map(
+    (name) => `P8 pixel region budget invalid limits ${name} refused`,
+  ),
 ]);
 function test(name, assertion) {
   nodeTest(name, async () => {
@@ -88,6 +91,45 @@ function test(name, assertion) {
       await page.close();
     }
   });
+}
+
+async function currentRegionBudgetScenes() {
+  const B = await import("/lib/trace/record-extract/pixel-region-index.ts");
+  const results = {};
+  // These are this API's actual limit fields, not aliases for the removed
+  // observer's paints/ROI/deadline/checkpoint options.
+  for (const [name, limits] of [
+    ["raise", { peakBytes: 128 * 2 ** 20 + 1 }],
+    ["negative", { retainedBytes: -1 }],
+    ["fraction", { visits: 1.5 }],
+    ["unknown", { extra: 1 }],
+    ["nonObject", 7],
+  ]) {
+    // A real successful create/stats/dispose precedes every invalid input.
+    const control = B.createPixelRegionBudget({
+      retainedBytes: 64,
+      peakBytes: 128,
+      queries: 2,
+      visits: 3,
+    });
+    let before, after;
+    try {
+      before = B.getPixelRegionStats(control);
+    } finally {
+      B.disposePixelRegionBudget(control);
+    }
+    after = B.getPixelRegionStats(control);
+    let token, error;
+    try {
+      token = B.createPixelRegionBudget(limits);
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : String(caught);
+    } finally {
+      if (token) B.disposePixelRegionBudget(token);
+    }
+    results[name] = { before, after, created: token !== undefined, error };
+  }
+  return results;
 }
 
 async function finiteSupportMatrix() {
@@ -2137,6 +2179,7 @@ before(async () => {
   };
   r.sourceOwner = await page.evaluate(actualSourceOwnerScenes);
   Object.assign(r, await page.evaluate(currentClipAndDisposalScenes));
+  r.regionBudgetLimits = await page.evaluate(currentRegionBudgetScenes);
   await page.close();
   await writeFile(resolve(root, "work/p8-review/pixel-observer-pretest.json"), JSON.stringify(r));
 });
@@ -2317,7 +2360,20 @@ for (const name of ["paints", "readBytes", "roiPixels", "deadline", "checkpoints
     nativeKept(r["limit_" + name]);
   });
 for (const name of ["raise", "negative", "fraction", "unknown", "nonObject"])
-  test(`P8 invalid limits ${name} refused`, () => assert.equal(r["badLimits_" + name], ERROR));
+  test(`P8 pixel region budget invalid limits ${name} refused`, () => {
+    const result = r.regionBudgetLimits[name];
+    const emptyStats = {
+      retainedBytes: 0,
+      peakBytes: 0,
+      queries: 0,
+      visits: 0,
+      accounting: "observer-working-buffers",
+    };
+    assert.deepEqual(result.before, emptyStats, "successful budget control before disposal");
+    assert.deepEqual(result.after, emptyStats, "budget cost inspection after disposal");
+    assert.equal(result.created, false);
+    assert.equal(result.error, "PDF_PIXEL_REGION_NOT_VERIFIED");
+  });
 test("P8 refuses translucentBase, native kept", () => {
   refused(r.translucentBase);
   assert.equal(r.translucentBase.own, 0);
