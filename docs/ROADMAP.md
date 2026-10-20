@@ -1,3 +1,12 @@
+## P8 mode2 bridge 첫 연결의 남은 차단 (2026-10-20 · WIP23e1877)
+
+- source 고정 그룹·전체 pass1 capture·live canvas 종료 전 witness·공유 pool 예약과 별도 query를 연결했지만, 총괄 공개 브라우저2개는 모두 native 검증 단계에서 FAIL이다. 통과나 실제 원문 허용으로 기록하지 않는다. reader 두 경로와 marker 소비는 미연결이다.
+- 원 native CTM의 a성분 `0.28124998323619366`이 mirror 복사 뒤 `0.2812499701976776`으로 달라져 정확한 append 상태 검사가 거부한다. 숫자 setTransform·DOMMatrix overload·transform 복사 모두 같은 손실이었다. 간격 문제로 추정하거나 epsilon으로 허용하지 않았다.
+- 공개 최소 사례의 translate→scale→scale 호출 순서를 그대로 재생하면 CTM6성분과 native RGBA가 정확히 일치했다. 이는 그 사례의 관측이며 모든 transform/clip의 증명이 아니다. 다음은 private·수명 결합 native 변환 prefix, save/restore 분기와 clip 시점 재현의 독립 선 테스트다. pass0 support와 mirror도 함께 재현해야 한다.
+- 초기 Astra 검토에서 기존 pair ROI 계산 순회의 방문 count를 미래 allowance에 빠뜨린 P2도 남았다. 원문/native CTM 보완과 공유 visits 경계 회귀 후 재검토한다. 미확정 covered reader 진단은 Git 제외 work에 보관했고, 강제 실패 placeholder를 공개 CI 테스트로 넣지 않았다.
+- 현재23e1877 전체 서버3,227/3,227·타입·대상 lint/format PASS다. 현재 신규 브라우저2FAIL과 구분하며 전체 브라우저·빌드·정확한 최종 CI 성공을 뜻하지 않는다.
+- 실제25건 원문/성적/출결/세특 대조·공식 Opus·최종 HEAD CI는 미완료다. 이전49+32 브라우저 PASS는1643dd7 비용 보완 증거이며 현재 WIP 연결의 PASS가 아니다. 병합·배포·운영 자료 변경하지 않는다.
+
 ## P8 source mode2 그룹 연결 선행 검증 (2026-10-20 · 79c7703)
 
 - 신규 공개 PDF의 첫 native 실행에서 source mode2 glyph365개가 관측되어 기대6개와 달랐다. 생성기의 새 text object에서 mode0 캐시 때문에 실제 `0 Tr` 출력이 빠져 렌더 모드가 이어진 입력 오류였으며 API 부재 RED로 집계하지 않았다.

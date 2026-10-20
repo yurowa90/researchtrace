@@ -1,3 +1,11 @@
+## P8 mode2 첫 연결 미완료 인계 (2026-10-20 · WIP23e1877)
+
+- 공개 mode2 입력의 모드 누출을4de84c7에서 수정했다. 원본6glyph/12native의 정확 결합·전체 native baseline·그룹별 whole omission 전제 성공 뒤79c7703 선테스트2개 genuine API RED를 확인했다.
+- source-group bridge 첫 구현23e1877은 총괄 native2FAIL이다. 실제 CTM을 mirror에 숫자/DOMMatrix/transform으로 복사하면 a성분의 native 정밀도가 바뀌어 append guard가 거부한다. 실제 source canvas를 변경하거나 오차 허용을 넣지 않았다. 공개 최소3호출 recipe는 CTM/RGBA exact를 재현했다.
+- 다음 담당은 native transform prefix의 private 소유권·save/restore branch·clip 시점·pass0 support·mirror 연결의 독립 선 테스트부터 진행한다. 같은 글자 그룹 조회를 reader 두 소비 경로와 marker에 아직 연결하지 않았다. pair 미래 visits의 ROI count 누락 P2도 미해결이다. reader covered 계약 진단은 work에 보관하며 검증된 테스트로 집계하지 않는다.
+- 現23e1877에서 전체 서버3,227/3,227·타입·대상 lint/format PASS, 신규 native 브라우저2FAIL이다. 전체 브라우저·빌드·원격 CI는 현재 구현에서 통과한 것으로 기록하지 않는다.
+- 실제25건 대조·최종 공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 변경하지 않는다. 최신 완료 원격9101881 CI39422878226도 계정 제한 steps0 FAILURE였으며 이 WIP의 CI가 아니다.
+
 ## P8 witness 비용 보완 인계 (2026-10-20 · 1643dd7)
 
 - 후속 공개 입력 `cd99a2e`는 `--mode2-only`로 생성한 소수 fill+stroke/제목 가림 PDF2개다. 기존 normal 바이트 불변과 생성기 정적 검사만 확인했고 native 결합·reader 검증은 미실행이다. 최신 원격c802993 CI39422625456도 동일 계정 제한으로 steps0 FAILURE였다.
