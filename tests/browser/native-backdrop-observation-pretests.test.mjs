@@ -70,6 +70,7 @@ async function observe(mode) {
         const canvases = [];
         const partialClip = mode === "partial-clip";
         const nonuniform = mode === "nonuniform-backdrop";
+        const visitMode = mode.startsWith("visit-");
         const make = (opaque) => {
           const canvas = document.createElement("canvas");
           canvas.width = W;
@@ -189,13 +190,27 @@ async function observe(mode) {
             clipLoss: support.paints[0].clipLoss,
             overwrite: [...support.paints[0].opaqueOverwritePixels],
           };
-          const input = { owner, support, paint, context: actual, limits };
+          const input = {
+            owner,
+            support,
+            paint,
+            context: actual,
+            limits: {
+              ...limits,
+              visits:
+                mode === "visit-zero-budget"
+                  ? 0
+                  : mode === "visit-repeat-budget"
+                    ? diff.length + 1
+                    : W * H,
+            },
+          };
           if (mode === "copied-support") input.support = { ...support };
           if (mode === "copied-paint") input.paint = { ...paint };
           if (mode === "foreign-owner") input.owner = P.createPageSupportOwner(document);
           if (mode === "disposed-support") support.dispose();
-          if (mode === "low-read") input.limits = { ...limits, readBytes: 0 };
-          if (mode === "low-peak") input.limits = { ...limits, peakBytes: 0 };
+          if (mode === "low-read") input.limits = { ...input.limits, readBytes: 0 };
+          if (mode === "low-peak") input.limits = { ...input.limits, peakBytes: 0 };
           const scratchFailure =
             mode === "scratch-context-null" || mode === "scratch-context-throw";
           const reentry = mode === "scratch-support-dispose";
@@ -286,6 +301,61 @@ async function observe(mode) {
               support.paints[0].clipLoss === out.originalAlpha.clipLoss &&
               equal(support.paints[0].opaqueOverwritePixels, out.originalAlpha.overwrite);
             out.stats = observation.stats();
+            if (visitMode) {
+              // Check capability only AFTER authentic begin/native/finish and
+              // obtaining the native full-RGBA/alpha prerequisites above.
+              out.hasVisitCapability = typeof P.visitActualBackdropChanges === "function";
+              out.pageBytes = W * H * 4;
+              const packed = (frame, p) =>
+                frame[p * 4] +
+                frame[p * 4 + 1] * 256 +
+                frame[p * 4 + 2] * 65536 +
+                frame[p * 4 + 3] * 16777216;
+              out.expectedVisits = diff.map((p) => [p, packed(before, p), packed(expected, p)]);
+              if (!out.hasVisitCapability) return out;
+              const binding = { owner, support, paint, context: actual };
+              let selected = receipt;
+              if (mode === "visit-copied-receipt") selected = { ...receipt };
+              if (mode === "visit-inherited-receipt") selected = Object.create(receipt);
+              if (mode === "visit-foreign-binding") binding.context = make(true);
+              if (mode === "visit-after-dispose") observation.dispose();
+              out.visitCalls = [];
+              out.nestedCalls = 0;
+              const callback = (p, b, a) => {
+                out.visitCalls.push([p, b, a]);
+                if (mode === "visit-callback-dispose") observation.dispose();
+                if (mode === "visit-callback-support-dispose") support.dispose();
+                if (mode === "visit-reentry") {
+                  try {
+                    P.visitActualBackdropChanges(receipt, binding, () => {
+                      out.nestedCalls++;
+                    });
+                  } catch (error) {
+                    out.nestedError = error.message;
+                  }
+                  // Deliberately swallow nested failure: outer visitation must
+                  // still see revocation and stop after this first callback.
+                }
+                if (mode === "visit-callback-throw") throw Error("PUBLIC_VISITOR_FAILURE");
+              };
+              try {
+                P.visitActualBackdropChanges(selected, binding, callback);
+                out.firstVisitReturned = true;
+                out.statsAfterFirstVisit = observation.stats();
+                if (mode === "visit-repeat-budget")
+                  P.visitActualBackdropChanges(selected, binding, callback);
+                out.visitReturned = true;
+              } catch (error) {
+                out.visitError = error.message;
+              }
+              out.statsAfterVisit = observation.stats();
+              try {
+                void receipt.actualChanges;
+                out.receiptAliveAfterVisit = true;
+              } catch {
+                out.receiptAliveAfterVisit = false;
+              }
+            }
             observation.dispose();
             out.disposedStats = observation.stats(); // Administrative costs only remain readable.
             try {
@@ -492,4 +562,132 @@ for (const mode of modes)
     assert.ok(r.stats.peakBytes > 0);
     assert.equal(r.disposedStats.retainedBytes, 0);
     assert.equal(r.disposedReceiptAccepted, false, "dispose revokes receipt data getters");
+  });
+
+const visitModes = [
+  "visit-normal",
+  "visit-copied-receipt",
+  "visit-inherited-receipt",
+  "visit-foreign-binding",
+  "visit-after-dispose",
+  "visit-callback-dispose",
+  "visit-callback-support-dispose",
+  "visit-reentry",
+  "visit-callback-throw",
+  "visit-zero-budget",
+  "visit-repeat-budget",
+];
+for (const mode of visitModes)
+  test(`native backdrop visitation: ${mode}`, async () => {
+    const r = await observe(mode);
+    assert.equal(
+      r.expectedError,
+      undefined,
+      "PREREQUISITE: actual owned begin/native/finish must complete",
+    );
+    assert.equal(r.hasCapability, true);
+    assert.equal(r.finished, true);
+    assert.equal(r.released, true);
+    assert.deepEqual(r.native.alphaPixel, [0, 0, 0, 0]);
+    assert.deepEqual(r.native.actualPixel, [254, 254, 254, 255]);
+    assert.ok(r.native.missingFromAlpha.includes(384944));
+    assert.equal(r.native.actualBeforeMatches, true);
+    assert.equal(r.native.oracleBackdropsMatch, true);
+    assert.equal(r.native.beforeOpaque, true);
+    assert.equal(
+      r.actualMatchesIndependentNative,
+      true,
+      "actual original native result equals independent full-page oracle",
+    );
+    assert.equal(
+      r.receipt.fullRGBAEqual,
+      true,
+      "finish has proved actual A equals clipped replay C in full RGBA",
+    );
+    assert.deepEqual(r.receipt.actualChanges, r.native.actualChanges);
+    assert.deepEqual(r.receipt.unclippedChanges, r.native.unclippedChanges);
+    assert.deepEqual(r.receipt.clipAffected, r.native.clipAffected);
+    assert.equal(r.alphaUnchanged, true);
+    console.log("BACKDROP_VISIT_PREREQUISITES_VERIFIED=" + mode);
+    assert.equal(
+      r.hasVisitCapability,
+      true,
+      "CAPABILITY RED after native owned finish/fullRGBA prerequisites: visitActualBackdropChanges export missing",
+    );
+    assert.equal(r.stats.visits, 0, "begin/finish does not spend visitor callbacks");
+    assert.ok(
+      r.stats.retainedBytes >= 2 * r.pageBytes,
+      "finish retains authentic B/C frames, charged before returning",
+    );
+    assert.equal(r.disposedStats.retainedBytes, 0);
+    assert.equal(r.disposedReceiptAccepted, false);
+    if (mode === "visit-normal") {
+      assert.equal(r.visitError, undefined);
+      assert.equal(r.visitReturned, true);
+      assert.deepEqual(
+        r.visitCalls,
+        r.expectedVisits,
+        "every callback returns the authentic B/C packed RGBA for exactly actualChanges",
+      );
+      assert.equal(r.statsAfterVisit.visits, r.expectedVisits.length);
+      assert.equal(
+        r.statsAfterVisit.readBytes,
+        r.stats.readBytes,
+        "visitation reads retained private B/C, not a fresh canvas",
+      );
+      assert.equal(r.statsAfterVisit.retainedBytes, r.stats.retainedBytes);
+      assert.equal(r.receiptAliveAfterVisit, true);
+      assert.deepEqual(
+        r.visitCalls.find(([p]) => p === 384944),
+        [384944, 4294967295, 4294901502],
+      );
+      for (const [p, b, a] of r.visitCalls) {
+        assert.ok(Number.isSafeInteger(p) && p >= 0);
+        assert.ok(Number.isSafeInteger(b) && b >= 0 && b <= 4294967295);
+        assert.ok(Number.isSafeInteger(a) && a >= 0 && a <= 4294967295);
+      }
+      return;
+    }
+    assert.notEqual(r.visitReturned, true);
+    if (mode === "visit-repeat-budget") {
+      assert.equal(r.firstVisitReturned, true);
+      assert.equal(r.statsAfterFirstVisit.visits, r.expectedVisits.length);
+      assert.equal(r.visitError, "PDF_RASTER_LIMIT");
+      assert.deepEqual(
+        r.visitCalls,
+        [...r.expectedVisits, r.expectedVisits[0]],
+        "repeat visit spends cumulative budget and stops before the next callback",
+      );
+      assert.equal(r.statsAfterVisit.visits, r.expectedVisits.length + 1);
+    } else if (mode === "visit-zero-budget") {
+      assert.equal(r.visitError, "PDF_RASTER_LIMIT");
+      assert.deepEqual(r.visitCalls, []);
+      assert.equal(r.statsAfterVisit.visits, 0);
+    } else {
+      assert.match(r.visitError, /^(PDF_PIXEL_INK_NOT_VERIFIED|PUBLIC_VISITOR_FAILURE)$/);
+      const entered = [
+        "visit-callback-dispose",
+        "visit-callback-support-dispose",
+        "visit-reentry",
+        "visit-callback-throw",
+      ].includes(mode);
+      assert.deepEqual(
+        r.visitCalls,
+        entered ? [r.expectedVisits[0]] : [],
+        "failed callback/lifetime check must not continue visitation",
+      );
+      assert.equal(r.statsAfterVisit.visits, entered ? 1 : 0);
+      if (mode === "visit-reentry") {
+        assert.equal(r.nestedCalls, 0);
+        assert.equal(r.nestedError, "PDF_PIXEL_INK_NOT_VERIFIED");
+      }
+    }
+    if (!["visit-copied-receipt", "visit-inherited-receipt"].includes(mode)) {
+      assert.equal(r.receiptAliveAfterVisit, false);
+      assert.equal(
+        r.statsAfterVisit.retainedBytes,
+        0,
+        "failure revokes the original observation and releases B/C",
+      );
+    }
   });
