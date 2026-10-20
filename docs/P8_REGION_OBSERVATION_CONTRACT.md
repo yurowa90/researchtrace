@@ -59,3 +59,36 @@ readBytes = 8A
 3320530의 추가 회귀 3개는 최소비용 부족 시 tuple 접근·native 읽기0, 반복 방문의 제한된 range 탐색, 방문 예산 소진 뒤 추가 탐색0을 측정한다. 총괄 보완 후 신규37개와 인접36개 총73/73 PASS, 전체 서버3,211/3,211 PASS를 확인했다. 근거는 Git 제외 `work/p8-review/native-region-cost-adjacent-chief-20261020.log`와 `native-region-final-node-20261020.log`다.
 
 최소 read=8R, peak=4WH+44R+4W+4096을 tuple scan 전에 검사한다. private range의 packed prefix를 기존32R 논리 예약 안에 보관하며, callback 예산을 조회 전에 검사한다. 이진 탐색의 `rangeVisits`도 별도 누적8,000,000회로 제한한다. 이는 전체 JS heap·실행시간 상한이나 bridge 시간순 기여 보존의 완료가 아니다.
+
+## 후속 기여 관측 설계 검토
+
+상태: **설계 검토만 완료, 현재 미구현·native 선 테스트 미작성·미실행**. e6eb1f4의 실제 ROI B/A 관측과 비용 검증을 보존하며 아래 제안으로 marker/경계 생존, reader 허용, 저장·배포 권한을 확대하지 않는다.
+
+후보는 target의 실제 B/A 및 전체 backdrop exact receipt를 private binding으로 연결하고, target 직전 B에서 시작한 without-target ROI 상태를 별도로 유지하는 방식이다. 각 후속 paint마다 실제 B를 seed한 scratch에 동일 native capture를 재생하여 실제 A와 정확히 대조한다. 별도 without-target 상태에도 같은 paint를 재생하고 두 경로의 픽셀별 차이 변화를 기록한다. 이는 **target을 생략했을 때 관측 RGBA가 구별되는지에 관한 증거**이며 원래 합성 기여가 전혀 약화되지 않았다는 권한이 아니다.
+
+필수 전제는 다음과 같다.
+
+- actual 경로의 이번 B와 이전 A를 연결하고 모든 관련 source/native 사건·순서·누락을 검증한다. without-target 경로를 이후 실제 B로 덮어쓰거나 지움·redraw 때 재시작하지 않는다. 소실·미확인 이력은 최종 차이가 남았다는 이유로 취소하지 않는다.
+- 실제 경로의 control 일치는 exact private capture·native 상태·경로·clip·불변 자원 검증에 추가하는 조건이다. 같은 색 backdrop에서는 잘못된 replay 입력도 실제 A와 우연히 같을 수 있으므로 control만으로 입력을 인증하지 않는다. font 문자열만으로 glyph 재생을 인증하지 않는다.
+- 원래 크기·원점의 canvas와 동일 CTM을 유지한다. 첫 지원 범위는 불투명 sRGB/unorm8 backdrop, 검증된 source-over와 고정 solid-color path/fill 등 국소성이 입증된 paint로 제한하는 후보이다. filter·shadow·미지원 composite·self-copy 및 canvas 기반 drawImage·변할 수 있는 pattern/gradient·ROI 밖 내용을 읽는 paint는 입증 전 거부한다. text는 기존 실제 font binding을 별도로 연결해야 한다.
+- target footprint가 ROI에 완전히 포함됨과 alpha/clip 완전성은 별도 증거로 요구한다. 픽셀별 RGBA 또는 채널별 차이를 비교하며 packed RGBA 정수의 산술 차이를 기여량으로 사용하지 않는다. 일부 픽셀의 차이를 전체 footprint 생존으로 승격하지 않는다.
+- 기존 read/peak cap 안에서 두 경로의 보유·재생·읽기·방문 비용을 시작 전에 예약한다. 한도 초과·읽기 실패·취소·수명 불일치는 거부하며 epsilon·footprint 확장·글자 누락으로 통과시키지 않는다.
+
+미해결 사항은 두 가지다. target 생성 시 B=A인 footprint 픽셀은 처음부터 구별 가능한 영향이 없으므로 이 방법만으로 생존을 확인할 수 없다. 또한 RGBA 양자화가 약한 합성 차이를 숨길 수 있어 관측 차이가 유지됐다고 원래 합성 기여의 무약화를 일반적으로 증명할 수 없다. 초기 결과는 구별 가능한 영향의 유지·변화·소실·미확인 관측으로 제한해야 한다. 기존 alpha·overwrite·clip·glyph 기여 조건이나 최종 전체 RGBA 검증을 대체하지 않는다.
+
+다음은 아직 작성·실행하지 않은 최소 합성 native 선 테스트 목록이다.
+
+| 사례 | 필요한 검증 |
+| --- | --- |
+| 1. target 이후 무관한 paint | 실제 control 정확 일치와 without-target 차이 유지 |
+| 2. 같은 색 부분 source-over | 실제 B/A가 같아도 counterfactual 차이가 줄어드는 사례 검출 |
+| 3. 같은 색 완전 overwrite | 실제 색이 같아도 target 차이 소실 검출 |
+| 4. 지움 후 동일색 redraw | 원래 identity 소실 이력 유지, 경로 재시작 금지 |
+| 5. footprint 일부 overwrite | 나머지 차이가 남아도 전체 생존으로 승인하지 않음 |
+| 6. 생성 당시 일부 픽셀 B=A | 해당 픽셀을 생존 확인으로 집계하지 않음 |
+| 7. 실제 backdrop에서 오류가 가려지는 replay 상태 | control 일치와 별개로 exact-state 검사에서 거부 |
+| 8. ROI 가장자리 AA·비균일 배경·부분 clip | 단계별 실제 crop/control 일치 및 독립 full-page oracle로 국소성 전제 확인 |
+| 9. 양자화에 가려지는 약한 합성 | 관측 차이 유지와 합성 기여 무약화를 구분 |
+| 10. 사건 누락·순서 교체·자원 변경·취소·예산 초과 | receipt 폐기, 빈 변화 또는 생존 성공으로 변환하지 않음 |
+
+제한된 paint 집합의 이중 경로 관측은 구현 후보이지만, 전체 alpha footprint의 원래 기여 보존 판정은 위 미해결 사항 때문에 아직 확립되지 않았다. 실제25건 대조·공식 Opus 검토·최종 HEAD CI 또는 운영 준비 완료를 뜻하지 않는다.

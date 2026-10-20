@@ -1,3 +1,11 @@
+## P8 제한 영역 관측 비용 보완 (2026-10-20 · e6eb1f4)
+
+- 비용 회귀3320530의34PASS/3RED 뒤 입력 tuple 접근 전 최소비용 검사·방문 소진 전 검사·누적 제한 이진 탐색을 구현했다. Astra 범위 한정 후속1은 두 P2 해결·새 차단 없음이다. 공식 Opus 최종 검토가 아니다.
+- 총괄 샌드박스 밖 macOS 로컬 Chromium 재검사73/73, 전체 서버3,211/3,211·타입·대상 lint/format PASS. 근거: Git 제외 `work/p8-review/region-resume-chief-20261020.log`, `region-resume-node-20261020.log`, `region-resume-typecheck-20261020.log`.
+- 구 graphics 검사 현재 API 이식01589e9는 로컬25/25, pixel region invalid-limit 이식bab55f1은5/5다. Canvas 전체는44PASS/14FAIL이며, 남은14개는 삭제된 구 모듈 import 단계 실패다. 이식된 graphics 관측 성공을 과거 reader 거부 정책 검증으로 확대하지 않는다.
+- 최신 원격87357d2 CI39391004795는 최종FAILURE: 서버3,211PASS, 브라우저585개518PASS/67FAIL. 이전52실패는 이름·파일·오류·stack을 대조해 동일했고, 신규15실패는 marker API 부재13개와 source/native 전제 실패2개다. 이후 로컬 커밋은 해당 원격 CI에 없으므로 수치를 상쇄하지 않는다.
+- 다음은 실제 bridge 초기 투명 프레임 거부 검사의 이식과 marker/테두리 후속 기여 보존 설계다. 제한 영역 B/A·최종 색 일치만으로 기여 보존을 승인하지 않는다. 기존25건 성적·출결·세특/sourceRef/귀속 원문 대조, 공식 Opus와 최종 HEAD CI가 남는다. 부모/main 병합·배포·운영 자료 변경은 하지 않았다.
+
 ## P8 실제 배경 연결 재현 통과 (2026-10-20 · 3842b48 / 04fc929)
 
 - 총괄 macOS 로컬 native에서 배경 관측 기존25개+active-save/혼합상태·거부11개=36/36 PASS, 공개 PDF의 두 pass 전체 RGBA와 별도 native baseline 일치1PASS를 확인했다. 실제 context 값이나 exact 검사를 완화하지 않고 private scratch의 native 상태 전이를 재현했다. 전체 서버3,211/3,211·타입·대상 lint/format PASS다.
