@@ -16,6 +16,8 @@ import {
 import type { StrokeGeometry } from "./rect-clip-observer";
 import type { NativeGeometryEvent } from "./native-geometry-owner";
 import {
+  beginActualBackdropObservation,
+  visitActualBackdropChanges,
   beginSupportBoundContributionProbe,
   createPageCapture,
   createPageSupportOwner,
@@ -293,6 +295,20 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let support: SupportResult | undefined, sparse: Sparse | undefined;
       let textSupport: Uint8Array | undefined, earlierTextSupport: Uint8Array | undefined;
       let firstFrame: Uint8ClampedArray | undefined;
+      const backdropCandidates = new Set<number>();
+      let backdropPool = 0;
+      let backdropReferenceLimit = 0;
+      let backdropObservation: ReturnType<typeof beginActualBackdropObservation> | undefined;
+      let backdropSupport: SupportResult | undefined;
+      const closeBackdrop = () => {
+        try {
+          backdropObservation?.dispose();
+        } finally {
+          backdropObservation = undefined;
+          backdropSupport?.dispose();
+          backdropSupport = undefined;
+        }
+      };
       let reads = 0,
         resident = 0,
         peak = 0;
@@ -680,6 +696,48 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 });
               }
             }
+            if (pass === 1 && backdropCandidates.has(source.paintId)) {
+              if (backdropObservation || backdropSupport || !backdropPool) reject();
+              // Use this pass's exact token/context, never rebind a pass-zero receipt.
+              backdropSupport = observePageSupport({
+                owner,
+                width,
+                height,
+                paints: [paint.token],
+                mode: "reference",
+                limits: { readBytes: pageBytes * 2, peakBytes: backdropReferenceLimit },
+              });
+              const expected = support!.paints[paintAt],
+                actual = backdropSupport.paints[0];
+              for (const key of [
+                "support",
+                "clipped",
+                "opaqueOverwritePixels",
+                "fullyClearedPixels",
+              ] as const) {
+                if (
+                  expected[key].length !== actual[key].length ||
+                  expected[key].some((value, index) => value !== actual[key][index])
+                )
+                  reject();
+              }
+              if (
+                expected.clipLoss !== actual.clipLoss ||
+                expected.pageBoundaryContact !== actual.pageBoundaryContact
+              )
+                reject();
+              backdropObservation = beginActualBackdropObservation({
+                owner,
+                support: backdropSupport,
+                paint: paint.token,
+                context: event.context,
+                limits: {
+                  readBytes: pageBytes * 4,
+                  peakBytes: pageBytes * 19 + 4096,
+                  visits: 8_000_000 - effectVisits,
+                },
+              });
+            }
             pending = { event, paint, tiles, borrowed };
           };
           const after = (event: NativeGlyphEvent | NativeGeometryEvent) => {
@@ -689,6 +747,70 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               for (const tile of pending.tiles) {
                 tile.afterRGBA = read(event.context, tile.x, tile.y, tile.width, tile.height);
                 pending.borrowed += tile.afterRGBA.length;
+              }
+              let actualBackdropChanges: number[] | undefined;
+              if (backdropObservation) {
+                const receipt = backdropObservation.finish();
+                actualBackdropChanges = [];
+                const columns = Math.ceil(width / 16);
+                // Existing tiles are unique aligned 16px blocks; additional
+                // private B/C observations are exact one-pixel tiles outside them.
+                reserve(pending.tiles.length * 16);
+                pending.borrowed += pending.tiles.length * 16;
+                const covered = new Map<number, Tile>();
+                for (const tile of pending.tiles)
+                  covered.set(Math.floor(tile.y / 16) * columns + Math.floor(tile.x / 16), tile);
+                visitActualBackdropChanges(
+                  receipt,
+                  {
+                    owner,
+                    support: backdropSupport!,
+                    paint: pending.paint.token,
+                    context: event.context,
+                  },
+                  (pixel, before, after) => {
+                    check();
+                    visitEffect();
+                    reserve(16);
+                    pending!.borrowed += 16;
+                    actualBackdropChanges!.push(pixel);
+                    const x = pixel % width,
+                      y = Math.floor(pixel / width);
+                    const tile = covered.get(Math.floor(y / 16) * columns + Math.floor(x / 16));
+                    const packed = (bytes: Uint8ClampedArray, offset: number) =>
+                      bytes[offset] +
+                      bytes[offset + 1] * 256 +
+                      bytes[offset + 2] * 65536 +
+                      bytes[offset + 3] * 16777216;
+                    if (tile) {
+                      const offset = ((y - tile.y) * tile.width + x - tile.x) * 4;
+                      if (
+                        packed(tile.beforeRGBA, offset) !== before ||
+                        packed(tile.afterRGBA, offset) !== after
+                      )
+                        reject();
+                    } else {
+                      reserve(80);
+                      pending!.borrowed += 80;
+                      const unpack = (value: number) =>
+                        new Uint8ClampedArray([
+                          value % 256,
+                          Math.floor(value / 256) % 256,
+                          Math.floor(value / 65536) % 256,
+                          Math.floor(value / 16777216),
+                        ]);
+                      pending!.tiles.push({
+                        x,
+                        y,
+                        width: 1,
+                        height: 1,
+                        beforeRGBA: unpack(before),
+                        afterRGBA: unpack(after),
+                      });
+                    }
+                  },
+                );
+                closeBackdrop();
               }
               const ink = support!.paints[paintAt];
               let changedPixels = 0,
@@ -700,6 +822,13 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   intersectsEarlierTextSupport = true;
                 if (textSupport![pixel >>> 3] & (1 << (pixel & 7))) intersectsTextSupport = true;
               }
+              if (actualBackdropChanges)
+                for (const pixel of actualBackdropChanges) {
+                  visitEffect();
+                  if (earlierTextSupport![pixel >>> 3] & (1 << (pixel & 7)))
+                    intersectsEarlierTextSupport = true;
+                  if (textSupport![pixel >>> 3] & (1 << (pixel & 7))) intersectsTextSupport = true;
+                }
               for (const tile of pending.tiles)
                 for (let offset = 0; offset < tile.beforeRGBA.length; offset += 4) {
                   visitEffect();
@@ -726,6 +855,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 boundaryContact: ink.pageBoundaryContact,
                 outsidePage: "unknown",
                 tiles: pending.tiles,
+                ...(actualBackdropChanges === undefined ? {} : { actualBackdropChanges }),
               });
               if (pending.paint.glyph)
                 for (const pixel of ink.support) {
@@ -959,6 +1089,77 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               throw error;
             }
           }
+        // Observation eligibility only: exact already-authenticated single M/L
+        // minimum-device diagonal. No marker or empty-cell authorization follows.
+        let maxReferenceRetained = 0,
+          candidateVisits = 0;
+        const visitCandidate = () => {
+          if (++candidateVisits > 8_000_000) throw new Error(LIMIT);
+        };
+        for (const paint of paints) {
+          visitCandidate();
+          const geometry = paint.geometry,
+            pen = geometry?.pen;
+          if (
+            paint.source.kind !== "geometry-stroke" ||
+            paint.source.callOrdinal !== 0 ||
+            geometry?.segments.length !== 1 ||
+            !pen ||
+            !pen.minimumDeviceStroke ||
+            pen.lineCap !== "round" ||
+            pen.lineJoin !== "miter" ||
+            pen.dash.length ||
+            pen.dashOffset !== 0
+          )
+            continue;
+          const segment = geometry.segments[0];
+          if (segment.x0 === segment.x1 || segment.y0 === segment.y1) continue;
+          const args = operators.argsArray[paint.source.operatorOrder] as readonly unknown[];
+          if (
+            operators.fnArray[paint.source.operatorOrder] !== OPS.constructPath ||
+            !Array.isArray(args) ||
+            args.length !== 3 ||
+            args[0] !== OPS.stroke ||
+            !Array.isArray(args[1]) ||
+            args[1].length !== 1
+          )
+            continue;
+          const commands = args[1][0] as readonly number[];
+          if (
+            !Array.isArray(commands) ||
+            commands.length !== 6 ||
+            commands[0] !== 0 ||
+            commands[3] !== 1
+          )
+            continue;
+          // One native paint for this source order; mixed/multiple paints are excluded.
+          if (
+            paints.some((other) => {
+              visitCandidate();
+              return other !== paint && other.source.operatorOrder === paint.source.operatorOrder;
+            })
+          )
+            continue;
+          reserve(32);
+          backdropCandidates.add(paint.source.paintId);
+          const alpha = support.paints[paint.source.paintId];
+          maxReferenceRetained = Math.max(
+            maxReferenceRetained,
+            4096 +
+              8 *
+                (alpha.support.length +
+                  alpha.clipped.length +
+                  alpha.opaqueOverwritePixels.length +
+                  alpha.fullyClearedPixels.length),
+          );
+        }
+        if (backdropCandidates.size) {
+          // Reserve the complete selected-candidate read allowance before pass 1.
+          charge(backdropCandidates.size * pageBytes * 6);
+          backdropReferenceLimit = pageBytes * 2 + maxReferenceRetained;
+          backdropPool = pageBytes * 19 + 4096 + backdropReferenceLimit;
+          reserve(backdropPool);
+        }
         const plannerInputBytes = paints.length * 96;
         reserve(plannerInputBytes);
         let plan: ReturnType<typeof planTextCompositions>;
@@ -1034,6 +1235,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               textSupport[pixel >>> 3] |= 1 << (pixel & 7);
             }
         const verification = await run(1);
+        closeBackdrop();
+        if (backdropPool) {
+          release(backdropPool);
+          backdropPool = 0;
+        }
         if (first.output.glyphCandidates.length !== verification.output.glyphCandidates.length)
           reject();
         for (let i = 0; i < first.output.glyphCandidates.length; i++) {
@@ -1530,6 +1736,12 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         textSupport = undefined;
         earlierTextSupport = undefined;
         let cleanupFailed = false;
+        try {
+          closeBackdrop();
+        } catch {
+          cleanupFailed = true;
+        }
+        backdropCandidates.clear();
         if (imageAuthority) {
           try {
             disposeImageSourceAuthority(imageAuthority);
