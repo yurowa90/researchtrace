@@ -31,7 +31,7 @@ after(async () => {
   if (cache) await rm(cache, { recursive: true, force: true });
 });
 
-async function observe() {
+async function observe(mode = "normal") {
   const page = await browser.newPage(),
     external = [],
     errors = [];
@@ -51,13 +51,21 @@ async function observe() {
   });
   try {
     await page.goto(origin);
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (mode) => {
       const proto = CanvasRenderingContext2D.prototype;
       const native = Object.fromEntries(
-        ["save", "restore", "stroke", "getImageData"].map((k) => [k, proto[k]]),
+        [
+          "save",
+          "restore",
+          "stroke",
+          "getImageData",
+          "putImageData",
+          "getTransform",
+          "setTransform",
+        ].map((k) => [k, proto[k]]),
       );
       const descriptors = new Map(
-        ["font", "letterSpacing", "wordSpacing"].map((k) => [
+        ["font", "letterSpacing", "wordSpacing", "strokeStyle", "lineWidth"].map((k) => [
           k,
           Object.getOwnPropertyDescriptor(proto, k),
         ]),
@@ -85,6 +93,7 @@ async function observe() {
         c.fillStyle = "#ffffff";
         c.fillRect(0, 0, width, height);
         c.font = "16px sans-serif";
+        c.direction = "ltr";
         c.strokeStyle = "#121212";
         c.lineWidth = 1;
         c.lineCap = "round";
@@ -102,6 +111,18 @@ async function observe() {
       path.moveTo(20, 20);
       path.lineTo(100, 70);
       const draw = (c) => Reflect.apply(native.stroke, c, [path]);
+      const mixedKey =
+        mode === "mixed-letter" ? "letterSpacing" : mode === "mixed-word" ? "wordSpacing" : null;
+      const applyMixed = (c) => {
+        if (!mixedKey) return;
+        const setter = descriptors.get(mixedKey).set;
+        Reflect.apply(setter, c, ["1px"]);
+        const intermediate = getter(c, mixedKey);
+        Reflect.apply(setter, c, ["0px"]);
+        return { intermediate, final: getter(c, mixedKey) };
+      };
+      const expectedLetter = mixedKey === "letterSpacing" ? "0px" : "";
+      const expectedWord = mixedKey === "wordSpacing" ? "0px" : "";
       try {
         const saved = make(),
           plain = make();
@@ -112,6 +133,15 @@ async function observe() {
         out.nativePremise =
           getter(saved, "letterSpacing") === "" && sequence[0].letterSpacing === "0px";
         if (!out.nativePremise) return out;
+        if (mixedKey) {
+          out.mixedSequence = applyMixed(saved);
+          snapshot("active-save-after-one-to-zero", saved);
+          out.mixedPremise =
+            out.mixedSequence.intermediate === "1px" &&
+            getter(saved, "letterSpacing") === expectedLetter &&
+            getter(saved, "wordSpacing") === expectedWord;
+          if (!out.mixedPremise) return out;
+        }
         const before = frame(saved);
         out.beforeEqual = equal(before, frame(plain));
         draw(saved);
@@ -129,12 +159,22 @@ async function observe() {
         // Do not inject an empty string or shadow the native getter.
         Reflect.apply(native.save, actual, []);
         lease.mirrorState("save", [], actual, 0);
+        if (mixedKey) {
+          out.actualMixedSequence = applyMixed(actual);
+          out.mirrorMixedSequence = applyMixed(lease.context);
+        }
         out.actualSpacing = getter(actual, "letterSpacing");
         out.mirrorSpacing = getter(lease.context, "letterSpacing");
         out.actualWordSpacing = getter(actual, "wordSpacing");
         out.mirrorWordSpacing = getter(lease.context, "wordSpacing");
-        if (out.actualSpacing !== "" || out.mirrorSpacing !== "") return out;
-        const { paint } = lease.captureFrom({ id: 0, method: "stroke", args: [path] }, actual);
+        if (out.actualSpacing !== expectedLetter || out.mirrorSpacing !== expectedLetter)
+          return out;
+        if (
+          mixedKey &&
+          (out.actualWordSpacing !== expectedWord || out.mirrorWordSpacing !== expectedWord)
+        )
+          return out;
+        let { paint } = lease.captureFrom({ id: 0, method: "stroke", args: [path] }, actual);
         const limits = { readBytes: 8 * 2 ** 20, peakBytes: 8 * 2 ** 20 };
         support = P.observePageSupport({
           owner,
@@ -150,15 +190,102 @@ async function observe() {
           clipLoss: support.paints[0].clipLoss,
           overwrite: [...support.paints[0].opaqueOverwritePixels],
         };
-        out.phase = "begin";
-        observation = P.beginActualBackdropObservation({
+        const input = () => ({
           owner,
           support,
           paint,
           context: actual,
           limits: { ...limits, visits: width * height },
         });
+        if (mode !== "normal" && !mixedKey) {
+          // Prove this exact context/capture can complete before injecting the fault.
+          out.phase = "control-begin";
+          observation = P.beginActualBackdropObservation(input());
+          draw(actual);
+          out.phase = "control-finish";
+          const control = observation.finish();
+          out.controlFullRGBA = control.fullRGBAEqual && equal(frame(actual), expected);
+          observation.dispose();
+          observation = undefined;
+          Reflect.apply(native.putImageData, actual, [
+            new ImageData(new Uint8ClampedArray(before), width, height),
+            0,
+            0,
+          ]);
+          out.controlBackdropReset = equal(frame(actual), before);
+          if (!out.controlFullRGBA || !out.controlBackdropReset) return out;
+        }
+        const mutate = (key, value) => {
+          const previous = getter(actual, key);
+          Reflect.apply(descriptors.get(key).set, actual, [value]);
+          const next = getter(actual, key);
+          out.mutation = { key, previous, next, changed: previous !== next, requested: value };
+        };
+        if (mode === "spacing-before") mutate("letterSpacing", "2px");
+        if (mode === "stroke-style") mutate("strokeStyle", "#345678");
+        if (mode === "line-width") mutate("lineWidth", 2);
+        if (mode === "transform") {
+          const matrix = () => {
+            const t = Reflect.apply(native.getTransform, actual, []);
+            return [t.a, t.b, t.c, t.d, t.e, t.f];
+          };
+          const previous = matrix();
+          Reflect.apply(native.setTransform, actual, [1, 0, 0, 1, 1, 0]);
+          const next = matrix();
+          out.mutation = {
+            key: "transform",
+            previous,
+            next,
+            changed: previous.some((v, i) => v !== next[i]),
+          };
+        }
+        if (mode === "own-shadow" || mode === "text-paint") {
+          out.phase = "adversarial-capture";
+          if (mode === "own-shadow") {
+            Object.defineProperty(actual, "letterSpacing", { configurable: true, value: "2px" });
+            out.shadow = {
+              own: Object.getOwnPropertyDescriptor(actual, "letterSpacing").value,
+              native: getter(actual, "letterSpacing"),
+            };
+          }
+          const method = mode === "text-paint" ? "fillText" : "stroke";
+          out.captureMethod = method;
+          ({ paint } = lease.captureFrom(
+            {
+              id: 1,
+              method,
+              args: method === "fillText" ? ["A", 20, 20] : [path],
+            },
+            actual,
+          ));
+          out.capturedMirrorSpacing = getter(lease.context, "letterSpacing");
+          support.dispose();
+          support = P.observePageSupport({
+            owner,
+            width,
+            height,
+            paints: [paint],
+            mode: "reference",
+            limits,
+          });
+          out.adversarialSupportCount = support.paints[0].support.length;
+        }
+        out.phase = "begin";
+        observation = P.beginActualBackdropObservation(input());
+        out.beginSucceeded = true;
         draw(actual);
+        if (mode === "spacing-after") mutate("letterSpacing", "2px");
+        if (mode === "wrong-rgba") {
+          const changedFrame = new Uint8ClampedArray(frame(actual));
+          out.rgbaBeforeTamperEqual = equal(changedFrame, expected);
+          changedFrame[0] = 0;
+          Reflect.apply(native.putImageData, actual, [
+            new ImageData(changedFrame, width, height),
+            0,
+            0,
+          ]);
+          out.rgbaTamperObserved = !equal(frame(actual), expected);
+        }
         out.phase = "finish";
         const receipt = observation.finish();
         out.fullRGBAEqual = receipt.fullRGBAEqual;
@@ -181,7 +308,7 @@ async function observe() {
         out.released = canvases.every((c) => c.width === 0 && c.height === 0);
       }
       return out;
-    });
+    }, mode);
     assert.deepEqual(external, [], "no external requests");
     assert.deepEqual(errors, [], "no browser page errors");
     return result;
@@ -211,3 +338,97 @@ test("native active-save letterSpacing state permits exact stroke backdrop repla
   assert.equal(value.retainedAfterDispose, 0);
   assert.equal(value.released, true);
 });
+
+for (const mode of ["mixed-letter", "mixed-word"]) {
+  test(`native active-save ${mode} spacing permits exact stroke backdrop replay`, async () => {
+    const value = await observe(mode);
+    console.log("PUBLIC_NATIVE_BACKDROP_MIXED_STATE=" + JSON.stringify({ mode, ...value }));
+    assert.equal(value.nativePremise, true, "NATIVE PREMISE failure is not product RED");
+    assert.equal(value.mixedPremise, true, "mixed native getter premise is required");
+    for (const sequence of [
+      value.mixedSequence,
+      value.actualMixedSequence,
+      value.mirrorMixedSequence,
+    ])
+      assert.deepEqual(sequence, { intermediate: "1px", final: "0px" });
+    const letter = mode === "mixed-letter" ? "0px" : "";
+    const word = mode === "mixed-word" ? "0px" : "";
+    assert.equal(value.actualSpacing, letter);
+    assert.equal(value.mirrorSpacing, letter);
+    assert.equal(value.actualWordSpacing, word);
+    assert.equal(value.mirrorWordSpacing, word);
+    assert.equal(value.beforeEqual, true);
+    assert.equal(value.nativeFullRGBAEqual, true);
+    assert.ok(value.expectedChanges.length > 0);
+    assert.equal(
+      value.error,
+      undefined,
+      `MIXED STROKE REPLAY RED at ${value.phase}: ${value.error}`,
+    );
+    assert.equal(value.fullRGBAEqual, true);
+    assert.equal(value.actualFullRGBAEqual, true);
+    assert.deepEqual(value.actualChanges, value.expectedChanges);
+    assert.deepEqual(value.alphaAfter, value.alphaBefore);
+    assert.equal(value.retainedAfterDispose, 0);
+    assert.equal(value.released, true);
+  });
+}
+
+for (const mode of [
+  "spacing-before",
+  "spacing-after",
+  "stroke-style",
+  "line-width",
+  "transform",
+  "text-paint",
+  "own-shadow",
+  "wrong-rgba",
+]) {
+  test(`native active-save backdrop rejects ${mode} after an exact successful control`, async () => {
+    const value = await observe(mode);
+    console.log("PUBLIC_NATIVE_BACKDROP_STATE_REFUSAL=" + JSON.stringify({ mode, ...value }));
+    assert.equal(value.nativePremise, true, "NATIVE PREMISE failure is not product RED");
+    assert.equal(value.beforeEqual, true);
+    assert.equal(value.nativeFullRGBAEqual, true);
+    assert.equal(value.actualSpacing, "");
+    assert.equal(value.mirrorSpacing, "");
+    assert.equal(
+      value.controlFullRGBA,
+      true,
+      "unmodified identical context/capture must first finish",
+    );
+    assert.equal(value.controlBackdropReset, true);
+    if (
+      ["spacing-before", "spacing-after", "stroke-style", "line-width", "transform"].includes(mode)
+    ) {
+      assert.equal(value.mutation?.changed, true, "native getter must prove the injected change");
+      if (mode !== "transform") assert.equal(value.mutation.next, value.mutation.requested);
+    }
+    if (mode === "own-shadow") {
+      assert.deepEqual(value.shadow, { own: "2px", native: "" });
+      assert.equal(value.capturedMirrorSpacing, "2px");
+    }
+    if (mode === "text-paint") {
+      assert.equal(value.captureMethod, "fillText");
+      assert.ok(
+        value.adversarialSupportCount > 0,
+        "actual text capture/support must precede method refusal",
+      );
+    }
+    if (mode === "wrong-rgba") {
+      assert.equal(value.rgbaBeforeTamperEqual, true);
+      assert.equal(value.rgbaTamperObserved, true);
+    }
+    const afterBegin = mode === "spacing-after" || mode === "wrong-rgba";
+    assert.equal(
+      value.phase,
+      afterBegin ? "finish" : "begin",
+      "reject only at the intended guard stage",
+    );
+    if (afterBegin) assert.equal(value.beginSucceeded, true);
+    assert.equal(value.error, "PDF_PIXEL_INK_NOT_VERIFIED");
+    assert.equal(value.fullRGBAEqual, undefined, "no receipt after refusal");
+    assert.equal(value.released, true);
+    if (afterBegin) assert.equal(value.retainedAfterDispose, 0);
+  });
+}
