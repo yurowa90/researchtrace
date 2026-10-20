@@ -1,3 +1,10 @@
+## P8 최종 native reference 보완 (2026-10-20 · 진행 중)
+
+- 선 테스트54df1c4: 기존19PASS/신규7 genuine RED를 총괄 실제 브라우저로 확인한 뒤 opt-in 최종 ROI 비교를 구현했다. 기본12A 유지·opt-in16A 사전 예약·검증 reference 한 번 비교/해제·재진입/폐기 거부를 포함한다. 총괄 샌드박스 밖 macOS Chromium 신규26+인접73=99/99 PASS, 전체 서버3,211/3,211 PASS, 정적 검사 통과. Astra 초기 독립 검토 새 차단 없음이며 공식 Opus는 별도다.
+- cc230f5 이웃 셀 공개 fixture2개는 native 전제를 통과한 뒤 inspectMarker 부재에서2 capability RED다. 정상/침입 사례의 reader 공개 계약 검사를 보강했으나 정확한 hazard 귀속 registry 검증은 남는다.
+- d20cfdc CI39400199155는 이번 확인 시 정적/서버/빌드 성공, browser3묶음 실패·1묶음 진행 중이다. 최종 집계가 아니며 새 최종 reference 구현은 포함하지 않는다.
+- 다음: 실제 render 완료 지점에 최종 reference 연결 → source 셀/marker 귀속 → 실제25건 원문·추출 대조. 전체 CI 실패 해결·공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 변경하지 않는다. [구현 경계와 검증 근거](P8_NATIVE_GROUP_CONTRACT.md).
+
 ## P8 source 고정 native 구성 관측 (2026-10-20 · 88e99c2)
 
 - 사용자 기여 보존 대상은 각 glyph다. 정상적인 표 경계·대각선 교차까지 비문자 최초 모든 성분의 무약화로 확장했던 자체 계약을 정정했다(47cc50c). 원문 전체 RGBA·glyph 기여·공란·가림 이력 조건은 유지한다.
