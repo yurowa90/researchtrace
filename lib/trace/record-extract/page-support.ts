@@ -198,11 +198,27 @@ function matrix(context: CanvasRenderingContext2D): Matrix {
 }
 function surface(owner: Owner, width: number, height: number): CanvasRenderingContext2D {
   const canvas = owner.document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context || canvas.ownerDocument !== owner.document || context.canvas !== canvas) fail();
-  return context;
+  try {
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context || canvas.ownerDocument !== owner.document || context.canvas !== canvas) fail();
+    return context;
+  } catch (error) {
+    // The caller cannot register this surface until construction succeeds.
+    // Attempt both dimensions without replacing the original construction error.
+    try {
+      canvas.width = 0;
+    } catch {
+      /* preserve the original error */
+    }
+    try {
+      canvas.height = 0;
+    } catch {
+      /* preserve the original error */
+    }
+    throw error;
+  }
 }
 function release(context: CanvasRenderingContext2D): void {
   context.canvas.width = context.canvas.height = 0;
