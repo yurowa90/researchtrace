@@ -1759,3 +1759,310 @@ export function beginActualBackdropObservation(input: {
     },
   });
 }
+
+type ActualRegionBinding = {
+  owner?: PageSupportOwner;
+  paint: PageCapturedPaint;
+  context: CanvasRenderingContext2D;
+};
+type ActualRegionReceipt = Readonly<{
+  observedPixels: number;
+  changedPixels: number;
+  outsideRegion: "unknown";
+}>;
+const actualRegionReceipts = new WeakMap<
+  ActualRegionReceipt,
+  { visit(binding: ActualRegionBinding, callback: ActualBackdropVisitor): void }
+>();
+
+/** Captures only the named row spans. It proves neither source call order nor
+ * clipping, contribution survival, changes outside the ROI, or final full RGBA. */
+export function beginActualRegionObservation(
+  input: ActualRegionBinding & {
+    ranges: readonly (readonly [number, number])[];
+    limits: { readBytes: number; peakBytes: number; visits: number };
+  },
+) {
+  const data = <T>(object: unknown, key: string, optional = false): T => {
+    if (!object || typeof object !== "object") fail();
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    if (!descriptor && optional) return undefined as T;
+    if (!descriptor || !Object.hasOwn(descriptor, "value")) fail();
+    return descriptor.value as T;
+  };
+  const { token: ownerToken, value: owner } = resolveOwner(
+    data<PageSupportOwner | undefined>(input, "owner", true),
+  );
+  const paint = data<PageCapturedPaint>(input, "paint");
+  const context = data<CanvasRenderingContext2D>(input, "context");
+  let capture = captures.get(paint);
+  if (!capture || capture.owner !== ownerToken || capture.nativeContext !== context) fail();
+  const width = capture.width,
+    height = capture.height,
+    count = width * height;
+  dimensions(width, height);
+  const rangesInput = data<readonly (readonly [number, number])[]>(input, "ranges");
+  if (!Array.isArray(rangesInput)) fail();
+  const rangeCount = data<number>(rangesInput, "length");
+  if (!Number.isSafeInteger(rangeCount) || rangeCount < 1 || rangeCount > count) fail();
+  const limits = data<object>(input, "limits");
+  const readLimit = data<number>(limits, "readBytes");
+  const peakLimit = data<number>(limits, "peakBytes");
+  const visitLimit = data<number>(limits, "visits");
+  if (
+    !Number.isSafeInteger(readLimit) ||
+    readLimit < 0 ||
+    readLimit > 512 * 2 ** 20 ||
+    !Number.isSafeInteger(peakLimit) ||
+    peakLimit < 0 ||
+    peakLimit > 128 * 2 ** 20 ||
+    !Number.isSafeInteger(visitLimit) ||
+    visitLimit < 0 ||
+    visitLimit > 8_000_000
+  )
+    fail();
+  // First scan allocates no input key lists or range buffers. The second scan
+  // copies fixed own-data tuples only after their full cost has been checked.
+  const scan = (copy?: [number, number][]) => {
+    let pixels = 0,
+      end = 0;
+    for (let i = 0; i < rangeCount; i++) {
+      const tuple = data<readonly [number, number]>(rangesInput, String(i));
+      if (!Array.isArray(tuple) || data<number>(tuple, "length") !== 2) fail();
+      const start = data<number>(tuple, "0"),
+        length = data<number>(tuple, "1");
+      if (
+        !Number.isSafeInteger(start) ||
+        start < end ||
+        !Number.isSafeInteger(length) ||
+        length < 1 ||
+        start < 0 ||
+        !Number.isSafeInteger(start + length) ||
+        start + length > count ||
+        (start % width) + length > width
+      )
+        fail();
+      pixels += length;
+      if (!Number.isSafeInteger(pixels)) fail();
+      end = start + length;
+      copy?.push([start, length]);
+    }
+    return pixels;
+  };
+  const area = scan();
+  const requiredPeak = count * 4 + area * 12 + rangeCount * 32 + width * 4 + 4096;
+  const requiredReads = area * 8;
+  if (!Number.isSafeInteger(requiredPeak) || requiredPeak > peakLimit || requiredReads > readLimit)
+    throw new Error(LIMIT);
+  let phase: "pending" | "finished" | "failed" | "disposed" = "pending";
+  let busy = false,
+    reads = 0,
+    visits = 0,
+    changed = 0;
+  let retained = area * 12 + rangeCount * 32 + 4096;
+  let ranges: [number, number][] | undefined;
+  let before: Uint32Array | undefined,
+    after: Uint32Array | undefined,
+    changes: Uint32Array | undefined;
+  let receipt: ActualRegionReceipt | undefined;
+  const cleanup = () => {
+    if (receipt) actualRegionReceipts.delete(receipt);
+    receipt = undefined;
+    before = after = changes = undefined;
+    ranges = undefined;
+    capture = undefined;
+    retained = 0;
+  };
+  const failed = (error: unknown): never => {
+    phase = "failed";
+    cleanup();
+    throw error;
+  };
+  const check = () => {
+    if (
+      phase === "failed" ||
+      phase === "disposed" ||
+      !capture ||
+      captures.get(paint) !== capture ||
+      capture.owner !== ownerToken ||
+      capture.nativeContext !== context ||
+      !capture.live() ||
+      !(context instanceof owner.Context)
+    )
+      fail();
+    const canvas = Reflect.apply(owner.contextCanvas, context, []) as HTMLCanvasElement;
+    if (canvas.ownerDocument !== owner.document) fail();
+    const size = owner.imageSize(canvas);
+    if (size[0] !== width || size[1] !== height) fail();
+    const attributes = Reflect.apply(
+      owner.contextAttributes,
+      context,
+      [],
+    ) as CanvasRenderingContext2DSettings & { colorType?: string };
+    if (
+      attributes.colorSpace !== "srgb" ||
+      (attributes.colorType !== undefined && attributes.colorType !== "unorm8")
+    )
+      fail();
+    const state = capture.state;
+    const m = Reflect.apply(owner.backdrop.getTransform, context, []) as DOMMatrix;
+    if ([m.a, m.b, m.c, m.d, m.e, m.f].some((v, i) => v !== state.matrix[i])) fail();
+    const dash = Reflect.apply(owner.backdrop.getLineDash, context, []) as number[];
+    if (dash.length !== state.dash.length || dash.some((v, i) => v !== state.dash[i])) fail();
+    for (const [key, value] of Object.entries(state.properties)) {
+      const descriptor = owner.backdrop.properties.get(key);
+      if (!descriptor?.get) fail();
+      const actual = Reflect.apply(descriptor.get, context, []);
+      if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();
+    }
+  };
+  const read = (target: Uint32Array) => {
+    let at = 0;
+    for (const [start, length] of ranges!) {
+      check();
+      const bytes = length * 4;
+      if (bytes > readLimit - reads) throw new Error(LIMIT);
+      reads += bytes;
+      const frame = Reflect.apply(owner.readFrame, context, [
+        start % width,
+        Math.floor(start / width),
+        length,
+        1,
+      ]) as ImageData;
+      check();
+      if (
+        frame.width !== length ||
+        frame.height !== 1 ||
+        frame.colorSpace !== "srgb" ||
+        frame.data.BYTES_PER_ELEMENT !== 1 ||
+        frame.data.length !== bytes
+      )
+        fail();
+      for (let i = 0; i < length; i++) {
+        const offset = i * 4,
+          d = frame.data;
+        if (d[offset + 3] !== 255) fail();
+        target[at++] =
+          d[offset] + 256 * d[offset + 1] + 65536 * d[offset + 2] + 16777216 * d[offset + 3];
+      }
+    }
+  };
+  try {
+    busy = true;
+    check();
+    ranges = [];
+    if (scan(ranges) !== area) fail();
+    before = new Uint32Array(area);
+    after = new Uint32Array(area);
+    changes = new Uint32Array(area);
+    read(before);
+    check();
+  } catch (error) {
+    return failed(error);
+  } finally {
+    busy = false;
+  }
+  const access = () => {
+    try {
+      if (busy || phase !== "finished" || !receipt || !actualRegionReceipts.has(receipt)) fail();
+      check();
+    } catch (error) {
+      return failed(error);
+    }
+  };
+  return Object.freeze({
+    finish(): ActualRegionReceipt {
+      try {
+        if (busy || phase !== "pending") fail();
+        busy = true;
+        check();
+        read(after!);
+        let at = 0;
+        for (const [start, length] of ranges!)
+          for (let i = 0; i < length; i++, at++)
+            if (before![at] !== after![at]) changes![changed++] = start + i;
+        check();
+        phase = "finished";
+        receipt = Object.freeze({
+          get observedPixels() {
+            access();
+            return area;
+          },
+          get changedPixels() {
+            access();
+            return changed;
+          },
+          get outsideRegion() {
+            access();
+            return "unknown" as const;
+          },
+        });
+        actualRegionReceipts.set(receipt, {
+          visit(binding, callback) {
+            try {
+              access();
+              busy = true;
+              const boundOwner = data<PageSupportOwner | undefined>(binding, "owner", true);
+              if (
+                resolveOwner(boundOwner).token !== ownerToken ||
+                data<PageCapturedPaint>(binding, "paint") !== paint ||
+                data<CanvasRenderingContext2D>(binding, "context") !== context ||
+                typeof callback !== "function"
+              )
+                fail();
+              check();
+              let rangeAt = 0,
+                base = 0;
+              for (let i = 0; i < changed; i++) {
+                check();
+                const pixel = changes![i];
+                while (pixel >= ranges![rangeAt][0] + ranges![rangeAt][1]) {
+                  base += ranges![rangeAt][1];
+                  rangeAt++;
+                }
+                const index = base + pixel - ranges![rangeAt][0];
+                if (visits >= visitLimit) throw new Error(LIMIT);
+                visits++;
+                callback(pixel, before![index], after![index]);
+                check();
+              }
+              check();
+            } catch (error) {
+              return failed(error);
+            } finally {
+              busy = false;
+            }
+          },
+        });
+        return receipt;
+      } catch (error) {
+        return failed(error);
+      } finally {
+        busy = false;
+      }
+    },
+    stats() {
+      return Object.freeze({
+        readBytes: reads,
+        peakBytes: requiredPeak,
+        retainedBytes: retained,
+        visits,
+      });
+    },
+    dispose() {
+      if (phase === "disposed") return;
+      phase = "disposed";
+      cleanup();
+    },
+  });
+}
+
+export function visitActualRegionChanges(
+  receipt: ActualRegionReceipt,
+  binding: ActualRegionBinding,
+  callback: ActualBackdropVisitor,
+): void {
+  const registered = actualRegionReceipts.get(receipt);
+  if (!registered) fail();
+  registered.visit(binding, callback);
+}
