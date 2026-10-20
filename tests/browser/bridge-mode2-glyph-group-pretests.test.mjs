@@ -3,7 +3,7 @@
 // this file first establishes authenticated mode2 pairs and the missing bridge API.
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { createServer } from "vite";
@@ -29,6 +29,38 @@ before(async () => {
         name: "public-mode2-source-native-sideband",
         enforce: "pre",
         transform(source, id) {
+          if (id.split("?")[0].endsWith("/lib/trace/record-extract/page-support.ts")) {
+            let code = once(
+              source,
+              "      syncFrom(actual);\n      const paint = lease.capture(call);",
+              `
+      globalThis.__PUBLIC_MODE2_CTM__?.("before-sync", actual, context, call);
+`,
+            );
+            code = once(
+              code,
+              "      const paint = lease.capture(call);",
+              `
+      globalThis.__PUBLIC_MODE2_CTM__?.("after-sync", actual, context, call);
+`,
+            );
+            code = once(
+              code,
+              "      captured.nativeContext = actual;",
+              `
+      globalThis.__PUBLIC_MODE2_CTM_CAPTURE__?.(captured, actual, call);
+`,
+            );
+            code = once(
+              code,
+              `  Reflect.apply(
+    capture.method === "fillText" ? owner.fillText : context[capture.method],`,
+              `
+  globalThis.__PUBLIC_MODE2_CTM_SUPPORT__?.(capture, context, clipped);
+`,
+            );
+            return { code, map: null };
+          }
           if (!id.split("?")[0].endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts"))
             return;
           let s = once(
@@ -133,6 +165,46 @@ async function run(covered) {
         sourceGroups;
       const native = document.createElement("canvas");
       const report = { covered };
+      const nativeGetTransform = proto.getTransform,
+        captureMatrices = new WeakMap();
+      const ctm = (c) => {
+        const m = Reflect.apply(nativeGetTransform, c, []);
+        return [m.a, m.b, m.c, m.d, m.e, m.f];
+      };
+      const trace = {
+        before: [0, 0],
+        mirrors: [0, 0],
+        support: [0, 0],
+        mismatches: [],
+        missingBinding: 0,
+      };
+      const mismatch = (stage, pass, id, expected, actual) => {
+        if (expected.some((v, i) => v !== actual[i]) && trace.mismatches.length < 8)
+          trace.mismatches.push({ stage, pass, id, expected, actual });
+      };
+      globalThis.__PUBLIC_MODE2_CTM__ = (stage, actual, mirror, call) => {
+        const pass = contexts.get(actual);
+        if (pass === undefined) return;
+        if (stage === "before-sync") trace.before[pass]++;
+        else {
+          trace.mirrors[pass]++;
+          mismatch(stage, pass, call.id, ctm(actual), ctm(mirror));
+        }
+      };
+      globalThis.__PUBLIC_MODE2_CTM_CAPTURE__ = (capture, actual, call) => {
+        const pass = contexts.get(actual);
+        if (pass !== undefined)
+          captureMatrices.set(capture, { pass, id: call.id, matrix: ctm(actual) });
+      };
+      globalThis.__PUBLIC_MODE2_CTM_SUPPORT__ = (capture, scratch) => {
+        const bound = captureMatrices.get(capture);
+        if (!bound) {
+          trace.missingBinding++;
+          return;
+        }
+        trace.support[bound.pass]++;
+        mismatch("support-replay", bound.pass, bound.id, bound.matrix, ctm(scratch));
+      };
       let pixels,
         stage = "independent-baseline";
       globalThis.__PUBLIC_MODE2_NATIVE__ = (pass, row) => events[pass].push(row);
@@ -374,6 +446,10 @@ async function run(covered) {
         }
         disposePixelRegionBudget(budget);
         for (const [method, d] of originals) Object.defineProperty(proto, method, d);
+        report.transformTrace = trace;
+        delete globalThis.__PUBLIC_MODE2_CTM__;
+        delete globalThis.__PUBLIC_MODE2_CTM_CAPTURE__;
+        delete globalThis.__PUBLIC_MODE2_CTM_SUPPORT__;
         delete globalThis.__PUBLIC_MODE2_NATIVE__;
         delete globalThis.__PUBLIC_MODE2_JOIN__;
         native.width = native.height = 0;
@@ -392,13 +468,32 @@ async function run(covered) {
 for (const covered of [false, true])
   test(`mode2 source-native group bridge: ${covered ? "covered" : "normal"}`, async () => {
     const r = await run(covered);
-    console.log("PUBLIC_MODE2_GLYPH_GROUP=" + JSON.stringify(r));
+    await mkdir(resolve(root, "work/p8-review"), { recursive: true });
+    await writeFile(
+      resolve(root, `work/p8-review/mode2-transform-${covered ? "covered" : "normal"}.json`),
+      JSON.stringify(
+        { failedStage: r.failedStage, error: r.error, trace: r.transformTrace },
+        null,
+        2,
+      ) + "\n",
+    );
+    const { transformTrace, ...originalReport } = r;
+    console.log("PUBLIC_MODE2_GLYPH_GROUP=" + JSON.stringify(originalReport));
     assert.equal(r.error, undefined, `NATIVE/SOURCE PREMISE FAILED at ${r.failedStage}`);
     assert.ok(r.baseline.bytes > 0);
     assert.equal(r.baseline.opaque, true);
     assert.equal(r.passes, 2);
     assert.equal(r.finalFrameVerified, true);
     assert.equal(r.nativeEqual, true);
+    assert.ok(transformTrace.before.every((n) => n > 0));
+    assert.deepEqual(transformTrace.mirrors, transformTrace.before);
+    assert.ok(transformTrace.support[0] > 0, "pass0 native support replay was not observed");
+    assert.equal(transformTrace.missingBinding, 0);
+    assert.equal(
+      transformTrace.mismatches.length,
+      0,
+      "actual/mirror/support exact CTM mismatch; see ignored work diagnostic",
+    );
     assert.equal(r.originalCallsExact, true);
     assert.equal(r.eventCallsExact, true);
     assert.equal(r.sourcePassesEqual, true);
