@@ -1,3 +1,10 @@
+## P8 source mode2 그룹 연결 선행 검증 (2026-10-20 · 79c7703)
+
+- 신규 공개 PDF의 첫 native 실행에서 source mode2 glyph365개가 관측되어 기대6개와 달랐다. 생성기의 새 text object에서 mode0 캐시 때문에 실제 `0 Tr` 출력이 빠져 렌더 모드가 이어진 입력 오류였으며 API 부재 RED로 집계하지 않았다.
+- 생성기4de84c7로 비선택 text object의 실제 `0 Tr`을 보장했다. 다른 정상 PDF 바이트 불변을 확인했고, 수정 입력의 두 pass·원본 native 호출열·전체 RGBA와 source/native6glyph·12호출의 정확한 조인이 일치했다.
+- 독립 원 PDF의 각 glyph fill/stroke 두 호출만 제외한 비교에서 정상6개 모두 차이가 남고, 제목 가림은5개 차이0·다른 위치 숫자1개만 양수다. 동일 unicode의 다른 glyph가 증거를 대신하지 않는 전제다.
+- 확장 선테스트2개는 해당 전제를 모두 통과한 뒤 `glyphGroupContribution` API 부재로 총괄 로컬 Chromium에서 genuine RED(exit1)를 확인했다. 그룹 밖 query false·dispose 후 query 거부도 선행 기준에 포함했다. bridge 구현·reader 두 경로·marker 소비 연결·실제25건 대조는 아직 미완료다. 공식 Opus·최종 HEAD CI 전 병합·배포하지 않는다.
+
 ## P8 native witness 비용 보완 (2026-10-20 · 1643dd7)
 
 - 후속 입력 `cd99a2e`: 소수 항목만 fill+stroke인 공개 가상 PDF와 제목 가림 PDF를 별도 생성했다. 기존 normal PDF 바이트 불변·생성기 정적 검사를 확인했다. 새 PDF의 브라우저/native source 결합·reader 검증은 아직 하지 않았다.

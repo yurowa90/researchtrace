@@ -258,6 +258,12 @@ fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-patt
 
 같은 source glyph의 fill/stroke를 통째로 생략한 전체 크기 재생과 실제 F의 고정 witness 차이를 관측하는 후속 helper는 설계·선 테스트 단계다. 전체 control RGBA 일치가 선행되어야 하며 witness 차이0은 unknown이다. 선택 영역 밖 기여 부재나 판독성을 주장하지 않는다. 전체 backing/reset/replay 및 실제 읽는 ROI 면적을 예산에 포함하고 source·font·clip·resource 수명 및 모든 원 paint 결합은 bridge에서 별도로 증명해야 한다. 현재 해당 helper로 실제 자료를 허용하지 않았다.
 
+## Source mode2 연결의 공개 전제 체크포인트 (79c7703)
+
+첫 공개 입력은 source glyph365개가 mode2로 이어지는 생성기 오류였다. `0 Tr` 출력 누락을4de84c7에서 고친 뒤 mode2 glyph6개·native fill/stroke12호출을 각 operator/glyph/call/kind/fontRef/fontChar/unicode로 고유 결합했다. 원본 렌더와 양 pass의 전체 RGBA·호출열이 일치한다. 정확한 두 native 호출만 생략한 독립 원 PDF 비교의 정상 차이는 `[46,33,91,89,36,24]`, 제목 가림은 `[0,0,0,0,0,24]` pixels였다. 같은 문자라도 원 glyph가 다르면 대체하지 않는다.
+
+확장2개는 위 전제 성공 뒤 새 bridge query 부재에서 genuine RED다. 이는 아직 제품 구현 성공이나 실제 원문 허용이 아니다. 그룹 밖 실제 text query는 false, 폐기 후 이전 member query는 거부되어야 한다. reader 두 소비 경로·marker gate와 통합 예산·spacing private invariant는 별도 검증한다. 원 assessment와 composedText의 의미는 바꾸지 않는다.
+
 ## Native witness helper 비용 보완 체크포인트 (1643dd7)
 
 공개744×1053·그룹19개·paint500/634회는 동일8M 방문 상한 아래 각각6,970,266 / 7,453,872로 통과했다. 실제 읽기9,401,260 bytes, 논리 peak는15,808,958 / 15,843,262 bytes이며 진단용 독립 oracle 버퍼는 helper 통계에 포함하지 않는다. 폐기 후 retained0·원본 RGBA/상태 보존·외부요청0을 확인했다. 상한을 올리거나 control/read/전체 replay 방문을 생략하지 않았다.
