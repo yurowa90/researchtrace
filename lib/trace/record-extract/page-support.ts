@@ -1821,9 +1821,18 @@ export function beginActualRegionObservation(
     visitLimit > 8_000_000
   )
     fail();
+  const minimumReads = rangeCount * 8;
+  const minimumPeak = count * 4 + rangeCount * 44 + width * 4 + 4096;
+  if (
+    !Number.isSafeInteger(minimumReads) ||
+    !Number.isSafeInteger(minimumPeak) ||
+    minimumReads > readLimit ||
+    minimumPeak > peakLimit
+  )
+    throw new Error(LIMIT);
   // First scan allocates no input key lists or range buffers. The second scan
   // copies fixed own-data tuples only after their full cost has been checked.
-  const scan = (copy?: [number, number][]) => {
+  const scan = (copy?: [number, number, number][]) => {
     let pixels = 0,
       end = 0;
     for (let i = 0; i < rangeCount; i++) {
@@ -1845,7 +1854,7 @@ export function beginActualRegionObservation(
       pixels += length;
       if (!Number.isSafeInteger(pixels)) fail();
       end = start + length;
-      copy?.push([start, length]);
+      copy?.push([start, length, pixels - length]);
     }
     return pixels;
   };
@@ -1858,9 +1867,10 @@ export function beginActualRegionObservation(
   let busy = false,
     reads = 0,
     visits = 0,
+    rangeVisits = 0,
     changed = 0;
   let retained = area * 12 + rangeCount * 32 + 4096;
-  let ranges: [number, number][] | undefined;
+  let ranges: [number, number, number][] | undefined;
   let before: Uint32Array | undefined,
     after: Uint32Array | undefined,
     changes: Uint32Array | undefined;
@@ -2011,17 +2021,27 @@ export function beginActualRegionObservation(
               )
                 fail();
               check();
-              let rangeAt = 0,
-                base = 0;
               for (let i = 0; i < changed; i++) {
                 check();
-                const pixel = changes![i];
-                while (pixel >= ranges![rangeAt][0] + ranges![rangeAt][1]) {
-                  base += ranges![rangeAt][1];
-                  rangeAt++;
-                }
-                const index = base + pixel - ranges![rangeAt][0];
                 if (visits >= visitLimit) throw new Error(LIMIT);
+                const pixel = changes![i];
+                let low = 0,
+                  high = rangeCount - 1,
+                  index = -1;
+                while (low <= high) {
+                  check();
+                  if (rangeVisits >= 8_000_000) throw new Error(LIMIT);
+                  rangeVisits++;
+                  const middle = low + Math.floor((high - low) / 2);
+                  const [start, length, prefix] = ranges![middle];
+                  if (pixel < start) high = middle - 1;
+                  else if (pixel >= start + length) low = middle + 1;
+                  else {
+                    index = prefix + pixel - start;
+                    break;
+                  }
+                }
+                if (index < 0) fail();
                 visits++;
                 callback(pixel, before![index], after![index]);
                 check();
@@ -2047,6 +2067,7 @@ export function beginActualRegionObservation(
         peakBytes: requiredPeak,
         retainedBytes: retained,
         visits,
+        rangeVisits,
       });
     },
     dispose() {

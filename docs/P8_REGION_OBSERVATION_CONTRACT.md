@@ -1,6 +1,6 @@
 # P8 제한 영역 실제 변화 관측
 
-상태: 43efd58 선 테스트·395a561 미완료 구현. 총괄 native34/34 PASS 뒤 독립 초기 검토에서 비용 관련 P2 두 건이 남아 후속 회귀를 작성한다. marker 허용 증거가 아니며 기존25건 필드 검수·공식 Opus·최종 HEAD CI 조건을 유지한다.
+상태: 43efd58 선 테스트·395a561 구현 뒤 3320530 비용 선회귀 3건을 추가했다. 총괄 34PASS/3RED 확인 후 최소비용 선검사·누적 제한 이진 탐색으로 보완했으며, 독립 후속1에서 두 P2 해결·새 차단 없음으로 검토됐다. marker 허용 증거가 아니며 기존25건 필드 검수·공식 Opus·최종 HEAD CI 조건을 유지한다.
 
 ## 목적과 경계
 
@@ -56,4 +56,6 @@ readBytes = 8A
 - A≥R이므로 R만으로도 최소 read/peak 한도가 부족함을 알 수 있는데 첫 scan이 모든 tuple descriptor를 먼저 읽는다. 불필요한 CPU·입력 접근을 최소비용 검사로 선차단해야 한다.
 - 반복 방문마다 앞쪽 range를 선형 재탐색하고 callback 방문 한도 검사도 그 뒤에 있다. 늦은 단일 변경 픽셀의 반복 방문이 누적 탐색 비용을 증폭시킨다. 소진 전 선검사와 제한된 조회가 필요하다.
 
-새 회귀로 실제 descriptor 접근과 range 탐색 횟수를 측정한 뒤 보완한다. 현재34PASS만으로 비용 계약 또는 bridge 시간순 이력 연결을 완료했다고 기록하지 않는다.
+3320530의 추가 회귀 3개는 최소비용 부족 시 tuple 접근·native 읽기0, 반복 방문의 제한된 range 탐색, 방문 예산 소진 뒤 추가 탐색0을 측정한다. 총괄 보완 후 신규37개와 인접36개 총73/73 PASS, 전체 서버3,211/3,211 PASS를 확인했다. 근거는 Git 제외 `work/p8-review/native-region-cost-adjacent-chief-20261020.log`와 `native-region-final-node-20261020.log`다.
+
+최소 read=8R, peak=4WH+44R+4W+4096을 tuple scan 전에 검사한다. private range의 packed prefix를 기존32R 논리 예약 안에 보관하며, callback 예산을 조회 전에 검사한다. 이진 탐색의 `rangeVisits`도 별도 누적8,000,000회로 제한한다. 이는 전체 JS heap·실행시간 상한이나 bridge 시간순 기여 보존의 완료가 아니다.
