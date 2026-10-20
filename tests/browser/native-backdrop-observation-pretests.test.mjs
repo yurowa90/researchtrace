@@ -164,8 +164,55 @@ async function observe(mode) {
           if (mode === "disposed-support") support.dispose();
           if (mode === "low-read") input.limits = { ...limits, readBytes: 0 };
           if (mode === "low-peak") input.limits = { ...limits, peakBytes: 0 };
+          const scratchFailure =
+            mode === "scratch-context-null" || mode === "scratch-context-throw";
+          let restoreFactory = () => {};
+          let scratch,
+            restoreContext = () => {};
+          if (scratchFailure) {
+            // Install only after actual context/capture/support creation. Keep
+            // the real canvas so cleanup assertions cannot be satisfied by a mock.
+            const ownFactory = Object.getOwnPropertyDescriptor(document, "createElement");
+            const nativeFactory = document.createElement;
+            out.scratchContextCalls = 0;
+            Object.defineProperty(document, "createElement", {
+              configurable: true,
+              value(...args) {
+                const canvas = Reflect.apply(nativeFactory, this, args);
+                if (!scratch && String(args[0]).toLowerCase() === "canvas") {
+                  scratch = canvas;
+                  canvases.push(canvas);
+                  const ownContext = Object.getOwnPropertyDescriptor(canvas, "getContext");
+                  Object.defineProperty(canvas, "getContext", {
+                    configurable: true,
+                    value() {
+                      out.scratchContextCalls++;
+                      out.scratchSizeAtFailure = [canvas.width, canvas.height];
+                      if (mode === "scratch-context-throw")
+                        throw Error("PUBLIC_SCRATCH_CONTEXT_FAILURE");
+                      return null;
+                    },
+                  });
+                  restoreContext = () => {
+                    if (ownContext) Object.defineProperty(canvas, "getContext", ownContext);
+                    else delete canvas.getContext;
+                  };
+                }
+                return canvas;
+              },
+            });
+            restoreFactory = () => {
+              if (ownFactory) Object.defineProperty(document, "createElement", ownFactory);
+              else delete document.createElement;
+              out.scratchFactoryRestored = document.createElement === nativeFactory;
+            };
+          }
           try {
-            observation = P.beginActualBackdropObservation(input);
+            try {
+              observation = P.beginActualBackdropObservation(input);
+            } finally {
+              restoreFactory();
+            }
             out.began = true;
             if (mode === "disposed-observation") {
               observation.dispose();
@@ -206,6 +253,13 @@ async function observe(mode) {
             }
           } catch (error) {
             out.expectedError = error.message;
+          } finally {
+            if (scratchFailure) {
+              // Read BEFORE harness cleanup; a leaked scratch must fail even
+              // though the test itself releases it in the outer finally.
+              out.scratchSizeAfterBegin = scratch ? [scratch.width, scratch.height] : null;
+              restoreContext();
+            }
           }
         } finally {
           observation?.dispose();
@@ -236,6 +290,8 @@ const modes = [
   "low-peak",
   "changed-native-state",
   "disposed-observation",
+  "scratch-context-null",
+  "scratch-context-throw",
 ];
 for (const mode of modes)
   test(`native backdrop observation: ${mode}`, async () => {
@@ -281,7 +337,21 @@ for (const mode of modes)
         "string",
         "owned input/lifetime/state/budget rejection required",
       );
-      assert.match(r.expectedError, /^PDF_(PIXEL_INK_NOT_VERIFIED|RASTER_LIMIT)$/);
+      if (mode === "scratch-context-null" || mode === "scratch-context-throw") {
+        assert.match(
+          r.expectedError,
+          /^(PDF_PIXEL_INK_NOT_VERIFIED|PUBLIC_SCRATCH_CONTEXT_FAILURE)$/,
+        );
+        assert.notEqual(r.began, true, "scratch allocation failure must reject begin");
+        assert.equal(r.scratchContextCalls, 1, "inject only the first real scratch context");
+        assert.deepEqual(r.scratchSizeAtFailure, [750, 1050]);
+        assert.equal(r.scratchFactoryRestored, true);
+        assert.deepEqual(
+          r.scratchSizeAfterBegin,
+          [0, 0],
+          "begin must release scratch backing before throwing, not rely on harness cleanup",
+        );
+      } else assert.match(r.expectedError, /^PDF_(PIXEL_INK_NOT_VERIFIED|RASTER_LIMIT)$/);
       assert.notEqual(r.finished, true);
       if (mode === "disposed-observation") {
         assert.notEqual(r.disposedFinishAccepted, true);
