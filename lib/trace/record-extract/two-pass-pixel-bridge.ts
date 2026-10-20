@@ -329,6 +329,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       const markerRetainedLeases: ReturnType<typeof reservePixelRegionRetained>[] = [];
       let sourceTextPaints: ReturnType<PageInput["getTextPaints"]> = [];
       let groupPool = 0,
+        groupTransientPeak = 0,
         markerVisits = 0;
       const visitMarker = (n = 1) => {
         if (!Number.isSafeInteger(n) || n < 0 || n > 8_000_000 - markerVisits)
@@ -893,6 +894,41 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 if (markerGroup) {
                   retainMarker(64 + actualBackdropChanges.length * 24);
                   if (receipt.clipAffected.length) markerGroup.reason = "actual-marker-clip";
+                  // Alpha defines the authenticated native shape, but only an
+                  // actual backdrop change can witness its visible presence.
+                  const line = pending.paint.geometry!.segments[0];
+                  const horizontal =
+                    Math.abs((line.x1 - line.x0) * width) >= Math.abs((line.y1 - line.y0) * height);
+                  const bins = horizontal ? width : height;
+                  const temporary = bins * 2 + 128;
+                  reserve(temporary);
+                  try {
+                    const body = new Uint8Array(bins),
+                      changed = new Uint8Array(bins);
+                    const binOf = (pixel: number) =>
+                      horizontal ? pixel % width : Math.floor(pixel / width);
+                    for (const pixel of support!.paints[paintAt].support) {
+                      visitMarker();
+                      if (!markerGroup.boundary.has(pixel)) body[binOf(pixel)] = 1;
+                    }
+                    // footprint still contains only this marker's native alpha
+                    // here; outside-alpha AA changes cannot stand in for its body.
+                    for (const pixel of actualBackdropChanges) {
+                      visitMarker();
+                      if (!markerGroup.boundary.has(pixel) && markerGroup.footprint.has(pixel))
+                        changed[binOf(pixel)] = 1;
+                    }
+                    let bodyBins = 0;
+                    for (let bin = 0; bin < bins; bin++) {
+                      visitMarker();
+                      if (!body[bin]) continue;
+                      bodyBins++;
+                      if (!changed[bin]) markerGroup.reason = "actual-marker-body-not-present";
+                    }
+                    if (!bodyBins) markerGroup.reason = "actual-marker-body-not-present";
+                  } finally {
+                    release(temporary);
+                  }
                   for (const pixel of actualBackdropChanges) {
                     visitMarker();
                     markerGroup.footprint.add(pixel);
@@ -1571,8 +1607,18 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           if (!Number.isSafeInteger(group.visitBudget) || group.visitBudget > 8_000_000)
             throw new Error(LIMIT);
           visitMarker(group.visitBudget);
-          groupPool += group.peak;
+          // Every open group retains its private B (then final reference).
+          // Scratch/replay/readback runs synchronously one group at a time;
+          // retain the pooled maximum through finish and final verification.
+          const initialRetained =
+            group.area * 4 + group.ranges.length * 32 + group.members.length * 256 + 4096;
+          groupPool += initialRetained;
+          groupTransientPeak = Math.max(groupTransientPeak, group.peak - initialRetained);
+          if (!Number.isSafeInteger(groupPool) || !Number.isSafeInteger(groupTransientPeak))
+            throw new Error(LIMIT);
         }
+        groupPool += groupTransientPeak;
+        if (!Number.isSafeInteger(groupPool)) throw new Error(LIMIT);
         if (markerGroups.size) retainMarker(128 + sourceTextPaints.length * 128);
         if (groupPool) reserve(groupPool);
         if (backdropCandidates.size) {
@@ -2088,15 +2134,21 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               }
               for (const pixel of group.footprint) {
                 visitMarker();
-                const x = pixel % width,
-                  y = Math.floor(pixel / width);
-                const inside =
-                  x >= l * viewport.width &&
-                  x + 1 <= r * viewport.width &&
-                  y >= t * viewport.height &&
-                  y + 1 <= b * viewport.height;
-                if (!inside && !group.boundary.has(pixel))
-                  return reply("refuse", "native-marker-outside-authenticated-boundary");
+                let low = 0,
+                  high = group.ranges.length - 1,
+                  observed = false;
+                while (low <= high) {
+                  visitMarker();
+                  const middle = low + Math.floor((high - low) / 2);
+                  const [start, length] = group.ranges[middle];
+                  if (pixel < start) high = middle - 1;
+                  else if (pixel >= start + length) low = middle + 1;
+                  else {
+                    observed = true;
+                    break;
+                  }
+                }
+                if (!observed) return reply("refuse", "native-marker-outside-fixed-observation");
               }
               const markerPaintIds = Object.freeze(
                 group.members.filter((id) => markerGroups.has(id)),
