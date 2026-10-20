@@ -1408,7 +1408,29 @@ type ActualBackdropReceipt = Readonly<{
   fullRGBAEqual: true;
 }>;
 // Identity, not structural shape, binds a result to its live observation.
-const actualBackdropReceipts = new WeakMap<ActualBackdropReceipt, { check(): void }>();
+type ActualBackdropBinding = {
+  owner?: PageSupportOwner;
+  support: ReturnType<typeof observePageSupport>;
+  paint: PageCapturedPaint;
+  context: CanvasRenderingContext2D;
+};
+type ActualBackdropVisitor = (pixel: number, beforePacked: number, afterPacked: number) => unknown;
+const actualBackdropReceipts = new WeakMap<
+  ActualBackdropReceipt,
+  { check(): void; visit(binding: ActualBackdropBinding, callback: ActualBackdropVisitor): void }
+>();
+
+/** Visits only private captured B/C bytes after exact full-page post equality.
+ * This numeric observation does not grant renderer/source/marker authority. */
+export function visitActualBackdropChanges(
+  receipt: ActualBackdropReceipt,
+  binding: ActualBackdropBinding,
+  callback: ActualBackdropVisitor,
+): void {
+  const registered = actualBackdropReceipts.get(receipt);
+  if (!registered) fail();
+  registered.visit(binding, callback);
+}
 
 /** One captured stroke on its actual finite opaque backdrop. This primitive is
  * not source/marker authorization; the bridge must bracket the original call. */
@@ -1417,7 +1439,7 @@ export function beginActualBackdropObservation(input: {
   support: ReturnType<typeof observePageSupport>;
   paint: PageCapturedPaint;
   context: CanvasRenderingContext2D;
-  limits: { readBytes: number; peakBytes: number };
+  limits: { readBytes: number; peakBytes: number; visits: number };
 }) {
   const data = <T>(object: unknown, key: string, optional = false): T => {
     if (!object || typeof object !== "object" || Array.isArray(object)) fail();
@@ -1434,13 +1456,17 @@ export function beginActualBackdropObservation(input: {
   const limits = data<object>(input, "limits");
   const readLimit = data<number>(limits, "readBytes");
   const peakLimit = data<number>(limits, "peakBytes");
+  const visitLimit = data<number>(limits, "visits");
   if (
     !Number.isSafeInteger(readLimit) ||
     readLimit < 0 ||
     readLimit > 512 * 2 ** 20 ||
     !Number.isSafeInteger(peakLimit) ||
     peakLimit < 0 ||
-    peakLimit > 128 * 2 ** 20
+    peakLimit > 128 * 2 ** 20 ||
+    !Number.isSafeInteger(visitLimit) ||
+    visitLimit < 0 ||
+    visitLimit > 8_000_000
   )
     fail();
   let supportReceipt = supportReceipts.get(support);
@@ -1462,6 +1488,7 @@ export function beginActualBackdropObservation(input: {
   let phase: "pending" | "finished" | "failed" | "disposed" = "pending";
   let busy = false,
     reads = 0,
+    visits = 0,
     retained = requiredPeak;
   const peak = requiredPeak;
   let before: ImageData | undefined,
@@ -1626,8 +1653,8 @@ export function beginActualBackdropObservation(input: {
         actualChanges = Object.freeze(changed);
         unclippedChanges = Object.freeze(uncut);
         clipAffected = Object.freeze(affected);
-        before = unclipped = clipped = undefined;
-        retained = metadata + (changed.length + uncut.length + affected.length) * 16;
+        unclipped = undefined;
+        retained = bytes * 2 + metadata + (changed.length + uncut.length + affected.length) * 16;
         phase = "finished";
         const access = () => {
           try {
@@ -1656,7 +1683,45 @@ export function beginActualBackdropObservation(input: {
             return true as const;
           },
         });
-        actualBackdropReceipts.set(result, { check: access });
+        actualBackdropReceipts.set(result, {
+          check: access,
+          visit(binding, callback) {
+            try {
+              access();
+              busy = true;
+              const boundOwner = data<PageSupportOwner | undefined>(binding, "owner", true);
+              const boundSupport = data<ReturnType<typeof observePageSupport>>(binding, "support");
+              const boundPaint = data<PageCapturedPaint>(binding, "paint");
+              const boundContext = data<CanvasRenderingContext2D>(binding, "context");
+              if (
+                resolveOwner(boundOwner).token !== ownerToken ||
+                boundSupport !== support ||
+                boundPaint !== paint ||
+                boundContext !== context ||
+                typeof callback !== "function"
+              )
+                fail();
+              check();
+              const packed = (frame: ImageData, pixel: number) => {
+                const i = pixel * 4,
+                  d = frame.data;
+                return d[i] + 256 * d[i + 1] + 65536 * d[i + 2] + 16777216 * d[i + 3];
+              };
+              for (const pixel of actualChanges!) {
+                check();
+                if (visits >= visitLimit) throw new Error(LIMIT);
+                visits++;
+                callback(pixel, packed(before!, pixel), packed(clipped!, pixel));
+                check();
+              }
+              check();
+            } catch (error) {
+              return failed(error);
+            } finally {
+              busy = false;
+            }
+          },
+        });
         return result;
       } catch (error) {
         return failed(error);
@@ -1665,7 +1730,7 @@ export function beginActualBackdropObservation(input: {
       }
     },
     stats() {
-      return Object.freeze({ readBytes: reads, peakBytes: peak, retainedBytes: retained });
+      return Object.freeze({ readBytes: reads, peakBytes: peak, retainedBytes: retained, visits });
     },
     dispose() {
       if (phase === "disposed") return;
