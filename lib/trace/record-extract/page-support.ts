@@ -2106,6 +2106,7 @@ export function beginCapturedGroupObservation(input: {
   firstPaint: PageCapturedPaint;
   context: CanvasRenderingContext2D;
   memberIds: readonly number[];
+  finalReference?: boolean;
   ranges: readonly (readonly [number, number])[];
   limits: { readBytes: number; peakBytes: number; visits: number };
 }) {
@@ -2119,6 +2120,10 @@ export function beginCapturedGroupObservation(input: {
   const { token: ownerToken, value: owner } = resolveOwner(
     data<PageSupportOwner | undefined>(input, "owner", true),
   );
+  const finalOption = data<boolean | undefined>(input, "finalReference", true);
+  if (finalOption !== undefined && typeof finalOption !== "boolean") fail();
+  const finalReference = finalOption === true;
+  const readFactor = finalReference ? 16 : 12;
   const firstPaint = data<PageCapturedPaint>(input, "firstPaint");
   const context = data<CanvasRenderingContext2D>(input, "context");
   const first = captures.get(firstPaint);
@@ -2161,7 +2166,7 @@ export function beginCapturedGroupObservation(input: {
   if (
     !Number.isSafeInteger(minimumPeak) ||
     minimumPeak > peakLimit ||
-    rangeCount * 12 > readLimit ||
+    rangeCount * readFactor > readLimit ||
     rangeCount + memberCount > visitLimit
   )
     throw new Error(LIMIT);
@@ -2210,7 +2215,7 @@ export function beginCapturedGroupObservation(input: {
   };
   const area = scan();
   const requiredPeak = count * 8 + area * 16 + rangeCount * 32 + memberCount * 256 + 4096;
-  const requiredRead = area * 12;
+  const requiredRead = area * readFactor;
   if (
     !Number.isSafeInteger(requiredPeak) ||
     requiredPeak > peakLimit ||
@@ -2220,7 +2225,8 @@ export function beginCapturedGroupObservation(input: {
     throw new Error(LIMIT);
   let phase: "open" | "finished" | "failed" | "disposed" = "open";
   let busy = false,
-    reads = 0;
+    reads = 0,
+    finalVerified = false;
   let retained = area * 4 + rangeCount * 32 + memberCount * 256 + 4096;
   let memberIds: number[] | undefined;
   let members: { paint: PageCapturedPaint; capture: Capture }[] | undefined;
@@ -2474,22 +2480,23 @@ export function beginCapturedGroupObservation(input: {
           guard(members[members.length - 1].capture);
         }
         for (const member of members) replay(member.capture, scratch);
-        for (const [start, length] of ranges!) {
+        for (const row of ranges!) {
+          const [start, length] = row;
           const expected = read(scratch, start, length),
             actual = read(context, start, length);
           visit(length * 4);
           for (let i = 0; i < expected.data.length; i++)
             if (expected.data[i] !== actual.data[i]) fail();
+          // Replace this span's B with its checked replay reference in-place.
+          // Remaining B plus retained reference still occupy only 4A bytes;
+          // the two current readbacks coexist within the reserved 16A workspace.
+          row[2] = finalReference ? expected : undefined;
         }
         guard(members[members.length - 1].capture);
         release(scratch);
         scratch = undefined;
-        // B is no longer needed once every replay/actual ROI byte has matched.
-        for (const row of ranges!) {
-          visit();
-          row[2] = undefined;
-        }
-        retained -= area * 4;
+        // Opt-in retains only the checked replay spans, never the initial B.
+        if (!finalReference) retained -= area * 4;
         phase = "finished";
         receipt = Object.freeze({
           get rgbaEqual() {
@@ -2511,6 +2518,100 @@ export function beginCapturedGroupObservation(input: {
         });
         capturedGroupReceipts.set(receipt, { check: access });
         return receipt;
+      } catch (error) {
+        return failed(error);
+      } finally {
+        busy = false;
+      }
+    },
+    verifyFinal(): void {
+      try {
+        if (
+          busy ||
+          phase !== "finished" ||
+          !finalReference ||
+          finalVerified ||
+          !receipt ||
+          !capturedGroupReceipts.has(receipt) ||
+          !members ||
+          !ranges
+        )
+          fail();
+        busy = true;
+        const originalReceipt = receipt,
+          originalMembers = members,
+          originalRanges = ranges;
+        const stable = () => {
+          if (
+            phase !== "finished" ||
+            receipt !== originalReceipt ||
+            !capturedGroupReceipts.has(originalReceipt) ||
+            members !== originalMembers ||
+            ranges !== originalRanges
+          )
+            fail();
+          // Only historical ownership/lifetime is relevant after t*. Current
+          // stroke state, CTM and clip may legitimately have changed.
+          guard();
+          if (
+            phase !== "finished" ||
+            receipt !== originalReceipt ||
+            !capturedGroupReceipts.has(originalReceipt) ||
+            members !== originalMembers ||
+            ranges !== originalRanges
+          )
+            fail();
+          if (!(context instanceof owner.Context)) fail();
+          const canvas = Reflect.apply(owner.contextCanvas, context, []) as HTMLCanvasElement;
+          if (canvas.ownerDocument !== owner.document) fail();
+          const size = owner.imageSize(canvas);
+          for (const member of originalMembers) identity(member.paint, member.capture);
+          visit(2);
+          if (
+            size[0] !== width ||
+            size[1] !== height ||
+            phase !== "finished" ||
+            receipt !== originalReceipt ||
+            !capturedGroupReceipts.has(originalReceipt) ||
+            members !== originalMembers ||
+            ranges !== originalRanges
+          )
+            fail();
+        };
+        stable();
+        for (const [start, length, expected] of originalRanges) {
+          stable();
+          if (!expected) fail();
+          if (length * 4 > readLimit - reads) throw new Error(LIMIT);
+          reads += length * 4;
+          const actual = Reflect.apply(owner.readFrame, context, [
+            start % width,
+            Math.floor(start / width),
+            length,
+            1,
+          ]) as ImageData;
+          stable();
+          if (
+            actual.width !== length ||
+            actual.height !== 1 ||
+            actual.colorSpace !== "srgb" ||
+            actual.data.BYTES_PER_ELEMENT !== 1 ||
+            actual.data.length !== length * 4
+          )
+            fail();
+          visit(length * 4);
+          for (let i = 0; i < actual.data.length; i++)
+            if (actual.data[i] !== expected.data[i]) fail();
+          stable();
+        }
+        stable();
+        for (const row of originalRanges) {
+          visit();
+          row[2] = undefined;
+        }
+        retained -= area * 4;
+        stable();
+        finalVerified = true;
       } catch (error) {
         return failed(error);
       } finally {
