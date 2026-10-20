@@ -1,3 +1,9 @@
+## P8 공유 pair 예산 선회귀의 전제 미충족 (2026-10-20)
+
+- 독립 읽기에서 pass1 ROI 계산 순회의 `count`가 미래 allowance에 빠진 기존 P2를 확인했다. 필요한 미래 비용은 pair당 `5 × count + 3 + 2 × ROI`다. 계획 시점의 ROI 순회는 이미 현재 누적값에 들어가므로 다시 더하지 않는다.
+- 총괄 로컬 Chromium에서 공개 mixed pair/witness 진단을 실행했다. 독립 native baseline prefix·두 pass 시작·mixed plan은 성립했으나 실제 pass1 ROI 순회/예약에 도달하지 못했다. 따라서 예산 부등식 genuine RED가 아니며 제품 수정 근거로 쓰지 않는다. 이 진단만으로 정확한 중단 paint와 원인까지 확정하지 않았다.
+- 미완성 선테스트는 Git 제외 work 진단으로 보관하고 공개 CI 테스트에 추가하지 않았다. native 변환 초기 비용 보완의 추가 승인과 PDF 변환 통합 뒤 실제 ROI 전제를 재검증한다. 초기 비용 누락·최종 Opus·최종 HEAD CI·25건 정상 필드 대조의 완료 조건은 그대로다.
+
 ## P8 변환 비용 보완 후 최종 재검토 잔여 쟁점 (2026-10-20 · 0e8baa0)
 
 - 독립 실제 descriptor/CTM 조회 하한 회귀2개는 wrapper84<88·delegate89<101 genuine RED였다. 1973984에 선테스트를 커밋한 뒤 각 실행 경로의 실제 scan·성분·인수·node·stack 비용을 명시해 보완했다. 총괄 로컬 Chromium15/15 PASS, 타입·대상 lint PASS다. 초기13개에 새 비용2개를 더한15개이며 중복 합산하지 않는다.
