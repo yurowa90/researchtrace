@@ -1,0 +1,322 @@
+// Public native primitive only. Chief executes browsers; this file grants no authority.
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+import { markerObservationFixture } from "../fixtures/record-extract/marker-observation-corpus.mjs";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const marker = markerObservationFixture("cell-down").pages[1].publicMarker;
+// Same public reportlab source transform as the generated fixture, not private data.
+const points = [marker.p, marker.q].map(([x, y]) => [x * 750, (1 - y) * 1050]);
+let server, browser, cache, origin;
+before(async () => {
+  await mkdir(resolve(root, "work"), { recursive: true });
+  cache = await mkdtemp(resolve(root, "work/native-backdrop-pretests-"));
+  server = await createServer({
+    configFile: false,
+    root,
+    cacheDir: cache,
+    optimizeDeps: { noDiscovery: true },
+    server: { host: "127.0.0.1", port: 0 },
+    logLevel: "error",
+  });
+  await server.listen();
+  origin = server.resolvedUrls.local[0];
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (cache) await rm(cache, { recursive: true, force: true });
+});
+
+async function observe(mode) {
+  const page = await browser.newPage(),
+    external = [],
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(origin).origin) {
+      external.push(url.origin);
+      return route.abort();
+    }
+    if (url.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Native backdrop pretest</title>",
+      });
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    const result = await page.evaluate(
+      async ({ mode, points }) => {
+        // Capture real intrinsics before creating any owner/capture.
+        const NativePath = Path2D,
+          proto = CanvasRenderingContext2D.prototype;
+        const stroke = proto.stroke,
+          read = proto.getImageData;
+        const P = await import("/lib/trace/record-extract/page-support.ts");
+        const W = 750,
+          H = 1050,
+          watched = 384944;
+        const limits = { readBytes: 128 * 2 ** 20, peakBytes: 128 * 2 ** 20 };
+        const canvases = [];
+        const make = (opaque) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = W;
+          canvas.height = H;
+          canvases.push(canvas);
+          const c = canvas.getContext("2d", { willReadFrequently: true });
+          if (opaque) {
+            c.fillStyle = "#ffffff";
+            c.fillRect(0, 0, W, H);
+          }
+          c.setTransform(1, 0, 0, -1, 0, H);
+          c.lineWidth = 1;
+          c.lineCap = "round";
+          c.lineJoin = "miter";
+          c.miterLimit = 10;
+          c.strokeStyle = "#121212";
+          c.setLineDash([]);
+          c.lineDashOffset = 0;
+          c.globalAlpha = 1;
+          c.globalCompositeOperation = "source-over";
+          c.filter = "none";
+          c.shadowColor = "rgba(0, 0, 0, 0)";
+          c.shadowBlur = 0;
+          c.shadowOffsetX = 0;
+          c.shadowOffsetY = 0;
+          return c;
+        };
+        const path = new NativePath();
+        path.moveTo(...points[0]);
+        path.lineTo(...points[1]);
+        const frame = (c) => Reflect.apply(read, c, [0, 0, W, H]).data;
+        const draw = (c) => Reflect.apply(stroke, c, [path]);
+        const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+        const changed = (a, b) => {
+          const result = [];
+          for (let i = 0; i < a.length; i += 4)
+            if ([0, 1, 2, 3].some((k) => a[i + k] !== b[i + k])) result.push(i / 4);
+          return result;
+        };
+        const out = { mode };
+        let lease, support, observation, receipt;
+        try {
+          const transparent = make(false),
+            oracle = make(true),
+            actual = make(true);
+          const before = frame(oracle);
+          draw(transparent);
+          draw(oracle);
+          const alphaFrame = frame(transparent),
+            expected = frame(oracle);
+          const alpha = [];
+          for (let p = 0; p < W * H; p++) if (alphaFrame[p * 4 + 3] > 0) alpha.push(p);
+          const diff = changed(before, expected),
+            alphaSet = new Set(alpha);
+          out.native = {
+            actualChanges: diff,
+            alphaSupportCount: alpha.length,
+            missingFromAlpha: diff.filter((p) => !alphaSet.has(p)),
+            alphaPixel: Array.from(alphaFrame.slice(watched * 4, watched * 4 + 4)),
+            actualPixel: Array.from(expected.slice(watched * 4, watched * 4 + 4)),
+            nativeState: {
+              lineWidth: actual.lineWidth,
+              lineCap: actual.lineCap,
+              strokeStyle: actual.strokeStyle,
+              transform: Array.from(
+                ["a", "b", "c", "d", "e", "f"],
+                (key) => actual.getTransform()[key],
+              ),
+            },
+          };
+          // No named import failure can masquerade as a tested native prerequisite.
+          out.hasCapability = typeof P.beginActualBackdropObservation === "function";
+          if (!out.hasCapability) return out;
+          const owner = P.createPageSupportOwner(document);
+          lease = P.createPageCapture({ owner, width: W, height: H });
+          const { paint } = lease.captureFrom({ id: 0, method: "stroke", args: [path] }, actual);
+          support = P.observePageSupport({
+            owner,
+            width: W,
+            height: H,
+            paints: [paint],
+            mode: "reference",
+            limits,
+          });
+          out.originalAlpha = {
+            support: [...support.paints[0].support],
+            clipped: [...support.paints[0].clipped],
+            clipLoss: support.paints[0].clipLoss,
+            overwrite: [...support.paints[0].opaqueOverwritePixels],
+          };
+          const input = { owner, support, paint, context: actual, limits };
+          if (mode === "copied-support") input.support = { ...support };
+          if (mode === "copied-paint") input.paint = { ...paint };
+          if (mode === "foreign-owner") input.owner = P.createPageSupportOwner(document);
+          if (mode === "disposed-support") support.dispose();
+          if (mode === "low-read") input.limits = { ...limits, readBytes: 0 };
+          if (mode === "low-peak") input.limits = { ...limits, peakBytes: 0 };
+          try {
+            observation = P.beginActualBackdropObservation(input);
+            out.began = true;
+            if (mode === "disposed-observation") {
+              observation.dispose();
+              try {
+                observation.finish();
+                out.disposedFinishAccepted = true;
+              } catch (error) {
+                out.expectedError = error.message;
+              }
+              out.disposedStats = observation.stats();
+              return out;
+            }
+            if (mode === "changed-native-state") actual.lineWidth = 2;
+            draw(actual); // Exactly one original native call between begin and finish.
+            const after = frame(actual);
+            receipt = observation.finish();
+            out.finished = true;
+            out.actualMatchesIndependentNative = equal(after, expected);
+            out.receipt = {
+              fullRGBAEqual: receipt.fullRGBAEqual,
+              actualChanges: [...receipt.actualChanges],
+              unclippedChanges: [...receipt.unclippedChanges],
+              clipAffected: [...receipt.clipAffected],
+            };
+            out.alphaUnchanged =
+              equal(support.paints[0].support, out.originalAlpha.support) &&
+              equal(support.paints[0].clipped, out.originalAlpha.clipped) &&
+              support.paints[0].clipLoss === out.originalAlpha.clipLoss &&
+              equal(support.paints[0].opaqueOverwritePixels, out.originalAlpha.overwrite);
+            out.stats = observation.stats();
+            observation.dispose();
+            out.disposedStats = observation.stats(); // Administrative costs only remain readable.
+            try {
+              void receipt.actualChanges;
+              out.disposedReceiptAccepted = true;
+            } catch {
+              out.disposedReceiptAccepted = false;
+            }
+          } catch (error) {
+            out.expectedError = error.message;
+          }
+        } finally {
+          observation?.dispose();
+          support?.dispose();
+          lease?.dispose();
+          for (const c of canvases) c.width = c.height = 0;
+          out.released = canvases.every((c) => c.width === 0 && c.height === 0);
+        }
+        return out;
+      },
+      { mode, points },
+    );
+    assert.deepEqual(external, []);
+    assert.deepEqual(errors, []);
+    return result;
+  } finally {
+    await page.close();
+  }
+}
+
+const modes = [
+  "normal",
+  "copied-support",
+  "copied-paint",
+  "foreign-owner",
+  "disposed-support",
+  "low-read",
+  "low-peak",
+  "changed-native-state",
+  "disposed-observation",
+];
+for (const mode of modes)
+  test(`native backdrop observation: ${mode}`, async () => {
+    const r = await observe(mode);
+    assert.deepEqual(r.native.nativeState, {
+      lineWidth: 1,
+      lineCap: "round",
+      strokeStyle: "#121212",
+      transform: [1, 0, 0, -1, 0, 1050],
+    });
+    assert.deepEqual(
+      r.native.alphaPixel,
+      [0, 0, 0, 0],
+      "NATIVE PREREQUISITE: public transparent AA counterexample",
+    );
+    assert.deepEqual(
+      r.native.actualPixel,
+      [254, 254, 254, 255],
+      "NATIVE PREREQUISITE: actual white backdrop changes",
+    );
+    assert.ok(
+      r.native.missingFromAlpha.includes(384944),
+      "NATIVE PREREQUISITE: actual contribution is outside alpha support",
+    );
+    assert.equal(r.released, true);
+    console.log(
+      "BACKDROP_NATIVE_PREREQUISITE=" +
+        JSON.stringify({
+          mode,
+          alpha: r.native.alphaSupportCount,
+          actual: r.native.actualChanges.length,
+          missing: r.native.missingFromAlpha.length,
+        }),
+    );
+    assert.equal(
+      r.hasCapability,
+      true,
+      "CAPABILITY RED after actual native prerequisite: beginActualBackdropObservation export missing",
+    );
+    if (mode !== "normal") {
+      assert.equal(
+        typeof r.expectedError,
+        "string",
+        "owned input/lifetime/state/budget rejection required",
+      );
+      assert.match(r.expectedError, /^PDF_(PIXEL_INK_NOT_VERIFIED|RASTER_LIMIT)$/);
+      assert.notEqual(r.finished, true);
+      if (mode === "disposed-observation") {
+        assert.notEqual(r.disposedFinishAccepted, true);
+        assert.equal(r.disposedStats.retainedBytes, 0);
+      }
+      return;
+    }
+    assert.equal(r.expectedError, undefined);
+    assert.equal(
+      r.actualMatchesIndependentNative,
+      true,
+      "original actual call agrees with independent full-page oracle",
+    );
+    assert.equal(
+      r.receipt.fullRGBAEqual,
+      true,
+      "finish must independently compare actual post against clipped replay full RGBA",
+    );
+    assert.deepEqual(r.receipt.actualChanges, r.native.actualChanges);
+    assert.deepEqual(r.receipt.unclippedChanges, r.native.actualChanges);
+    assert.deepEqual(r.receipt.clipAffected, []);
+    assert.equal(new Set(r.receipt.actualChanges).size, r.receipt.actualChanges.length);
+    assert.equal(
+      r.alphaUnchanged,
+      true,
+      "actual changes cannot replace alpha support/clipLoss/alpha255 overwrite evidence",
+    );
+    assert.equal(r.originalAlpha.clipLoss, 0);
+    assert.equal(
+      r.originalAlpha.overwrite.includes(384944),
+      false,
+      "backdrop alpha255 cannot mint paint alpha255 overwrite",
+    );
+    assert.ok(r.stats.readBytes > 0);
+    assert.ok(r.stats.peakBytes > 0);
+    assert.equal(r.disposedStats.retainedBytes, 0);
+    assert.equal(r.disposedReceiptAccepted, false, "dispose revokes receipt data getters");
+  });
