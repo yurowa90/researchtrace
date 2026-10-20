@@ -194,6 +194,14 @@ full-page read를 모든 paint로 확대하지 않고 전역 캡도 높이지 �
 
 이 primitive는 bridge/source 순서·원호출 exactly-once·reader 등록·marker 허용에 아직 연결하지 않았다. 부분clip·비균일 배경·재진입·사전 allocation 계측도 추가 검증이 필요하다. 기존 source alpha/clipLoss/overwrite는 변경하지 않았다. 실제25건 필드 검수·공식 Opus·최종 HEAD CI·병합·배포 완료를 뜻하지 않는다.
 
+## 실제 배경 증거의 제한 방문 체크포인트
+
+후속bcb9d8b에서 부분clip·비균일 불투명 배경·scratch 생성 중 support 폐기·낮은 read/peak 한도의 scratch 생성0회까지 총괄 native14/14를 확인했다. 이후23b13dc의 기존14PASS·방문 export 부재11RED를 확인하고7629a20에서 제한 방문 API를 구현했다. 총괄 샌드박스 밖 macOS 로컬 Chromium25/25 통과, Astra 독립 후속 최종2/2는 범위 한정 새 차단 없음이다.
+
+방문은 원 receipt와 owner/support/paint/context를 검증해 private B/C의 실제 변경 픽셀만 unsigned packed RGBA로 전달한다. 두 프레임 보유 비용, 누적 visits, callback 전후 검사, 재진입·폐기·예외 시 revoke를 확인했다. 실제 배경 관측 자체가 source 순서·원호출 횟수·reader·marker 승인권한을 만들지는 않는다. 로그는 `work/p8-review/native-backdrop-visit-chief-green-20261020.log`다.
+
+bridge의 pass0과 pass1은 서로 다른 context/capture이므로 오래된 token을 재결합하지 않는다. 다음 연결은 pass1 현재 token의 단일-paint alpha receipt를 다시 관측해 pass0과 exact 비교하고, 후보의 추가 비용을 sparse pool 계산 전에 예약하는 방식으로 검증한다. sparse의 별도 실제변화 채널·기존 tile 밖 B/A 발급·후속 가림 이력·marker/parser 권한 연결·25건 필드 대조는 아직 미완료다.
+
 ```sh
 fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='native backdrop observation: normal$' tests/browser/native-backdrop-observation-pretests.test.mjs
 ```
