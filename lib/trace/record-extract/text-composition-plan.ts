@@ -90,10 +90,11 @@ export function planTextCompositions(input: unknown) {
   if (!Array.isArray(raw) || Object.getPrototypeOf(raw) !== Array.prototype) reject();
   const n = integer(data(raw, "length"), 100_000);
   // Dense native-history index plus endpoint/queue/private-count envelopes.
-  charge(area * 9 + n * 128);
+  charge(area * 13 + n * 128);
   const counts = new Uint8Array(area),
     first = new Int32Array(area),
-    second = new Int32Array(area);
+    second = new Int32Array(area),
+    latestNontext = new Uint32Array(area);
   const invalid = new Uint8Array(n),
     privateCount = new Uint32Array(n);
   const object = (v: unknown, fields: number) => {
@@ -349,9 +350,14 @@ export function planTextCompositions(input: unknown) {
     if (!safe) invalid[i] = 1;
     for (const pixel of p.support) {
       step();
-      if (!counts[pixel]) first[pixel] = i;
-      else if (counts[pixel] === 1) second[pixel] = i;
-      if (counts[pixel] < 3) counts[pixel]++;
+      if (!s.kind.startsWith("text-")) {
+        // Zero denotes no nontext; preserve original array order, including 0.
+        latestNontext[pixel] = i + 1;
+      } else {
+        if (!counts[pixel]) first[pixel] = i;
+        else if (counts[pixel] === 1) second[pixel] = i;
+        if (counts[pixel] < 3) counts[pixel]++;
+      }
     }
   }
   const shared: number[][] = Array.from({ length: Math.max(0, n - 1) }, () => []);
@@ -372,8 +378,12 @@ export function planTextCompositions(input: unknown) {
   };
   for (let i = 0; i < n; i++) {
     const p = paints[i];
+    if (!p.source.kind.startsWith("text-")) continue;
     for (const pixel of p.support) {
       step();
+      // Prefix backgrounds are already present in the actual probe backdrop.
+      // Any later/interleaved nontext touching the whole glyph stays unsafe.
+      if (latestNontext[pixel] > first[pixel] + 1) invalid[i] = 1;
       const count = counts[pixel];
       if (count === 1) privateCount[i]++;
       else if (count > 2) invalid[i] = 1;

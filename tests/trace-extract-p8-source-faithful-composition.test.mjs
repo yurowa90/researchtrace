@@ -232,7 +232,7 @@ test("clip, boundary, shared opaque and clear never become overhang exemptions",
   assert.deepEqual(faithful(control).pairs, expectedPairs);
 });
 
-test("all paint participants and actual native adjacency remain mandatory", () => {
+test("text participants and actual adjacency remain mandatory with prior nontext in B", () => {
   for (const kind of ["text-fill", "geometry-fill", "image"]) {
     const third = paint(99, 2, 0, 1, 1, [313]);
     third.source.operatorOrder = 2;
@@ -241,7 +241,11 @@ test("all paint participants and actual native adjacency remain mandatory", () =
       third.source.glyphOrdinal = null;
       delete third.sourceSlot;
     }
-    none(faithful([third, ...pair()]));
+    if (kind === "text-fill") none(faithful([third, ...pair()]));
+    else {
+      assert.deepEqual(faithful([third, ...pair()]).pairs, expectedPairs);
+      none(faithful([...pair(), third]));
+    }
   }
   const paints = pair(),
     unrelated = paint(99, 0, 0, 1, 1, [0]);

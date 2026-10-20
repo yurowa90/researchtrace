@@ -113,7 +113,7 @@ test("opaque overwrite at either shared pixel rejects but private opacity remain
   }
 });
 
-test("third text, geometry and image participants cannot be ignored even if they precede the pair", () => {
+test("prior text still competes while prior nontext is part of the actual native backdrop", () => {
   for (const kind of ["text-fill", "geometry-fill", "image"]) {
     const paints = pair();
     const third = paint(63, 5, 3, 1, [11]);
@@ -123,7 +123,13 @@ test("third text, geometry and image participants cannot be ignored even if they
       third.source.glyphOrdinal = null;
       delete third.sourceSlot;
     }
-    none([third, ...paints]);
+    if (kind === "text-fill") none([third, ...paints]);
+    else {
+      const expected = plan(paints);
+      const actual = plan([third, ...paints]);
+      assert.deepEqual(actual.pairs, expected.pairs);
+      assert.deepEqual(actual.eligiblePaintIds, expected.eligiblePaintIds);
+    }
   }
 });
 

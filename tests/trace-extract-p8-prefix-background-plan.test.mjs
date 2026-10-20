@@ -140,7 +140,7 @@ for (const kind of ["text-stroke", "ineligible-text-fill"]) {
   test(`third ${kind} still counts as text, regardless of its own eligibility`, () => {
     const third = paint(63, 2, 6, 1, [11, 14]);
     if (kind === "text-stroke") third.source.kind = "text-stroke";
-    else third.sourceSlot.tjBefore = [0.125];
+    else third.sourceSlot.tjBefore = [{ rawIndex: 1, value: 0.125, textDelta: -0.00125 }];
     refused([...pair(), third]);
     refused([covering(), ...pair(), third]);
   });
@@ -227,4 +227,10 @@ test("reported visit and peak boundaries remain exact and fail closed independen
       /PDF_RASTER_LIMIT/,
     );
   }
+});
+
+test("malformed TJ entries remain rejected before candidate counting", () => {
+  const third = paint(63, 2, 6, 1, [11, 14]);
+  third.sourceSlot.tjBefore = [0.125];
+  assert.throws(() => plan([...pair(), third]), /PDF_TEXT_COMPOSITION_NOT_VERIFIED/);
 });

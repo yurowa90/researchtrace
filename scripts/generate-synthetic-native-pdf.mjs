@@ -24,7 +24,15 @@ if any(ord(ch) not in font.face.charToGlyph for p in payload['pages'] for i in p
 pdfmetrics.registerFont(font)
 c=canvas.Canvas(payload['destination'],pagesize=(750,1050),pageCompression=1,invariant=1,initialFontName='SyntheticKorean',initialFontSize=10.5)
 c.setTitle('TEST ONLY synthetic native record')
+def white_backdrops(page):
+ c.saveState(); c.setFillColorRGB(1,1,1)
+ for item in page['items']:
+  # Public fixture cell backdrops, not a product observation ROI or padding rule.
+  c.rect(item['x']*750-4,(1-item['y'])*1050-10.5-4,item['width']*750+8,18.5,stroke=0,fill=1)
+ c.restoreState()
 for page in payload['pages']:
+ if payload.get('background')=='prefix':
+  white_backdrops(page)
  c.setStrokeColorRGB(.07,.07,.07); c.setLineWidth(.525)
  for r in page['structure']['rules']:
   c.line(r['x0']*750,(1-r['y0'])*1050,r['x1']*750,(1-r['y1'])*1050)
@@ -36,14 +44,18 @@ for page in payload['pages']:
   t.setFont('SyntheticKorean',size)
   if width>item['width']*750: t.setHorizScale(item['width']*750/width*100)
   t.textOut(text); c.drawText(t)
+ if payload.get('background')=='suffix':
+  white_backdrops(page)
  c.showPage()
 c.save()
 `;
-const variants = process.argv.includes("--unresolved-remark-only")
-  ? ["native-unresolved-remark"]
-  : process.argv.includes("--pending-title-only")
-    ? ["native-pending-title"]
-    : ["native", "native-empty-liberal"];
+const variants = process.argv.includes("--background-only")
+  ? ["native-prefix-background", "native-suffix-background"]
+  : process.argv.includes("--unresolved-remark-only")
+    ? ["native-unresolved-remark"]
+    : process.argv.includes("--pending-title-only")
+      ? ["native-pending-title"]
+      : ["native", "native-empty-liberal"];
 for (const variant of variants) {
   const pages = ruledRecordFixture().pages;
   if (variant === "native-unresolved-remark") {
@@ -83,7 +95,17 @@ for (const variant of variants) {
     `tests/fixtures/record-extract/pdf/synthetic-${variant}-2022.pdf`,
   );
   const result = spawnSync(process.env.TRACE_SYNTHETIC_PYTHON || "python3", ["-c", python], {
-    input: JSON.stringify({ font, destination, pages }),
+    input: JSON.stringify({
+      font,
+      destination,
+      pages,
+      background:
+        variant === "native-prefix-background"
+          ? "prefix"
+          : variant === "native-suffix-background"
+            ? "suffix"
+            : undefined,
+    }),
     encoding: "utf8",
   });
   if (result.status !== 0) throw new Error("SYNTHETIC_PDF_GENERATION_FAILED: " + result.stderr);

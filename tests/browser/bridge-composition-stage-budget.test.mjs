@@ -54,11 +54,14 @@ const reservationObserver = {
       );
       s = once(
         s,
-        "  const counts = new Uint8Array(area),\n    first = new Int32Array(area),\n    second = new Int32Array(area);",
+        "  const counts = new Uint8Array(area),\n    first = new Int32Array(area),\n    second = new Int32Array(area),\n    latestNontext = new Uint32Array(area);",
         `  const counts = new Uint8Array(area),
     first = new Int32Array(area),
-    second = new Int32Array(area);
-    globalThis.__PUBLIC_STAGE_EVENT__?.({type:'planner-arrays',bytes:counts.byteLength+first.byteLength+second.byteLength});`,
+    second = new Int32Array(area),
+    latestNontext = new Uint32Array(area);
+    globalThis.__PUBLIC_STAGE_EVENT__?.({type:'planner-arrays',
+      arrays:[counts,first,second,latestNontext].map(a=>({length:a.length,byteLength:a.byteLength})),
+      bytes:counts.byteLength+first.byteLength+second.byteLength+latestNontext.byteLength});`,
       );
       return { code: s, map: null };
     }
@@ -995,7 +998,21 @@ function successful(value) {
   assert.ok(a.plannerCharges > 1, pre);
   assert.equal(a.plannerChargedBytes, a.plannerPeak, pre);
   assert.equal(eventsOf(value, "planner-arrays").length, 1, pre);
-  assert.equal(eventsOf(value, "planner-arrays")[0].bytes, 750 * 1050 * 9, pre);
+  const dense = eventsOf(value, "planner-arrays")[0];
+  assert.deepEqual(
+    dense.arrays,
+    [1, 4, 4, 4].map((bytesPerPixel) => ({
+      length: 750 * 1050,
+      byteLength: 750 * 1050 * bytesPerPixel,
+    })),
+    pre,
+  );
+  assert.equal(
+    dense.bytes,
+    dense.arrays.reduce((sum, array) => sum + array.byteLength, 0),
+    pre,
+  );
+  assert.ok(a.plannerChargedBytes >= dense.bytes, pre);
   assert.equal(eventsOf(value, "planner-returned")[0].stats.peakBytes, a.plannerPeak);
   const workspace = a.reserves.filter((e) => e.stage === "planner-workspace");
   assert.equal(workspace.length, 1, pre);
