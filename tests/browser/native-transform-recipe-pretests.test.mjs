@@ -581,3 +581,265 @@ for (const kind of [
       assert.equal(r.callBoundary, budget);
     }
   });
+
+async function countedReplay(kind) {
+  const page = await browser.newPage(),
+    external = [],
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin !== new URL(origin).origin) {
+      external.push(u.origin);
+      return route.abort();
+    }
+    if (u.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Counted native recipes</title>",
+      });
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    const r = await page.evaluate(async (kind) => {
+      const proto = CanvasRenderingContext2D.prototype,
+        names = [
+          "transform",
+          "translate",
+          "scale",
+          "rotate",
+          "setTransform",
+          "resetTransform",
+          "save",
+          "restore",
+        ];
+      const descriptors = Object.fromEntries(
+        names.map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)]),
+      );
+      const canvases = [],
+        trackers = [],
+        calls = [],
+        labels = new WeakMap();
+      let armed = false,
+        controller,
+        faultTarget;
+      const r = { kind };
+      const make = (label) => {
+        const c = document.createElement("canvas");
+        c.width = 96;
+        c.height = 64;
+        canvases.push(c);
+        const ctx = c.getContext("2d");
+        labels.set(ctx, label);
+        return ctx;
+      };
+      const native = (c, k, args = []) => Reflect.apply(descriptors[k].value, c, args);
+      const matrix = (c) => {
+        const m = c.getTransform();
+        return [m.a, m.b, m.c, m.d, m.e, m.f];
+      };
+      const frame = (c) => c.getImageData(0, 0, 96, 64).data;
+      const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      const draw = (c) => {
+        c.fillRect(0, 0, 19, 21);
+        return frame(c);
+      };
+      const error = (fn) => {
+        try {
+          fn();
+          return null;
+        } catch (e) {
+          return e.message;
+        }
+      };
+      // Install forwarding before API import/factory. Source and scratch receivers
+      // are distinguished; getTransform administrative checks are not counted.
+      for (const key of names)
+        Object.defineProperty(proto, key, {
+          ...descriptors[key],
+          value: function (...args) {
+            calls.push({ receiver: labels.get(this) ?? "other", method: key, args: [...args] });
+            const value = Reflect.apply(descriptors[key].value, this, args);
+            if (armed && this === faultTarget && key === "resetTransform") {
+              armed = false;
+              r.faults = (r.faults ?? 0) + 1;
+              try {
+                controller.dispose();
+              } catch (e) {
+                r.disposeError = e.message;
+              }
+            }
+            return value;
+          },
+        });
+      try {
+        const oracle = make("oracle"),
+          independent = make("independent");
+        for (const c of [oracle, independent]) {
+          native(c, "translate", [13.25, 9.5]);
+          native(c, "scale", [0.75, 0.625]);
+        }
+        const expected = matrix(oracle),
+          rgba = draw(oracle);
+        r.nativeControl =
+          same(expected, matrix(independent)) &&
+          same(rgba, draw(independent)) &&
+          rgba.some((v) => v > 0);
+        if (!r.nativeControl) return r;
+        const api = await import("/lib/trace/record-extract/native-transform-recipe.ts");
+        const observe = (source, visits) => {
+          const t = api.observeNativeTransforms({
+            context: source,
+            limits: { nodes: 128, depth: 32, bytes: 65536, visits },
+          });
+          trackers.push(t);
+          return t;
+        };
+        const source = make("source");
+        controller = observe(source, kind === "cumulative-budget" ? 12000 : 100000);
+        source.translate(13.25, 9.5);
+        source.scale(0.75, 0.625);
+        source.save();
+        source.rotate(0.25);
+        source.restore();
+        const token = api.captureNativeTransform(source),
+          sourceBefore = matrix(source),
+          sourceRGBA = frame(source),
+          sourceCallsBefore = calls.filter((c) => c.receiver === "source");
+        r.sourceCalls = sourceCallsBefore;
+        r.initialStats = { ...controller.stats() };
+        const target = make("control");
+        const first = api.replayNativeTransform(token, target, { visits: 100000 });
+        r.controlCost = first.visits;
+        r.controlCalls = calls.filter((c) => c.receiver === "control");
+        r.ownedControl = same(matrix(target), expected) && same(draw(target), rgba);
+        if (!r.ownedControl) return r;
+        if (kind === "cumulative-budget") {
+          let returned = first.visits,
+            successes = 1;
+          for (let i = 0; i < 64; i++) {
+            const label = "repeat" + i,
+              scratch = make(label),
+              before = calls.length;
+            try {
+              const receipt = api.replayNativeTransform(token, scratch, { visits: 100000 });
+              returned += receipt.visits;
+              successes++;
+              if (!same(matrix(scratch), expected) || !same(draw(scratch), rgba))
+                throw Error("NATIVE_REPLAY_MISMATCH");
+              const row = calls.slice(before).filter((c) => c.receiver === label);
+              if (
+                JSON.stringify(row.map((c) => c.method)) !==
+                JSON.stringify(["resetTransform", "translate", "scale"])
+              )
+                throw Error("NATIVE_REPLAY_CALL_MISMATCH");
+            } catch (e) {
+              r.limit = e.message;
+              r.failedCalls = calls.slice(before).filter((c) => c.receiver === label);
+              break;
+            }
+          }
+          r.successes = successes;
+          r.returned = returned;
+          r.finalStats = { ...controller.stats() };
+          // Separate fresh tracker prevents an already exhausted receipt from
+          // making the per-call ceiling check vacuously succeed.
+          const separate = make("ceilingSource"),
+            ct = observe(separate, 100000);
+          separate.translate(13.25, 9.5);
+          separate.scale(0.75, 0.625);
+          const ctok = api.captureNativeTransform(separate),
+            good = make("ceilingControl");
+          const cost = api.replayNativeTransform(ctok, good, { visits: 100000 }).visits;
+          r.ceilingControl = same(matrix(good), expected);
+          const noCalls = make("ceilingFault");
+          r.ceiling = error(() => api.replayNativeTransform(ctok, noCalls, { visits: cost - 1 }));
+          r.ceilingCalls = calls.filter((c) => c.receiver === "ceilingFault");
+          ct.dispose();
+        } else if (kind === "dispose-in-first-native") {
+          faultTarget = make("fault");
+          armed = true;
+          r.firstError = error(() =>
+            api.replayNativeTransform(token, faultTarget, { visits: 100000 }),
+          );
+          r.faultCalls = calls.filter((c) => c.receiver === "fault");
+          const retry = make("retry");
+          r.retryError = error(() => api.replayNativeTransform(token, retry, { visits: 100000 }));
+          r.retryCalls = calls.filter((c) => c.receiver === "retry");
+        }
+        r.sourceUnchanged =
+          same(matrix(source), sourceBefore) &&
+          same(frame(source), sourceRGBA) &&
+          calls.filter((c) => c.receiver === "source").length === sourceCallsBefore.length;
+        controller.dispose();
+        r.retained = controller.stats().retainedBytes;
+      } catch (e) {
+        r.error = e.message;
+      } finally {
+        for (const t of trackers) t.dispose();
+        for (const key of names) Object.defineProperty(proto, key, descriptors[key]);
+        for (const c of canvases) {
+          c.width = 0;
+          c.height = 0;
+        }
+        r.released = canvases.every((c) => c.width === 0 && c.height === 0);
+      }
+      return r;
+    }, kind);
+    assert.deepEqual(external, []);
+    assert.deepEqual(errors, []);
+    return r;
+  } finally {
+    await page.close();
+  }
+}
+for (const kind of ["forwarded-native-calls", "cumulative-budget", "dispose-in-first-native"])
+  test("native transform recipe counted replay: " + kind, async () => {
+    const r = await countedReplay(kind);
+    assert.equal(r.nativeControl, true, JSON.stringify(r));
+    assert.equal(r.error, undefined, JSON.stringify(r));
+    assert.equal(r.ownedControl, true);
+    assert.deepEqual(
+      r.sourceCalls.map((c) => [c.method, c.args]),
+      [
+        ["translate", [13.25, 9.5]],
+        ["scale", [0.75, 0.625]],
+        ["save", []],
+        ["rotate", [0.25]],
+        ["restore", []],
+      ],
+    );
+    assert.deepEqual(
+      r.controlCalls.map((c) => [c.method, c.args]),
+      [
+        ["resetTransform", []],
+        ["translate", [13.25, 9.5]],
+        ["scale", [0.75, 0.625]],
+      ],
+    );
+    assert.equal(r.sourceUnchanged, true);
+    assert.equal(r.retained, 0);
+    assert.equal(r.released, true);
+    if (kind === "cumulative-budget") {
+      assert.ok(r.successes > 1 && r.successes <= 64);
+      assert.equal(r.limit, "PDF_RASTER_LIMIT");
+      assert.deepEqual(r.failedCalls, []);
+      assert.ok(r.finalStats.visits <= 12000);
+      assert.ok(r.returned <= r.finalStats.visits - r.initialStats.visits);
+      assert.equal(r.ceilingControl, true);
+      assert.equal(r.ceiling, "PDF_RASTER_LIMIT");
+      assert.deepEqual(r.ceilingCalls, []);
+    }
+    if (kind === "dispose-in-first-native") {
+      assert.equal(r.faults, 1);
+      assert.equal(r.disposeError, undefined);
+      assert.equal(r.firstError, "PDF_NATIVE_TRANSFORM_NOT_VERIFIED");
+      assert.deepEqual(
+        r.faultCalls.map((c) => [c.method, c.args]),
+        [["resetTransform", []]],
+      );
+      assert.equal(r.retryError, "PDF_NATIVE_TRANSFORM_NOT_VERIFIED");
+      assert.deepEqual(r.retryCalls, []);
+    }
+  });
