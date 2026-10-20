@@ -18,7 +18,7 @@
 
 구성원 identities·source/native 순서·`t*`는 관측 전에 고정한다. 최초부터 `t*`까지 사건을 생략하지 않으며 무관한 erase·덮기·미확인 paint를 구성원으로 흡수하지 않는다. 실패 뒤 구성원을 추가하거나 `t*`를 뒤로 옮겨 redraw를 새 출발점으로 삼지 않는다.
 
-첫 후속 정책은 `t*` 뒤 모든 paint의 인증된 전체 transparent-alpha support 또는 실제 ROI 변화 D가 검증한 target native footprint와 겹치면 거부하는 **보수적 관측상 무접촉 조건**이다. 실제 D는 alpha 밖 AA 변화 공백을 보완하며, 두 채널 모두 source/native 상태·coverage·사건 순서와 결합해야 한다. 둘 다 겹치지 않았다는 결과를 모든 배경의 coverage 0이나 원래 합성 기여의 무약화로 표현하지 않는다. ROI 완전성·사건 완전성 미확인, 비용 부족, readback 실패는 unknown/거부다.
+초기 후속안은 이후 접촉을 무조건 거부하는 보수 정책이었다. 현재 구현은 source에 고정한 구성·순서·t*의 native 재생과 최종 reference 일치를 검사하며, 원문에 명시된 비문자 재구성이 정확히 복원된 경우 최초 비문자 identity 소실만으로 거부하지 않는다. 실제 D는 alpha 밖 AA 변화 공백을 보완한다. source/native 상태·사건 순서, 모든 glyph 기여, 고정 관측 범위의 완전성은 유지한다. 비용 부족·readback 실패·범위 밖 footprint는 unknown/거부다.
 
 [제한 영역 계약의 후속 counterfactual 설계 검토](P8_REGION_OBSERVATION_CONTRACT.md#후속-기여-관측-설계-검토)는 영향 차이 관측의 한계를 설명한다. 그 문서의 비문자 전체 footprint 무약화 미해결 사항을 이 marker 허용 경로의 추가 필수 조건으로 적용하지 않는다. counterfactual 구현을 기다리는 대신 위의 실제 구성·가림 이력·후속 관측 조건을 별도로 검증하며, counterfactual 수치를 reader 권한으로 쓰지 않는 경계는 유지한다. 이 정정은 marker 구현·정상 사례 통과·실제25건 대조 완료를 뜻하지 않는다.
 
@@ -27,7 +27,7 @@
 총괄이 아래 API 방향을 승인했다. 세부 내부 구현은 미완료이며 새 `sourceSession` 또는 범용 handle 계층을 만들지 않는다. 호출자 DTO나 bool은 승인 권한이 아니다.
 
 1. 기존 `bridge.observePage`가 pass1 전에 내부 후보·관측 bounds·비용을 계획한다. 실제 private source path/pen/CTM/clip/paint identity와 연결하되 계획만으로 수용 권한을 만들지 않는다.
-2. pass1 후 bridge-owned `pixels.inspectMarker(paintId, sourceCellTiles)`를 질의한다. 실제 private source/native의 전체 support·경계, 고정 구성원의 정상 교차·실제 도형 존재, 전체 가림 이력·후속 관측상 무접촉을 검증하고 내부 owned receipt 또는 `unknown`/`refuse`를 반환한다. pass2 전체 RGBA와 glyph 기여 보존이 완료되지 않았으면 성공 receipt를 발급하지 않는다. 호출자 bbox·`empty`/`survives`/`verified` bool·복제 DTO는 실제 관측이나 소유권을 대신하지 않는다.
+2. pass1 후 bridge-owned `pixels.inspectMarker(paintId, sourceCellTiles)`를 질의한다. 실제 private source/native의 전체 support·경계, 고정 구성원의 정상 교차·실제 도형 존재, source/native 사건 이력과 최종 reference를 검증하고 내부 owned receipt 또는 `unknown`/`refuse`를 반환한다. pass2 전체 RGBA와 glyph 기여 보존이 완료되지 않았으면 성공 receipt를 발급하지 않는다. 호출자 bbox·`empty`/`survives`/`verified` bool·복제 DTO는 실제 관측이나 소유권을 대신하지 않는다.
 
 질의 타일은 기존 API와 동일한 정규화 `[x,y,width,height]` 숫자 배열이다. 반환 discriminant는 `{status:"verified", ...inspection}` 또는 `{status:"refuse"|"unknown", reason:string}`이다. `verified`는 bridge inspection이며 reader authority가 아니다. 실제 source closed-cell identity·공란 의미는 reader private registry가 검증한다. dispose/실패 뒤 접근은 기존 bridge의 throw 계약을 유지한다. native `strokeStyle` 관측값을 독립 파싱한 source 선언 색으로 부르지 않는다. 실제 native 색의 정확한 일치, source/native 연결, 독립 baseline 전체 RGBA를 구분한다.
 
@@ -42,10 +42,10 @@ reader의 private registry는 검증된 receipt에 연결한 정확한 hazard ob
 | Source | 단일 선분, 실제 source pen/CTM/clip/색/순서와 native 호출의 정확한 연결 | fixture 좌표, 호출자가 만든 DTO |
 | Native footprint | 실제 renderer의 동일 stroke 입력과 상태로 얻은 완전한 support 및 RGBA; 최소 두께/round cap 정규화 포함 | 수학 capsule, bbox, 희소 flag |
 | 닫힌 셀 | 등록된 각 타일의 실제 네 경계, 서로 비중첩, 공유 변의 연속성, 합집합 면적/직사각형 일치 | 둘러싼 큰 bbox, 사용자가 넘긴 empty bool |
-| 포함 | 모든 실제 marker 픽셀이 합집합 내부 또는 검증한 실제 경계 support에 속함; 외곽 밖 여분 픽셀 0을 실제 검사 | centerline 안쪽, 표본만 안쪽 |
+| 관측 범위 | source 단일 M/L·정확한 셀 코너·최소 native pen에 결합된 전체 marker alpha와 owned 실제 D가 모두 고정 group ROI 안에 있고 최종 reference와 일치함. 자연 native cap/AA가 의미상 셀 밖에 있다는 이유만으로 거부하지 않음 | 임의 bbox 여백·수학 capsule·query 이후 ROI 확장 |
 | Clip | 필요한 native footprint·각 경계가 clip으로 잘리지 않음 | clip bbox만 같음 |
 | 텍스트 | 각 타일의 source text 부재 + 페이지 전체 glyph support와 marker 비중첩 | 현재 보이는 글자만, 최종 RGBA만 |
-| 구성·시간순서 | source 고정 구성원의 최초부터 고정 `t*`까지 정상 교차·실제 도형 존재, 전체 가림 이력, 이후 모든 paint의 alpha support 및 실제 ROI D와 target footprint의 비중첩 | 최종 색만 같음, `nonTextDisturbed=false`, 실패 뒤 구성원·완료 시점 재설정 |
+| 구성·시간순서 | source 고정 구성원의 최초부터 고정 `t*`까지 정상 교차·실제 도형 존재, 전체 가림 이력, source 고정 native 재생·실제 ROI D·render 완료 reference 일치 | 최종 색만 같음, `nonTextDisturbed=false`, 실패 뒤 구성원·완료 시점 재설정 |
 | 원문 재현 | 독립 native baseline과 관측 렌더 전체 RGBA 동일, source/native 연결 불변 | 부분 crop만, pixel count만 |
 | 글자 기여 | 각 glyph의 실제 기여 보존을 기존 관측 계약으로 검증 | marker 허용 receipt |
 
@@ -245,3 +245,9 @@ fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-patt
 ```
 
 전체 marker 선 테스트 후속 실행은16개 중1PASS·15FAIL이다.13개는 native/source/fullRGBA 전제 후 inspectMarker 부재 RED, clip-marker/mixed-path2개는 관측 전제 실패다. 근거는 Git 제외 `work/p8-review/marker-prerequisites-after-state-chief-20261020.log`이며 이 두 전제 실패를 정책/권한 RED로 합산하지 않는다.
+
+## Native 원래 선 끝 정정 (2026-10-20 · 통합 검증 중)
+
+정상 cell-up의 첫 의미상 셀 밖 픽셀(공개 합성 좌표179,557)은 실제 고정 group ROI 안에 있었다. source/native·실제 B에 동일 capture를 재생한 C와 actual after의 전체 RGBA, 모든 glyph·독립 전체 baseline 전제도 통과했다. 자연 round-cap/AA를 모두 셀 또는 grid alpha 안에 가두는 조건은 사용자 원문 재현 요구보다 강한 자체 조건이므로 source 연장과 구분한다.
+
+현재 query는 전체 native alpha+원 receipt에서 온 D를 고정 ranges 안에서 이진 탐색한다. 의미상 셀 밖이어도 관측·최종 비교된 원래 native stroke이면 수용할 수 있다. 실제 D가 고정 관측 범위 밖이면 거부하며 범위를 뒤늦게 늘리지 않는다. 단일 source M/L·정확 corner·최소 pen·1/2실제 셀·빈 의미·glyph 기여·D 본체 존재 검사와 source overrun/extra path 거부는 유지한다. 이 정정 자체를 실제25건 대조 또는 모든 통합 검사 통과로 기록하지 않는다.

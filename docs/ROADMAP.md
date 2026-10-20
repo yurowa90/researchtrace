@@ -1,3 +1,30 @@
+## P8 marker native 통합 재검증 (2026-10-20 · c037de8)
+
+- 총괄 샌드박스 밖 로컬 Chromium21/21 PASS·skip0이다. 정상8종·흰 사선 비가시성 거부·지우기/다시 그리기·침입 거부·실제 render 완료 및 reader 원객체/수명 검사가 통과했다. clip-marker/mixed-path2개는 marker 권한 발급 이전의 정확한 subset/provenance 거부·원 native 호출 완료·독립 전체 baseline·reader 실제 등록0/parse0·canvas 해제를 확인했다. 기존 실패를 단순 재분류하지 않고 공개 source/native 증거를 추가한 뒤 실제 재실행했다. 테스트 등록 계측 P2도 Astra 후속1/2에서 해결 확인했다.
+- 실제 native 선 끝/AA와 변화 픽셀은 사전에 고정한 관측 ROI 안에서만 인정하며, 사후 범위 확대나 수학 padding을 쓰지 않는다. 흰 배경의 흰 marker는 본체의 실제 변화가 없어 거부한다. 동기 그룹 scratch의 최대 공존량으로 예산을 보완했다. Astra 범위 한정 독립 정적 검토는 새 차단 없음이며 공식 Opus 검토와 구분한다.
+- 최신 c037de8 전체 서버3,211/3,211·타입·대상 lint·포맷 검사는 PASS다. 정상 가상 reader 성공은 실제25건 필드 정확성의 증거가 아니다. 승인된 비공개 로컬 대표1건부터 정상 경로를 재확인한다.
+- 승인된 비공개 로컬 대표1건 정상 browserRecordSession 재검증: 입력 해시·코드 불변, 읽기1/1·신원일치1/1, 성적/출결/활동 각각0건·차단 있음이다. 외부요청/저장요청/페이지오류0이다. 진단 실행은 최종 보호영역 거부 분기1841과 marker의 glyph-contribution-not-verified를 확인했다. 해당 첫 glyph는 verified/composed=false·disturbed=true이며 clip/동일색가림/경계접촉=false였다. 실제 글자 기여 실패인지 합성 검증 누락인지 아직 판정하지 않았으며 전역 gate를 완화하지 않는다. 결과값 원문 대조와 정상 저장 가능 상태는 미완료다. 같은0결과를 늘리는25건 전수 실행보다 거부 원인 진단을 먼저 진행한다.
+- 다음 진단은 glyph 전체 기여와 모든 overlap 픽셀 기여를 구분한다. 공개 코드 검토상 현 pair 조건은 후자이므로 전자보다 강한 충분조건이다. 최종 원본 F와 특정 glyph의 모든 native paint만 생략한 F-minus-g의 차이를 검사하는 설계는 후속 전체 paint/clip/state·개별 glyph identity·고차 가림·읽기 예산을 별도로 입증해야 한다. 아직 선 테스트나 제품 허용 기준을 바꾼 것이 아니다.
+- 원격 CI 계정 제한은 아래 기록과 같다. 최종 Opus·최종 HEAD 원격 CI·25건 대조 미완료이며 병합·배포·운영 변경하지 않는다.
+
+## P8 bridge·reader 연결 첫 통합 점검 (2026-10-20 · 구현 중)
+
+- bridge의 고정 source/native 그룹 관측·최종 reference·inspectMarker와 reader의 최종 hazard 원객체 등록 및 parser3소비점 연결을 구현했다. 정적 검사와 parser80회귀는 통과했으나 총괄 첫 실제 공개 PDF20개는1PASS/19FAIL이다. API 구현이나 타입 성공을 native/실제25건 성공으로 기록하지 않는다.
+- 테스트 보고가 폐기 뒤 inspection getter를 읽는 문제는 생존 중 plain 보고 사본을 만드는 방식으로 수정했다. 이 사본은 reader 권한으로 사용하지 않는다. 수정 후 좁은3검사는0PASS/3FAIL이며 정상 group의 첫 native RGBA 불일치를 source 표 모서리에서 확인했다. 정상 이웃 축의 구성 누락을 보완 중이다.
+- reader/parser 초기 독립 검토는 새 차단 없음이다. bridge 초기 독립 검토는 흰 배경의 흰 경계/marker를 실제 도형으로 인정할 수 있는 P1을 발견했다. 공개 source 동일형상 white variant를 추가했고 정상 control 해결 뒤 native 재현·보완한다. 아직 해결되었다고 보지 않는다.
+- 현재 Canvas53개는45PASS/8FAIL/skip0이다. 중단된 옵션 계약5개 등록 종료를 통과 증가로 세지 않는다. native line census160개 중 현재 CPU80개 전수 owned-support/독립alpha/전체RGBA/원호출/정리 비교는 총괄 native PASS다. 수학 capsule이 모든 native 픽셀을 포함한다는 거짓 보편 명제를 현재 API 검증으로 교정했으며 실제 학생 자료 검증이 아니다.
+- 실제25건 원문·성적·출결·세특/sourceRef 대조, 남은 브라우저 실패, 공식 Opus와 최종 HEAD 원격 CI가 남는다. 병합·배포·운영 변경하지 않는다.
+
+## P8 실제 렌더 완료 연결 선 테스트 (2026-10-20 · facc381)
+
+공개 cell-down의 source/native·독립 전체 RGBA 전제를 통과한 뒤 실제 owned 최종 reference group 호출이 없어 실패하는 통합 선 테스트를 추가·커밋했다. 실제 마지막 paint → render 완료 → 최종 group 비교 → canvas/capture 해제 순서를 검사한다. 총괄 로컬1 genuine RED 확인 뒤 source 고정 후보 계획과 실제 bridge 연결을 구현 중이다. 테스트 성공·reader 허용·실제25건 대조 완료를 뜻하지 않는다.
+
+## P8 원격 CI 실행 제한 확인 (2026-10-20 · cca9235)
+
+직전 d20cfdc CI39400199155의 실제 실행은 서버3,211PASS·브라우저641개603PASS/38FAIL이다. group19개는 Linux에서도 모두 PASS이며 이전2ae의38실패와 이름·오류·파일·stack이 동일하다(시간 제외). 모든 shard가 정상 종료했고 skip/cancel0이다. 별도 집계 job은 계정 제한으로 시작되지 않았다. 이후 추가한 finalReference7개는 이 CI에 없다.
+
+최신 CI39402764879는 테스트 실행 전에 GitHub 계정의 최근 결제 실패 또는 지출 한도 안내로 차단됐다. 모든 job step이 비어 있고 로그도 생성되지 않아 서버/브라우저 및 group26의 원격 통과·실패 수는 없다. 두 사유 중 어느 것인지는 미확인이다. 결제·한도 설정을 변경하지 않으며 사용자에게 사유 확인을 요청했다. 로컬 구현·검증은 계속하되 최종 HEAD 원격 CI 성공 전 병합하지 않는다. 이전2ae의 실제 테스트38실패도 이 실행 제한으로 해결된 것이 아니다.
+
 ## P8 최종 native reference 보완 (2026-10-20 · 진행 중)
 
 - 선 테스트54df1c4: 기존19PASS/신규7 genuine RED를 총괄 실제 브라우저로 확인한 뒤 opt-in 최종 ROI 비교를 구현했다. 기본12A 유지·opt-in16A 사전 예약·검증 reference 한 번 비교/해제·재진입/폐기 거부를 포함한다. 총괄 샌드박스 밖 macOS Chromium 신규26+인접73=99/99 PASS, 전체 서버3,211/3,211 PASS, 정적 검사 통과. Astra 초기 독립 검토 새 차단 없음이며 공식 Opus는 별도다.
