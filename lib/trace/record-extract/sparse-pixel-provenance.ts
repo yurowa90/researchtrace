@@ -22,6 +22,8 @@ type Packet = {
   source: Source;
   support: readonly number[];
   clipped: readonly number[];
+  /** Caller-supplied arithmetic channel, not authenticated renderer evidence. */
+  actualBackdropChanges?: readonly number[];
   opaqueOverwritePixels?: readonly number[];
   fullyClearedPixels?: readonly number[];
   boundaryContact: boolean;
@@ -238,7 +240,14 @@ export function createSparsePixelProvenance(input: {
           !Array.isArray(packet.tiles)
         )
           reject();
+        const backdropInput = packet.actualBackdropChanges;
+        if (backdropInput !== undefined && joinedSource.kind !== "geometry-stroke") reject();
         const startResident = resident;
+        const backdropChanges = list(backdropInput);
+        // Snapshot memberships bound validation/merge work before traversing D.
+        // The set is temporary and separately charged before allocation.
+        reserve(backdropChanges.length * 8);
+        const backdropSet = new Set(backdropChanges);
         const support = list(packet.support),
           clipped = list(packet.clipped),
           overwrite = list(packet.opaqueOverwritePixels),
@@ -289,11 +298,17 @@ export function createSparsePixelProvenance(input: {
           overwriteSet = new Set(overwrite),
           clearedSet = new Set(cleared);
         reserve((clipped.length + overwrite.length + cleared.length) * 8);
+        for (const p of backdropChanges) {
+          const bytes = tileBytes.get(p);
+          if (!bytes || bytes[0] === bytes[1]) reject();
+        }
         let unchanged = true;
         for (const [p, [before, after]] of tileBytes)
           if (before !== after) {
             unchanged = false;
-            if (!clippedSet.has(p)) reject();
+            // With D present, every tile change must appear in D, including
+            // alpha-clipped changes. Without D, keep the original refusal.
+            if (backdropInput !== undefined ? !backdropSet.has(p) : !clippedSet.has(p)) reject();
           }
         let intersectsEarlierText = false;
         if (joinedSource.kind === "geometry-fill")
@@ -330,7 +345,17 @@ export function createSparsePixelProvenance(input: {
         let permanent = 64;
         reserve(64);
         assessments.push(row);
-        for (const pixel of clipped) {
+        // Sorted merge visits each alpha-clipped or actual-change pixel once.
+        // D grants neither source alpha support nor overwrite/clear authority.
+        let clippedAt = 0,
+          backdropAt = 0;
+        while (clippedAt < clipped.length || backdropAt < backdropChanges.length) {
+          const alphaPixel = clippedAt < clipped.length ? clipped[clippedAt] : Infinity;
+          const backdropPixel =
+            backdropAt < backdropChanges.length ? backdropChanges[backdropAt] : Infinity;
+          const pixel = Math.min(alphaPixel, backdropPixel);
+          if (pixel === alphaPixel) clippedAt++;
+          if (pixel === backdropPixel) backdropAt++;
           const [before, after] = tileBytes.get(pixel)!;
           const different = before !== after;
           let current = origins.get(pixel),
