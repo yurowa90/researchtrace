@@ -52,7 +52,9 @@ function observeGroupEntries(source) {
   const scope = "export function beginCapturedGroupObservation(input:";
   assert.equal(source.split(scope).length, 2, "OBSERVATION ANCHOR CHANGED: group scope");
   const at = source.indexOf(scope);
-  let body = source.slice(at);
+  const end = source.indexOf("\nexport function ", at + scope.length);
+  assert.ok(end > at, "OBSERVATION ANCHOR CHANGED: group export bounds");
+  let body = source.slice(at, end);
   for (const [anchor, replacement] of [
     [
       "  return Object.freeze({\n    append(paint: PageCapturedPaint)",
@@ -109,7 +111,7 @@ function observeGroupEntries(source) {
         return failed(error);`,
   );
   body = body.slice(0, finishStart) + finish + body.slice(finishEnd);
-  return source.slice(0, at) + body;
+  return source.slice(0, at) + body + source.slice(end);
 }
 const observer = {
   name: "public-marker-native-evidence",

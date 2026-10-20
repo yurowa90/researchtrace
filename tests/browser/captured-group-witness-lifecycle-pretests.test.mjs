@@ -89,6 +89,7 @@ async function run(mode) {
         heightArm,
         faultCount = 0;
       const result = { mode };
+      let stage = "native-prerequisite";
       const invoke = (method, c, args = []) => Reflect.apply(native[method], c, args);
       const frame = (c) =>
         new Uint8ClampedArray(
@@ -180,6 +181,16 @@ async function run(mode) {
           fn();
           return null;
         } catch (e) {
+          result.caughtErrors ??= [];
+          if (result.caughtErrors.length < 8)
+            result.caughtErrors.push({
+              stage,
+              message: String(e?.message ?? e),
+              stack: String(e?.stack ?? "")
+                .split("\n")
+                .slice(0, 12)
+                .join("\n"),
+            });
           return String(e?.message ?? e);
         }
       };
@@ -261,10 +272,13 @@ async function run(mode) {
         if (!result.capability) return result;
 
         const setup = (label) => {
+          stage = `${label}:make-context`;
           const context = make();
           labels.set(context, label);
+          stage = `${label}:create-capture`;
           const lease = P.createPageCapture({ owner, width: W, height: H });
           leases.push(lease);
+          stage = `${label}:begin`;
           const observation = P.beginCapturedGroupWitnessObservation({
             owner,
             context,
@@ -273,17 +287,52 @@ async function run(mode) {
             limits: { readBytes: 4 * 1024 * 1024, peakBytes: 8 * 1024 * 1024, visits: 8_000_000 },
           });
           observations.push(observation);
-          if (label === "fault" && mode === "post-paint-state") invoke("save", context);
+          if (label === "fault" && mode === "post-paint-state") {
+            stage = `${label}:native-save`;
+            const beforeSave = state(context);
+            const spacing = (c) => [c.letterSpacing, c.wordSpacing];
+            result.saveDiagnostic = { beforeSpacing: spacing(context) };
+            invoke("save", context);
+            result.saveDiagnostic.afterSaveSpacing = spacing(context);
+            // Chief's original run failed at append: native save exposed empty
+            // spacing while the capture mirror held 0px. That was NOT a
+            // reproduction of the later finish-state failure. Restore the
+            // explicit baseline spacing before capture; keep the save/restore.
+            stage = `${label}:explicit-spacing-prerequisite`;
+            // Reassigning the cached value is a native no-op after save; force
+            // an actual pre-paint transition, then require the exact known state.
+            context.letterSpacing = "2px";
+            context.wordSpacing = "2px";
+            context.letterSpacing = "1px";
+            context.wordSpacing = "1px";
+            result.saveDiagnostic.afterExplicitSpacing = spacing(context);
+            result.saveDiagnostic.stateRestored = sameState(state(context), beforeSave);
+            if (!result.saveDiagnostic.stateRestored)
+              throw Error("NATIVE_SAVE_SPACING_SETUP_MISMATCH");
+          }
+          stage = `${label}:capture-from`;
           const { paint } = lease.captureFrom({ id: 0, method: "fillText", args }, context);
+          if (label === "fault" && mode === "post-paint-state")
+            result.captureDiagnostic = {
+              actualSpacing: [context.letterSpacing, context.wordSpacing],
+              mirrorSpacing: [lease.context.letterSpacing, lease.context.wordSpacing],
+              statesEqual: sameState(state(context), state(lease.context)),
+            };
+          stage = `${label}:append`;
           observation.append(paint);
+          stage = `${label}:original-fillText`;
           Reflect.apply(proto.fillText, context, args);
+          stage = `${label}:native-frame-comparison`;
           if (!equal(frame(context), expected)) throw Error("ACTUAL_NATIVE_CONTROL_MISMATCH");
           return { context, lease, observation };
         };
         // Successful helper control must precede every adversarial lifecycle case.
-        const normal = setup("control"),
-          normalBefore = snapshot(normal.context);
+        const normal = setup("control");
+        stage = "control:pre-finish-snapshot";
+        const normalBefore = snapshot(normal.context);
+        stage = "control:finish";
         const receipt = normal.observation.finish();
+        stage = "control:receipt-and-preservation";
         result.control = {
           fullRGBAEqual: receipt.fullRGBAEqual,
           groups: receipt.groups.map((g) => ({
@@ -295,25 +344,30 @@ async function run(mode) {
           })),
           preserved: preserved(normal.context, normalBefore),
         };
+        stage = "control:dispose";
         normal.observation.dispose();
         result.control.disposedPreserved = preserved(normal.context, normalBefore);
         result.control.retained = normal.observation.stats().retainedBytes;
         normal.lease.dispose();
 
         const target = setup("fault");
+        stage = "fault:pre-finish-snapshot";
         let expectedAfterFault = snapshot(target.context);
         if (mode === "post-paint-state") {
+          stage = "fault:post-paint-native-state";
           const paintedState = state(target.context);
           invoke("restore", target.context);
           invoke("setTransform", target.context, [1, 0, 0, 1, 3, 2]);
           target.context.fillStyle = "#0088cc";
           target.context.strokeStyle = "#cc8800";
           target.context.lineWidth = 2;
+          stage = "fault:post-state-snapshot";
           expectedAfterFault = snapshot(target.context);
           result.postPaintNativePremise = {
             pixelsUnchanged: equal(expectedAfterFault.rgba, expected),
             stateChanged: !sameState(expectedAfterFault.state, paintedState),
           };
+          stage = "fault:historical-finish";
           result.finishError = errorOf(() => {
             const historical = target.observation.finish();
             result.historicalReceipt = {
@@ -378,6 +432,11 @@ async function run(mode) {
         result.reads = reads;
       } catch (e) {
         result.error = String(e?.message ?? e);
+        result.failureStage = stage;
+        result.failureStack = String(e?.stack ?? "")
+          .split("\n")
+          .slice(0, 12)
+          .join("\n");
       } finally {
         arm = undefined;
         heightArm = undefined;
@@ -455,6 +514,9 @@ for (const mode of [
       retained: 0,
     });
     if (mode === "post-paint-state") {
+      assert.equal(r.saveDiagnostic.stateRestored, true);
+      assert.deepEqual(r.saveDiagnostic.afterExplicitSpacing, ["1px", "1px"]);
+      assert.equal(r.captureDiagnostic.statesEqual, true);
       assert.deepEqual(r.postPaintNativePremise, { pixelsUnchanged: true, stateChanged: true });
       assert.equal(r.finishError, null);
       assert.deepEqual(r.historicalReceipt, {

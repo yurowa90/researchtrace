@@ -42,6 +42,7 @@ type Owner = {
   putFrame: CanvasRenderingContext2D["putImageData"];
   contextAttributes: CanvasRenderingContext2D["getContextAttributes"];
   fillText: CanvasRenderingContext2D["fillText"];
+  witnessMethods: ReadonlyMap<Method, (...args: unknown[]) => unknown>;
   backdrop: {
     properties: ReadonlyMap<string, PropertyDescriptor>;
     getTransform: CanvasRenderingContext2D["getTransform"];
@@ -125,6 +126,20 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
         putFrame: Context.prototype.putImageData,
         contextAttributes: Context.prototype.getContextAttributes,
         fillText: Context.prototype.fillText,
+        witnessMethods: new Map(
+          (
+            [
+              "fill",
+              "stroke",
+              "fillRect",
+              "strokeRect",
+              "clearRect",
+              "fillText",
+              "strokeText",
+              "drawImage",
+            ] as const
+          ).map((method) => [method, Context.prototype[method] as (...args: unknown[]) => unknown]),
+        ),
         backdrop: Object.freeze({
           properties,
           getTransform: Context.prototype.getTransform,
@@ -2628,6 +2643,465 @@ export function beginCapturedGroupObservation(input: {
     },
     dispose() {
       if (phase === "disposed") return;
+      phase = "disposed";
+      cleanup();
+    },
+  });
+}
+
+/** Final native omission witnesses only. Completeness of source calls, font
+ * resources and reader policy remain the adapter's responsibility. A matching
+ * witness never establishes zero contribution outside the named pixels. */
+export function beginCapturedGroupWitnessObservation(input: {
+  owner?: PageSupportOwner;
+  context: CanvasRenderingContext2D;
+  paintIds: readonly number[];
+  groups: readonly {
+    groupId: number;
+    paintIds: readonly number[];
+    witnessPixels: readonly number[];
+  }[];
+  limits: { readBytes: number; peakBytes: number; visits: number };
+}) {
+  const errorCode = "PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED";
+  function refuse(): never {
+    throw new Error(errorCode);
+  }
+  const data = <T>(object: unknown, key: string, optional = false): T => {
+    if (!object || typeof object !== "object") refuse();
+    const d = Object.getOwnPropertyDescriptor(object, key);
+    if (!d && optional) return undefined as T;
+    if (!d || !Object.hasOwn(d, "value")) refuse();
+    return d.value as T;
+  };
+  const integer = (value: number, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) => {
+    if (!Number.isSafeInteger(value) || value < minimum || value > maximum) refuse();
+    return value;
+  };
+  const { token: ownerToken, value: owner } = resolveOwner(
+    data<PageSupportOwner | undefined>(input, "owner", true),
+  );
+  const context = data<CanvasRenderingContext2D>(input, "context");
+  if (!(context instanceof owner.Context)) refuse();
+  const canvas = Reflect.apply(owner.contextCanvas, context, []) as HTMLCanvasElement;
+  if (canvas.ownerDocument !== owner.document) refuse();
+  const [width, height] = owner.imageSize(canvas);
+  dimensions(width, height);
+  const pixels = width * height;
+  const limits = data<object>(input, "limits");
+  const readLimit = integer(data<number>(limits, "readBytes"), 0, 512 * 2 ** 20);
+  const peakLimit = integer(data<number>(limits, "peakBytes"), 0, 128 * 2 ** 20);
+  const visitLimit = integer(data<number>(limits, "visits"), 0, 8_000_000);
+  const rawIds = data<readonly number[]>(input, "paintIds"),
+    rawGroups = data<readonly unknown[]>(input, "groups");
+  const length = (value: unknown, max: number) => {
+    if (!Array.isArray(value)) refuse();
+    return integer(data<number>(value, "length"), 1, max);
+  };
+  const n = length(rawIds, 100_000),
+    g = length(rawGroups, 100_000);
+  // Logical owned envelopes, not an assertion about JS heap/GC layout. The
+  // 20P workspace includes borrowed actual, scratch, B, F and control readback.
+  let metadata = 4096 + n * 256 + g * 256;
+  const checkPeak = () => {
+    if (!Number.isSafeInteger(metadata) || 20 * pixels + metadata > peakLimit)
+      throw new Error(LIMIT);
+  };
+  checkPeak();
+  if (12 * pixels + 4 * g > readLimit || n + g + pixels > visitLimit) throw new Error(LIMIT);
+  let visits = 0,
+    reads = 0,
+    retained = 0;
+  const visit = (amount = 1) => {
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > visitLimit - visits)
+      throw new Error(LIMIT);
+    visits += amount;
+  };
+  const addMetadata = (bytes: number) => {
+    metadata += bytes;
+    checkPeak();
+  };
+  const ids: number[] = [];
+  let prior = -1;
+  for (let i = 0; i < n; i++) {
+    visit();
+    const id = integer(data<number>(rawIds, String(i)));
+    if (id <= prior) refuse();
+    ids.push(id);
+    prior = id;
+  }
+  type Group = {
+    id: number;
+    members: number[];
+    witnesses: number[];
+    box: [number, number, number, number];
+  };
+  let groups: Group[] | undefined = [];
+  let requiredRead = 12 * pixels;
+  for (let i = 0; i < g; i++) {
+    visit();
+    const raw = data<object>(rawGroups, String(i));
+    const id = integer(data<number>(raw, "groupId"));
+    for (const previous of groups) {
+      visit();
+      if (previous.id === id) refuse();
+    }
+    const membersInput = data<readonly number[]>(raw, "paintIds"),
+      witnessesInput = data<readonly number[]>(raw, "witnessPixels");
+    const memberCount = length(membersInput, n),
+      witnessCount = length(witnessesInput, pixels);
+    addMetadata(128 + memberCount * 16 + witnessCount * 16);
+    const members: number[] = [],
+      witnesses: number[] = [];
+    prior = -1;
+    for (let j = 0; j < memberCount; j++) {
+      visit();
+      const member = integer(data<number>(membersInput, String(j)));
+      if (member <= prior) refuse();
+      let found = false;
+      for (const known of ids) {
+        visit();
+        if (known === member) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) refuse();
+      members.push(member);
+      prior = member;
+    }
+    let left = width,
+      top = height,
+      right = -1,
+      bottom = -1;
+    prior = -1;
+    for (let j = 0; j < witnessCount; j++) {
+      visit();
+      const pixel = integer(data<number>(witnessesInput, String(j)), 0, pixels - 1);
+      if (pixel <= prior) refuse();
+      witnesses.push(pixel);
+      prior = pixel;
+      const x = pixel % width,
+        y = Math.floor(pixel / width);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    const box: [number, number, number, number] = [left, top, right - left + 1, bottom - top + 1];
+    requiredRead += 4 * box[2] * box[3];
+    if (!Number.isSafeInteger(requiredRead) || requiredRead > readLimit) throw new Error(LIMIT);
+    groups.push({ id, members, witnesses, box });
+  }
+  const peakBytes = 20 * pixels + metadata;
+  type Member = { paint: PageCapturedPaint; capture: Capture };
+  let members: Member[] | undefined = [];
+  let before: ImageData | undefined,
+    final: ImageData | undefined,
+    scratch: CanvasRenderingContext2D | undefined;
+  let phase: "open" | "finished" | "failed" | "disposed" = "open",
+    busy = false;
+  retained = metadata;
+  const cleanup = () => {
+    before = undefined;
+    final = undefined;
+    members = undefined;
+    groups = undefined;
+    try {
+      if (scratch) release(scratch);
+    } finally {
+      scratch = undefined;
+      retained = 0;
+    }
+  };
+  const failed = (error: unknown): never => {
+    phase = "failed";
+    cleanup();
+    throw error;
+  };
+  const identity = (member: Member) => {
+    visit();
+    const c = member.capture;
+    if (
+      captures.get(member.paint) !== c ||
+      c.owner !== ownerToken ||
+      c.nativeContext !== context ||
+      c.width !== width ||
+      c.height !== height ||
+      !c.live()
+    )
+      refuse();
+  };
+  const guard = (current?: Capture) => {
+    visit();
+    if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
+    if (
+      !(context instanceof owner.Context) ||
+      Reflect.apply(owner.contextCanvas, context, []) !== canvas ||
+      canvas.ownerDocument !== owner.document
+    )
+      refuse();
+    let size = owner.imageSize(canvas);
+    if (size[0] !== width || size[1] !== height) refuse();
+    const attrs = Reflect.apply(
+      owner.contextAttributes,
+      context,
+      [],
+    ) as CanvasRenderingContext2DSettings & { colorType?: string };
+    if (
+      !attrs ||
+      attrs.colorSpace !== "srgb" ||
+      (attrs.colorType !== undefined && attrs.colorType !== "unorm8")
+    )
+      refuse();
+    // Forwarding intrinsics can dispose/reenter or invalidate a lease.
+    if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
+    for (const member of members) identity(member);
+    size = owner.imageSize(canvas);
+    if (size[0] !== width || size[1] !== height) refuse();
+    if (current) {
+      const matrix = Reflect.apply(owner.backdrop.getTransform, context, []) as DOMMatrix;
+      const values = [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f];
+      for (let i = 0; i < 6; i++) {
+        visit();
+        if (values[i] !== current.state.matrix[i]) refuse();
+      }
+      const dash = Reflect.apply(owner.backdrop.getLineDash, context, []) as number[];
+      visit(dash.length + 1);
+      if (
+        dash.length !== current.state.dash.length ||
+        dash.some((v, i) => v !== current.state.dash[i])
+      )
+        refuse();
+      for (const [key, value] of Object.entries(current.state.properties)) {
+        visit();
+        const descriptor = owner.backdrop.properties.get(key);
+        if (!descriptor?.get) refuse();
+        const actual = Reflect.apply(descriptor.get, context, []);
+        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) refuse();
+      }
+      if (phase !== "open" || !members || !groups) refuse();
+      for (const member of members) identity(member);
+      size = owner.imageSize(canvas);
+      if (size[0] !== width || size[1] !== height) refuse();
+    }
+    // The captured size getters may forward to caller code. Recheck the
+    // original leases after the last such call, before any access can return.
+    if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
+    for (const member of members) identity(member);
+    if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
+  };
+  const read = (target: CanvasRenderingContext2D, box: readonly number[]) => {
+    guard();
+    const bytes = box[2] * box[3] * 4;
+    if (bytes > readLimit - reads) throw new Error(LIMIT);
+    reads += bytes;
+    const result = Reflect.apply(owner.readFrame, target, box) as ImageData;
+    guard();
+    if (
+      result.width !== box[2] ||
+      result.height !== box[3] ||
+      result.colorSpace !== "srgb" ||
+      result.data.BYTES_PER_ELEMENT !== 1 ||
+      result.data.length !== bytes
+    )
+      refuse();
+    visit(bytes / 4);
+    for (let i = 3; i < bytes; i += 4) if (result.data[i] !== 255) refuse();
+    return result;
+  };
+  const fullBox = [0, 0, width, height] as const;
+  const replay = (capture: Capture) => {
+    guard();
+    const target = scratch!;
+    Reflect.apply(owner.backdrop.save, target, []);
+    try {
+      for (const clip of capture.state.clips) {
+        visit();
+        Reflect.apply(owner.backdrop.setTransform, target, clip.matrix);
+        Reflect.apply(owner.backdrop.clip, target, [clip.path, clip.rule]);
+        guard();
+      }
+      for (const [key, value] of Object.entries(capture.state.properties)) {
+        visit();
+        const d = owner.backdrop.properties.get(key);
+        if (!d?.get || !d.set) refuse();
+        Reflect.apply(d.set, target, [key === "imageSmoothingEnabled" ? !!value : value]);
+        let actual = Reflect.apply(d.get, target, []);
+        if (
+          (key === "letterSpacing" || key === "wordSpacing") &&
+          value === "0px" &&
+          actual === ""
+        ) {
+          visit(3);
+          Reflect.apply(d.set, target, ["1px"]);
+          if (Reflect.apply(d.get, target, []) !== "1px") refuse();
+          Reflect.apply(d.set, target, [value]);
+          actual = Reflect.apply(d.get, target, []);
+        }
+        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) refuse();
+      }
+      visit(capture.state.dash.length + capture.args.length + 7);
+      Reflect.apply(owner.backdrop.setLineDash, target, [capture.state.dash]);
+      Reflect.apply(owner.backdrop.setTransform, target, capture.state.matrix);
+      const method = owner.witnessMethods.get(capture.method);
+      if (!method) refuse();
+      Reflect.apply(method, target, capture.args);
+      guard();
+    } finally {
+      Reflect.apply(owner.backdrop.restore, target, []);
+    }
+    guard();
+  };
+  const reset = () => {
+    guard();
+    if (scratch) release(scratch);
+    scratch = undefined;
+    scratch = surface(owner, width, height);
+    guard();
+    Reflect.apply(owner.putFrame, scratch, [before!, 0, 0]);
+    guard();
+  };
+  const access = () => {
+    try {
+      if (busy || phase !== "finished") refuse();
+      busy = true;
+      guard();
+      if (phase !== "finished") refuse();
+    } catch (error) {
+      return failed(error);
+    } finally {
+      busy = false;
+    }
+  };
+  try {
+    busy = true;
+    guard();
+    before = read(context, fullBox);
+    retained += 4 * pixels;
+    guard();
+  } catch (error) {
+    return failed(error);
+  } finally {
+    busy = false;
+  }
+  return Object.freeze({
+    append(paint: PageCapturedPaint) {
+      try {
+        if (busy || phase !== "open" || !members || members.length >= n) refuse();
+        busy = true;
+        guard();
+        const capture = captures.get(paint);
+        if (!capture || paint.id !== ids[members.length]) refuse();
+        const member = { paint, capture };
+        identity(member);
+        members.push(member);
+        guard(capture);
+      } catch (error) {
+        return failed(error);
+      } finally {
+        busy = false;
+      }
+    },
+    finish() {
+      try {
+        if (busy || phase !== "open" || !members || members.length !== n || !groups) refuse();
+        busy = true;
+        guard();
+        final = read(context, fullBox);
+        retained += 4 * pixels;
+        reset();
+        for (const member of members) replay(member.capture);
+        let control: ImageData | undefined = read(scratch!, fullBox);
+        visit(pixels * 4);
+        for (let i = 0; i < control.data.length; i++)
+          if (control.data[i] !== final.data[i]) refuse();
+        control = undefined;
+        const results = [];
+        for (const group of groups) {
+          reset();
+          for (const member of members) {
+            let omitted = false;
+            for (const id of group.members) {
+              visit();
+              if (id === member.paint.id) {
+                omitted = true;
+                break;
+              }
+            }
+            if (!omitted) replay(member.capture);
+          }
+          const omission = read(scratch!, group.box);
+          let different = 0;
+          for (const pixel of group.witnesses) {
+            visit(5);
+            const offset =
+              ((Math.floor(pixel / width) - group.box[1]) * group.box[2] +
+                (pixel % width) -
+                group.box[0]) *
+              4;
+            let differs = false;
+            for (let c = 0; c < 4; c++)
+              if (final.data[pixel * 4 + c] !== omission.data[offset + c]) differs = true;
+            if (differs) different++;
+          }
+          const id = group.id,
+            count = group.witnesses.length,
+            difference = different;
+          results.push(
+            Object.freeze({
+              get groupId() {
+                access();
+                return id;
+              },
+              get status() {
+                access();
+                return difference > 0 ? ("witnessed" as const) : ("unknown" as const);
+              },
+              get differentWitnessPixels() {
+                access();
+                return difference;
+              },
+              get checkedWitnessPixels() {
+                access();
+                return count;
+              },
+              get outsideWitness() {
+                access();
+                return "unknown" as const;
+              },
+            }),
+          );
+        }
+        guard();
+        if (scratch) release(scratch);
+        scratch = undefined;
+        before = undefined;
+        final = undefined;
+        retained -= 8 * pixels;
+        const frozen = Object.freeze(results);
+        guard();
+        phase = "finished";
+        return Object.freeze({
+          get fullRGBAEqual() {
+            access();
+            return true as const;
+          },
+          get groups() {
+            access();
+            return frozen;
+          },
+        });
+      } catch (error) {
+        return failed(error);
+      } finally {
+        busy = false;
+      }
+    },
+    stats() {
+      return Object.freeze({ readBytes: reads, peakBytes, retainedBytes: retained, visits });
+    },
+    dispose() {
       phase = "disposed";
       cleanup();
     },
