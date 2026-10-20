@@ -1,3 +1,12 @@
+## P8 동일 글자 그룹의 native witness 관측 (2026-10-20 · c6436d8)
+
+- 같은 source glyph의 모든 paint를 함께 제외한 전체 크기 재생과, 관측 전에 고정한 witness를 비교하는 독립 helper를 추가했다. 전체 control RGBA가 먼저 일치해야 하며 witness 차이0은 unknown이다. helper는 source/font/reader 권한을 발급하지 않고 아직 bridge에 연결하지 않았다.
+- 신규 선 테스트36개는 실제 native 전제 성공 뒤 API 부재 RED를 확인·커밋했다. 첫 구현36PASS 뒤 독립 초기 검토에서 마지막 paint 이후 정상 state 변경 거부와 receipt 마지막 size getter에서 capture 만료를 놓치는 문제를 찾았다. 두 선회귀를 추가하고 보완했다.
+- 정상 state 회귀의 첫 RED는 finish가 아니라 save 뒤 spacing cache의 빈값으로 append가 실패한 전제 문제였다. 이를 기록하고 첫 paint 전2px→1px 전환 뒤 전체 state·actual/mirror·독립 native frame 일치를 요구했다. 이전 finish guard 한 줄을 통제 복원한 mutation에서 해당 사례만 RED, 원본 소스 해시 복구와 최종8PASS를 확인했다. 이를 수정 전 HEAD 전체의 native 증거로 확대하지 않는다.
+- 총괄 샌드박스 밖 로컬 Chromium: 초기 확장70개48PASS/22FAIL 기록은 보존했다. marker21개는 테스트 hook의 함수 범위 불일치를 교정해21PASS, lifecycle8개는 전제를 교정해8PASS다. 보완 전후 실행을 구분하면 최종 신규38·인접32 모두 분리 실행에서 PASS이며 단일 최종70개 재실행이나 원격 CI 성공을 뜻하지 않는다. 전체 서버3,227/3,227·타입·대상 lint/format PASS다. Astra 해당 정확성 범위 후속2/2는 새 차단 없음이며 공식 Opus가 아니다.
+- **실용성 미완료:** 공개744×1053·native paint500회·그룹19개는 독립 전체 control과19개 whole-group omission 전제가 모두 성립했지만 helper finish에서8M 방문 한도에 걸렸다. 원본 RGBA/상태·폐기 후 retained0·외부요청0을 확인했으며 성공으로 세지 않는다. 예산 상한을 올리지 않았다. 다음은 반복 guard 비용 보완과 같은 공개 규모 재검증, 이후 정확한 mode2 source 결합·render 완료 전 관측·reader 연결이다.
+- 실제 대표 자료의 최근 정상 경로 성적/출결/활동0건과25건 원문 대조 미완료 상태는 바뀌지 않았다. 새 helper로 실제 자료를 허용하지 않았다. 원격8f661d3 CI39414999948은 계정 제한으로 실행 전 FAILURE(steps0)다. 공식 Opus·최종 HEAD CI·25건 대조 전 병합하지 않고 배포·운영 변경하지 않는다.
+
 ## P8 선행 배경과 같은 글자 다중 paint 점검 (2026-10-20 · 2587736)
 
 - 선행 셀 배경을 경쟁 문자로 세던 오류를 수정했다. 모든 문자(테두리·부적격 문자 포함)는 계속 경쟁 대상으로 세며 중간/후행 비문자 간섭을 거부한다. 숫자 회귀47/47, 전체 서버3,227/3,227 PASS다.

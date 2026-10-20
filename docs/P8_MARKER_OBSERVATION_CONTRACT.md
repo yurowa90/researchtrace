@@ -257,3 +257,9 @@ fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-patt
 2587736에서 문자 경쟁 집계와 선행 비문자 배경을 구분했다. 배경 이후 문자는 실제 배경 B 위에서 검증하며 모든 문자 paint는 적격 여부와 무관하게 집계한다. 문자 뒤의 비문자 침입과 비인접 문자 순서는 허용하지 않는다. 숫자 계획 자체는 native 기여나 reader 권한이 아니다.
 
 같은 source glyph의 fill/stroke를 통째로 생략한 전체 크기 재생과 실제 F의 고정 witness 차이를 관측하는 후속 helper는 설계·선 테스트 단계다. 전체 control RGBA 일치가 선행되어야 하며 witness 차이0은 unknown이다. 선택 영역 밖 기여 부재나 판독성을 주장하지 않는다. 전체 backing/reset/replay 및 실제 읽는 ROI 면적을 예산에 포함하고 source·font·clip·resource 수명 및 모든 원 paint 결합은 bridge에서 별도로 증명해야 한다. 현재 해당 helper로 실제 자료를 허용하지 않았다.
+
+## Native witness helper 구현 체크포인트 (c6436d8)
+
+독립 helper의 공개 native 회귀38개와 인접32개를 분리 실행에서 확인했다. 고정 전체 capture의 원순서 재생·전체 control RGBA 일치·그룹 전체 제외·고정 witness 차이만 관측하며, zero와 영역 밖은 unknown이다. 입력 accessor·소유권/순서·실제 ROI read·수명·재진입·원본 보존 경계를 검사했다. source/font 결합과 reader 권한은 아직 bridge에 연결하지 않았다.
+
+공개 페이지 규모744×1053/500paint/19group은 정상 native oracle 뒤8M visits에서 거부됐다. helper의 정확성 범위 후속 검토 통과를 실용성 통과로 확대하지 않는다. cap을 유지한 비용 보완·공개 규모 재검증 전 실제 자료의 허용 경로로 사용하지 않는다. 상세 실행 구분·테스트 전제 정정은 ROADMAP의 c6436d8 체크포인트를 따른다.
