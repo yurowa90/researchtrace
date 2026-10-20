@@ -208,6 +208,8 @@ bridge의 pass0과 pass1은 서로 다른 context/capture이므로 오래된 tok
 
 1e7a795의 bridge 전용 공개 사례를 총괄이 샌드박스 밖 macOS 로컬 Chromium에서 실행했다. 관측 전 별도 PDF 문서의 native baseline, 유한750×1050 RGBA·파일 SHA-256·source 연산·외부 요청0 전제가 통과한 뒤 render2에서 `PDF_TWO_PASS_PIXELS_NOT_VERIFIED`가 발생했다. 실제 선이 바꾼 픽셀이 투명 배경 alpha 목록 밖에 있어 기존 sparse 검사가 거부한 genuine 통합 RED다. marker/reader 정책 성공이나 나머지 공개 사례 전체의 전제 통과를 뜻하지 않는다. 근거 로그는 Git 제외 `work/p8-review/bridge-only-chief-20261020.log`다. 이 테스트 커밋 후 bridge 파일 한정 구현을 배정했다.
 
+813fb0b는 연결부의 **미완료 작업 보존 커밋**이다. 현재 pass token으로 재획득한 alpha 대조·실제 배경 관측·tile 밖 변화 전달·sparse pool 이전 예약을 추가했으며 담당 타입/lint/format 검사는 통과했다. 총괄 native 재실행은 통과하지 못했다. c085b7e의 원래 거부 조건을 보존한 진단에서 geometry-stroke 재현 중 `letterSpacing`의 캡처 값 `""`와 scratch setter 이후 값 `"0px"`의 불일치를 확인했다. 이를 임의로 정규화하거나 검사를 없애지 않았으며 native 상태/설정 순서의 원인을 추가 조사한다. 기존 sparse 실패가 해결됐거나 전체 프레임 일치가 성립했다고 기록하지 않는다. 로그는 Git 제외 `work/p8-review/bridge-state-diagnostic-chief-20261020.log`다.
+
 ```sh
 fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='native backdrop observation: normal$' tests/browser/native-backdrop-observation-pretests.test.mjs
 ```
