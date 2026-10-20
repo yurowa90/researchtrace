@@ -79,7 +79,20 @@ const observer = {
       const anchor = `      for (const [key, value] of Object.entries(state.properties)) {
         const descriptor = owner.backdrop.properties.get(key)!;
         Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);
-        const actual = Reflect.apply(descriptor.get!, target, []);
+        let actual = Reflect.apply(descriptor.get!, target, []);
+        if (
+          (key === "letterSpacing" || key === "wordSpacing") &&
+          value === "0px" &&
+          actual === ""
+        ) {
+          // The native active-save cache can skip an equal default setter.
+          // Reproduce the observed transition on this scratch only, checking
+          // both the intermediate native value and the exact captured result.
+          Reflect.apply(descriptor.set!, target, ["1px"]);
+          if (Reflect.apply(descriptor.get!, target, []) !== "1px") fail();
+          Reflect.apply(descriptor.set!, target, [value]);
+          actual = Reflect.apply(descriptor.get!, target, []);
+        }
         if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();
       }`;
       return {
@@ -95,8 +108,8 @@ const observer = {
         Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);`,
               )
               .replace(
-                `        const actual = Reflect.apply(descriptor.get!, target, []);`,
-                `        const actual = Reflect.apply(descriptor.get!, target, []);
+                `        let actual = Reflect.apply(descriptor.get!, target, []);`,
+                `        let actual = Reflect.apply(descriptor.get!, target, []);
         if(key==="font" || key==="letterSpacing") globalThis.__MARKER_STATE_SNAPSHOT__?.("scratch:after-"+key,target,null,owner.backdrop.properties,state.properties);`,
               )
               .replace(
@@ -822,10 +835,17 @@ async function runPublic(kind, accept, bridgeOnly = false) {
           const final = frames[1];
           const textSupport = new Set(glyphPackets.flatMap((p) => p.support));
           const glyphEvidence = glyphRows.map((row) => {
-            const p = glyphPackets.find((p) => p.source.paintId === row.paintId);
+            const matches = glyphPackets.filter((p) => p.source.paintId === row.paintId);
+            const p = matches[0];
+            const sourceKeys = ["paintId", "operatorOrder", "callOrdinal", "glyphOrdinal", "kind"];
             return {
               source: row.source,
-              matched: !!p && JSON.stringify(p.source) === JSON.stringify(row.source),
+              matched:
+                matches.length === 1 &&
+                glyphPackets.length === glyphRows.length &&
+                Object.keys(p.source).length === sourceKeys.length &&
+                Object.keys(row.source).length === sourceKeys.length &&
+                sourceKeys.every((key) => p.source[key] === row.source[key]),
               effectiveVerified: row.verified || pixels.composedText(row.paintId) === true,
               clipLoss: row.clipLoss,
               boundaryContact: row.boundaryContact,
