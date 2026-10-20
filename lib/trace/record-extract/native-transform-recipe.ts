@@ -206,6 +206,11 @@ export function observeNativeTransforms(input: {
       if (!same(actual, t.expected)) reject();
     },
   };
+  // Cost vocabulary: descriptor row=1 (pureCost), CTM component=1,
+  // native boundary=1, phase/token/node/stack operation=1, argument slot=1.
+  const matrixReadCost = 1 + 6;
+  const matrixCompareCost = 6;
+  const stateNoteCost = () => matrixReadCost + t.pureCost() + matrixCompareCost + 1;
   const stateNote = (kind: "save" | "restore") => {
     const actual = matrix();
     t.pure();
@@ -258,9 +263,14 @@ export function observeNativeTransforms(input: {
         try {
           if (!outer || this !== context) reject();
           t.busy = true;
-          // Argument validation and owned copy each visit every supplied slot.
-          // Remaining units cover native/snapshot and node/stack bookkeeping.
-          t.visit(t.checkCost() + 2 * args.length + 9 + t.pureCost());
+          // Pre-native full guard, argument validation/copy and the original
+          // native boundary; post-native pure scan plus the branch's complete
+          // snapshot/state work (which itself performs another pure scan).
+          const stateOperation = key === "save" || key === "restore";
+          const argumentsCost = args.length + (stateOperation ? 0 : args.length);
+          const postNativeCost =
+            t.pureCost() + (stateOperation ? stateNoteCost() : matrixReadCost + t.pureCost() + 1);
+          t.visit(1 + t.checkCost() + argumentsCost + 1 + postNativeCost);
           t.check();
           const expectedCount =
             key === "transform"
@@ -352,7 +362,9 @@ export function observeNativeTransforms(input: {
       try {
         if (!delegate || t.busy || (kind !== "save" && kind !== "restore")) reject();
         t.busy = true;
-        t.visit(2 * t.pureCost() + t.checkCost() + 8);
+        // Entry pure + stateNote's matrix/pure/exact/stack work + full
+        // postcheck + the final explicit pure scan. No native save is repeated.
+        t.visit(1 + t.pureCost() + stateNoteCost() + t.checkCost() + t.pureCost());
         t.pure();
         // The single external state wrapper has already executed the native call.
         if (kind === "save") {
@@ -378,7 +390,7 @@ export function captureNativeTransform(context: CanvasRenderingContext2D): Nativ
   try {
     if (t.busy) reject();
     t.busy = true;
-    t.visit(t.checkCost() + t.pureCost() + 1);
+    t.visit(1 + t.checkCost() + 1 + t.pureCost());
     t.check();
     t.charge(128);
     const token = Object.freeze({}) as NativeTransformToken;

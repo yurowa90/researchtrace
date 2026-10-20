@@ -106,6 +106,44 @@ for (const [name, geometryEnabled] of [
           const native = CanvasRenderingContext2D.prototype.fillText;
           const nativeStroke = CanvasRenderingContext2D.prototype.strokeText;
           const nativeClip = CanvasRenderingContext2D.prototype.clip;
+          const nativeGetTransform = CanvasRenderingContext2D.prototype.getTransform;
+          const stateDescriptors = new Map(
+            ["save", "restore"].map((k) => [
+              k,
+              Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, k),
+            ]),
+          );
+          const activeClipStates = new WeakMap();
+          const clipState = (context) => {
+            let state = activeClipStates.get(context);
+            if (!state) {
+              state = { active: [], stack: [], next: 0 };
+              activeClipStates.set(context, state);
+            }
+            return state;
+          };
+          const paintPlacement = (context) => {
+            const m = Reflect.apply(nativeGetTransform, context, []);
+            return {
+              matrix: [m.a, m.b, m.c, m.d, m.e, m.f],
+              activeClips: clipState(context).active.map((c) => ({
+                order: c.order,
+                matrix: [...c.matrix],
+              })),
+            };
+          };
+          for (const [kind, descriptor] of stateDescriptors)
+            Object.defineProperty(CanvasRenderingContext2D.prototype, kind, {
+              ...descriptor,
+              value: function (...args) {
+                const result = Reflect.apply(descriptor.value, this, args);
+                const state = clipState(this);
+                if (kind === "save") state.stack.push([...state.active]);
+                else if (state.stack.length) state.active = state.stack.pop();
+                return result;
+              },
+            });
+
           const strokePolicy =
             pdfName === "synthetic-glyph-stroke.pdf" ||
             pdfName === "synthetic-glyph-dash-state.pdf" ||
@@ -142,17 +180,31 @@ for (const [name, geometryEnabled] of [
                 },
               });
           CanvasRenderingContext2D.prototype.fillText = function (...args) {
-            calls.push({ phase, kind: "fill", context: this, args, font: this.font });
+            calls.push({
+              phase,
+              kind: "fill",
+              context: this,
+              args,
+              font: this.font,
+              placement: paintPlacement(this),
+            });
             events.push({ phase, kind: "fill" });
             return Reflect.apply(native, this, args);
           };
           CanvasRenderingContext2D.prototype.strokeText = function (...args) {
-            calls.push({ phase, kind: "stroke", context: this, args, font: this.font });
+            calls.push({
+              phase,
+              kind: "stroke",
+              context: this,
+              args,
+              font: this.font,
+              placement: paintPlacement(this),
+            });
             events.push({ phase, kind: "stroke" });
             return Reflect.apply(nativeStroke, this, args);
           };
           CanvasRenderingContext2D.prototype.clip = function (...args) {
-            const m = this.getTransform();
+            const m = Reflect.apply(nativeGetTransform, this, []);
             clipCalls.push({
               phase,
               context: this,
@@ -166,7 +218,10 @@ for (const [name, geometryEnabled] of [
               matrix: [m.a, m.b, m.c, m.d, m.e, m.f],
             });
             events.push({ phase, kind: "clip" });
-            return Reflect.apply(nativeClip, this, args);
+            const result = Reflect.apply(nativeClip, this, args);
+            const state = clipState(this);
+            state.active.push({ order: ++state.next, matrix: [m.a, m.b, m.c, m.d, m.e, m.f] });
+            return result;
           };
           const results = [];
           try {
@@ -468,6 +523,17 @@ for (const [name, geometryEnabled] of [
                   (hookStates.filter((e) => e.kind === "clip").length === actualClips.length &&
                     hookStates.filter((e) => e.kind === "clip").every((e, i) => e.clips === i + 1)),
                 clipCount: actualClips.length,
+                paintClipPlacementEqual:
+                  JSON.stringify(actualCalls.map((c) => c.placement)) ===
+                  JSON.stringify(baselineCalls.map((c) => c.placement)),
+                paintClipDifferent: actualCalls.some((c) =>
+                  c.placement.activeClips.some((clip) =>
+                    clip.matrix.some((v, i) => v !== c.placement.matrix[i]),
+                  ),
+                ),
+                activeClipOrders: actualCalls.map((c) =>
+                  c.placement.activeClips.map((clip) => clip.order),
+                ),
                 sameClipCalls:
                   JSON.stringify(actualClips.map((c) => [c.args, c.matrix])) ===
                   JSON.stringify(baselineClips.map((c) => [c.args, c.matrix])),
@@ -641,6 +707,8 @@ for (const [name, geometryEnabled] of [
             CanvasRenderingContext2D.prototype.fillText = native;
             CanvasRenderingContext2D.prototype.strokeText = nativeStroke;
             CanvasRenderingContext2D.prototype.clip = nativeClip;
+            for (const [kind, descriptor] of stateDescriptors)
+              Object.defineProperty(CanvasRenderingContext2D.prototype, kind, descriptor);
             observer.dispose();
             await loading.destroy();
             await baselineLoading?.destroy();
@@ -659,6 +727,21 @@ for (const [name, geometryEnabled] of [
         assert.equal(row.paintCount, row.baselineCalls);
         if (name === "synthetic-glyph-clip.pdf") {
           assert.equal(row.clipCount, 2);
+          assert.equal(
+            row.paintClipPlacementEqual,
+            true,
+            "baseline/observed native paint and active clip CTMs differ",
+          );
+          assert.equal(
+            row.paintClipDifferent,
+            true,
+            "NATIVE PREMISE: no paint/active-clip CTM difference observed",
+          );
+          assert.deepEqual(row.activeClipOrders, [
+            ...Array.from({ length: 3 }, () => [1]),
+            ...Array.from({ length: 6 }, () => [1, 2]),
+            ...Array.from({ length: 3 }, () => []),
+          ]);
           assert.equal(row.glyphs, 9);
           assert.deepEqual(row.paintKinds, [
             ...Array(3).fill("fill"),
