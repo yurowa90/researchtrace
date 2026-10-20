@@ -2362,11 +2362,42 @@ export function beginCapturedGroupObservation(input: {
   const access = () => {
     try {
       if (busy || phase !== "finished" || !receipt || !capturedGroupReceipts.has(receipt)) fail();
+      busy = true;
+      const originalReceipt = receipt,
+        originalMembers = members;
       // A receipt remains historical: later native state can differ, but its
       // original member captures, dimensions and context must remain alive.
       guard();
+      // Captured forwarding intrinsics can invoke caller code. A swallowed
+      // nested failure or dispose must invalidate this first access as well.
+      if (
+        phase !== "finished" ||
+        receipt !== originalReceipt ||
+        !capturedGroupReceipts.has(originalReceipt) ||
+        !members ||
+        members !== originalMembers ||
+        members.length !== memberCount
+      )
+        fail();
+      if (!(context instanceof owner.Context)) fail();
+      const canvas = Reflect.apply(owner.contextCanvas, context, []) as HTMLCanvasElement;
+      if (canvas.ownerDocument !== owner.document) fail();
+      const size = owner.imageSize(canvas);
+      for (const member of members) identity(member.paint, member.capture);
+      visit(2);
+      if (
+        size[0] !== width ||
+        size[1] !== height ||
+        phase !== "finished" ||
+        receipt !== originalReceipt ||
+        !capturedGroupReceipts.has(originalReceipt) ||
+        members !== originalMembers
+      )
+        fail();
     } catch (error) {
       return failed(error);
+    } finally {
+      busy = false;
     }
   };
   const replay = (member: Capture, target: CanvasRenderingContext2D) => {
