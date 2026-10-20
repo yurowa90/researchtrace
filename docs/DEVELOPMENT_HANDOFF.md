@@ -1,3 +1,11 @@
+## P8 변환 비용 보완 후 최종 재검토 잔여 쟁점 (2026-10-20 · 0e8baa0)
+
+- 독립 실제 descriptor/CTM 조회 하한 회귀2개는 wrapper84<88·delegate89<101 genuine RED였다. 1973984에 선테스트를 커밋한 뒤 각 실행 경로의 실제 scan·성분·인수·node·stack 비용을 명시해 보완했다. 총괄 로컬 Chromium15/15 PASS, 타입·대상 lint PASS다. 초기13개에 새 비용2개를 더한15개이며 중복 합산하지 않는다.
+- 최종 Astra 후속2/2에서 초기 identity 등록의 exact 성분 비교6회 미청구가 남았다. 기존15개는 등록 이후 delta를 검사하므로 이 문제의 통과 증거가 아니다. 추가 수정·재검토는 AGENTS.md의 최대2회 규칙에 따라 중지하고 보고한다. 이 항목을 해결한 것으로 기록하지 않는다.
+- 실제 PDF 연결 선회귀 b680655의 공개2건은 계속 FAIL이다. normal의 pass0 mirror594회·pass1 266회 및 pass0 support12,184회에서 원문 결합을 관측했고 actual→mirror의 exact CTM 손실을 확인했다. 실패를 API 부재 RED나 정상 추출로 세지 않는다.
+- 기존 clip 입력에 paint CTM/활성 clip CTM·순서의 독립 baseline 대조를 추가했다. 총괄 native glyph12/12 PASS(clip 입력2개 모드 포함), paint와 clip 시점 CTM 차이·원문 native/전체 RGBA 보존을 확인했다. 서로 다른 두 clip CTM의 반례나 새 recipe 통합 성공은 아니다.
+- 실제25건 필드 대조, source-group 비용/reader/marker 연결, 공식 Opus와 최종 HEAD CI는 남는다. 병합·배포·운영 자료 변경·유료 호출하지 않았다.
+
 ## P8 native 변환 재생 독립 모듈 중간 검증 (2026-10-20 · 9b3e3df)
 
 - 원 native 호출 순서를 보존하는 private recipe를 추가했다. 숫자 CTM 복사의 오차 허용이나 실제 source canvas 변경은 넣지 않았다. mirror/pass0 support/clip/PDF 경로에는 아직 연결하지 않았다.
