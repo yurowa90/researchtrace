@@ -44,7 +44,10 @@ for page in payload['pages']:
   t.setFont('SyntheticKorean',size)
   # Only explicit mode2 variants alter rendering mode. Other variants are unchanged.
   if payload.get('mode2'):
-   t.setTextRenderMode(2 if item.get('publicMode2') else 0)
+   # Each new text object starts with an internal mode-0 cache, but PDF Tr
+   # persists across text objects. Force a real 0 Tr for nonselected items.
+   t.setTextRenderMode(2)
+   if not item.get('publicMode2'): t.setTextRenderMode(0)
   if width>item['width']*750: t.setHorizScale(item['width']*750/width*100)
   t.textOut(text); c.drawText(t)
  if payload.get('mode2Covered') and page['page']==2:
