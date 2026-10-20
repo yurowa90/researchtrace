@@ -48,11 +48,34 @@ const observer = {
   transform(source, id) {
     const file = id.split("?")[0];
     if (file === resolve(root, "lib/trace/record-extract/page-support.ts")) {
+      source = replaceOnce(
+        source,
+        `      syncFrom(actual);
+      const paint = lease.capture(call);
+      const captured = captures.get(paint)!;`,
+        `      globalThis.__MARKER_STATE_SNAPSHOT__?.("capture:before-sync",actual,context,owner.value.backdrop.properties);
+      syncFrom(actual);
+      globalThis.__MARKER_STATE_SNAPSHOT__?.("capture:after-sync",actual,context,owner.value.backdrop.properties);
+      const paint = lease.capture(call);
+      const captured = captures.get(paint)!;
+      globalThis.__MARKER_STATE_SNAPSHOT__?.("capture:stored",actual,context,owner.value.backdrop.properties,captured.state.properties);`,
+      );
       const scope = "export function beginActualBackdropObservation(input:";
       assert.equal(source.split(scope).length, 2, "OBSERVATION ANCHOR CHANGED: backdrop scope");
       const start = source.indexOf(scope);
       const prefix = source.slice(0, start);
-      const body = source.slice(start);
+      const body = replaceOnce(
+        source.slice(start),
+        `    const target = surface(owner, width, height);
+    scratches.add(target);
+    try {
+      Reflect.apply(owner.putFrame, target, [before!, 0, 0]);`,
+        `    const target = surface(owner, width, height);
+    scratches.add(target);
+    try {
+      globalThis.__MARKER_STATE_SNAPSHOT__?.("scratch:initial",target,null,owner.backdrop.properties);
+      Reflect.apply(owner.putFrame, target, [before!, 0, 0]);`,
+      );
       const anchor = `      for (const [key, value] of Object.entries(state.properties)) {
         const descriptor = owner.backdrop.properties.get(key)!;
         Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);
@@ -65,9 +88,20 @@ const observer = {
           replaceOnce(
             body,
             anchor,
-            anchor.replace(
-              '        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();',
-              `        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) {
+            anchor
+              .replace(
+                `        Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);`,
+                `        if(key==="letterSpacing") globalThis.__MARKER_STATE_SNAPSHOT__?.("scratch:before-spacing",target,null,owner.backdrop.properties,state.properties);
+        Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);`,
+              )
+              .replace(
+                `        const actual = Reflect.apply(descriptor.get!, target, []);`,
+                `        const actual = Reflect.apply(descriptor.get!, target, []);
+        if(key==="font" || key==="letterSpacing") globalThis.__MARKER_STATE_SNAPSHOT__?.("scratch:after-"+key,target,null,owner.backdrop.properties,state.properties);`,
+              )
+              .replace(
+                '        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();',
+                `        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) {
           try {
             const bounded = (v) => typeof v === "string" ? v.slice(0, 160) :
               typeof v === "number" || typeof v === "boolean" || v === null ? v : "[non-primitive]";
@@ -84,7 +118,7 @@ const observer = {
           }
           fail();
         }`,
-            ),
+              ),
           ),
         map: null,
       };
@@ -227,8 +261,11 @@ const observer = {
             });
           }
           globalThis.__MARKER_DIAGONAL_RASTER__?.(event);
+          globalThis.__MARKER_PUBLIC_DIAGONAL__ = event.method==="stroke" &&
+            event.geometry?.segments.some(s=>s.x0!==s.x1 && s.y0!==s.y1) ? {...event.source} : null;
           globalThis.__MARKER_GEOMETRY_STAGE__ = "bridge:beforeGeometry";
 ${anchor}
+          globalThis.__MARKER_PUBLIC_DIAGONAL__ = null;
           globalThis.__MARKER_GEOMETRY_STAGE__ = "geometry:post-callback-stability";`,
         ),
         map: null,
@@ -402,6 +439,55 @@ async function runPublic(kind, accept, bridgeOnly = false) {
         globalThis.__MARKER_NATIVE__ = native;
         globalThis.__MARKER_PACKETS__ = packets;
         const report = { kind, context };
+        const stateDiagnostics = [];
+        globalThis.__MARKER_STATE_SNAPSHOT__ = (stage, actual, mirror, descriptors, stored) => {
+          if (!globalThis.__MARKER_PUBLIC_DIAGONAL__ || stateDiagnostics.length >= 24) return;
+          try {
+            const bounded = (value) =>
+              typeof value === "string"
+                ? value.slice(0, 160)
+                : typeof value === "number" || typeof value === "boolean" || value === null
+                  ? value
+                  : "[non-primitive]";
+            const snapshot = (target) =>
+              target === null
+                ? null
+                : Object.fromEntries(
+                    ["font", "letterSpacing"].map((key) => {
+                      const descriptor = descriptors.get(key);
+                      const own = Object.getOwnPropertyDescriptor(target, key);
+                      const value = descriptor?.get
+                        ? Reflect.apply(descriptor.get, target, [])
+                        : undefined;
+                      return [
+                        key,
+                        {
+                          nativeType: typeof value,
+                          nativeValue: bounded(value),
+                          ownKind: !own ? "absent" : "value" in own ? "data" : "accessor",
+                          ownValueType: own && "value" in own ? typeof own.value : null,
+                          ownValue: own && "value" in own ? bounded(own.value) : null,
+                        },
+                      ];
+                    }),
+                  );
+            stateDiagnostics.push({
+              stage,
+              source: { ...globalThis.__MARKER_PUBLIC_DIAGONAL__ },
+              actual: snapshot(actual),
+              mirror: snapshot(mirror),
+              stored: stored
+                ? { font: bounded(stored.font), letterSpacing: bounded(stored.letterSpacing) }
+                : null,
+            });
+          } catch (error) {
+            stateDiagnostics.push({
+              stage: "test-hook:state-snapshot-error",
+              at: stage,
+              message: String(error?.message ?? error).slice(0, 240),
+            });
+          }
+        };
         let baselineRGBA;
         const rasterDiagnostic = {
           kind: "unclipped diagnostic",
@@ -811,6 +897,7 @@ async function runPublic(kind, accept, bridgeOnly = false) {
           report.failurePhase = phase;
         } finally {
           report.diagnostics = diagnostics;
+          report.stateDiagnostics = stateDiagnostics;
           report.rasterDiagnostic = rasterDiagnostic;
           report.nativeDiagonalCalls = native.filter((n) =>
             n.geometry?.segments.some((s) => s.x0 !== s.x1 && s.y0 !== s.y1),
@@ -825,6 +912,8 @@ async function runPublic(kind, accept, bridgeOnly = false) {
           delete globalThis.__MARKER_FILTER_STATE__;
           delete globalThis.__MARKER_GEOMETRY_STAGE__;
           delete globalThis.__MARKER_DIAGONAL_RASTER__;
+          delete globalThis.__MARKER_PUBLIC_DIAGONAL__;
+          delete globalThis.__MARKER_STATE_SNAPSHOT__;
         }
         // A verified bridge inspection is NOT reader authority. Exercise the real
         // reader/registry/parser, without replacing or clearing any hazard.
@@ -909,6 +998,7 @@ test("P8 bridge-only cell-down completes two native passes with exact baseline R
           phase: value.failurePhase,
           nativeDiagonalCalls: value.nativeDiagonalCalls,
           diagnostics: value.diagnostics,
+          stateDiagnostics: value.stateDiagnostics,
         }),
     );
   }
