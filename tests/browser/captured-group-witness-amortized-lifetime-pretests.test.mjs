@@ -79,6 +79,11 @@ async function run(mode) {
           "restore",
         ].map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)]),
       );
+      const stateDescriptors = new Map(
+        Object.entries(Object.getOwnPropertyDescriptors(proto)).filter(
+          ([, d]) => typeof d.get === "function" && typeof d.set === "function",
+        ),
+      );
       const native = Object.fromEntries([...descriptors].map(([k, d]) => [k, d.value]));
       const heightDescriptor = Object.getOwnPropertyDescriptor(canvasProto, "height");
       const widthDescriptor = Object.getOwnPropertyDescriptor(canvasProto, "width");
@@ -236,6 +241,36 @@ async function run(mode) {
               return value;
             },
           });
+        for (const [key, descriptor] of stateDescriptors) {
+          const forward = (operation, receiver, callArgs) => {
+            const value = Reflect.apply(descriptor[operation], receiver, callArgs);
+            if (activity && receiver === activity.currentScratch) {
+              const event = {
+                seed: activity.seeds,
+                key,
+                operation,
+                value: operation === "set" ? callArgs[0] : value,
+              };
+              activity.stateEvents.push(event);
+              if (key === "font" && activity.stateFault === operation) {
+                activity.stateFault = undefined;
+                activity.fired++;
+                activity.faultIndex = activity.stateEvents.length - 1;
+                activity.stateAction();
+              }
+            }
+            return value;
+          };
+          Object.defineProperty(proto, key, {
+            ...descriptor,
+            get() {
+              return forward("get", this, []);
+            },
+            set(value) {
+              return forward("set", this, [value]);
+            },
+          });
+        }
         const P = await import("/lib/trace/record-extract/page-support.ts");
         const owner = P.createPageSupportOwner(document);
         const oracle = make(),
@@ -328,7 +363,13 @@ async function run(mode) {
           if (!equal(frame(actual), F)) throw Error("ACTUAL_NATIVE_CONTROL_MISMATCH");
           return { actual, pair, observation };
         };
-        const trace = (target) => ({ actual: target.actual, seeds: 0, fired: 0, runs: [] });
+        const trace = (target) => ({
+          actual: target.actual,
+          seeds: 0,
+          fired: 0,
+          runs: [],
+          stateEvents: [],
+        });
         const summary = (receipt) => ({
           fullRGBAEqual: receipt.fullRGBAEqual,
           groups: receipt.groups.map((g) => ({
@@ -345,6 +386,7 @@ async function run(mode) {
         activity = trace(normal);
         const normalReceipt = normal.observation.finish();
         const normalRuns = activity.runs;
+        const normalStateEvents = activity.stateEvents;
         activity = undefined;
         out.control = summary(normalReceipt);
         const fullRun = normalRuns.find((r) => JSON.stringify(r.paints) === JSON.stringify(args));
@@ -420,6 +462,30 @@ async function run(mode) {
           });
           out.operationError =
             mode === "append-earlier-descriptor" ? out.finishError : out.appendError;
+          out.scratchSeeds = activity.seeds;
+          out.scratchRuns = activity.runs;
+          activity = undefined;
+        } else if (mode.startsWith("boundary-")) {
+          const operation = mode === "boundary-font-set-dispose" ? "set" : "get";
+          const expectedIndex = normalStateEvents.findIndex(
+            (event) =>
+              event.seed === fullRun.seed && event.key === "font" && event.operation === operation,
+          );
+          if (expectedIndex < 0) throw Error("NATIVE_FONT_BOUNDARY_PREMISE_MISSING");
+          out.normalBoundaryPrefix = normalStateEvents.slice(0, expectedIndex + 1);
+          activity = trace(target);
+          activity.stateFault = operation;
+          activity.stateAction = () => {
+            if (operation === "set") target.pair[0].dispose();
+            else out.swallowedReentryError = caught(() => target.observation.finish());
+          };
+          stage = "fault-native-state-boundary";
+          out.operationError = caught(() => {
+            target.observation.finish();
+            out.receiptIssued = true;
+          });
+          out.fault = { fired: activity.fired, index: activity.faultIndex };
+          out.stateEvents = activity.stateEvents;
           out.scratchSeeds = activity.seeds;
           out.scratchRuns = activity.runs;
           activity = undefined;
@@ -511,6 +577,7 @@ async function run(mode) {
           try {
             for (const lease of leases) lease.dispose();
           } finally {
+            for (const [k, d] of stateDescriptors) Object.defineProperty(proto, k, d);
             for (const [k, d] of descriptors) Object.defineProperty(proto, k, d);
             Object.defineProperty(canvasProto, "height", heightDescriptor);
             for (const canvas of canvases) canvas.width = canvas.height = 0;
@@ -536,6 +603,8 @@ for (const mode of [
   "append-earlier-lease-dispose",
   "append-earlier-descriptor",
   "append-current-state-mismatch",
+  "boundary-font-set-dispose",
+  "boundary-font-get-reentry",
 ]) {
   test(`captured group witness amortized lifetime: ${mode}`, async () => {
     const r = await run(mode);
@@ -598,6 +667,20 @@ for (const mode of [
     assert.equal(r.afterOperationPreserved, true);
     assert.equal(r.afterDisposePreserved, true);
     assert.equal(r.retained, 0);
+    if (mode.startsWith("boundary-")) {
+      assert.equal(r.scratchSeeds, 1);
+      assert.deepEqual(r.scratchRuns, [{ seed: 1, paints: [] }]);
+      assert.deepEqual(
+        r.stateEvents,
+        r.normalBoundaryPrefix,
+        "faulting native forward completes, but no subsequent state getter/setter may execute",
+      );
+      assert.equal(r.fault.index, r.stateEvents.length - 1);
+      const last = r.stateEvents.at(-1);
+      assert.equal(last.key, "font");
+      assert.equal(last.operation, mode === "boundary-font-set-dispose" ? "set" : "get");
+      if (mode === "boundary-font-get-reentry") assert.equal(r.swallowedReentryError, ERROR);
+    }
     if (mode.startsWith("append-")) {
       assert.equal(r.finishError, ERROR);
       assert.equal(r.scratchSeeds, 0);
