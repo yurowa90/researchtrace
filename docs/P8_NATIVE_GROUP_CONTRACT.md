@@ -1,6 +1,6 @@
 # P8 고정 native 구성 그룹 관측
 
-상태: 7f1ab39 공개 native17개 genuine capability RED 뒤 7c3ba6b 미완료 구현. 총괄 신규17+인접73=90/90 PASS, 서버3,211/3,211 PASS이나 독립 초기 검토에서 receipt 접근 중 재진입·폐기 P2 한 건을 확인해 보완 중이다. marker 허용·실제25건 대조 완료가 아니다.
+상태: 7f1ab39 공개 native17개 genuine capability RED 뒤 7c3ba6b 구현, dffa1a7 접근 수명2개 RED 뒤 88e99c2 보완. 총괄 신규19+인접73=92/92 PASS·서버3,211/3,211 PASS, Astra 후속1에서 초기 P2 해결·새 차단 없음이다. source/marker 연결은 미구현이다. marker 허용·실제25건 대조 완료가 아니다.
 
 ## 목적
 
@@ -41,3 +41,5 @@ W×H 전체 page, A ROI 픽셀, R span, N member에 대해 첫 읽기·할당 �
 총괄 샌드박스 밖 macOS Chromium에서 정상 member별 clip/state·검정 B 무변화·다른 색의 독립 native 전제를 확인한 뒤 API 부재17RED를 재현했다. 구현 뒤 신규17개와 기존 backdrop/state/region73개 모두90PASS, 전체 서버3,211PASS다. Git 제외 근거는 `work/p8-review/captured-group-chief-red-20261020.log`, `captured-group-adjacent-chief-20261020.log`, `captured-group-node-chief-20261020.log`다.
 
 독립 초기 검토의 P2는 완료 receipt getter의 access guard가 실행되는 동안 busy 잠금과 외부 호출 뒤 수명 재검사가 없다는 점이다. 원본 native 결과를 그대로 전달하는 one-shot getContextAttributes 계측에서 동일 getter 재진입 또는 observation.dispose() 후 정상 attributes 반환을 각각 재현하는 선 회귀를 추가한다. 정상90PASS만으로 접근 수명 보완을 완료했다고 기록하지 않는다. 실제25건 원문 대조·공식 Opus·최종 HEAD CI·병합 조건은 유지하며 배포하지 않는다.
+
+접근 수명 선 회귀 dffa1a7은 총괄 실제19개17PASS/2RED였다. 원본 native attributes를 그대로 반환하는 one-shot hook에서 첫 단일 getter가 두 경우 모두 true를 반환했다. 88e99c2는 접근 잠금과 외부 호출 뒤 원객체/등록/phase·context 소유/크기·capture 수명 재검사를 추가했다. 총괄 수정 후92/92·전체 서버3,211/3,211 PASS, Astra 후속1은 초기 P2 해결·새 차단 없음이다. 근거는 `work/p8-review/captured-group-access-chief-red-20261020.log`, `captured-group-access-adjacent-chief-20261020.log`, `captured-group-access-node-chief-20261020.log`다. 공식 Opus나 최종 HEAD CI 성공을 뜻하지 않는다.

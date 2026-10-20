@@ -1,3 +1,10 @@
+## P8 source 고정 native 구성 관측 (2026-10-20 · 88e99c2)
+
+- 사용자 기여 보존 대상은 각 glyph다. 정상적인 표 경계·대각선 교차까지 비문자 최초 모든 성분의 무약화로 확장했던 자체 계약을 정정했다(47cc50c). 원문 전체 RGBA·glyph 기여·공란·가림 이력 조건은 유지한다.
+- 고정 current-pass capture 순서를 실제 시작 ROI에서 native 재생해 종료 ROI와 비교하는 도구를 추가했다. Astra 선 테스트17개 genuine RED 뒤 구현했고, 초기 독립 검토의 receipt 접근 수명 P2는 추가2개 genuine RED 뒤 수정했다. 총괄 샌드박스 밖 로컬 Chromium 신규19+인접73=92/92, 서버3,211/3,211·타입·대상 lint/format PASS, 독립 후속1 차단 없음이다. [경계와 근거](P8_NATIVE_GROUP_CONTRACT.md)를 따른다.
+- 최신 완료 원격2ae893c CI39396569432는 최종FAILURE다. 정적/서버/빌드 성공, 브라우저622개584PASS/38FAIL, native-region37개 Linux PASS다. 실패는 구 API import13, marker API부재13, marker관측전제2, 기존 native/pixel oracle10이며 이전 실패와 이름·오류를 대조했다. 이후 새 group 구현은 이 CI에 포함되지 않는다.
+- 다음은 이 관측을 실제 source 셀·경계·marker와 연결하고 정상 한 셀/두 셀 및 한 페이지 여러 marker의 공유 접촉을 검증하는 일이다. 새 도구 자체는 marker/reader 권한이 아니다. 실제25건 성적·출결·세특/sourceRef/귀속 대조·공식 Opus·최종 HEAD CI가 남으며 병합·배포·운영 변경하지 않는다.
+
 ## P8 제한 영역 관측 비용 보완 (2026-10-20 · e6eb1f4)
 
 - 추가485721b: 투명 초기 bitmap/bootstrap 거부를 실제 bridge로 이식했다. 최초 정상 control 실패는 fixture의 fillStyle 원복 누락으로 확인해 기존 정상 bootstrap 순서로 수정했다. 총괄 native1/1, 전체 Canvas58개45PASS/13FAIL/skip0이며 남은13개는 삭제된 구 모듈 import 실패다. 반환 객체 미발급·native bootstrap 보존·wrapper 복원·정리를 검사했고 Astra 후속1 차단 없음이다. 빈 source 초기화 계약에 한정하며 실제 PDF 전체 검증이 아니다. 근거는 Git 제외 `work/p8-review/transparent-bootstrap-chief-followup-20261020.log`, `pixel-observer-resume-full-chief-20261020.log`다.
