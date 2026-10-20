@@ -28,6 +28,7 @@ type Capture = {
   method: Method;
   args: unknown[];
   state: State;
+  nativeContext?: CanvasRenderingContext2D;
 };
 declare const ownerBrand: unique symbol;
 export type PageSupportOwner = { readonly [ownerBrand]: true };
@@ -41,6 +42,15 @@ type Owner = {
   putFrame: CanvasRenderingContext2D["putImageData"];
   contextAttributes: CanvasRenderingContext2D["getContextAttributes"];
   fillText: CanvasRenderingContext2D["fillText"];
+  backdrop: {
+    properties: ReadonlyMap<string, PropertyDescriptor>;
+    getTransform: CanvasRenderingContext2D["getTransform"];
+    getLineDash: CanvasRenderingContext2D["getLineDash"];
+    setTransform: CanvasRenderingContext2D["setTransform"];
+    setLineDash: CanvasRenderingContext2D["setLineDash"];
+    clip: CanvasRenderingContext2D["clip"];
+    stroke: CanvasRenderingContext2D["stroke"];
+  };
   imageSize(source: unknown): [number, number];
 };
 const owners = new WeakMap<PageSupportOwner, Owner>();
@@ -95,6 +105,11 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
     const Context = realm.CanvasRenderingContext2D;
     const contextCanvas = Object.getOwnPropertyDescriptor(Context.prototype, "canvas")?.get;
     if (!contextCanvas) fail();
+    const properties = new Map<string, PropertyDescriptor>();
+    for (const key of PROPERTIES) {
+      const descriptor = Object.getOwnPropertyDescriptor(Context.prototype, key);
+      if (descriptor?.get && descriptor.set) properties.set(key, descriptor);
+    }
     owners.set(
       token,
       Object.freeze({
@@ -108,6 +123,15 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
         putFrame: Context.prototype.putImageData,
         contextAttributes: Context.prototype.getContextAttributes,
         fillText: Context.prototype.fillText,
+        backdrop: Object.freeze({
+          properties,
+          getTransform: Context.prototype.getTransform,
+          getLineDash: Context.prototype.getLineDash,
+          setTransform: Context.prototype.setTransform,
+          setLineDash: Context.prototype.setLineDash,
+          clip: Context.prototype.clip,
+          stroke: Context.prototype.stroke,
+        }),
       }),
     );
     return token;
@@ -115,9 +139,6 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
     return fail();
   }
 }
-// Eager in a browser, safe to import in Node. Omission always means this main
-// bootstrap owner, never an owner inferred from potentially foreign captures.
-const defaultOwner = typeof document === "undefined" ? undefined : createPageSupportOwner(document);
 function resolveOwner(input: PageSupportOwner | undefined): {
   token: PageSupportOwner;
   value: Owner;
@@ -157,6 +178,9 @@ const PROPERTIES = [
   "imageSmoothingEnabled",
   "imageSmoothingQuality",
 ] as const;
+// Initialize after the property registry used to capture native accessors.
+// Omission means this bootstrap owner, never a foreign capture owner.
+const defaultOwner = typeof document === "undefined" ? undefined : createPageSupportOwner(document);
 function fail(): never {
   throw new Error(ERROR);
 }
@@ -351,7 +375,7 @@ export function createPageCapture(input: {
     });
   const lease = {
     context,
-    /** Synchronous trusted-adapter snapshot; no host context/path is retained as evidence. */
+    /** Synchronous trusted-adapter snapshot; context identity is private, not source authority. */
     captureFrom(
       call: { id: number; method: Method; args: readonly unknown[] },
       actual: CanvasRenderingContext2D,
@@ -359,6 +383,7 @@ export function createPageCapture(input: {
       syncFrom(actual);
       const paint = lease.capture(call);
       const captured = captures.get(paint)!;
+      captured.nativeContext = actual;
       return Object.freeze({ paint, signature: signature(captured.state) });
     },
     mirrorState(
@@ -1351,6 +1376,280 @@ function contributionProbe(
       } finally {
         busy = false;
       }
+    },
+    dispose() {
+      if (phase === "disposed") return;
+      phase = "disposed";
+      cleanup();
+    },
+  });
+}
+
+type ActualBackdropReceipt = Readonly<{
+  actualChanges: readonly number[];
+  unclippedChanges: readonly number[];
+  clipAffected: readonly number[];
+  fullRGBAEqual: true;
+}>;
+// Identity, not structural shape, binds a result to its live observation.
+const actualBackdropReceipts = new WeakMap<ActualBackdropReceipt, { check(): void }>();
+
+/** One captured stroke on its actual finite opaque backdrop. This primitive is
+ * not source/marker authorization; the bridge must bracket the original call. */
+export function beginActualBackdropObservation(input: {
+  owner?: PageSupportOwner;
+  support: ReturnType<typeof observePageSupport>;
+  paint: PageCapturedPaint;
+  context: CanvasRenderingContext2D;
+  limits: { readBytes: number; peakBytes: number };
+}) {
+  const data = <T>(object: unknown, key: string, optional = false): T => {
+    if (!object || typeof object !== "object" || Array.isArray(object)) fail();
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    if (!descriptor && optional) return undefined as T;
+    if (!descriptor || !Object.hasOwn(descriptor, "value")) fail();
+    return descriptor.value as T;
+  };
+  const ownerInput = data<PageSupportOwner | undefined>(input, "owner", true);
+  const { token: ownerToken, value: owner } = resolveOwner(ownerInput);
+  const support = data<ReturnType<typeof observePageSupport>>(input, "support");
+  const paint = data<PageCapturedPaint>(input, "paint");
+  const context = data<CanvasRenderingContext2D>(input, "context");
+  const limits = data<object>(input, "limits");
+  const readLimit = data<number>(limits, "readBytes");
+  const peakLimit = data<number>(limits, "peakBytes");
+  if (
+    !Number.isSafeInteger(readLimit) ||
+    readLimit < 0 ||
+    readLimit > 512 * 2 ** 20 ||
+    !Number.isSafeInteger(peakLimit) ||
+    peakLimit < 0 ||
+    peakLimit > 128 * 2 ** 20
+  )
+    fail();
+  let supportReceipt = supportReceipts.get(support);
+  let capture = captures.get(paint);
+  if (!capture || !supportReceipt) fail();
+  const width = capture.width,
+    height = capture.height,
+    area = width * height,
+    bytes = area * 4;
+  dimensions(width, height);
+  // Precharge borrowed actual backing, B/U/C/A frames, two scratch backings,
+  // worst-case three growable numeric result arrays, and fixed snapshot metadata.
+  // This bounds logical buffers, not engine heap/GC or browser allocation internals.
+  const metadata = 4096;
+  const requiredPeak = bytes * 19 + metadata;
+  const requiredReads = bytes * 4;
+  if (!Number.isSafeInteger(requiredPeak) || requiredPeak > peakLimit || requiredReads > readLimit)
+    throw new Error(LIMIT);
+  let phase: "pending" | "finished" | "failed" | "disposed" = "pending";
+  let busy = false,
+    reads = 0,
+    retained = requiredPeak;
+  const peak = requiredPeak;
+  let before: ImageData | undefined,
+    unclipped: ImageData | undefined,
+    clipped: ImageData | undefined;
+  let actualChanges: readonly number[] | undefined;
+  let unclippedChanges: readonly number[] | undefined;
+  let clipAffected: readonly number[] | undefined;
+  let result: ActualBackdropReceipt | undefined;
+  const scratches = new Set<CanvasRenderingContext2D>();
+  const cleanup = () => {
+    before = unclipped = clipped = undefined;
+    actualChanges = unclippedChanges = clipAffected = undefined;
+    if (result) actualBackdropReceipts.delete(result);
+    result = undefined;
+    capture = undefined;
+    supportReceipt = undefined;
+    try {
+      for (const scratch of scratches) release(scratch);
+    } finally {
+      scratches.clear();
+      retained = 0;
+    }
+  };
+  const failed = (error: unknown): never => {
+    phase = "failed";
+    cleanup();
+    throw error;
+  };
+  const check = () => {
+    if (phase === "failed" || phase === "disposed" || !capture || !supportReceipt) fail();
+    supportReceipt.check();
+    if (
+      supportReceipt.owner !== ownerToken ||
+      capture.owner !== ownerToken ||
+      captures.get(paint) !== capture ||
+      supportReceipt.captures.get(paint) !== capture ||
+      !capture.live() ||
+      capture.nativeContext !== context ||
+      supportReceipt.width !== width ||
+      supportReceipt.height !== height ||
+      !(context instanceof owner.Context)
+    )
+      fail();
+    const canvas = Reflect.apply(owner.contextCanvas, context, []) as HTMLCanvasElement;
+    if (canvas.ownerDocument !== owner.document) fail();
+    const size = owner.imageSize(canvas);
+    if (size[0] !== width || size[1] !== height) fail();
+    const attributes = Reflect.apply(
+      owner.contextAttributes,
+      context,
+      [],
+    ) as CanvasRenderingContext2DSettings & { colorType?: string };
+    if (
+      attributes.colorSpace !== "srgb" ||
+      (attributes.colorType !== undefined && attributes.colorType !== "unorm8")
+    )
+      fail();
+    if (
+      capture.method !== "stroke" ||
+      capture.args.length !== 1 ||
+      !(capture.args[0] instanceof owner.Path)
+    )
+      fail();
+    const state = capture.state;
+    const transform = Reflect.apply(owner.backdrop.getTransform, context, []) as DOMMatrix;
+    if (
+      [transform.a, transform.b, transform.c, transform.d, transform.e, transform.f].some(
+        (v, i) => v !== state.matrix[i],
+      )
+    )
+      fail();
+    const dash = Reflect.apply(owner.backdrop.getLineDash, context, []) as number[];
+    if (dash.length !== state.dash.length || dash.some((v, i) => v !== state.dash[i])) fail();
+    for (const [key, value] of Object.entries(state.properties)) {
+      const descriptor = owner.backdrop.properties.get(key);
+      if (!descriptor?.get || !descriptor.set) fail();
+      const actual = Reflect.apply(descriptor.get, context, []);
+      if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();
+    }
+  };
+  const read = (target: CanvasRenderingContext2D) => {
+    if (bytes > readLimit - reads) throw new Error(LIMIT);
+    reads += bytes;
+    const frame = Reflect.apply(owner.readFrame, target, [0, 0, width, height]) as ImageData;
+    check();
+    if (
+      frame.width !== width ||
+      frame.height !== height ||
+      frame.colorSpace !== "srgb" ||
+      frame.data.BYTES_PER_ELEMENT !== 1 ||
+      frame.data.length !== bytes
+    )
+      fail();
+    return frame;
+  };
+  const replay = (applyClip: boolean) => {
+    const target = surface(owner, width, height);
+    scratches.add(target);
+    try {
+      Reflect.apply(owner.putFrame, target, [before!, 0, 0]);
+      const state = capture!.state;
+      if (applyClip)
+        for (const clip of state.clips) {
+          Reflect.apply(owner.backdrop.setTransform, target, clip.matrix);
+          Reflect.apply(owner.backdrop.clip, target, [clip.path, clip.rule]);
+        }
+      for (const [key, value] of Object.entries(state.properties)) {
+        const descriptor = owner.backdrop.properties.get(key)!;
+        Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);
+        const actual = Reflect.apply(descriptor.get!, target, []);
+        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();
+      }
+      Reflect.apply(owner.backdrop.setLineDash, target, [state.dash]);
+      Reflect.apply(owner.backdrop.setTransform, target, state.matrix);
+      Reflect.apply(owner.backdrop.stroke, target, capture!.args);
+      return read(target);
+    } finally {
+      release(target);
+      scratches.delete(target);
+    }
+  };
+  try {
+    busy = true;
+    check();
+    before = read(context);
+    for (let i = 3; i < bytes; i += 4) if (before.data[i] !== 255) fail();
+    unclipped = replay(false);
+    clipped = replay(true);
+    check();
+  } catch (error) {
+    return failed(error);
+  } finally {
+    busy = false;
+  }
+  return Object.freeze({
+    finish(): ActualBackdropReceipt {
+      try {
+        if (busy || phase !== "pending") fail();
+        busy = true;
+        check();
+        const after = read(context);
+        const changed: number[] = [],
+          uncut: number[] = [],
+          affected: number[] = [];
+        for (let offset = 0; offset < bytes; offset += 4) {
+          let d = false,
+            u = false,
+            l = false;
+          for (let channel = 0; channel < 4; channel++) {
+            const i = offset + channel;
+            if (after.data[i] !== clipped!.data[i]) fail();
+            d ||= before!.data[i] !== after.data[i];
+            u ||= before!.data[i] !== unclipped!.data[i];
+            l ||= unclipped!.data[i] !== clipped!.data[i];
+          }
+          if (d) changed.push(offset / 4);
+          if (u) uncut.push(offset / 4);
+          if (l) affected.push(offset / 4);
+        }
+        check();
+        actualChanges = Object.freeze(changed);
+        unclippedChanges = Object.freeze(uncut);
+        clipAffected = Object.freeze(affected);
+        before = unclipped = clipped = undefined;
+        retained = metadata + (changed.length + uncut.length + affected.length) * 16;
+        phase = "finished";
+        const access = () => {
+          try {
+            if (busy || phase !== "finished" || !result || !actualBackdropReceipts.has(result))
+              fail();
+            check();
+          } catch (error) {
+            return failed(error);
+          }
+        };
+        result = Object.freeze({
+          get actualChanges() {
+            access();
+            return actualChanges!;
+          },
+          get unclippedChanges() {
+            access();
+            return unclippedChanges!;
+          },
+          get clipAffected() {
+            access();
+            return clipAffected!;
+          },
+          get fullRGBAEqual() {
+            access();
+            return true as const;
+          },
+        });
+        actualBackdropReceipts.set(result, { check: access });
+        return result;
+      } catch (error) {
+        return failed(error);
+      } finally {
+        busy = false;
+      }
+    },
+    stats() {
+      return Object.freeze({ readBytes: reads, peakBytes: peak, retainedBytes: retained });
     },
     dispose() {
       if (phase === "disposed") return;
