@@ -10,12 +10,24 @@
 
 합집합의 겹침·구멍 없는 정확한 직사각 coverage는 source와 native 양쪽에서 확인한다. 대각선 허용은 빈 셀의 의미를 바꾸지 않는다. 원문에 값이 없는 필드는 기존 missing/null을 유지하며 숫자 0, 이수, 성취도, 합계 등을 추론해 채우지 않는다.
 
+## 판정 대상 정정 — 사용자 요구와 비문자 구성 과정
+
+사용자 승인 기준은 원본 글꼴·배치·전체 렌더와 가림 이력의 일치, **각 글자의 실제 기여 보존**, 교사의 원문 확인 후 저장이다. 이를 모든 비문자 경계 픽셀의 최초 paint identity가 약화 없이 남아야 한다는 조건으로 확장한 이전 문구는 자체 계약의 과잉 조건이었다. 정상 PDF의 marker·경계 교차까지 금지하는 오류를 정정하며, 사용자 요구나 glyph 기여 검증을 완화하지 않는다.
+
+비문자 판정 대상은 **source에 고정된 셀 경계와 단일 marker가 정상 순서로 구성한 실제 도형 및 그 전체 가림 이력**이다. 최초 구성 paint부터 마지막 구성 paint 시점 `t*`까지를 관측하고, 구성원 사이의 정상 교차와 `t*`에서 실제 도형의 존재를 검증한다. 한 셀 모서리뿐 아니라 두 셀 합집합의 공유 변 교차도 이 구성 관계에 포함될 수 있으나 source/native 증거가 필요하다. 개별 paint의 원래 픽셀 기여가 모두 무약화 상태라는 주장을 발급하지 않는다.
+
+구성원 identities·source/native 순서·`t*`는 관측 전에 고정한다. 최초부터 `t*`까지 사건을 생략하지 않으며 무관한 erase·덮기·미확인 paint를 구성원으로 흡수하지 않는다. 실패 뒤 구성원을 추가하거나 `t*`를 뒤로 옮겨 redraw를 새 출발점으로 삼지 않는다.
+
+첫 후속 정책은 `t*` 뒤 모든 paint의 인증된 전체 transparent-alpha support 또는 실제 ROI 변화 D가 검증한 target native footprint와 겹치면 거부하는 **보수적 관측상 무접촉 조건**이다. 실제 D는 alpha 밖 AA 변화 공백을 보완하며, 두 채널 모두 source/native 상태·coverage·사건 순서와 결합해야 한다. 둘 다 겹치지 않았다는 결과를 모든 배경의 coverage 0이나 원래 합성 기여의 무약화로 표현하지 않는다. ROI 완전성·사건 완전성 미확인, 비용 부족, readback 실패는 unknown/거부다.
+
+[제한 영역 계약의 후속 counterfactual 설계 검토](P8_REGION_OBSERVATION_CONTRACT.md#후속-기여-관측-설계-검토)는 영향 차이 관측의 한계를 설명한다. 그 문서의 비문자 전체 footprint 무약화 미해결 사항을 이 marker 허용 경로의 추가 필수 조건으로 적용하지 않는다. counterfactual 구현을 기다리는 대신 위의 실제 구성·가림 이력·후속 관측 조건을 별도로 검증하며, counterfactual 수치를 reader 권한으로 쓰지 않는 경계는 유지한다. 이 정정은 marker 구현·정상 사례 통과·실제25건 대조 완료를 뜻하지 않는다.
+
 ## 제안 API와 수명
 
 총괄이 아래 API 방향을 승인했다. 세부 내부 구현은 미완료이며 새 `sourceSession` 또는 범용 handle 계층을 만들지 않는다. 호출자 DTO나 bool은 승인 권한이 아니다.
 
 1. 기존 `bridge.observePage`가 pass1 전에 내부 후보·관측 bounds·비용을 계획한다. 실제 private source path/pen/CTM/clip/paint identity와 연결하되 계획만으로 수용 권한을 만들지 않는다.
-2. pass1 후 bridge-owned `pixels.inspectMarker(paintId, sourceCellTiles)`를 질의한다. 실제 private source/native의 전체 support·경계·시간순 기여를 검증하고 내부 owned receipt 또는 `unknown`/`refuse`를 반환한다. pass2 전체 RGBA와 glyph 기여 보존이 완료되지 않았으면 성공 receipt를 발급하지 않는다. 호출자 bbox·`empty`/`survives`/`verified` bool·복제 DTO는 실제 관측이나 소유권을 대신하지 않는다.
+2. pass1 후 bridge-owned `pixels.inspectMarker(paintId, sourceCellTiles)`를 질의한다. 실제 private source/native의 전체 support·경계, 고정 구성원의 정상 교차·실제 도형 존재, 전체 가림 이력·후속 관측상 무접촉을 검증하고 내부 owned receipt 또는 `unknown`/`refuse`를 반환한다. pass2 전체 RGBA와 glyph 기여 보존이 완료되지 않았으면 성공 receipt를 발급하지 않는다. 호출자 bbox·`empty`/`survives`/`verified` bool·복제 DTO는 실제 관측이나 소유권을 대신하지 않는다.
 
 질의 타일은 기존 API와 동일한 정규화 `[x,y,width,height]` 숫자 배열이다. 반환 discriminant는 `{status:"verified", ...inspection}` 또는 `{status:"refuse"|"unknown", reason:string}`이다. `verified`는 bridge inspection이며 reader authority가 아니다. 실제 source closed-cell identity·공란 의미는 reader private registry가 검증한다. dispose/실패 뒤 접근은 기존 bridge의 throw 계약을 유지한다. native `strokeStyle` 관측값을 독립 파싱한 source 선언 색으로 부르지 않는다. 실제 native 색의 정확한 일치, source/native 연결, 독립 baseline 전체 RGBA를 구분한다.
 
@@ -33,15 +45,23 @@ reader의 private registry는 검증된 receipt에 연결한 정확한 hazard ob
 | 포함 | 모든 실제 marker 픽셀이 합집합 내부 또는 검증한 실제 경계 support에 속함; 외곽 밖 여분 픽셀 0을 실제 검사 | centerline 안쪽, 표본만 안쪽 |
 | Clip | 필요한 native footprint·각 경계가 clip으로 잘리지 않음 | clip bbox만 같음 |
 | 텍스트 | 각 타일의 source text 부재 + 페이지 전체 glyph support와 marker 비중첩 | 현재 보이는 글자만, 최종 RGBA만 |
-| 시간순서 | marker와 각 경계의 실제 생성·후속 paint 사건, 기여 변화, 최종 잔존을 각자 검증 | 최종 색 일치, `nonTextDisturbed=false` |
+| 구성·시간순서 | source 고정 구성원의 최초부터 고정 `t*`까지 정상 교차·실제 도형 존재, 전체 가림 이력, 이후 모든 paint의 alpha support 및 실제 ROI D와 target footprint의 비중첩 | 최종 색만 같음, `nonTextDisturbed=false`, 실패 뒤 구성원·완료 시점 재설정 |
 | 원문 재현 | 독립 native baseline과 관측 렌더 전체 RGBA 동일, source/native 연결 불변 | 부분 crop만, pixel count만 |
 | 글자 기여 | 각 glyph의 실제 기여 보존을 기존 관측 계약으로 검증 | marker 허용 receipt |
 
-경계는 관측한 실제 support만 허용하며 임의 padding/epsilon으로 외곽 영역을 넓히지 않는다. 최소 선폭의 native 정규화는 pinned renderer의 실제 값과 정확히 결합한다. 지움 뒤 같은 색 redraw는 원래 marker/경계 기여의 생존 증거가 아니다. 원래 관측 identity의 기여가 지워졌으면 거부한다. 동일 위치·색의 순수 무변화 후속 paint를 허용하려면 이전 실제 기여가 유지됐음을 독립적으로 입증해야 하며, 마지막 색만 같아서는 부족하다.
+경계는 관측한 실제 support만 허용하며 임의 padding/epsilon으로 외곽 영역을 넓히지 않는다. 최소 선폭의 native 정규화는 pinned renderer의 실제 값과 정확히 결합한다. 정상 구성원 간 교차와 무관한 erase/redraw를 구분하며, 후자는 같은 최종 색을 복구해도 구성 이력을 초기화하지 않는다. 동일색 무변화 후속 paint라도 alpha support가 target과 겹치면 첫 보수 정책에서 거부한다. 비문자 최초 identity의 무약화를 요구하는 대신 실제 도형 존재와 전체 가림 이력을 검증하며, 모든 glyph의 기여 보존 조건은 그대로 적용한다.
 
-기존 native geometry의 `disturbedAt=0` 또는 `disturbedAt=null`은 생존 증거가 아니다. 추적되지 않은 사건, readback 실패, 이력 누락을 무변화로 해석하지 않는다.
+기존 native geometry의 `disturbedAt=0` 또는 `disturbedAt=null`은 실제 도형 존재나 후속 관측상 무접촉의 증거가 아니다. 추적되지 않은 사건, readback 실패, 이력 누락을 무변화로 해석하지 않는다.
 
 paint 순서는 source operator index만으로 정렬하지 않는다. 한 operator의 stroke/fill 등 여러 실제 paint는 고유한 native sequence와 identity를 갖는다. 같은 순서 값·혼합 paint·누락 사건을 임의로 합치지 않는다.
+
+### 다음 구성 검증 방식 — 아직 제안·미검증
+
+총괄의 다음 설계 후보는 pass0에서 각 대각선 paint의 정확한 endpoints bbox로 candidate rectangle 하나를 계획하고, 전체 source axis geometry 중 실제 사각형 경계 coverage를 증명하는 구성원을 고정하는 방식이다. bbox는 후보 계획일 뿐 closed-cell·공란·native footprint·수용 권한이 아니다. 한 셀 및 인접 두 셀의 실제 등록·공유 변·합집합 coverage 검증을 유지하며 모든 셀 조합을 열거하지 않는다.
+
+고정 구성원 중 마지막 실제 사건으로 `t*`를 정하고, 최초 구성원 직전의 실제 ROI를 seed한 scratch에 동일 native 구성원을 순서대로 재생한 reference와 실제 `t*` ROI를 정확히 비교하는 방식을 검토한다. 원래 canvas 크기·원점·CTM·clip·native 상태·source identity와 고정 비용 한도를 유지해야 한다.
+
+이 방식은 아직 구현·native 선 테스트로 확립되지 않았다. 구성원 선택의 정확성, 각 등록 셀의 경계 존재, ROI의 전체 target footprint 포함, 구성 중 비구성원 사건 처리, 정상 교차 범위, same-color backdrop에서 reference 일치만으로 도형 존재를 오인하지 않는 조건, 후속 alpha/D 관측 완전성과 사전 비용을 해결해야 한다. 최종 reference 일치만으로 중간 가림 이력·glyph 기여를 대체하지 않는다. 기존 공개 정상·거부 기대와 API RED 기록은 아래와 같이 유지하며 이 제안으로 통과했다고 기록하지 않는다.
 
 ## 공개 corpus와 선 테스트 경계
 
@@ -104,10 +124,10 @@ fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-patt
 2. **관측 채널을 구분한다.** 기존 `alphaSupport`, clip된 alpha support, 실제 alpha 255 overwrite/clear 증거의 의미를 보존한다. 별도 `actualBackdropChanges` 후보는 해당 paint 직전 실제 backdrop과 직후 native RGBA 차이에만 근거한다. 불투명 페이지의 최종 alpha 255나 1단계 grayscale 변화로 paint 자체의 alpha 255·완전 overwrite를 추론하지 않는다. 이 채널만으로 동일색 무변화 paint의 부재나 원래 기여 생존도 판단하지 않는다.
 3. **alpha support만으로 읽을 영역을 정하지 않는 선 테스트가 필요하다.** 기존 419픽셀에서만 tile을 고르면 누락을 재발견할 수 없다. 사전에 예산을 청구한 유한 페이지 범위 또는 완전성이 따로 입증된 영역에서 실제 before/after를 수집하고, 누락·빈 읽기·부분 관측은 unknown으로 남긴다. 새 영역의 완전성 및 source/native paint identity가 검증되지 않은 채 임의 padding이나 capsule의 union으로 424를 맞추지 않는다.
 4. **clipLoss를 독립적으로 유지한다.** 실제 clip 경계의 약한 AA 픽셀, clip 밖 사선, 페이지 경계, 중첩 clip·save/restore를 거부군으로 둔다. 추가 backdrop 변화 픽셀을 두 집합에 똑같이 더한 뒤 길이가 같다는 이유로 clipLoss를 0으로 만들지 않는다. clip을 제거한 동일 실제 backdrop 재생과 clip을 적용한 재생의 비교를 사용하려면 기존 private clip authority와 상태 재현을 먼저 입증한다. 지원하지 못하면 unknown/거부를 유지한다.
-5. **배경과 시간순서를 교차 검사한다.** 흰색·검정뿐 아니라 회색·유색·공간적으로 다른 실제 불투명 backdrop, 기존 glyph/경계가 있는 배경, 동일색 무변화 paint, 지움 뒤 같은 색 redraw를 포함한다. 배경별 실제 before/after를 oracle로 삼는다. 흰색·검정 두 극단의 합집합만으로 임의 배경 전체 support를 보장하지 않는다. marker·경계·각 glyph의 원래 기여 수명과 모든 후속 paint의 source 순서를 유지한다.
+5. **배경과 시간순서를 교차 검사한다.** 흰색·검정뿐 아니라 회색·유색·공간적으로 다른 실제 불투명 backdrop, 기존 glyph/경계가 있는 배경, 동일색 무변화 paint, 지움 뒤 같은 색 redraw를 포함한다. 배경별 실제 before/after를 oracle로 삼는다. 흰색·검정 두 극단의 합집합만으로 임의 배경 전체 support를 보장하지 않는다. marker·경계의 고정 구성·가림 이력·후속 관측 조건과 각 glyph의 원래 기여 보존을 구분하고 모든 후속 paint의 source 순서를 유지한다.
 6. **partition과 예산을 별도 검사한다.** 같은 native path/state의 full-page 결과와 타일 경계·위상이 다른 관측 결과의 전체 픽셀 집합 및 RGBA를 비교한다. 부족한 사전 예산에서는 추가 scratch/readback/보유 배열을 만들기 전에 거부해야 한다. query 실패·취소·dispose 후 증거 접근 폐기 및 비용 해제를 검사하고, 사후 증분 청구나 진단 scratch 성공으로 제품 예산 보장을 대신하지 않는다.
 
-선 테스트 통과 뒤에도 새 픽셀을 reader의 허용 marker로 연결하려면 기존 source closed-cell identity·정확한 합집합·공란·글자 비중첩·관측 수명·전체 RGBA 및 기여 보존 조건을 모두 재검증해야 한다. 변화 채널과 alpha 채널 중 하나를 다른 하나의 완전성 증명으로 사용하지 않는다.
+선 테스트 통과 뒤에도 새 픽셀을 reader의 허용 marker로 연결하려면 기존 source closed-cell identity·정확한 합집합·공란·글자 비중첩·관측 수명·전체 RGBA·glyph 기여 보존 및 위에서 정정한 비문자 구성·후속 관측 조건을 모두 재검증해야 한다. 변화 채널과 alpha 채널 중 하나를 다른 하나의 완전성 증명으로 사용하지 않는다.
 
 ### 최소 API 범위 제안
 
@@ -124,7 +144,7 @@ fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-patt
 - 기존 alpha support/clipped/clipLoss 의미는 유지한다. 추가 변화 집합은 실제 clip 아래 발생한 기여만 설명하며, clip 밖에서 사라진 잠재 기여나 clipped-loss 0을 입증하지 않는다. 새 채널의 clip 완전성이 미확인인 동안 marker 허용은 계속 unknown/거부다.
 - readback 오류·관측 누락·source/native mismatch·취소·dispose 후에는 양쪽 receipt를 함께 사용할 수 없으며, before buffer와 retained 비용을 해제한다.
 
-이 설계의 안전성 범위는 **지금 관측하는 실제 페이지의 backdrop, 원래 native 호출, 정확한 replay identity, 시간순 before/latest/after 및 최종 전체 RGBA 결합**이다. 흰색·검정 probe를 근거로 모든 배경에서의 support를 복원했다는 주장은 하지 않는다. 별도 선 테스트의 첫 목표도 marker 허용이 아니라, 현재 실제 페이지의 누락된 변화 픽셀을 빠짐없이 추적하면서 기존 alpha/overwrite/clip/survival 거부 조건을 보존하는 것이다.
+이 설계의 안전성 범위는 **지금 관측하는 실제 페이지의 backdrop, 원래 native 호출, 정확한 replay identity, 시간순 before/latest/after 및 최종 전체 RGBA 결합**이다. 흰색·검정 probe를 근거로 모든 배경에서의 support를 복원했다는 주장은 하지 않는다. 별도 선 테스트의 첫 목표도 marker 허용이 아니라, 현재 실제 페이지의 누락된 변화 픽셀을 빠짐없이 추적하면서 기존 alpha/overwrite/clip·glyph 기여 거부 조건과 비문자 구성·가림 이력 조건을 보존하는 것이다.
 
 ### 총괄 지정 API 상세 초안 — 후속 선 테스트 고정 전
 
@@ -152,7 +172,7 @@ beginActualBackdropObservation({
 2. private capture token의 원래 native path/pen/transform을 `B`로 초기화한 두 full-page scratch에 각각 재생한다. 하나는 해당 paint의 기존 private clip chain을 그대로 적용하여 `C`, 다른 하나는 같은 상태에서 clip만 제거하여 `U`를 얻는다. 생성·상태 복원·clip 적용·native 호출은 기존 owner가 보유한 intrinsics를 사용한다. 새 source path 모델·capsule·임의 padding으로 대체하지 않는다.
 3. `begin`은 원래 native 호출을 대신 실행하지 않는다. bridge가 기존 호출을 정확히 한 번 실행한 직후 `finish()`를 호출한다. `finish()`는 같은 실제 context의 full-page 결과 `A`를 읽고 **모든 RGBA byte에서 `A === C`**를 검사한다. 같은 paint identity/native 상태, source 순서, 그 사이 다른 paint·크기 변경·취소가 없다는 bridge의 연결 검증도 필요하다. 최종 프레임만 같다는 이유로 중간 paint의 동일성을 추론하지 않는다.
 4. 성공 receipt에는 실제 변화 `D = {p | B[p] !== A[p]}`, 미적용 변화 `DU = {p | B[p] !== U[p]}`, backdrop상 clip 영향 `L = {p | U[p] !== C[p]}`를 서로 다른 의미로 보유한다. 비교는 RGBA 네 채널 전체를 사용한다. `L`은 단순 집합 크기 차이 `|DU|-|D|`가 아니다. 이 수치들은 현재 실제 backdrop에 한정되며 기존 alpha support·alpha clipLoss의 의미를 덮어쓰지 않는다.
-5. 원래 alpha 증거의 alpha 255 overwrite/완전 clear 여부는 별도로 유지한다. `A.alpha=255`, opaque backdrop, 실제 변화 또는 `L=0`에서 paint의 alpha 255나 원래 기여 완전 소거를 추론하지 않는다. 기존 alpha clipLoss가 양수인데 backdrop에서 색 차이가 없다는 이유로 clip을 허용하지 않는다. reader marker 수용은 alpha 증거·backdrop 증거·source 빈 셀과 시간순 수명이 모두 검증된 뒤 별도 판단한다.
+5. 원래 alpha 증거의 alpha 255 overwrite/완전 clear 여부는 별도로 유지한다. `A.alpha=255`, opaque backdrop, 실제 변화 또는 `L=0`에서 paint의 alpha 255나 원래 기여 완전 소거를 추론하지 않는다. 기존 alpha clipLoss가 양수인데 backdrop에서 색 차이가 없다는 이유로 clip을 허용하지 않는다. reader marker 수용은 alpha 증거·backdrop 증거·source 빈 셀·glyph 기여와 고정 비문자 구성·전체 가림 이력·후속 관측 조건이 모두 검증된 뒤 별도 판단한다.
 
 **Owned receipt와 수명**
 
@@ -175,7 +195,7 @@ full-page read를 모든 paint로 확대하지 않고 전역 캡도 높이지 �
 | 현재 공개 대각선 | 실제 `B→A`의 누락 픽셀 포함, `A===C` 전체 RGBA, 해당 조건에서 원래 alpha 419 보존·실제 흰색 변화 424를 독립 비교. marker 허용은 별도 미구현으로 남김 |
 | 실제 비균일 불투명 배경 | full-page `B` 자체를 기준으로 `D/DU/L` oracle 비교. 흰색·검정 probe의 합집합을 사용하지 않음 |
 | clip로 사라지는 약한 픽셀 | 기존 alpha clipLoss와 `U/C` 실제 RGBA 차이를 각각 검증. 둘 중 하나가 unknown이면 허용하지 않음 |
-| 동일색·약한 AA·지움/재그림 | backdrop alpha 255를 overwrite 증거로 올리지 않고 원래 기여 수명 거부를 유지. 기존 glyph의 기여 검사 회귀 포함 |
+| 동일색·약한 AA·지움/재그림 | backdrop alpha 255를 overwrite 증거로 올리지 않으며 비문자 구성·가림 이력·후속 접촉 거부와 glyph 기여 보존을 구분. 기존 glyph의 기여 검사 회귀 포함 |
 | 원래 호출/상태/중간 paint 변조 | `A!==C`, source/native identity 또는 chronology 불일치에서 receipt 미발급·관측 revoke. 의도적으로 같은 최종 색을 만든 경우도 순서 결합으로 거부 |
 | 복제·재사용·dispose·재진입 | 원객체/owner/paint/context 수명 불일치와 중복 finish를 거부. 실패 뒤 숫자 요약으로 권한 재생성 불가 |
 | 낮은 read/peak 한도·예약 실패 | 최초 추가 allocation/read 전에 거부하고 기존 예산 보존. 성공 후 dispose는 retained 0, 취소/비교 실패도 scratch·보유값 폐기 |
