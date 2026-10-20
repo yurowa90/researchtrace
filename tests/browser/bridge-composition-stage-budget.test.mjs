@@ -527,8 +527,7 @@ async function run(limits = {}) {
             p.noTJ &&
             p.privateA > 0 &&
             p.privateB > 0 &&
-            p.participantsTwo &&
-            p.preserved,
+            p.participantsTwo,
         );
         // Every shared pixel of a planned glyph must be explained by qualifying edges.
         let eligible = new Set(valid.flatMap((p) => [p.a, p.b]));
@@ -554,9 +553,23 @@ async function run(limits = {}) {
           }
         }
         const qualified = valid.filter((p) => eligible.has(p.a) && eligible.has(p.b));
-        const chain = qualified.find((p) => qualified.some((q) => q.a === p.b));
+        // Planning has no before/after RGBA. Native contribution rejection is a
+        // separate phase, propagated through the structurally planned graph.
+        const contributionIds = new Set(qualified.flatMap((p) => [p.a, p.b]));
+        const failedIds = qualified.filter((p) => !p.preserved).flatMap((p) => [p.a, p.b]);
+        for (const id of failedIds) contributionIds.delete(id);
+        for (let at = 0; at < failedIds.length; at++)
+          for (const p of qualified)
+            if (p.a === failedIds[at] || p.b === failedIds[at])
+              for (const id of [p.a, p.b]) if (contributionIds.delete(id)) failedIds.push(id);
+        const contributions = qualified.filter(
+          (p) => contributionIds.has(p.a) && contributionIds.has(p.b),
+        );
+        const chain = contributions.find((p) => contributions.some((q) => q.a === p.b));
         return {
           focused: qualified,
+          contributions,
+          contributionIds: [...contributionIds],
           candidates: focused,
           exclusions,
           allNative,
@@ -565,7 +578,7 @@ async function run(limits = {}) {
           paints: raster.length,
           hooks: oracleHooks,
           consumed: raster.map((p) => ({ id: p.id, method: p.method })),
-          chain: chain ? [chain.a, chain.b, qualified.find((q) => q.a === chain.b).b] : null,
+          chain: chain ? [chain.a, chain.b, contributions.find((q) => q.a === chain.b).b] : null,
         };
       }
       const allocations = {
@@ -788,15 +801,9 @@ function diagnosePairMismatches(value) {
   const finished = eventsOf(value, "finished");
   const predicateFailures = (p) => [
     ...(!p.pixels.length ? ["zero-overlap"] : []),
-    ...[
-      "exact",
-      "sameSource",
-      "sameState",
-      "positive",
-      "noTJ",
-      "participantsTwo",
-      "preserved",
-    ].filter((name) => !p[name]),
+    ...["exact", "sameSource", "sameState", "positive", "noTJ", "participantsTwo"].filter(
+      (name) => !p[name],
+    ),
     ...(p.privateA <= 0 ? ["privateA"] : []),
     ...(p.privateB <= 0 ? ["privateB"] : []),
   ];
@@ -826,8 +833,8 @@ function diagnosePairMismatches(value) {
   console.log(
     "PUBLIC_STAGE_PAIR_MISMATCH",
     JSON.stringify({
-      // No verdict is changed by this observation. Separate planning predicates
-      // from native contribution predicates only after a genuine negative pretest.
+      // Structural planning and native RGBA contribution have separate oracles.
+      // A planned edge can fail contribution without becoming a planning mismatch.
       mismatches: mismatches.map((p) => key(p)),
       uncensused,
       relatedCandidates: value.oracle.candidates
@@ -835,6 +842,8 @@ function diagnosePairMismatches(value) {
         .map((p) => ({
           ...p,
           predicateFailures: predicateFailures(p),
+          contributionFailures: p.preserved ? [] : ["preserved"],
+          contributionQualified: value.oracle.contributions.some((q) => key(q) === key(p)),
           qualified: qualified.some((q) => key(q) === key(p)),
           planned: planned.find((q) => key(q) === key(p)) ?? null,
           finished: finished.filter((q) => key(q) === key(p)),
@@ -880,7 +889,7 @@ function successful(value) {
   assert.ok(value.oracle.paints > 0, pre);
   const independent = value.oracle.focused;
   assert.ok(
-    independent.some((p) => p.pixels.length > 0 && p.overhang && p.preserved),
+    value.oracle.contributions.some((p) => p.pixels.length > 0 && p.overhang && p.preserved),
     pre + ": genuine overhang absent",
   );
   for (const p of independent) {
@@ -891,7 +900,6 @@ function successful(value) {
     assert.equal(p.noTJ, true, pre);
     assert.ok(p.privateA > 0 && p.privateB > 0, pre);
     assert.equal(p.participantsTwo, true, pre);
-    if (p.pixels.length) assert.equal(p.preserved, true, pre);
     const actual = pairs.filter((q) => q.a === p.a && q.b === p.b);
     assert.deepEqual(actual, p.pixels.length ? [{ a: p.a, b: p.b, pixels: p.pixels }] : [], pre);
   }
@@ -957,11 +965,29 @@ function successful(value) {
   const finished = eventsOf(value, "finished");
   assert.deepEqual(
     finished.map((p) => [p.a, p.b]),
-    pairs.map((p) => [p.a, p.b]),
+    independent.filter((p) => p.preserved).map((p) => [p.a, p.b]),
   );
   assert.ok(finished.every((p) => p.preserved === true));
-  for (const p of independent.filter((p) => p.pixels.length))
-    for (const id of [p.a, p.b]) assert.equal(value.compositions[id].composed, true);
+  for (const row of value.compositions)
+    assert.equal(
+      row.composed,
+      value.oracle.contributionIds.includes(row.id),
+      `independent native contribution and failure propagation for paint ${row.id}`,
+    );
+  const nativeNegatives = independent.filter((p) => !p.preserved);
+  if (process.platform === "linux")
+    assert.ok(nativeNegatives.length > 0, pre + ": genuine Linux native negative absent");
+  for (const p of nativeNegatives) {
+    assert.deepEqual(
+      pairs.filter((q) => q.a === p.a && q.b === p.b),
+      [{ a: p.a, b: p.b, pixels: p.pixels }],
+    );
+    assert.deepEqual(
+      finished.filter((q) => q.a === p.a && q.b === p.b),
+      [],
+    );
+    for (const id of [p.a, p.b]) assert.equal(value.compositions[id].composed, false);
+  }
   assert.equal(eventsOf(value, "planner-denied").length, 0);
   assert.equal(eventsOf(value, "reserve-denied").length, 0);
   const a = value.allocations;
