@@ -43,7 +43,45 @@ test("P8 independent graphics observer adapter pretests", async (t) => {
       const adapter = await import("/tests/fixtures/record-extract/graphics-observer-pretests.mjs");
       return adapter.runPretests();
     });
-    assert.ok(results.length >= 20);
+    const expectedNames = [
+      "H00 unchanged empty observer entry accepts the controlled adapter",
+      "G01 round diagonal retains exact source/native geometry and full RGBA",
+      "G-keep square cap: observer geometry is distinct from reader allowance",
+      ...[
+        "endpoint moved",
+        "stroke missing",
+        "stroke twice",
+        "fill substituted",
+        "path from earlier order",
+        "inverse-scale addPath",
+        "default path",
+        "copy composite",
+        "mid-render fillRect",
+        "clearRect",
+        "same-size canvas reset",
+        "drawImage",
+      ].map((n) => `G-reject ${n}`),
+      "F white fill disjoint from all earlier ink is a pixel no-op",
+      ...["over earlier diagonal", "erases rule outside any B", "near-white"].map(
+        (n) => `F-observe ${n}: changed paint is not a white no-op`,
+      ),
+      "F-reject transparent initial bitmap: bridge requires opaque white",
+      ...["difference composite", "shadow"].map(
+        (n) => `F-observe ${n}: native effects do not grant white-noop authority`,
+      ),
+      "G2 axis rule exposes exact owned geometry and pen",
+      "G1 exact frozen diagonal geometry; reader authority untested",
+    ];
+    assert.equal(
+      new Set(results.map((r) => r.name)).size,
+      results.length,
+      "duplicate graphics cases",
+    );
+    assert.deepEqual(
+      results.map((r) => r.name),
+      expectedNames,
+      "complete graphics case matrix",
+    );
     assert.equal(external, 0);
     for (const result of results)
       await t.test(result.name, () => assert.equal(result.pass, true, result.error));
