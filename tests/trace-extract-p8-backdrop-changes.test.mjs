@@ -106,9 +106,37 @@ test("absent D preserves rejection of changes outside clipped", () => {
   s.dispose();
 });
 
+test("exact D succeeds when both changed pixels are inside alpha clipped", () => {
+  const src = source(0);
+  const s = stream([src]);
+  s.push(
+    packet(
+      src,
+      [
+        [0, W, K],
+        [1, W, G],
+        [2, W, W],
+      ],
+      {
+        support: [0, 1],
+        clipped: [0, 1],
+        actualBackdropChanges: [0, 1],
+      },
+    ),
+  );
+  const r = finish(s, [K, G, W]);
+  assert.equal(r.finalFrameVerified, true);
+  assert.deepEqual(
+    [0, 1, 2].map((p) => r.currentOrigins(p)),
+    [[0], [0], []],
+  );
+  assert.equal(r.paints[0].clipLoss, 0);
+  s.dispose();
+});
+
 for (const [name, d] of [
-  ["missing changed pixel inside clipped", [1]],
-  ["missing changed pixel outside clipped", [0]],
+  ["missing first changed pixel inside clipped", [1]],
+  ["missing second changed pixel inside clipped", [0]],
   ["extra unchanged pixel", [0, 1, 2]],
   ["empty despite changes", []],
   ["negative", [-1, 0, 1]],
@@ -134,6 +162,10 @@ for (const [name, d] of [
               [2, W, W],
             ],
             {
+              // All actual changes are inside alpha clipped: these refusals
+              // must come from D validation, not legacy outside-clipped checks.
+              support: [0, 1],
+              clipped: [0, 1],
               actualBackdropChanges: d,
             },
           ),
