@@ -166,7 +166,11 @@ async function observe(mode) {
             return Reflect.apply(native.getImageData, this, args);
           },
         });
-        if (mode === "receipt-reentry" || mode === "receipt-access-dispose") {
+        if (
+          mode === "receipt-reentry" ||
+          mode === "receipt-access-dispose" ||
+          mode.startsWith("final-")
+        ) {
           Object.defineProperty(proto, "getContextAttributes", {
             ...attributesDescriptor,
             value(...args) {
@@ -181,14 +185,20 @@ async function observe(mode) {
         const owner = P.createPageSupportOwner(document);
         const run = (fault) => {
           const value = { fault },
-            actual = make();
+            actual = make(),
+            finalOracle = fault.startsWith("final-") ? make() : null;
           const lease = P.createPageCapture({ owner, width: W, height: H });
           leases.push(lease);
           let observation, receipt;
           const scratches = [];
           const ownFactory = Object.getOwnPropertyDescriptor(document, "createElement");
           const factory = document.createElement;
-          const limits = { readBytes: requiredRead, peakBytes: peak, visits: visitLimit };
+          const finalMode = fault.startsWith("final-");
+          const limits = {
+            readBytes: finalMode ? 16 * A : requiredRead,
+            peakBytes: peak,
+            visits: finalMode ? 50_000 : visitLimit,
+          };
           try {
             active(actual, lease, 0);
             if (fault === "unsupported-composite") actual.globalCompositeOperation = "multiply";
@@ -221,15 +231,25 @@ async function observe(mode) {
             if (fault === "low-read") limits.readBytes = requiredRead - 1;
             if (fault === "low-peak") limits.peakBytes = peak - 1;
             if (fault === "low-visits") limits.visits = A + N - 1;
+            if (fault === "final-low-read") limits.readBytes = 16 * A - 1;
             value.phase = "begin";
             observation = P.beginCapturedGroupObservation({
               owner,
               firstPaint: first,
               context: actual,
+              ...(finalMode ? { finalReference: true } : {}),
               memberIds: fault === "reverse-plan" ? [1, 0] : [0, 1],
               ranges,
               limits,
             });
+            if (fault === "final-early") {
+              value.phase = "verify-early";
+              value.finalCapability = typeof observation.verifyFinal === "function";
+              if (!value.finalCapability) return value;
+              observation.verifyFinal();
+              value.unexpectedSuccess = true;
+              return value;
+            }
             value.originalCalls = 0;
             draw(actual, 0);
             value.originalCalls++;
@@ -277,6 +297,90 @@ async function observe(mode) {
             if (fault === "stale") lease.dispose();
             value.phase = "finish";
             receipt = observation.finish();
+            if (finalMode) {
+              value.atFinishEqual = equal(frame(actual), expected);
+              value.finalCapability = typeof observation.verifyFinal === "function";
+              if (!value.atFinishEqual) return value;
+              restore(actual, lease, 1);
+              const roiEqual = (a, b) =>
+                ranges.every(([start, length]) => {
+                  for (let k = start * 4; k < (start + length) * 4; k++)
+                    if (a[k] !== b[k]) return false;
+                  return true;
+                });
+              // Independent native branch, never passed as reference/authority.
+              const post = finalOracle;
+              for (let i = 0; i < N; i++) {
+                active(post, null, i);
+                draw(post, i);
+                restore(post, null, i);
+              }
+              const change = (c) => {
+                if (fault === "final-outside") {
+                  c.strokeStyle = "#aa0000";
+                  c.lineWidth = 7;
+                  c.fillStyle = "#2367ab";
+                  c.fillRect(0, 0, 2, 2);
+                  c.translate(2, 3);
+                }
+                if (fault === "final-restore") {
+                  c.fillStyle = "#ffffff";
+                  for (const [start, length] of ranges)
+                    c.fillRect(start % W, Math.floor(start / W), length, 1);
+                }
+                if (fault === "final-erase" || fault === "final-residual") {
+                  c.fillStyle = "#ffffff";
+                  c.fillRect(8, 5, 3, 2);
+                }
+                if (fault === "final-restore" || fault === "final-residual") {
+                  for (let i = 0; i < N; i++) {
+                    active(c, null, i);
+                    draw(c, i);
+                    restore(c, null, i);
+                  }
+                }
+              };
+              change(post);
+              change(actual);
+              value.independentPostEqual = equal(frame(actual), frame(post));
+              value.oracleFinalEqual = roiEqual(frame(post), expected);
+              value.postWholeChanged = !equal(frame(post), expected);
+              if (!value.finalCapability) return value;
+              value.phase = "verify-final";
+              if (fault === "final-reentry" || fault === "final-access-dispose") {
+                value.hookCalls = 0;
+                armedAccess = (receiver) => {
+                  value.hookCalls++;
+                  value.hookActualReceiver = receiver === actual;
+                  if (fault === "final-reentry") {
+                    try {
+                      observation.verifyFinal();
+                      value.innerReturned = true;
+                    } catch {
+                      value.innerRejected = true;
+                    }
+                  } else {
+                    observation.dispose();
+                    value.disposedInsideAccess = true;
+                  }
+                  value.hookCompleted = true;
+                };
+              }
+              try {
+                observation.verifyFinal();
+                value.firstVerifyReturned = true;
+              } catch (error) {
+                value.firstVerifyRejected = true;
+                throw error;
+              }
+              if (fault === "final-duplicate") {
+                value.phase = "verify-duplicate";
+                observation.verifyFinal();
+                value.unexpectedSuccess = true;
+              }
+              value.stats = observation.stats();
+              return value;
+            }
             if (fault === "receipt-reentry" || fault === "receipt-access-dispose") {
               // Arm only after real finish. The hook forwards the actual native
               // attribute result, never invents a token or forces an exception.
@@ -347,6 +451,15 @@ async function observe(mode) {
                   return true;
                 }
               });
+            }
+            if (finalMode && observation && value.finalCapability && value.error) {
+              armedAccess = undefined;
+              try {
+                observation.verifyFinal();
+                value.retryReturned = true;
+              } catch {
+                value.revokedBeforeCleanup = true;
+              }
             }
             observation?.dispose();
             if (observation) value.disposedStats = observation.stats();
@@ -507,5 +620,85 @@ for (const [mode, phase] of Object.entries(faults)) {
     assert.equal(r.scratchesReleased, true);
     assert.deepEqual(r.actualSize, [32, 24]);
     assert.equal(v.released, true);
+  });
+}
+
+// These compare a fixed historical snapshot only: no source-history, surviving
+// contribution, marker existence or reader authority is inferred from equality.
+const finalGroups = [
+  ["outside state and paint", ["final-outside"]],
+  ["restore original backdrop then replay", ["final-restore"]],
+  ["partial erasure", ["final-erase"]],
+  ["partial erasure then AA redraw residual", ["final-residual"]],
+  ["early and duplicate", ["final-early", "final-duplicate"]],
+  ["reserved final read budget", ["final-low-read"]],
+  ["forwarded native reentry and disposal", ["final-reentry", "final-access-dispose"]],
+];
+for (const [label, modes] of finalGroups) {
+  test(`captured native group final reference: ${label}`, async () => {
+    for (const mode of modes) {
+      const v = await observe(mode);
+      premise(v);
+      success(v, v.control);
+      const r = v.result;
+      console.log("PUBLIC_GROUP_FINAL_REFERENCE=" + JSON.stringify({ mode, result: r }));
+      assert.equal(r.beforeEqual, true);
+      if (mode === "final-low-read") {
+        assert.equal(r.phase, "begin");
+        assert.equal(r.error, "PDF_RASTER_LIMIT");
+        assert.equal(r.nativeReads, 0);
+        assert.equal(r.scratchCount, 0);
+      } else {
+        if (mode !== "final-early") {
+          assert.equal(r.atFinishEqual, true);
+          assert.equal(r.originalCalls, 2);
+          assert.equal(r.independentPostEqual, true);
+          assert.equal(
+            r.oracleFinalEqual,
+            !["final-erase", "final-residual"].includes(mode),
+            "NATIVE PREMISE: independent final ROI oracle (failure is not product RED)",
+          );
+        }
+        assert.equal(
+          r.finalCapability,
+          true,
+          "CAPABILITY RED after native group control: verifyFinal missing",
+        );
+        if (["final-outside", "final-restore"].includes(mode)) {
+          assert.equal(r.error, undefined);
+          assert.equal(r.firstVerifyReturned, true);
+          assert.equal(r.nativeReadBytes, 16 * v.A);
+          assert.equal(r.stats.readBytes, 16 * v.A);
+          assert.ok(r.stats.peakBytes <= v.peak);
+          assert.ok(r.stats.visits >= 2 * v.A + v.N && r.stats.visits <= 50_000);
+          if (mode === "final-outside") assert.equal(r.postWholeChanged, true);
+        } else {
+          assert.ok(r.error, "final observation must reject");
+          assert.equal(r.unexpectedSuccess, undefined);
+          assert.equal(r.revokedBeforeCleanup, true);
+          assert.equal(r.retryReturned, undefined);
+          if (mode === "final-duplicate") {
+            assert.equal(r.firstVerifyReturned, true);
+            assert.equal(r.phase, "verify-duplicate");
+          } else if (mode !== "final-early") {
+            assert.equal(r.firstVerifyRejected, true);
+            assert.equal(r.firstVerifyReturned, undefined);
+          }
+          if (["final-reentry", "final-access-dispose"].includes(mode)) {
+            assert.equal(r.hookCalls, 1);
+            assert.equal(r.hookActualReceiver, true);
+            assert.equal(r.hookCompleted, true);
+            if (mode === "final-reentry") {
+              assert.equal(r.innerRejected, true);
+              assert.equal(r.innerReturned, undefined);
+            } else assert.equal(r.disposedInsideAccess, true);
+          }
+        }
+      }
+      if (r.disposedStats) assert.equal(r.disposedStats.retainedBytes, 0);
+      assert.equal(r.scratchesReleased, true);
+      assert.deepEqual(r.actualSize, [32, 24]);
+      assert.equal(v.released, true);
+    }
   });
 }
