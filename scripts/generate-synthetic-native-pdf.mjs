@@ -1,7 +1,7 @@
 // TEST ONLY: native positive-axis PDF from the public ruled fixture, never real records.
 // Requires a local Python with reportlab; set TRACE_SYNTHETIC_PYTHON if necessary.
 import { spawnSync } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, access } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ruledRecordFixture, ruledText } from "../tests/fixtures/record-extract/ruled-corpus.mjs";
@@ -42,22 +42,57 @@ for page in payload['pages']:
   width=pdfmetrics.stringWidth(text,'SyntheticKorean',size)
   t=c.beginText(item['x']*750,(1-item['y'])*1050-size)
   t.setFont('SyntheticKorean',size)
+  # Only explicit mode2 variants alter rendering mode. Other variants are unchanged.
+  if payload.get('mode2'):
+   t.setTextRenderMode(2 if item.get('publicMode2') else 0)
   if width>item['width']*750: t.setHorizScale(item['width']*750/width*100)
   t.textOut(text); c.drawText(t)
+ if payload.get('mode2Covered') and page['page']==2:
+  # Public title-only cover, separated from table borders and the numeric item.
+  # Fixture geometry only; this margin grants no product ROI/coverage authority.
+  selected=[i for i in page['items'] if i.get('publicMode2') and i['text']=='[1학년]']
+  if len(selected)!=1: raise RuntimeError('SYNTHETIC_MODE2_COVER_SELECTOR_MISMATCH')
+  item=selected[0]
+  c.saveState(); c.setFillColorRGB(1,1,1)
+  c.rect(item['x']*750-4,(1-item['y'])*1050-10.5-4,item['width']*750+8,18.5,stroke=0,fill=1)
+  c.restoreState()
  if payload.get('background')=='suffix':
   white_backdrops(page)
  c.showPage()
 c.save()
 `;
-const variants = process.argv.includes("--background-only")
-  ? ["native-prefix-background", "native-suffix-background"]
-  : process.argv.includes("--unresolved-remark-only")
-    ? ["native-unresolved-remark"]
-    : process.argv.includes("--pending-title-only")
-      ? ["native-pending-title"]
-      : ["native", "native-empty-liberal"];
+const variants = process.argv.includes("--mode2-only")
+  ? ["native-mode2-small", "native-mode2-small-covered"]
+  : process.argv.includes("--background-only")
+    ? ["native-prefix-background", "native-suffix-background"]
+    : process.argv.includes("--unresolved-remark-only")
+      ? ["native-unresolved-remark"]
+      : process.argv.includes("--pending-title-only")
+        ? ["native-pending-title"]
+        : ["native", "native-empty-liberal"];
 for (const variant of variants) {
   const pages = ruledRecordFixture().pages;
+  const mode2 = variant === "native-mode2-small" || variant === "native-mode2-small-covered";
+  if (mode2) {
+    const selectors = [
+      { page: 2, text: "[1학년]", x: 0.04, y: 0.075 },
+      { page: 2, text: "1", x: 0.046, y: 0.3705 },
+    ];
+    for (const selector of selectors) {
+      const matches = pages.flatMap((page) =>
+        page.page === selector.page
+          ? page.items.filter(
+              (item) =>
+                item.text === selector.text && item.x === selector.x && item.y === selector.y,
+            )
+          : [],
+      );
+      if (matches.length !== 1) throw new Error("SYNTHETIC_MODE2_SELECTOR_MISMATCH");
+      matches[0].publicMode2 = true;
+    }
+    if (pages.flatMap((page) => page.items).filter((item) => item.publicMode2).length !== 2)
+      throw new Error("SYNTHETIC_MODE2_ITEM_COUNT_MISMATCH");
+  }
   if (variant === "native-unresolved-remark") {
     const page = pages[1];
     ruledText(page, "가상", 0.912, 0.1745, 0.044);
@@ -94,11 +129,24 @@ for (const variant of variants) {
     root,
     `tests/fixtures/record-extract/pdf/synthetic-${variant}-2022.pdf`,
   );
+  // Explicit mode2 outputs are new public fixtures; never overwrite an existing file.
+  if (mode2) {
+    let exists = true;
+    try {
+      await access(destination);
+    } catch (error) {
+      if (error.code === "ENOENT") exists = false;
+      else throw error;
+    }
+    if (exists) throw new Error("SYNTHETIC_MODE2_DESTINATION_EXISTS: " + destination);
+  }
   const result = spawnSync(process.env.TRACE_SYNTHETIC_PYTHON || "python3", ["-c", python], {
     input: JSON.stringify({
       font,
       destination,
       pages,
+      mode2: mode2 || undefined,
+      mode2Covered: variant === "native-mode2-small-covered" || undefined,
       background:
         variant === "native-prefix-background"
           ? "prefix"
