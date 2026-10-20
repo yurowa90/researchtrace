@@ -1,6 +1,6 @@
 # P8 빈 셀 대각선 관측 계약 제안 · 공개 선 테스트
 
-상태: **총괄 API 방향 확정·공개 선 테스트 작성, 브라우저 실행 대기**. 제품 구현·브라우저 통과·RED 확인을 완료한 문서가 아니다. 실제 자료를 읽거나 복사하지 않았다. 사용자 승인 기준인 원문 글꼴·배치·전체 렌더 재현, 모든 글자의 실제 기여 보존, 교사의 원문 확인 후 저장을 유지한다. 자연 자간·판독성 보증이나 저장 권한·배포 승인 확장이 아니다.
+상태: **실제 배경 관측 primitive·제한 방문·숫자 채널 구현, bridge 연결 선 테스트 RED 확인**. marker/reader 정책과 실제25건 필드 대조는 미완료다. 이 공개 선 테스트에서는 실제 자료를 읽거나 복사하지 않았다. 사용자 승인 기준인 원문 글꼴·배치·전체 렌더 재현, 모든 글자의 실제 기여 보존, 교사의 원문 확인 후 저장을 유지한다. 자연 자간·판독성 보증이나 저장 권한·배포 승인 확장이 아니다.
 
 ## 허용 범위
 
@@ -200,7 +200,13 @@ full-page read를 모든 paint로 확대하지 않고 전역 캡도 높이지 �
 
 방문은 원 receipt와 owner/support/paint/context를 검증해 private B/C의 실제 변경 픽셀만 unsigned packed RGBA로 전달한다. 두 프레임 보유 비용, 누적 visits, callback 전후 검사, 재진입·폐기·예외 시 revoke를 확인했다. 실제 배경 관측 자체가 source 순서·원호출 횟수·reader·marker 승인권한을 만들지는 않는다. 로그는 `work/p8-review/native-backdrop-visit-chief-green-20261020.log`다.
 
-bridge의 pass0과 pass1은 서로 다른 context/capture이므로 오래된 token을 재결합하지 않는다. 다음 연결은 pass1 현재 token의 단일-paint alpha receipt를 다시 관측해 pass0과 exact 비교하고, 후보의 추가 비용을 sparse pool 계산 전에 예약하는 방식으로 검증한다. sparse의 별도 실제변화 채널·기존 tile 밖 B/A 발급·후속 가림 이력·marker/parser 권한 연결·25건 필드 대조는 아직 미완료다.
+bridge의 pass0과 pass1은 서로 다른 context/capture이므로 오래된 token을 재결합하지 않는다. 다음 연결은 pass1 현재 token의 단일-paint alpha receipt를 다시 관측해 pass0과 exact 비교하고, 후보의 추가 비용을 sparse pool 계산 전에 예약하는 방식으로 검증한다. 실제변화 채널의 숫자 처리만 구현했으며, 기존 tile 밖 B/A 발급·후속 가림 이력·marker/parser 권한 연결·25건 필드 대조는 아직 미완료다.
+
+## 실제 변화 숫자 채널과 bridge 선 테스트 (2026-10-20)
+
+4032b06의 선 테스트는 총괄 실행에서19PASS·16RED였고, 2e64279에서 geometry-stroke에 한정된 별도 실제변화 목록을 구현했다. 이 목록은 호출자가 제공하는 숫자 데이터이며 renderer 권한이 아니다. 기존 alpha/clip/overwrite 증거를 넓히지 않고 변경 픽셀과 목록의 양방향 일치, 소유권·순서·범위·예산을 검사한다. 총괄 전체 서버3,210/3,210·인접 native19/19 통과를 확인했다. be693fd에서는 잘못된 목록의 거부를 alpha 내부에서 독립 검증하도록 고쳐 총괄36/36 통과를 확인했다. 추가된1개를 포함한 전체 서버 재실행은 아직 하지 않았다.
+
+1e7a795의 bridge 전용 공개 사례를 총괄이 샌드박스 밖 macOS 로컬 Chromium에서 실행했다. 관측 전 별도 PDF 문서의 native baseline, 유한750×1050 RGBA·파일 SHA-256·source 연산·외부 요청0 전제가 통과한 뒤 render2에서 `PDF_TWO_PASS_PIXELS_NOT_VERIFIED`가 발생했다. 실제 선이 바꾼 픽셀이 투명 배경 alpha 목록 밖에 있어 기존 sparse 검사가 거부한 genuine 통합 RED다. marker/reader 정책 성공이나 나머지 공개 사례 전체의 전제 통과를 뜻하지 않는다. 근거 로그는 Git 제외 `work/p8-review/bridge-only-chief-20261020.log`다. 이 테스트 커밋 후 bridge 파일 한정 구현을 배정했다.
 
 ```sh
 fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='native backdrop observation: normal$' tests/browser/native-backdrop-observation-pretests.test.mjs
