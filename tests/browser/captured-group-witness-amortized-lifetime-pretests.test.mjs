@@ -247,10 +247,12 @@ async function run(mode) {
         Reflect.apply(widthDescriptor.set, resizeOracle.canvas, [W + 1]);
         const nativeResize = snapshot(resizeOracle);
         const resizeProbePreserved = preserved(resizeOracle, nativeResize);
+        let firstPaintFrame;
         for (let omitted = 0; omitted < 2; omitted++) {
           const c = make();
           invoke("fillText", c, args[1 - omitted]);
           const minus = frame(c);
+          if (omitted === 1) firstPaintFrame = minus;
           witnesses.push(
             Array.from({ length: W * H }, (_, p) => p).find((p) =>
               [0, 1, 2, 3].some((k) => F[4 * p + k] !== minus[4 * p + k]),
@@ -285,7 +287,7 @@ async function run(mode) {
         for (const lease of preLeases) lease.dispose();
         out.capability = typeof P.beginCapturedGroupWitnessObservation === "function";
         if (!out.capability) return out;
-        const setup = (label) => {
+        const setup = (label, pendingB = false) => {
           const actual = make();
           labels.set(actual, label);
           const pair = [0, 1].map(() => {
@@ -310,7 +312,17 @@ async function run(mode) {
               { id, method: "fillText", args: args[id] },
               actual,
             );
+            if (pendingB && id === 1) {
+              if (!equal(frame(actual), firstPaintFrame))
+                throw Error("FIRST_NATIVE_PAINT_BASELINE_MISMATCH");
+              return { actual, pair, observation, pending: paint };
+            }
+            if (id === 1) heightWatch = { canvas: actual.canvas, count: 0, fired: 0 };
             observation.append(paint);
+            if (id === 1) {
+              out.normalAppendHeightReads = heightWatch.count;
+              heightWatch = undefined;
+            }
             Reflect.apply(proto.fillText, actual, args[id]);
           }
           if (!equal(frame(actual), F)) throw Error("ACTUAL_NATIVE_CONTROL_MISMATCH");
@@ -349,10 +361,69 @@ async function run(mode) {
         for (const lease of normal.pair) lease.dispose();
 
         stage = "fault-target";
-        const target = setup("fault");
+        const appendMode = mode.startsWith("append-");
+        const target = setup("fault", appendMode);
         let expectedAfterFault = snapshot(target.actual);
         out.receiptIssued = false;
-        if (mode === "control-other-lease" || mode === "omission-excluded-lease") {
+        if (appendMode) {
+          activity = trace(target);
+          let fired = 0;
+          if (mode === "append-earlier-lease-dispose") {
+            if (out.normalAppendHeightReads < 1) throw Error("APPEND_HEIGHT_PREMISE_MISSING");
+            heightWatch = {
+              canvas: target.actual.canvas,
+              count: 0,
+              fired: 0,
+              trigger: out.normalAppendHeightReads,
+              action() {
+                target.pair[0].dispose();
+              },
+            };
+          } else if (mode === "append-earlier-descriptor") {
+            const context = target.pair[0].context;
+            const original = Object.getOwnPropertyDescriptor(context, "save");
+            if (!original || typeof original.value !== "function")
+              throw Error("INSTALLED_DESCRIPTOR_PREMISE_MISSING");
+            Object.defineProperty(context, "save", {
+              ...original,
+              value: function (...a) {
+                return Reflect.apply(original.value, this, a);
+              },
+            });
+            fired++;
+          } else {
+            const previousStyle = target.actual.fillStyle;
+            target.actual.fillStyle = "#345678";
+            if (target.actual.fillStyle === previousStyle)
+              throw Error("STYLE_FAULT_PREMISE_MISSING");
+            fired++;
+            expectedAfterFault = snapshot(target.actual);
+          }
+          stage = "fault-append";
+          out.appendError = caught(() => target.observation.append(target.pending));
+          if (heightWatch) {
+            fired = heightWatch.fired;
+            out.appendHeightObserved = heightWatch.count;
+            heightWatch = undefined;
+          }
+          out.fault = { fired };
+          out.originalBExecuted = out.appendError === null;
+          if (out.originalBExecuted) {
+            Reflect.apply(proto.fillText, target.actual, args[1]);
+            if (!equal(frame(target.actual), F)) throw Error("FAULT_NATIVE_B_BASELINE_MISMATCH");
+            expectedAfterFault = snapshot(target.actual);
+          }
+          stage = "fault-finish";
+          out.finishError = caught(() => {
+            target.observation.finish();
+            out.receiptIssued = true;
+          });
+          out.operationError =
+            mode === "append-earlier-descriptor" ? out.finishError : out.appendError;
+          out.scratchSeeds = activity.seeds;
+          out.scratchRuns = activity.runs;
+          activity = undefined;
+        } else if (mode === "control-other-lease" || mode === "omission-excluded-lease") {
           activity = trace(target);
           activity.triggerSeed = mode === "control-other-lease" ? fullRun.seed : omitARun.seed;
           activity.action = () => target.pair[0].dispose();
@@ -462,6 +533,9 @@ for (const mode of [
   "omission-excluded-lease",
   "last-scan-earlier-lease",
   "last-actual-height-resize",
+  "append-earlier-lease-dispose",
+  "append-earlier-descriptor",
+  "append-current-state-mismatch",
 ]) {
   test(`captured group witness amortized lifetime: ${mode}`, async () => {
     const r = await run(mode);
@@ -524,6 +598,23 @@ for (const mode of [
     assert.equal(r.afterOperationPreserved, true);
     assert.equal(r.afterDisposePreserved, true);
     assert.equal(r.retained, 0);
-    assert.deepEqual(r.calls, ["prerequisite", "control", "fault"].flatMap(calls));
+    if (mode.startsWith("append-")) {
+      assert.equal(r.finishError, ERROR);
+      assert.equal(r.scratchSeeds, 0);
+      assert.deepEqual(r.scratchRuns, []);
+      if (mode !== "append-earlier-descriptor") {
+        assert.equal(r.appendError, ERROR);
+        assert.equal(r.originalBExecuted, false);
+      }
+      if (mode === "append-earlier-lease-dispose") {
+        assert.ok(r.normalAppendHeightReads > 0);
+        assert.ok(r.appendHeightObserved >= r.normalAppendHeightReads);
+      }
+      assert.deepEqual(r.calls, [
+        ...calls("prerequisite"),
+        ...calls("control"),
+        ...calls("fault").slice(0, r.originalBExecuted ? 2 : 1),
+      ]);
+    } else assert.deepEqual(r.calls, ["prerequisite", "control", "fault"].flatMap(calls));
   });
 }
