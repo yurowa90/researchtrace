@@ -2909,7 +2909,8 @@ export function beginCapturedGroupWitnessObservation(input: {
     )
       refuse();
   };
-  const guard = (current?: Capture) => {
+  const guard = (currentMember?: Member, deep = true) => {
+    const current = currentMember?.capture;
     visit();
     if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
     if (
@@ -2933,7 +2934,8 @@ export function beginCapturedGroupWitnessObservation(input: {
       refuse();
     // Forwarding intrinsics can dispose/reenter or invalidate a lease.
     if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
-    for (const member of members) identity(member);
+    if (deep) for (const member of members) identity(member);
+    else if (currentMember) identity(currentMember);
     size = owner.imageSize(canvas);
     if (size[0] !== width || size[1] !== height) refuse();
     if (current) {
@@ -2958,7 +2960,8 @@ export function beginCapturedGroupWitnessObservation(input: {
         if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) refuse();
       }
       if (phase !== "open" || !members || !groups) refuse();
-      for (const member of members) identity(member);
+      if (deep) for (const member of members) identity(member);
+      else if (currentMember) identity(currentMember);
       size = owner.imageSize(canvas);
       if (size[0] !== width || size[1] !== height) refuse();
     }
@@ -2967,6 +2970,8 @@ export function beginCapturedGroupWitnessObservation(input: {
     attributeSentinel();
     phaseCheck();
     for (const member of members!) pureIdentity(member);
+    // Before append, this current member is not yet in the manifest prefix.
+    if (currentMember) pureIdentity(currentMember);
     phaseCheck();
   };
   const read = (target: CanvasRenderingContext2D, box: readonly number[]) => {
@@ -2994,10 +2999,11 @@ export function beginCapturedGroupWitnessObservation(input: {
     light(member);
     const target = scratch!;
     const apply = (method: (...args: never[]) => unknown, args: readonly unknown[]) => {
+      // The next apply's precheck covers this return boundary. Between them
+      // only private primitive comparisons/accounting run; terminal native
+      // calls retain the explicit block/paint/restore checks below.
       light(member);
-      const value = Reflect.apply(method, target, args);
-      light(member);
-      return value;
+      return Reflect.apply(method, target, args);
     };
     apply(owner.backdrop.save, []);
     try {
@@ -3075,13 +3081,14 @@ export function beginCapturedGroupWitnessObservation(input: {
       try {
         if (busy || phase !== "open" || !members || members.length >= n) refuse();
         busy = true;
-        guard();
         const capture = captures.get(paint);
         if (!capture || paint.id !== ids[members.length]) refuse();
         const member = { paint, capture };
-        identity(member);
+        // Only these two append guards defer historical descriptor rechecks;
+        // finish's first deep guard still precedes every final read/replay.
+        guard(member, false);
         members.push(member);
-        guard(capture);
+        guard(member, false);
       } catch (error) {
         return failed(error);
       } finally {
