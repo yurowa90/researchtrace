@@ -1,5 +1,6 @@
 ## P8 제한 영역 관측 비용 보완 (2026-10-20 · e6eb1f4)
 
+- 추가485721b: 투명 초기 bitmap/bootstrap 거부를 실제 bridge로 이식했다. 최초 정상 control 실패는 fixture의 fillStyle 원복 누락으로 확인해 기존 정상 bootstrap 순서로 수정했다. 총괄 native1/1, 전체 Canvas58개45PASS/13FAIL/skip0이며 남은13개는 삭제된 구 모듈 import 실패다. 반환 객체 미발급·native bootstrap 보존·wrapper 복원·정리를 검사했고 Astra 후속1 차단 없음이다. 빈 source 초기화 계약에 한정하며 실제 PDF 전체 검증이 아니다. 근거는 Git 제외 `work/p8-review/transparent-bootstrap-chief-followup-20261020.log`, `pixel-observer-resume-full-chief-20261020.log`다.
 - 비용 회귀3320530의34PASS/3RED 뒤 입력 tuple 접근 전 최소비용 검사·방문 소진 전 검사·누적 제한 이진 탐색을 구현했다. Astra 범위 한정 후속1은 두 P2 해결·새 차단 없음이다. 공식 Opus 최종 검토가 아니다.
 - 총괄 샌드박스 밖 macOS 로컬 Chromium 재검사73/73, 전체 서버3,211/3,211·타입·대상 lint/format PASS. 근거: Git 제외 `work/p8-review/region-resume-chief-20261020.log`, `region-resume-node-20261020.log`, `region-resume-typecheck-20261020.log`.
 - 구 graphics 검사 현재 API 이식01589e9는 로컬25/25, pixel region invalid-limit 이식bab55f1은5/5다. Canvas 전체는44PASS/14FAIL이며, 남은14개는 삭제된 구 모듈 import 단계 실패다. 이식된 graphics 관측 성공을 과거 reader 거부 정책 검증으로 확대하지 않는다.
