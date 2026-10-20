@@ -1,0 +1,432 @@
+// Public synthetic source/native integration pretests only. No private records.
+// Reader's two consumers and marker's global-glyph gate remain a subsequent gate;
+// this file first establishes authenticated mode2 pairs and the missing bridge API.
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+const root = fileURLToPath(new URL("../../", import.meta.url));
+let server, browser, cache, origin;
+const once = (source, anchor, extra) => {
+  assert.equal(source.split(anchor).length, 2, "mode2 observation anchor changed");
+  return source.replace(anchor, extra + anchor);
+};
+before(async () => {
+  await mkdir(resolve(root, "work"), { recursive: true });
+  cache = await mkdtemp(resolve(root, "work/bridge-mode2-cache-"));
+  server = await createServer({
+    configFile: false,
+    root,
+    cacheDir: cache,
+    optimizeDeps: { noDiscovery: true },
+    server: { host: "127.0.0.1", port: 0 },
+    logLevel: "error",
+    plugins: [
+      {
+        name: "public-mode2-source-native-sideband",
+        enforce: "pre",
+        transform(source, id) {
+          if (!id.split("?")[0].endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts"))
+            return;
+          let s = once(
+            source,
+            '            if (source.kind === "image") {\n              if (!paint.imageTicket',
+            `
+            if (paint.glyph) globalThis.__PUBLIC_MODE2_NATIVE__?.(pass,{
+              source:{...paint.source},method:paint.method,args:[...paint.args],
+              glyph:{fontRef:paint.glyph.fontRef,fontChar:paint.glyph.fontChar,unicode:paint.glyph.unicode}
+            });
+`,
+          );
+          s = once(
+            s,
+            "        const glyphs = verification.output.glyphCandidates.map((glyph) => {",
+            `
+        globalThis.__PUBLIC_MODE2_JOIN__?.([first.output,verification.output].map(output=>
+          output.glyphCandidates.filter(g=>g.sourceSlot?.state.mode===2).map(g=>({
+            operatorOrder:g.operatorOrder,glyphOrdinal:g.glyphOrdinal,fontRef:g.fontRef,
+            fontChar:g.fontChar,unicode:g.unicode,mode:g.sourceSlot.state.mode,
+            paints:g.paints.map(p=>({kind:p.kind,callOrdinal:p.callOrdinal}))
+          }))));
+`,
+          );
+          return { code: s, map: null };
+        },
+      },
+    ],
+  });
+  await server.listen();
+  origin = server.resolvedUrls.local[0];
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (cache) await rm(cache, { recursive: true, force: true });
+});
+async function run(covered) {
+  const page = await browser.newPage(),
+    external = [],
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin !== new URL(origin).origin) {
+      external.push(u.origin);
+      return route.abort();
+    }
+    if (u.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Public mode2 source/native</title>",
+      });
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    const result = await page.evaluate(async (covered) => {
+      const { createTwoPassPixelBridge } =
+        await import("/lib/trace/record-extract/two-pass-pixel-bridge.ts");
+      const { createPinnedPageReplay } =
+        await import("/lib/trace/record-extract/pinned-page-replay.ts");
+      const { snapshotPdfOperators } = await import("/lib/trace/record-extract/read-adapter.ts");
+      const { collectPageStructure } = await import("/lib/trace/record-extract/pdf-structure.ts");
+      const { createPixelRegionBudget, getPixelRegionStats, disposePixelRegionBudget } =
+        await import("/lib/trace/record-extract/pixel-region-index.ts");
+      const pdfjs = await import("/trace-pdfjs/6.3.289/pdf.mjs");
+      const assets = "/trace-pdfjs/6.3.289/";
+      pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+      const name = covered
+        ? "synthetic-native-mode2-small-covered-2022.pdf"
+        : "synthetic-native-mode2-small-2022.pdf";
+      const data = new Uint8Array(
+        await (await fetch("/tests/fixtures/record-extract/pdf/" + name)).arrayBuffer(),
+      );
+      // Font owner boundary precedes BOTH independent and observed PDF documents.
+      const bridge = createTwoPassPixelBridge(document),
+        budget = createPixelRegionBudget();
+      const options = {
+        fontExtraProperties: true,
+        isEvalSupported: false,
+        verbosity: 0,
+        standardFontDataUrl: assets + "standard_fonts/",
+        cMapUrl: assets + "cmaps/",
+        cMapPacked: true,
+        wasmUrl: assets + "wasm/",
+      };
+      const baselineLoading = pdfjs.getDocument({ ...options, data: data.slice() }),
+        loading = pdfjs.getDocument({ ...options, data: data.slice() });
+      const proto = CanvasRenderingContext2D.prototype,
+        originals = new Map();
+      const contexts = new Map(),
+        calls = [[], []],
+        events = [[], []],
+        frames = [],
+        borrowed = [];
+      let baselineContext,
+        baselineCalls = [],
+        omit = new Set(),
+        skipped = 0,
+        sourceGroups;
+      const native = document.createElement("canvas");
+      const report = { covered };
+      let pixels,
+        stage = "independent-baseline";
+      globalThis.__PUBLIC_MODE2_NATIVE__ = (pass, row) => events[pass].push(row);
+      globalThis.__PUBLIC_MODE2_JOIN__ = (groups) => {
+        sourceGroups = groups;
+      };
+      for (const method of ["fillText", "strokeText"]) {
+        const descriptor = Object.getOwnPropertyDescriptor(proto, method);
+        originals.set(method, descriptor);
+        Object.defineProperty(proto, method, {
+          ...descriptor,
+          value: function (...args) {
+            if (this === baselineContext) {
+              const index = baselineCalls.length;
+              baselineCalls.push({ method, args: [...args] });
+              if (omit.has(index)) {
+                skipped++;
+                return;
+              }
+            }
+            const result = Reflect.apply(descriptor.value, this, args);
+            if (contexts.has(this)) calls[contexts.get(this)].push({ method, args: [...args] });
+            return result;
+          },
+        });
+      }
+      const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      try {
+        const actualPage = await (await loading.promise).getPage(2),
+          baselinePage = await (await baselineLoading.promise).getPage(2);
+        const viewport = actualPage.getViewport({ scale: 1 });
+        const raster = async (ids) => {
+          native.width = Math.ceil(viewport.width);
+          native.height = Math.ceil(viewport.height);
+          baselineContext = native.getContext("2d", { willReadFrequently: true });
+          baselineCalls = [];
+          omit = new Set(ids);
+          skipped = 0;
+          await baselinePage.render({ canvas: native, canvasContext: baselineContext, viewport })
+            .promise;
+          return {
+            rgba: new Uint8ClampedArray(
+              baselineContext.getImageData(0, 0, native.width, native.height).data,
+            ),
+            calls: baselineCalls,
+            skipped,
+          };
+        };
+        const baseline = await raster([]);
+        report.baseline = {
+          bytes: baseline.rgba.length,
+          opaque: baseline.rgba.every((v, i) => i % 4 !== 3 || v === 255),
+          nativeTextCalls: baseline.calls.length,
+        };
+        const raw = await actualPage.getOperatorList(),
+          source = snapshotPdfOperators(raw, pdfjs.OPS.constructPath);
+        const refs = new Set();
+        raw.fnArray.forEach((op, i) => {
+          if (op === pdfjs.OPS.setFont) refs.add(raw.argsArray[i][0]);
+        });
+        await Promise.all(
+          [...refs].map((id) => new Promise((done) => actualPage.commonObjs.get(id, done))),
+        );
+        const controller = new AbortController();
+        const replay = createPinnedPageReplay({
+          signal: controller.signal,
+          page: actualPage,
+          source,
+          OPS: pdfjs.OPS,
+          viewport,
+        });
+        let passes = 0;
+        stage = "observed-source-native";
+        const output = await bridge.observePage({
+          signal: controller.signal,
+          operators: source,
+          OPS: pdfjs.OPS,
+          viewport,
+          supportedPaints: "fill-and-stroke",
+          supportedClips: "rectangular-end-path",
+          supportedGeometry: "source-paths",
+          regionBudget: budget,
+          resolveFont: (id) => actualPage.commonObjs.get(id),
+          render({ canvas, context, operationsFilter }) {
+            const pass = passes++;
+            contexts.set(context, pass);
+            borrowed.push(canvas);
+            const task = replay.render({ canvas, context, operationsFilter });
+            return {
+              cancel: () => Reflect.apply(task.cancel, task, []),
+              promise: task.promise
+                .then(() => {
+                  frames.push(
+                    new Uint8ClampedArray(
+                      context.getImageData(0, 0, canvas.width, canvas.height).data,
+                    ),
+                  );
+                })
+                .finally(() => contexts.delete(context)),
+            };
+          },
+          getTextPaints: () =>
+            collectPageStructure(
+              source,
+              {
+                page: 2,
+                width: viewport.width,
+                height: viewport.height,
+                transform: viewport.transform,
+              },
+              pdfjs.OPS,
+              replay.getRecordedBBoxes(),
+            ).textPaints ?? [],
+        });
+        pixels = output.pixels;
+        report.passes = passes;
+        report.finalFrameVerified = pixels.finalFrameVerified;
+        report.nativeEqual = frames.length === 2 && frames.every((f) => equal(f, baseline.rgba));
+        report.originalCallsExact = calls.every((c) => same(c, baseline.calls));
+        report.eventCallsExact = events.every((rows, i) =>
+          same(
+            rows.map((r) => ({ method: r.method, args: r.args })),
+            calls[i],
+          ),
+        );
+        report.sourceGroups = sourceGroups;
+        report.sourcePassesEqual = same(sourceGroups?.[0], sourceGroups?.[1]);
+        stage = "mode2-exact-join";
+        const assessments = pixels.assessments;
+        const joined = sourceGroups[1].map((g) => {
+          const pair = g.paints.map((p) => {
+            const matches = events[1]
+              .map((row, index) => ({ row, index }))
+              .filter(
+                ({ row }) =>
+                  row.source.operatorOrder === g.operatorOrder &&
+                  row.source.glyphOrdinal === g.glyphOrdinal &&
+                  row.source.callOrdinal === p.callOrdinal &&
+                  row.source.kind === `text-${p.kind}`,
+              );
+            if (matches.length !== 1) throw Error("MODE2_NATIVE_JOIN_NOT_UNIQUE");
+            const { row, index } = matches[0];
+            if (
+              row.glyph.fontRef !== g.fontRef ||
+              row.glyph.fontChar !== g.fontChar ||
+              row.glyph.unicode !== g.unicode
+            )
+              throw Error("MODE2_NATIVE_FONT_JOIN_MISMATCH");
+            const assessment = assessments.find((a) => a.paintId === row.source.paintId);
+            if (
+              !assessment ||
+              !["paintId", "operatorOrder", "glyphOrdinal", "callOrdinal", "kind"].every(
+                (key) => assessment.source[key] === row.source[key],
+              )
+            )
+              throw Error("MODE2_ASSESSMENT_JOIN_MISMATCH");
+            return {
+              paintId: row.source.paintId,
+              nativeCallIndex: index,
+              kind: p.kind,
+              assessment: { ...assessment, source: { ...assessment.source } },
+            };
+          });
+          return { ...g, pair };
+        });
+        report.joined = joined;
+        report.selfStrokeDisturbances = joined.filter(
+          (g) =>
+            g.pair.length === 2 &&
+            !g.pair[0].assessment.verified &&
+            g.pair[0].assessment.disturbedAt === g.pair[1].paintId,
+        ).length;
+        // Independent original PDF renderer: omit exactly the TWO matched native
+        // calls only; PDF.js retains text advance, state, clip and later paints.
+        // Baseline call sequence equality above is mandatory for this index join.
+        stage = "independent-whole-group-omission";
+        report.omissions = [];
+        for (const g of joined) {
+          const counter = await raster(g.pair.map((p) => p.nativeCallIndex));
+          let different = 0;
+          for (let i = 0; i < baseline.rgba.length; i += 4)
+            if ([0, 1, 2, 3].some((k) => baseline.rgba[i + k] !== counter.rgba[i + k])) different++;
+          report.omissions.push({
+            operatorOrder: g.operatorOrder,
+            glyphOrdinal: g.glyphOrdinal,
+            unicode: g.unicode,
+            callsExact: same(counter.calls, baseline.calls),
+            skipped: counter.skipped,
+            differentPixels: different,
+          });
+        }
+        const repeated = await raster([]);
+        report.repeatedBaselineEqual =
+          equal(repeated.rgba, baseline.rgba) && same(repeated.calls, baseline.calls);
+        // No test receipt or numeric DTO authorizes the production bridge query.
+        stage = "group-contribution-api";
+        report.capability = typeof pixels.glyphGroupContribution === "function";
+        if (report.capability) {
+          const originalAssessments = JSON.stringify(assessments);
+          report.groupResults = joined.map((g) => ({
+            operatorOrder: g.operatorOrder,
+            glyphOrdinal: g.glyphOrdinal,
+            values: g.pair.map((p) => pixels.glyphGroupContribution(p.paintId)),
+          }));
+          report.assessmentsUnchanged = originalAssessments === JSON.stringify(pixels.assessments);
+        }
+      } catch (error) {
+        report.error = String(error?.message ?? error);
+        report.failedStage = stage;
+      } finally {
+        bridge.dispose();
+        report.borrowedReleased =
+          borrowed.length === 2 && borrowed.every((c) => c.width === 0 && c.height === 0);
+        report.retained = getPixelRegionStats(budget).retainedBytes;
+        if (pixels) {
+          try {
+            void pixels.assessments;
+            report.revoked = false;
+          } catch {
+            report.revoked = true;
+          }
+        }
+        disposePixelRegionBudget(budget);
+        for (const [method, d] of originals) Object.defineProperty(proto, method, d);
+        delete globalThis.__PUBLIC_MODE2_NATIVE__;
+        delete globalThis.__PUBLIC_MODE2_JOIN__;
+        native.width = native.height = 0;
+        await loading.destroy();
+        await baselineLoading.destroy();
+      }
+      return report;
+    }, covered);
+    assert.deepEqual(external, []);
+    assert.deepEqual(errors, []);
+    return result;
+  } finally {
+    await page.close();
+  }
+}
+for (const covered of [false, true])
+  test(`mode2 source-native group bridge: ${covered ? "covered" : "normal"}`, async () => {
+    const r = await run(covered);
+    console.log("PUBLIC_MODE2_GLYPH_GROUP=" + JSON.stringify(r));
+    assert.equal(r.error, undefined, `NATIVE/SOURCE PREMISE FAILED at ${r.failedStage}`);
+    assert.ok(r.baseline.bytes > 0);
+    assert.equal(r.baseline.opaque, true);
+    assert.equal(r.passes, 2);
+    assert.equal(r.finalFrameVerified, true);
+    assert.equal(r.nativeEqual, true);
+    assert.equal(r.originalCallsExact, true);
+    assert.equal(r.eventCallsExact, true);
+    assert.equal(r.sourcePassesEqual, true);
+    assert.equal(r.joined.length, 6);
+    for (const g of r.joined) {
+      assert.equal(g.mode, 2);
+      assert.deepEqual(
+        g.pair.map((p) => p.kind),
+        ["fill", "stroke"],
+      );
+      assert.equal(g.pair[1].nativeCallIndex, g.pair[0].nativeCallIndex + 1);
+    }
+    assert.equal(r.omissions.length, 6);
+    assert.ok(r.omissions.every((o) => o.callsExact && o.skipped === 2));
+    assert.equal(r.repeatedBaselineEqual, true);
+    if (!covered) {
+      assert.ok(r.selfStrokeDisturbances > 0);
+      assert.ok(r.omissions.every((o) => o.differentPixels > 0));
+    } else {
+      assert.equal(r.omissions.filter((o) => o.differentPixels === 0).length, 5);
+      assert.equal(r.omissions.filter((o) => o.differentPixels > 0).length, 1);
+      const sameUnicode = r.omissions.filter((o) => o.unicode === "1");
+      assert.equal(sameUnicode.length, 2);
+      assert.deepEqual(
+        sameUnicode.map((o) => o.differentPixels > 0).sort(),
+        [false, true],
+        "another glyph of the same unicode cannot substitute for the covered group",
+      );
+    }
+    assert.equal(r.borrowedReleased, true);
+    assert.equal(r.retained, 0);
+    assert.equal(r.revoked, true);
+    assert.equal(
+      r.capability,
+      true,
+      "CAPABILITY RED after authenticated source/native mode2 pairs and independent omission oracle: glyphGroupContribution missing",
+    );
+    assert.equal(r.assessmentsUnchanged, true);
+    assert.deepEqual(
+      r.groupResults,
+      r.omissions.map((o) => ({
+        operatorOrder: o.operatorOrder,
+        glyphOrdinal: o.glyphOrdinal,
+        values: [o.differentPixels > 0, o.differentPixels > 0],
+      })),
+    );
+  });
