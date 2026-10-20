@@ -10,6 +10,37 @@ import { createServer } from "vite";
 import { chromium } from "playwright";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const lookupCounter = {
+  name: "public-region-lookup-counter",
+  enforce: "pre",
+  transform(source, id) {
+    if (id.split("?")[0] !== resolve(root, "lib/trace/record-extract/page-support.ts")) return;
+    const start = source.indexOf("export function beginActualRegionObservation(");
+    const end = source.indexOf("export function visitActualRegionChanges(", start);
+    assert.ok(start >= 0 && end > start, "REGION LOOKUP HOOK: exact exported scope missing");
+    const scope = source.slice(start, end);
+    // Keep native operations and lookup predicates unchanged. Future binary
+    // implementations must match exactly one explicit loop anchor as well.
+    const anchors = [
+      "                while (pixel >= ranges![rangeAt][0] + ranges![rangeAt][1]) {",
+      "                while (low <= high) {",
+      "                while (low < high) {",
+      "                while (lo <= hi) {",
+      "                while (lo < hi) {",
+    ];
+    const matches = anchors.filter((anchor) => scope.includes(anchor));
+    assert.equal(matches.length, 1, "REGION LOOKUP HOOK: expected one linear/binary anchor");
+    const anchor = matches[0];
+    assert.equal(scope.split(anchor).length, 2, "REGION LOOKUP HOOK: ambiguous lookup");
+    const instrumented = scope.replace(
+      anchor,
+      `${anchor}
+                  if(typeof globalThis.__REGION_LOOKUP_STEPS__ === "number")
+                    globalThis.__REGION_LOOKUP_STEPS__++;`,
+    );
+    return { code: source.slice(0, start) + instrumented + source.slice(end), map: null };
+  },
+};
 let server, browser, cache, origin;
 before(async () => {
   await mkdir(resolve(root, "work"), { recursive: true });
@@ -19,6 +50,7 @@ before(async () => {
     root,
     cacheDir: cache,
     optimizeDeps: { noDiscovery: true },
+    plugins: [lookupCounter],
     server: { host: "127.0.0.1", port: 0 },
     logLevel: "error",
   });
@@ -55,7 +87,10 @@ async function observe(mode) {
     const value = await page.evaluate(async (mode) => {
       const proto = CanvasRenderingContext2D.prototype;
       const methods = Object.fromEntries(
-        ["stroke", "getImageData", "putImageData", "clearRect"].map((k) => [k, proto[k]]),
+        ["stroke", "fillRect", "getImageData", "putImageData", "clearRect"].map((k) => [
+          k,
+          proto[k],
+        ]),
       );
       const nativeReadDescriptor = Object.getOwnPropertyDescriptor(proto, "getImageData");
       const NativePath = Path2D,
@@ -83,6 +118,7 @@ async function observe(mode) {
         c.strokeStyle = "#121212";
         c.lineWidth = 1;
         c.lineCap = "round";
+        if (mode === "lookup-repeat") c.fillStyle = "#121212";
         return c;
       };
       const frame = (c) => Reflect.apply(methods.getImageData, c, [0, 0, W, H]).data;
@@ -92,15 +128,20 @@ async function observe(mode) {
       const path = new NativePath();
       path.moveTo(2, 2);
       path.lineTo(28, 14);
-      const draw = (c) => Reflect.apply(methods.stroke, c, [path]);
+      const lookupMode = mode === "lookup-repeat";
+      const paintMethod = lookupMode ? "fillRect" : "stroke";
+      const paintArgs = lookupMode ? [30, 7, 1, 1] : [path];
+      const draw = (c) => Reflect.apply(methods[paintMethod], c, paintArgs);
       // Adjacent spans are legal. The other observed row is deliberately separate.
-      const ranges = [
-          [128, 16],
-          [144, 16],
-          [256, 32],
-        ],
-        A = 64,
-        R = 3;
+      const ranges = lookupMode
+          ? Array.from({ length: 128 }, (_, i) => [2 * i, 1])
+          : [
+              [128, 16],
+              [144, 16],
+              [256, 32],
+            ],
+        A = lookupMode ? 128 : 64,
+        R = ranges.length;
       const selected = new Set(
         ranges.flatMap(([p, n]) => Array.from({ length: n }, (_, i) => p + i)),
       );
@@ -125,7 +166,7 @@ async function observe(mode) {
         if (
           !out.beforeEqual ||
           !out.oracle.length ||
-          !out.outsideChanges ||
+          (!lookupMode && !out.outsideChanges) ||
           !out.opaque ||
           !out.nonuniform
         )
@@ -148,7 +189,10 @@ async function observe(mode) {
         });
         const owner = P.createPageSupportOwner(document);
         lease = P.createPageCapture({ owner, width: W, height: H });
-        const { paint } = lease.captureFrom({ id: 0, method: "stroke", args: [path] }, actual);
+        const { paint } = lease.captureFrom(
+          { id: 0, method: paintMethod, args: paintArgs },
+          actual,
+        );
         const binding = { owner, paint, context: actual };
         const input = {
           ...binding,
@@ -225,6 +269,17 @@ async function observe(mode) {
           });
         if (mode === "low-read") input.limits.readBytes = 8 * A - 1;
         if (mode === "low-peak") input.limits.peakBytes = peak - 1;
+        if (mode === "minimum-read" || mode === "minimum-peak") {
+          out.tupleAccesses = 0;
+          input.ranges = new Proxy(ranges, {
+            getOwnPropertyDescriptor(target, key) {
+              if (typeof key === "string" && /^(0|[1-9][0-9]*)$/.test(key)) out.tupleAccesses++;
+              return Reflect.getOwnPropertyDescriptor(target, key);
+            },
+          });
+          if (mode === "minimum-read") input.limits.readBytes = 8 * R - 1;
+          else input.limits.peakBytes = 4 * W * H + 44 * R + 4 * W + 4096 - 1;
+        }
         if (mode === "foreign-owner") input.owner = P.createPageSupportOwner(document);
         if (mode === "copied-paint") input.paint = { ...paint };
         if (mode === "foreign-context") input.context = make();
@@ -239,6 +294,7 @@ async function observe(mode) {
         }
         if (mode === "visit-zero") input.limits.visits = 0;
         if (mode === "visit-repeat") input.limits.visits = out.oracle.length + 1;
+        if (lookupMode) input.limits.visits = 3;
         out.phase = "begin";
         observation = P.beginActualRegionObservation(input);
         out.beginSucceeded = true;
@@ -285,7 +341,19 @@ async function observe(mode) {
         out.statsAfterFinish = observation.stats();
         out.visited = [];
         out.phase = "visit";
-        if (mode === "copied-receipt") visit({ ...receipt });
+        if (lookupMode) {
+          globalThis.__REGION_LOOKUP_STEPS__ = 0;
+          for (let i = 0; i < 3; i++) visit(receipt);
+          out.lookupSteps = globalThis.__REGION_LOOKUP_STEPS__;
+          out.callbacksBeforeExhaustion = out.visited.length;
+          try {
+            visit(receipt);
+          } catch (error) {
+            out.exhaustError = error.message;
+          }
+          out.exhaustionLookupSteps = globalThis.__REGION_LOOKUP_STEPS__ - out.lookupSteps;
+          out.lookupRangeCount = R;
+        } else if (mode === "copied-receipt") visit({ ...receipt });
         else if (mode === "inherited-receipt") visit(Object.create(receipt));
         else if (mode === "foreign-binding") visit(receipt, { ...binding, context: make() });
         else if (mode === "disposed-receipt") {
@@ -334,6 +402,7 @@ async function observe(mode) {
         // Record borrowed actual canvas dimensions before harness cleanup.
         out.actualSizeBeforeCleanup = canvases[0] ? [canvases[0].width, canvases[0].height] : null;
         Object.defineProperty(proto, "getImageData", nativeReadDescriptor);
+        delete globalThis.__REGION_LOOKUP_STEPS__;
         for (const c of canvases) c.width = c.height = 0;
         out.released = canvases.every((c) => c.width === 0 && c.height === 0);
       }
@@ -396,6 +465,8 @@ const beginFailures = [
   "tuple-accessor",
   "low-read",
   "low-peak",
+  "minimum-read",
+  "minimum-peak",
   "foreign-owner",
   "copied-paint",
   "foreign-context",
@@ -426,7 +497,16 @@ for (const mode of [...beginFailures, ...finishFailures, ...visitFailures]) {
       beginFailures.includes(mode) ? "begin" : finishFailures.includes(mode) ? "finish" : "visit",
     );
     assert.ok(v.error, "the injected fault must refuse");
-    if (mode === "low-read" || mode === "low-peak") assert.equal(v.error, "PDF_RASTER_LIMIT");
+    if (["low-read", "low-peak", "minimum-read", "minimum-peak"].includes(mode))
+      assert.equal(v.error, "PDF_RASTER_LIMIT");
+    if (mode === "minimum-read" || mode === "minimum-peak") {
+      assert.equal(v.reads, 0, "R alone proves insufficient budget before reading");
+      assert.equal(
+        v.tupleAccesses,
+        0,
+        "R lower-bound budget refusal must precede any tuple descriptor access",
+      );
+    }
     if (
       [
         "empty",
@@ -471,3 +551,46 @@ for (const mode of [...beginFailures, ...finishFailures, ...visitFailures]) {
     assert.equal(v.released, true);
   });
 }
+
+test("actual region repeated late-pixel lookup is bounded and exhaustion performs no lookup", async () => {
+  const v = await observe("lookup-repeat");
+  assert.equal(v.beforeEqual, true);
+  assert.equal(v.opaque, true);
+  assert.equal(v.nonuniform, true);
+  assert.deepEqual(
+    v.oracle,
+    [[254, 0xffbc9a78, 0xff121212]],
+    "independent actual native fillRect changes only the final selected pixel",
+  );
+  assert.equal(v.outsideChanges, 0);
+  assert.equal(v.capability, true, "CAPABILITY RED after native single-pixel oracle");
+  assert.equal(v.control, true);
+  assert.equal(v.reset, true);
+  assert.equal(v.error, undefined);
+  assert.equal(v.lookupRangeCount, 128);
+  assert.deepEqual(v.visited, [v.oracle[0], v.oracle[0], v.oracle[0]]);
+  assert.equal(v.callbacksBeforeExhaustion, 3);
+  assert.equal(v.exhaustError, "PDF_RASTER_LIMIT");
+  assert.equal(v.statsAfterVisit.visits, 3);
+  console.log(
+    "PUBLIC_REGION_LOOKUP_COUNTS=" +
+      JSON.stringify({
+        ranges: v.lookupRangeCount,
+        calls: 3,
+        steps: v.lookupSteps,
+        exhaustionSteps: v.exhaustionLookupSteps,
+      }),
+  );
+  assert.ok(
+    v.lookupSteps <= 3 * (Math.ceil(Math.log2(v.lookupRangeCount)) + 1),
+    "three repeated visits must use bounded lookup work, not three scans from range zero",
+  );
+  assert.equal(
+    v.exhaustionLookupSteps,
+    0,
+    "exhausted visit budget must reject before any lookup step",
+  );
+  assert.equal(v.disposedStats.retainedBytes, 0);
+  assert.deepEqual(v.actualSizeBeforeCleanup, [32, 16]);
+  assert.equal(v.released, true);
+});
