@@ -1,0 +1,1061 @@
+// Public pretests only. Run by the chief in the permitted local browser environment.
+// Observation hooks copy real events; they never authorize a marker or alter pixels.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { before, after, test } from "node:test";
+import { mkdir, mkdtemp, rm, access, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+import {
+  markerObservationFilename,
+  markerObservationFixture,
+} from "../fixtures/record-extract/marker-observation-corpus.mjs";
+import {
+  EXPECTED_GRADES,
+  EXPECTED_RAW,
+} from "../fixtures/record-extract/protected-pixel-corpus.mjs";
+import { CANARIES } from "../fixtures/record-extract/corpus.mjs";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const positive = [
+  "cell-down",
+  "cell-up",
+  "cell-down-reverse",
+  "cell-up-reverse",
+  "union-corners",
+  "union-up",
+  "union-corners-reverse",
+];
+const negative = [
+  "union-contained",
+  "union-contained-reverse",
+  "clip-marker",
+  "overrun",
+  "grayscale-mismatch",
+  "marker-erase-redraw",
+  "border-erase-redraw",
+  "mixed-path",
+];
+function replaceOnce(source, anchor, replacement) {
+  assert.equal(source.split(anchor).length, 2, `OBSERVATION ANCHOR CHANGED: ${anchor}`);
+  return source.replace(anchor, replacement);
+}
+const observer = {
+  name: "public-marker-native-evidence",
+  enforce: "pre",
+  transform(source, id) {
+    const file = id.split("?")[0];
+    const diagnosticModules = [
+      "two-pass-pixel-bridge.ts",
+      "glyph-ink-observer.ts",
+      "rect-clip-observer.ts",
+      "sparse-pixel-provenance.ts",
+    ];
+    const diagnosticModule = diagnosticModules.find(
+      (name) => file === resolve(root, "lib/trace/record-extract", name),
+    );
+    if (diagnosticModule) {
+      source = replaceOnce(
+        source,
+        "function reject(): never {\n  throw new Error(ERROR);",
+        `function reject(): never {
+  globalThis.__MARKER_DIAGNOSTIC__?.(${JSON.stringify(diagnosticModule + ":reject")}, new Error(ERROR));
+  throw new Error(ERROR);`,
+      );
+      if (diagnosticModule === "sparse-pixel-provenance.ts") {
+        source = replaceOnce(
+          source,
+          "              if (before !== (latest.get(pixel) ?? initial)) reject();",
+          `              if (before !== (latest.get(pixel) ?? initial)) {
+                globalThis.__MARKER_DIAGNOSTIC__?.("sparse:before-latest-mismatch",new Error("PUBLIC_SPARSE_PREDICATE"),
+                  {cursor,pixel,before,expected:latest.get(pixel)??initial,hasLatest:latest.has(pixel),
+                   supportCount:support.length,clippedCount:clipped.length});
+                reject();
+              }`,
+        );
+        source = replaceOnce(
+          source,
+          "              if (tileBytes.has(pixel)) reject();",
+          `              if (tileBytes.has(pixel)) {
+                globalThis.__MARKER_DIAGNOSTIC__?.("sparse:duplicate-tile-pixel",new Error("PUBLIC_SPARSE_PREDICATE"),{cursor,pixel});
+                reject();
+              }`,
+        );
+        source = replaceOnce(
+          source,
+          "        for (const p of support) if (!tileBytes.has(p)) reject();",
+          `        for (const p of support) if (!tileBytes.has(p)) {
+          globalThis.__MARKER_DIAGNOSTIC__?.("sparse:support-without-tile",new Error("PUBLIC_SPARSE_PREDICATE"),
+            {cursor,pixel:p,supportCount:support.length,clippedCount:clipped.length,tilePixelCount:tileBytes.size});
+          reject();
+        }`,
+        );
+        source = replaceOnce(
+          source,
+          "            if (backdropInput !== undefined ? !backdropSet.has(p) : !clippedSet.has(p)) reject();",
+          `            if (backdropInput !== undefined ? !backdropSet.has(p) : !clippedSet.has(p)) {
+              globalThis.__MARKER_DIAGNOSTIC__?.("sparse:changed-outside-clipped",new Error("PUBLIC_SPARSE_PREDICATE"),
+                {cursor,pixel:p,before,after,inSupport:support.includes(p),
+                 supportCount:support.length,clippedCount:clipped.length});
+              reject();
+            }`,
+        );
+      }
+      if (diagnosticModule === "glyph-ink-observer.ts") {
+        source = replaceOnce(
+          source,
+          "        const latch = () => {\n          failed = true;",
+          `        const latch = () => {
+          if(!failed) globalThis.__MARKER_DIAGNOSTIC__?.("glyph:first-latch",new Error("FIRST_GLYPH_LATCH"));
+          failed = true;`,
+        );
+        source = replaceOnce(
+          source,
+          "          const operationsFilter = (index: number): boolean => {\n            try {",
+          `          const operationsFilter = (index: number): boolean => {
+            globalThis.__MARKER_FILTER_STATE__?.({failed,last,index,sourceLength:source.fnArray.length,
+              op:source.fnArray[index],sameIndex:index===last,
+              dependency:source.fnArray[index]===OPS.dependency,
+              inputOp:input.operators.fnArray[index]});
+            try {`,
+        );
+        source = replaceOnce(
+          source,
+          "                if (event && hooksAlive()) beforeNative?.(event);\n              } catch {",
+          `                if (event && hooksAlive()) beforeNative?.(event);
+              } catch (error) {
+                globalThis.__MARKER_DIAGNOSTIC__?.("glyph:beforeNative-catch",error);`,
+        );
+        source = replaceOnce(
+          source,
+          "                  afterNative?.(event, result);\n                } catch {",
+          `                  afterNative?.(event, result);
+                } catch (error) {
+                  globalThis.__MARKER_DIAGNOSTIC__?.("glyph:afterNative-catch",error);`,
+        );
+      }
+      if (diagnosticModule !== "two-pass-pixel-bridge.ts") return { code: source, map: null };
+    }
+    if (file === resolve(root, "lib/trace/record-extract/native-geometry-owner.ts")) {
+      source = replaceOnce(
+        source,
+        "          result = Reflect.apply(original, this, args);\n        } catch (error) {\n          input.fail();",
+        `          result = Reflect.apply(original, this, args);
+        } catch (error) {
+          globalThis.__MARKER_DIAGNOSTIC__?.("geometry:original-native-catch",error);
+          input.fail();`,
+      );
+      source = replaceOnce(
+        source,
+        "            input.afterGeometry?.(event, result);\n            assertStable();\n          }\n        } catch {\n          input.fail();",
+        `            globalThis.__MARKER_GEOMETRY_STAGE__ = "bridge:afterGeometry";
+            input.afterGeometry?.(event, result);
+            globalThis.__MARKER_GEOMETRY_STAGE__ = "geometry:post-after-stability";
+            assertStable();
+          }
+        } catch (error) {
+          globalThis.__MARKER_DIAGNOSTIC__?.("geometry:afterGeometry-catch",error);
+          input.fail();`,
+      );
+      source = replaceOnce(
+        source,
+        "        } catch {\n          input.fail();\n        }\n        let result: unknown;",
+        `        } catch (error) {
+          globalThis.__MARKER_DIAGNOSTIC__?.("geometry:beforeGeometry-catch",error);
+          input.fail();
+        }
+        let result: unknown;`,
+      );
+      const anchor = "          input.beforeGeometry?.(event);";
+      return {
+        code: replaceOnce(
+          source,
+          anchor,
+          `          globalThis.__MARKER_GEOMETRY_STAGE__ = "test-hook:getters";
+          if(event.method==="stroke" && globalThis.__MARKER_NATIVE__) {
+            const c=event.context, t=c.getTransform();
+            globalThis.__MARKER_NATIVE__.push({
+              source:{...event.source}, geometry:event.geometry,
+              actual:{strokeStyle:c.strokeStyle,nativeLineWidth:c.lineWidth,
+                lineCap:c.lineCap,lineJoin:c.lineJoin,miterLimit:c.miterLimit,
+                dash:c.getLineDash(),dashOffset:c.lineDashOffset,
+                nativeTransform:[t.a,t.b,t.c,t.d,t.e,t.f]}
+            });
+          }
+          globalThis.__MARKER_DIAGONAL_RASTER__?.(event);
+          globalThis.__MARKER_GEOMETRY_STAGE__ = "bridge:beforeGeometry";
+${anchor}
+          globalThis.__MARKER_GEOMETRY_STAGE__ = "geometry:post-callback-stability";`,
+        ),
+        map: null,
+      };
+    }
+    if (file === resolve(root, "lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
+      source = replaceOnce(
+        source,
+        "      } catch (error) {\n        revokeClosedBudget(regionBudget);",
+        `      } catch (error) {
+        globalThis.__MARKER_DIAGNOSTIC__?.("bridge:outer-catch", error);
+        revokeClosedBudget(regionBudget);`,
+      );
+      const anchor = "              sparse!.push({";
+      return {
+        code: replaceOnce(
+          source,
+          anchor,
+          `              if(globalThis.__MARKER_PACKETS__) {
+                try {
+                const changed=[], darkened=[];
+                for(const tile of pending.tiles) for(let o=0;o<tile.beforeRGBA.length;o+=4) {
+                  const pixel=(tile.y+Math.floor(o/4/tile.width))*width+tile.x+(o/4)%tile.width;
+                  const a=tile.beforeRGBA,b=tile.afterRGBA;
+                  if([0,1,2,3].some(c=>a[o+c]!==b[o+c])) changed.push(pixel);
+                  if(a[o+3]===255 && b[o+3]===255 &&
+                    a[o]===a[o+1] && a[o]===a[o+2] &&
+                    b[o]===b[o+1] && b[o]===b[o+2] && b[o]<a[o])
+                    darkened.push([pixel,a[o],b[o]]);
+                }
+                globalThis.__MARKER_PACKETS__.push({
+                  source:{...pending.paint.source},
+                  support:Array.from(ink.support),clipped:Array.from(ink.clipped),
+                  changed,darkened
+                });
+                } catch(error) {
+                  globalThis.__MARKER_DIAGNOSTIC__?.("test-hook:packet-copy-catch",error);
+                  throw error;
+                }
+              }
+${anchor}`,
+        ),
+        map: null,
+      };
+    }
+  },
+};
+let server, browser, origin, cache;
+before(async () => {
+  // Missing generated PDF is a fixture prerequisite failure, NOT product RED.
+  for (const kind of [...positive, ...negative]) {
+    await access(
+      resolve(root, "tests/fixtures/record-extract/pdf", markerObservationFilename(kind)),
+    ).catch(() => {
+      throw Error(`FIXTURE PREREQUISITE: generate public ${markerObservationFilename(kind)}`);
+    });
+  }
+  await mkdir(resolve(root, "work"), { recursive: true });
+  cache = await mkdtemp(resolve(root, "work/public-marker-pretests-"));
+  server = await createServer({
+    configFile: false,
+    root,
+    cacheDir: cache,
+    plugins: [observer],
+    optimizeDeps: { noDiscovery: true },
+    server: { host: "127.0.0.1", port: 0 },
+    logLevel: "error",
+  });
+  await server.listen();
+  origin = server.resolvedUrls.local[0];
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (cache) await rm(cache, { recursive: true, force: true });
+});
+
+async function runPublic(kind, accept, bridgeOnly = false) {
+  const page = await browser.newPage();
+  const external = [],
+    errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(origin).origin) {
+      external.push(url.origin);
+      return route.abort();
+    }
+    if (url.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Public marker pretests</title>",
+      });
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    const result = await page.evaluate(
+      async ({ name, kind, accept, context, bridgeOnly }) => {
+        const { createTwoPassPixelBridge } =
+          await import("/lib/trace/record-extract/two-pass-pixel-bridge.ts");
+        const { createPinnedPageReplay } =
+          await import("/lib/trace/record-extract/pinned-page-replay.ts");
+        const { snapshotPdfOperators } = await import("/lib/trace/record-extract/read-adapter.ts");
+        const { collectPageStructure } = await import("/lib/trace/record-extract/pdf-structure.ts");
+        const { closedCells, cellBox } = await import("/lib/trace/record-extract/ruled-layout.ts");
+        const assets = "/trace-pdfjs/6.3.289/";
+        const pdfjs = await import(assets + "pdf.mjs");
+        pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
+        const response = await fetch("/tests/fixtures/record-extract/pdf/" + name);
+        if (!response.ok) throw Error("FIXTURE PREREQUISITE: public marker PDF missing");
+        const bytes = await response.arrayBuffer();
+        context.sha256 = Array.from(
+          new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+          (b) => b.toString(16).padStart(2, "0"),
+        ).join("");
+        const load = () =>
+          pdfjs.getDocument({
+            data: new Uint8Array(bytes.slice(0)),
+            fontExtraProperties: true,
+            isEvalSupported: false,
+            verbosity: 0,
+            cMapUrl: assets + "cmaps/",
+            cMapPacked: true,
+            standardFontDataUrl: assets + "standard_fonts/",
+            wasmUrl: assets + "wasm/",
+            iccUrl: assets + "iccs/",
+          });
+        // Test-only realm intrinsics, captured before bridge construction.
+        const nativePath = globalThis.Path2D;
+        const proto = CanvasRenderingContext2D.prototype;
+        const rasterNative = Object.fromEntries(
+          [
+            "stroke",
+            "fillRect",
+            "getImageData",
+            "getTransform",
+            "setTransform",
+            "getLineDash",
+            "setLineDash",
+          ].map((key) => [key, proto[key]]),
+        );
+        const stateKeys = [
+          "lineWidth",
+          "lineCap",
+          "lineJoin",
+          "miterLimit",
+          "lineDashOffset",
+          "strokeStyle",
+          "fillStyle",
+          "globalAlpha",
+          "globalCompositeOperation",
+          "filter",
+          "shadowColor",
+          "shadowBlur",
+          "shadowOffsetX",
+          "shadowOffsetY",
+        ];
+        const stateAccess = new Map(
+          stateKeys.map((key) => [key, Object.getOwnPropertyDescriptor(proto, key)]),
+        );
+        // Capture FontFace boundary BEFORE loading either independent document.
+        const bridge = createTwoPassPixelBridge(document),
+          loading = load(),
+          baselineLoading = load();
+        const native = [],
+          packets = [],
+          frames = [],
+          canvases = [];
+        globalThis.__MARKER_NATIVE__ = native;
+        globalThis.__MARKER_PACKETS__ = packets;
+        const report = { kind, context };
+        let baselineRGBA;
+        const rasterDiagnostic = {
+          kind: "unclipped diagnostic",
+          clipVerified: false,
+          productBudgetGuarantee: false,
+          maxRasters: 6,
+          rasters: [],
+          comparisons: [],
+          released: true,
+        };
+        let diagonalRasterAttempted = false;
+        globalThis.__MARKER_DIAGONAL_RASTER__ = (event) => {
+          if (
+            diagonalRasterAttempted ||
+            event.method !== "stroke" ||
+            event.geometry?.segments.length !== 1
+          )
+            return;
+          const segment = event.geometry.segments[0];
+          if (segment.x0 === segment.x1 || segment.y0 === segment.y1) return;
+          diagonalRasterAttempted = true;
+          // Diagnostic exceptions are retained here, never fed into product
+          // input.fail(), nor used as an admission or full-page equality proof.
+          try {
+            if (event.args.length !== 1 || !(event.args[0] instanceof nativePath))
+              throw Error("EXPLICIT_NATIVE_PATH2D_REQUIRED");
+            const originalPath = event.args[0],
+              clonePath = new nativePath(originalPath);
+            const actualState = Object.fromEntries(
+              stateKeys.map((key) => {
+                const descriptor = stateAccess.get(key);
+                if (!descriptor?.get || !descriptor?.set)
+                  throw Error("NATIVE_STATE_ACCESSOR_REQUIRED");
+                return [key, Reflect.apply(descriptor.get, event.context, [])];
+              }),
+            );
+            const m = Reflect.apply(rasterNative.getTransform, event.context, []);
+            const transform = [m.a, m.b, m.c, m.d, m.e, m.f];
+            const dash = Reflect.apply(rasterNative.getLineDash, event.context, []);
+            const width = event.context.canvas.width,
+              height = event.context.canvas.height,
+              pixel = 384944;
+            if (width * height > 8000000 || pixel >= width * height)
+              throw Error("PUBLIC_DIAGNOSTIC_SIZE");
+            Object.assign(rasterDiagnostic, {
+              source: { ...event.source },
+              width,
+              height,
+              pixel,
+              actualState,
+              transform,
+              dash,
+              clonedDistinct: clonePath !== originalPath,
+            });
+            for (const [background, rgba] of [
+              ["transparent", [0, 0, 0, 0]],
+              ["white", [255, 255, 255, 255]],
+              ["black", [0, 0, 0, 255]],
+            ]) {
+              const pair = [];
+              for (const [pathKind, path] of [
+                ["original", originalPath],
+                ["native-clone", clonePath],
+              ]) {
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                try {
+                  const c = canvas.getContext("2d", { willReadFrequently: true });
+                  if (background !== "transparent") {
+                    Reflect.apply(stateAccess.get("fillStyle").set, c, [background]);
+                    Reflect.apply(rasterNative.fillRect, c, [0, 0, width, height]);
+                  }
+                  for (const key of stateKeys)
+                    Reflect.apply(stateAccess.get(key).set, c, [actualState[key]]);
+                  Reflect.apply(rasterNative.setLineDash, c, [dash]);
+                  Reflect.apply(rasterNative.setTransform, c, transform);
+                  const got = Reflect.apply(rasterNative.getTransform, c, []);
+                  const copiedTransform = [got.a, got.b, got.c, got.d, got.e, got.f];
+                  const copiedDash = Reflect.apply(rasterNative.getLineDash, c, []);
+                  const mismatch = stateKeys.filter(
+                    (key) =>
+                      !Object.is(Reflect.apply(stateAccess.get(key).get, c, []), actualState[key]),
+                  );
+                  const transformExact = copiedTransform.every((v, i) => v === transform[i]);
+                  const dashExact =
+                    copiedDash.length === dash.length && copiedDash.every((v, i) => v === dash[i]);
+                  if (mismatch.length || !transformExact || !dashExact)
+                    throw Error(
+                      "SCRATCH_NATIVE_STATE_NOT_EXACT:" +
+                        JSON.stringify({ mismatch, transformExact, dashExact }),
+                    );
+                  Reflect.apply(rasterNative.stroke, c, [path]);
+                  const data = Reflect.apply(rasterNative.getImageData, c, [
+                    0,
+                    0,
+                    width,
+                    height,
+                  ]).data;
+                  let supportCount = 0;
+                  for (let i = 0; i < data.length; i += 4)
+                    if (
+                      background === "transparent"
+                        ? data[i + 3] !== 0
+                        : [0, 1, 2, 3].some((k) => data[i + k] !== rgba[k])
+                    )
+                      supportCount++;
+                  rasterDiagnostic.rasters.push({
+                    background,
+                    pathKind,
+                    stateExact: true,
+                    supportDefinition:
+                      background === "transparent"
+                        ? "nonzero alpha"
+                        : "difference from background RGBA",
+                    supportCount,
+                    pixelRGBA: Array.from(data.slice(pixel * 4, pixel * 4 + 4)),
+                  });
+                  pair.push(data);
+                } finally {
+                  canvas.width = canvas.height = 0;
+                  rasterDiagnostic.released &&= canvas.width === 0 && canvas.height === 0;
+                }
+              }
+              let differingPixels = 0,
+                differingChannels = 0;
+              for (let i = 0; i < pair[0].length; i += 4) {
+                let different = false;
+                for (let k = 0; k < 4; k++)
+                  if (pair[0][i + k] !== pair[1][i + k]) {
+                    differingChannels++;
+                    different = true;
+                  }
+                if (different) differingPixels++;
+              }
+              rasterDiagnostic.comparisons.push({
+                background,
+                differingPixels,
+                differingChannels,
+                fullRGBAEqual: differingChannels === 0,
+              });
+            }
+          } catch (error) {
+            rasterDiagnostic.error = String(error?.message ?? error).slice(0, 500);
+          }
+        };
+        const diagnostics = [],
+          filterTail = [];
+        let phase = "load";
+        globalThis.__MARKER_FILTER_STATE__ = (state) => {
+          if (filterTail.length === 6) filterTail.shift();
+          filterTail.push({ ...state, phase });
+        };
+        globalThis.__MARKER_DIAGNOSTIC__ = (stage, error, detail) => {
+          if (diagnostics.length >= 12) return;
+          diagnostics.push({
+            stage,
+            phase,
+            message: String(error?.message ?? error).slice(0, 240),
+            stack: String(error?.stack ?? "")
+              .split("\n")
+              .slice(0, 9)
+              .join("\n")
+              .slice(0, 2200),
+            completedFrames: frames.length,
+            nativeCalls: native.length,
+            packets: packets.length,
+            lastSource: native.at(-1)?.source ?? null,
+            filterTail: filterTail.map((row) => ({ ...row })),
+            geometryStage: globalThis.__MARKER_GEOMETRY_STAGE__ ?? null,
+            detail: detail ?? null,
+          });
+        };
+        try {
+          phase = "independent-baseline";
+          const baselinePdf = await baselineLoading.promise;
+          const baselinePage = await baselinePdf.getPage(2);
+          const baselineViewport = baselinePage.getViewport({ scale: 1 });
+          const baselineCanvas = document.createElement("canvas");
+          baselineCanvas.width = Math.ceil(baselineViewport.width);
+          baselineCanvas.height = Math.ceil(baselineViewport.height);
+          try {
+            const c = baselineCanvas.getContext("2d", { willReadFrequently: true });
+            if (!c) throw Error("BASELINE PREREQUISITE: native 2D context missing");
+            await baselinePage.render({
+              canvas: baselineCanvas,
+              canvasContext: c,
+              viewport: baselineViewport,
+            }).promise;
+            baselineRGBA = new Uint8ClampedArray(
+              c.getImageData(0, 0, baselineCanvas.width, baselineCanvas.height).data,
+            );
+            report.baseline = {
+              width: baselineCanvas.width,
+              height: baselineCanvas.height,
+              bytes: baselineRGBA.length,
+              finiteRGBA: baselineRGBA.length > 0 && baselineRGBA.every(Number.isFinite),
+              hasInk: baselineRGBA.some((v, i) => i % 4 !== 3 && v < 255),
+              beforeObservation: true,
+              independentDocument: true,
+            };
+          } finally {
+            baselineCanvas.width = baselineCanvas.height = 0;
+            report.baselineReleased = baselineCanvas.width === 0 && baselineCanvas.height === 0;
+          }
+          phase = "source-prerequisites";
+          const pdf = await loading.promise,
+            pdfPage = await pdf.getPage(2);
+          const viewport = pdfPage.getViewport({ scale: 1 }),
+            raw = await pdfPage.getOperatorList();
+          const source = snapshotPdfOperators(raw, pdfjs.OPS.constructPath);
+          report.sourcePremise = {
+            operatorCount: source.fnArray.length,
+            argumentCount: source.argsArray.length,
+            strokeOperators: source.fnArray.filter(
+              (op, i) =>
+                op === pdfjs.OPS.constructPath && source.argsArray[i][0] === pdfjs.OPS.stroke,
+            ).length,
+          };
+          const refs = new Set();
+          source.fnArray.forEach((op, i) => {
+            if (op === pdfjs.OPS.setFont) refs.add(source.argsArray[i][0]);
+          });
+          await Promise.all(
+            [...refs].map((id) => new Promise((done) => pdfPage.commonObjs.get(id, done))),
+          );
+          const signal = new AbortController().signal;
+          const replay = createPinnedPageReplay({
+            page: pdfPage,
+            source,
+            OPS: pdfjs.OPS,
+            viewport,
+            signal,
+          });
+          let structure;
+          phase = "observePage";
+          report.observationStarted = true;
+          const output = await bridge.observePage({
+            operators: source,
+            OPS: pdfjs.OPS,
+            viewport,
+            signal,
+            supportedPaints: "fill-and-stroke",
+            supportedClips: "rectangular-end-path",
+            supportedGeometry: "source-paths",
+            resolveFont: (id) => pdfPage.commonObjs.get(id),
+            render({ canvas, context, operationsFilter }) {
+              phase = "render:" + (frames.length + 1);
+              canvases.push(canvas);
+              const task = replay.render({ canvas, context, operationsFilter });
+              return {
+                cancel: () => task.cancel(),
+                promise: task.promise
+                  .then(() =>
+                    frames.push(
+                      new Uint8ClampedArray(
+                        context.getImageData(0, 0, canvas.width, canvas.height).data,
+                      ),
+                    ),
+                  )
+                  .catch((error) => {
+                    globalThis.__MARKER_DIAGNOSTIC__("render:promise", error);
+                    throw error;
+                  }),
+              };
+            },
+            getTextPaints() {
+              phase = "getTextPaints";
+              try {
+                structure = collectPageStructure(
+                  source,
+                  {
+                    page: 2,
+                    width: viewport.width,
+                    height: viewport.height,
+                    transform: viewport.transform,
+                  },
+                  pdfjs.OPS,
+                  replay.getRecordedBBoxes(),
+                  { sourceRules: true },
+                );
+                return structure.textPaints ?? [];
+              } catch (error) {
+                globalThis.__MARKER_DIAGNOSTIC__("getTextPaints:callback", error);
+                throw error;
+              }
+            },
+          });
+          report.fullRGBA =
+            frames.length === 2 &&
+            frames.every(
+              (f) => f.length === baselineRGBA.length && f.every((v, i) => v === baselineRGBA[i]),
+            );
+          report.passes = frames.length;
+          report.finalFrameVerified = output.pixels.finalFrameVerified;
+          if (bridgeOnly) {
+            // Bridge completion only; no marker inspection, cells or reader policy.
+            report.nativeDiagonalCalls = native.filter((n) =>
+              n.geometry?.segments.some((s) => s.x0 !== s.x1 && s.y0 !== s.y1),
+            ).length;
+            return report;
+          }
+          phase = "source-native-joins";
+          const pixels = output.pixels,
+            geometry = pixels.geometry(),
+            rows = pixels.assessments;
+          const diagonals = geometry.filter((g) =>
+            g.segments.some((s) => s.x0 !== s.x1 && s.y0 !== s.y1),
+          );
+          // Redraw negatives deliberately contain two diagonal paint identities.
+          const marker = diagonals[0];
+          if (!marker) throw Error("SOURCE PREREQUISITE: diagonal source/native join missing");
+          const cells = closedCells(2, structure.rules, output.layoutItems);
+          if (!cells) throw Error("SOURCE PREREQUISITE: closed cells not reconstructed");
+          const tiles = cells.filter(
+            (c) =>
+              c.x0 >= 0.24 &&
+              c.x1 <= (kind.startsWith("cell-") ? 0.52 : 0.64) &&
+              c.y0 === 0.485 &&
+              c.y1 === 0.53,
+          );
+          // These are actual reconstructed source cells, not fixture-supplied boxes.
+          const boxes = tiles.map(cellBox),
+            packet = packets.find((p) => p.source.paintId === marker.paintId);
+          const markerNative = native.filter(
+            (n) =>
+              n.source.operatorOrder === marker.operatorOrder &&
+              n.source.callOrdinal === marker.callOrdinal,
+          );
+          const glyphRows = rows.filter((r) => r.source.kind.startsWith("text-"));
+          const glyphPackets = packets.filter((p) => p.source.kind.startsWith("text-"));
+          const final = frames[1];
+          const textSupport = new Set(glyphPackets.flatMap((p) => p.support));
+          const glyphEvidence = glyphRows.map((row) => {
+            const p = glyphPackets.find((p) => p.source.paintId === row.paintId);
+            return {
+              source: row.source,
+              matched: !!p && JSON.stringify(p.source) === JSON.stringify(row.source),
+              effectiveVerified: row.verified || pixels.composedText(row.paintId) === true,
+              clipLoss: row.clipLoss,
+              boundaryContact: row.boundaryContact,
+              occludedSameColor: row.occludedSameColor,
+              support: p?.support.length ?? null,
+              changed: p?.changed.length ?? null,
+              // Actual before/after grayscale change, with a retained final pixel.
+              // This witness complements, not replaces, the full contribution contract.
+              retainedActualChange:
+                p?.darkened.some(
+                  ([at, before, after]) =>
+                    before > after &&
+                    final[at * 4] === after &&
+                    final[at * 4 + 1] === after &&
+                    final[at * 4 + 2] === after &&
+                    final[at * 4 + 3] === 255,
+                ) ?? false,
+            };
+          });
+          Object.assign(report, {
+            passes: frames.length,
+            finalFrameVerified: pixels.finalFrameVerified,
+            marker,
+            markerNative,
+            markerAssessment: rows.find((r) => r.paintId === marker.paintId),
+            sourceSinglePaint:
+              source.fnArray[marker.operatorOrder] === pdfjs.OPS.constructPath &&
+              source.argsArray[marker.operatorOrder][0] === pdfjs.OPS.stroke,
+            // Native style is NOT claimed to be a separately parsed source color.
+            markerNativeStyle: markerNative[0]?.actual.strokeStyle,
+            borderNativeStyles: [
+              ...new Set(
+                native
+                  .filter((n) => n.geometry?.segments.every((s) => s.x0 === s.x1 || s.y0 === s.y1))
+                  .map((n) => n.actual.strokeStyle),
+              ),
+            ],
+            tiles: tiles.map((c) => ({
+              x0: c.x0,
+              y0: c.y0,
+              x1: c.x1,
+              y1: c.y1,
+              text: c.items.map((i) => i.text).join(""),
+            })),
+            glyphEvidence,
+            glyphCount: output.glyphs.length,
+            markerPacket: packet
+              ? {
+                  source: packet.source,
+                  support: packet.support.length,
+                  clipped: packet.clipped.length,
+                  changed: packet.changed.length,
+                  globalTextOverlap: packet.support.filter((p) => textSupport.has(p)).length,
+                }
+              : null,
+            hasCapability: typeof pixels.inspectMarker === "function",
+          });
+          // No fallback, mock receipt, capsule or caller boolean can satisfy capability.
+          if (report.hasCapability) {
+            try {
+              report.inspection = pixels.inspectMarker(marker.paintId, boxes);
+            } catch (error) {
+              report.inspectionError = error.message;
+            }
+          }
+        } catch (error) {
+          globalThis.__MARKER_DIAGNOSTIC__("harness:catch", error);
+          report.prerequisiteError = error.message;
+          report.failurePhase = phase;
+        } finally {
+          report.diagnostics = diagnostics;
+          report.rasterDiagnostic = rasterDiagnostic;
+          report.nativeDiagonalCalls = native.filter((n) =>
+            n.geometry?.segments.some((s) => s.x0 !== s.x1 && s.y0 !== s.y1),
+          ).length;
+          bridge.dispose();
+          report.released = canvases.every((c) => c.width === 0 && c.height === 0);
+          await loading.destroy();
+          await baselineLoading.destroy();
+          delete globalThis.__MARKER_NATIVE__;
+          delete globalThis.__MARKER_PACKETS__;
+          delete globalThis.__MARKER_DIAGNOSTIC__;
+          delete globalThis.__MARKER_FILTER_STATE__;
+          delete globalThis.__MARKER_GEOMETRY_STAGE__;
+          delete globalThis.__MARKER_DIAGONAL_RASTER__;
+        }
+        // A verified bridge inspection is NOT reader authority. Exercise the real
+        // reader/registry/parser, without replacing or clearing any hazard.
+        if (accept && report.inspection?.status === "verified" && !report.prerequisiteError) {
+          const { createObservedRecordReader } =
+            await import("/lib/trace/record-extract/observed-read.ts");
+          const reader = createObservedRecordReader(document, pdfjs),
+            readerLoading = load();
+          try {
+            report.reader = await reader.read(
+              await readerLoading.promise,
+              { ...context, layoutVersion: "TRACE-auto-2", extractorVersion: "TRACE-extract-2" },
+              new AbortController().signal,
+            );
+          } catch (error) {
+            report.readerError = error.message;
+          } finally {
+            await reader.destroy();
+            await readerLoading.destroy();
+          }
+        }
+        return report;
+      },
+      {
+        name: markerObservationFilename(kind),
+        kind,
+        accept,
+        bridgeOnly,
+        context: { ...markerObservationFixture(kind).context },
+      },
+    );
+    assert.deepEqual(external, [], "no external requests");
+    assert.deepEqual(errors, [], "no browser page errors");
+    const fixtureBytes = await readFile(
+      resolve(root, "tests/fixtures/record-extract/pdf", markerObservationFilename(kind)),
+    );
+    assert.equal(
+      result.context.sha256,
+      createHash("sha256").update(fixtureBytes).digest("hex"),
+      "fetched PDF bytes match the public local fixture",
+    );
+    return result;
+  } finally {
+    await page.close();
+  }
+}
+
+test("P8 bridge-only cell-down completes two native passes with exact baseline RGBA", async () => {
+  const value = await runPublic("cell-down", false, true);
+  assert.equal(
+    value.baseline?.independentDocument,
+    true,
+    "BASELINE PREREQUISITE: separate PDF doc",
+  );
+  assert.equal(value.baseline.beforeObservation, true);
+  assert.equal(value.baseline.finiteRGBA, true);
+  assert.equal(value.baseline.hasInk, true);
+  assert.ok(value.baseline.width > 0 && value.baseline.height > 0);
+  assert.equal(value.baseline.bytes, value.baseline.width * value.baseline.height * 4);
+  assert.equal(value.baselineReleased, true);
+  assert.ok(value.sourcePremise?.operatorCount > 0, "SOURCE PREREQUISITE: operators captured");
+  assert.equal(value.sourcePremise.argumentCount, value.sourcePremise.operatorCount);
+  assert.ok(value.sourcePremise.strokeOperators > 0, "SOURCE PREREQUISITE: stroke operators");
+  assert.equal(
+    value.observationStarted,
+    true,
+    "SOURCE/NATIVE PREREQUISITE: replay setup completed",
+  );
+  console.log(
+    "PUBLIC_BRIDGE_BASELINE_PREREQUISITES=" +
+      JSON.stringify({
+        baseline: value.baseline,
+        sha256: value.context.sha256,
+        source: value.sourcePremise,
+      }),
+  );
+  if (value.prerequisiteError) {
+    console.log(
+      "PUBLIC_BRIDGE_INTEGRATION_DIAGNOSTIC=" +
+        JSON.stringify({
+          error: value.prerequisiteError,
+          phase: value.failurePhase,
+          nativeDiagonalCalls: value.nativeDiagonalCalls,
+          diagnostics: value.diagnostics,
+        }),
+    );
+  }
+  assert.equal(
+    value.prerequisiteError,
+    undefined,
+    `BRIDGE INTEGRATION RED after independent native/source prerequisites: ${value.prerequisiteError}`,
+  );
+  assert.equal(value.passes, 2);
+  assert.equal(value.nativeDiagonalCalls, 2, "actual diagonal stroke on both passes");
+  assert.equal(
+    value.fullRGBA,
+    true,
+    "both complete frames exactly equal independent native baseline",
+  );
+  assert.equal(value.finalFrameVerified, true);
+  assert.equal(value.released, true);
+});
+
+function prerequisites(value, kind, accept) {
+  assert.equal(
+    value.prerequisiteError,
+    undefined,
+    `NATIVE/SOURCE PREREQUISITE (not marker RED): ${value.prerequisiteError}`,
+  );
+  assert.equal(
+    value.fullRGBA,
+    true,
+    "NATIVE PREREQUISITE: both observed full frames equal independent native render",
+  );
+  assert.equal(value.passes, 2);
+  assert.equal(value.finalFrameVerified, true);
+  assert.equal(value.released, true);
+  assert.equal(value.sourceSinglePaint, true);
+  assert.ok(
+    value.markerPacket?.support > 0,
+    "NATIVE PREREQUISITE: complete actual marker support exists",
+  );
+  assert.ok(value.markerPacket.changed > 0, "NATIVE PREREQUISITE: marker actually changes pixels");
+  assert.equal(value.markerNative.length, 2, "source identity joins both actual native calls");
+  for (const row of value.markerNative) {
+    assert.deepEqual(row.geometry.segments, value.marker.segments);
+    const pen = row.geometry.pen;
+    assert.equal(pen.sourceLineWidth, 0.525);
+    assert.equal(pen.minimumDeviceStroke, true);
+    for (const key of [
+      "nativeLineWidth",
+      "lineCap",
+      "lineJoin",
+      "miterLimit",
+      "dash",
+      "dashOffset",
+      "nativeTransform",
+    ])
+      assert.deepEqual(row.actual[key], pen[key], `exact native pen ${key}`);
+  }
+  assert.equal(value.tiles.length, kind.startsWith("cell-") ? 1 : 2);
+  for (const tile of value.tiles)
+    assert.equal(tile.text, "", "source cells must actually be empty");
+  if (value.tiles.length === 2) {
+    const [a, b] = [...value.tiles].sort((a, b) => a.x0 - b.x0);
+    assert.equal(a.x1, b.x0, "exact shared edge, no gap/overlap");
+    assert.equal(a.y0, b.y0);
+    assert.equal(a.y1, b.y1);
+  }
+  assert.ok(value.glyphEvidence.length > 0);
+  for (const glyph of value.glyphEvidence) {
+    assert.equal(glyph.matched, true, "glyph source/native identity");
+    assert.ok(glyph.support > 0);
+    assert.ok(glyph.changed > 0, "actual glyph native contribution");
+    assert.equal(glyph.retainedActualChange, true, "actual glyph change retains a final witness");
+    assert.equal(
+      glyph.effectiveVerified,
+      true,
+      "complete glyph contribution assessment/composition",
+    );
+    assert.equal(glyph.clipLoss, 0);
+    assert.equal(glyph.boundaryContact, false);
+    assert.equal(glyph.occludedSameColor, 0);
+  }
+  if (accept) {
+    assert.equal(value.marker.segments.length, 1);
+    assert.equal(
+      value.markerPacket.globalTextOverlap,
+      0,
+      "all source glyph supports, not only visible text",
+    );
+    assert.equal(value.markerAssessment.clipLoss, 0);
+    assert.equal(value.markerAssessment.boundaryContact, false);
+    assert.equal(value.markerPacket.support, value.markerPacket.clipped);
+    assert.deepEqual(
+      value.borderNativeStyles,
+      [value.markerNativeStyle],
+      "actual native grayscale equality",
+    );
+    const s = value.marker.segments[0],
+      tiles = value.tiles;
+    assert.equal(Math.min(s.x0, s.x1), Math.min(...tiles.map((t) => t.x0)));
+    assert.equal(Math.max(s.x0, s.x1), Math.max(...tiles.map((t) => t.x1)));
+    assert.equal(Math.min(s.y0, s.y1), Math.min(...tiles.map((t) => t.y0)));
+    assert.equal(Math.max(s.y0, s.y1), Math.max(...tiles.map((t) => t.y1)));
+  }
+}
+
+for (const kind of [...positive, ...negative]) {
+  const accept = positive.includes(kind);
+  test(`P8 actual marker ${accept ? "accept" : "reject"}: ${kind}`, async () => {
+    const value = await runPublic(kind, accept);
+    console.log(
+      "PUBLIC_MARKER_UNCLIPPED_RASTER_DIAGNOSTIC=" + JSON.stringify(value.rasterDiagnostic),
+    );
+    if (value.prerequisiteError)
+      console.log(
+        "PUBLIC_MARKER_PREREQUISITE_DIAGNOSTIC=" +
+          JSON.stringify({ kind, diagnostics: value.diagnostics }),
+      );
+    prerequisites(value, kind, accept);
+    console.log(`MARKER_NATIVE_PREREQUISITES_VERIFIED=${kind}`);
+    assert.equal(
+      value.hasCapability,
+      true,
+      "CAPABILITY RED: live bridge pixels.inspectMarker is missing (native prerequisites passed)",
+    );
+    assert.equal(value.inspectionError, undefined, "valid live query must return its status");
+    if (!accept) {
+      assert.ok(
+        ["refuse", "unknown"].includes(value.inspection?.status),
+        "POLICY RED: unsupported marker must not verify",
+      );
+      assert.equal(typeof value.inspection.reason, "string");
+      assert.ok(value.inspection.reason.length > 0);
+      return;
+    }
+    assert.equal(
+      value.inspection?.status,
+      "verified",
+      "POLICY RED: supported actual marker must verify",
+    );
+    assert.equal(value.readerError, undefined, "READER INTEGRATION RED");
+    const result = value.reader;
+    assert.ok(result, "reader must run independently after bridge inspection");
+    assert.equal(result.identity, "matched");
+    assert.equal(
+      result.issues.some((i) => i.severity === "blocking"),
+      false,
+      "REGISTRY/PARSER RED: all three hazard consumers must retain supported rows",
+    );
+    assert.deepEqual(
+      result.data.grades.map((r) => [
+        r.grade,
+        r.semester,
+        r.subject,
+        r.credits,
+        r.achievement,
+        r.rank,
+        r.rawScore,
+        r.subjectMean,
+      ]),
+      EXPECTED_GRADES,
+    );
+    assert.deepEqual(
+      result.data.grades.map((r) => r.rawValues),
+      EXPECTED_RAW,
+    );
+    assert.deepEqual(
+      result.data.attendance.map((r) => r.schoolDays),
+      [190, 110],
+    );
+    assert.equal(result.data.activities.length, 7);
+    assert.equal(
+      result.data.grades.some(
+        (r) => r.credits === 0 || r.achievement === "P" || r.subject.includes("합계"),
+      ),
+      false,
+      "blank remains missing; never synthesize zero/P",
+    );
+    for (const row of [
+      ...result.data.grades,
+      ...result.data.attendance,
+      ...result.data.activities,
+    ]) {
+      assert.ok(row.sourceRef?.length > 0);
+      for (const ref of row.sourceRef) {
+        assert.equal(ref.attachmentId, value.context.attachmentId);
+        assert.equal(ref.sha256, value.context.sha256);
+        assert.equal(ref.method, "pdf-text");
+      }
+    }
+    for (const canary of Object.values(CANARIES))
+      assert.equal(JSON.stringify(result).includes(canary), false);
+  });
+}
