@@ -56,6 +56,8 @@ async function run(mode) {
       const W = 64,
         H = 48;
       const proto = CanvasRenderingContext2D.prototype;
+      const canvasProto = HTMLCanvasElement.prototype;
+      const heightDescriptor = Object.getOwnPropertyDescriptor(canvasProto, "height");
       const methods = [
         "fill",
         "stroke",
@@ -84,6 +86,7 @@ async function run(mode) {
         calls = [],
         reads = [];
       let arm,
+        heightArm,
         faultCount = 0;
       const result = { mode };
       const invoke = (method, c, args = []) => Reflect.apply(native[method], c, args);
@@ -181,6 +184,24 @@ async function run(mode) {
         }
       };
       try {
+        // Capture a forwarding height getter in Owner.imageSize. Activate only
+        // for the already-finished target receipt, never during setup/capture.
+        Object.defineProperty(canvasProto, "height", {
+          ...heightDescriptor,
+          get() {
+            const returned = Reflect.apply(heightDescriptor.get, this, []);
+            if (heightArm && this === heightArm.canvas) {
+              heightArm.reads++;
+              if (heightArm.reads === 2) {
+                const action = heightArm.action;
+                heightArm.fired = true;
+                heightArm.action = () => {};
+                action();
+              }
+            }
+            return returned;
+          },
+        });
         // Instrument before the helper/owner captures intrinsics. Actual test
         // paints go through these wrappers; independent oracle/probes do not.
         for (const method of methods.slice(0, 9)) {
@@ -252,6 +273,7 @@ async function run(mode) {
             limits: { readBytes: 4 * 1024 * 1024, peakBytes: 8 * 1024 * 1024, visits: 8_000_000 },
           });
           observations.push(observation);
+          if (label === "fault" && mode === "post-paint-state") invoke("save", context);
           const { paint } = lease.captureFrom({ id: 0, method: "fillText", args }, context);
           observation.append(paint);
           Reflect.apply(proto.fillText, context, args);
@@ -280,7 +302,28 @@ async function run(mode) {
 
         const target = setup("fault");
         let expectedAfterFault = snapshot(target.context);
-        if (mode.startsWith("read-")) {
+        if (mode === "post-paint-state") {
+          const paintedState = state(target.context);
+          invoke("restore", target.context);
+          invoke("setTransform", target.context, [1, 0, 0, 1, 3, 2]);
+          target.context.fillStyle = "#0088cc";
+          target.context.strokeStyle = "#cc8800";
+          target.context.lineWidth = 2;
+          expectedAfterFault = snapshot(target.context);
+          result.postPaintNativePremise = {
+            pixelsUnchanged: equal(expectedAfterFault.rgba, expected),
+            stateChanged: !sameState(expectedAfterFault.state, paintedState),
+          };
+          result.finishError = errorOf(() => {
+            const historical = target.observation.finish();
+            result.historicalReceipt = {
+              fullRGBAEqual: historical.fullRGBAEqual,
+              status: historical.groups[0].status,
+              differentWitnessPixels: historical.groups[0].differentWitnessPixels,
+            };
+          });
+          result.retryError = errorOf(() => target.observation.finish());
+        } else if (mode.startsWith("read-")) {
           arm = {
             context: target.context,
             action() {
@@ -306,9 +349,24 @@ async function run(mode) {
         } else {
           const stale = target.observation.finish();
           result.liveReceipt = stale.fullRGBAEqual;
-          if (mode === "stale-lease") target.lease.dispose();
-          else target.observation.dispose();
-          result.getterError = errorOf(() => stale.fullRGBAEqual);
+          if (mode === "getter-height-lease-dispose") {
+            heightArm = {
+              canvas: target.context.canvas,
+              reads: 0,
+              fired: false,
+              action: () => target.lease.dispose(),
+            };
+            result.getterError = errorOf(() => {
+              result.firstGetterValue = stale.fullRGBAEqual;
+            });
+            result.heightFault = { reads: heightArm.reads, fired: heightArm.fired };
+            heightArm = undefined;
+            result.staleRetryGetterError = errorOf(() => stale.fullRGBAEqual);
+          } else {
+            if (mode === "stale-lease") target.lease.dispose();
+            else target.observation.dispose();
+            result.getterError = errorOf(() => stale.fullRGBAEqual);
+          }
           result.retryError = errorOf(() => target.observation.finish());
         }
         arm = undefined;
@@ -322,6 +380,7 @@ async function run(mode) {
         result.error = String(e?.message ?? e);
       } finally {
         arm = undefined;
+        heightArm = undefined;
         try {
           for (const observation of observations) observation.dispose();
         } finally {
@@ -330,6 +389,7 @@ async function run(mode) {
           } finally {
             for (const [method, descriptor] of descriptors)
               Object.defineProperty(proto, method, descriptor);
+            Object.defineProperty(canvasProto, "height", heightDescriptor);
             for (const canvas of canvases) canvas.width = canvas.height = 0;
             result.released = canvases.every((c) => c.width === 0 && c.height === 0);
           }
@@ -352,6 +412,8 @@ for (const mode of [
   "read-lease-dispose",
   "stale-lease",
   "stale-dispose",
+  "post-paint-state",
+  "getter-height-lease-dispose",
 ]) {
   test(`captured group witness lifecycle: ${mode}`, async () => {
     const r = await run(mode);
@@ -392,7 +454,15 @@ for (const mode of [
       disposedPreserved: true,
       retained: 0,
     });
-    if (mode.startsWith("read-")) {
+    if (mode === "post-paint-state") {
+      assert.deepEqual(r.postPaintNativePremise, { pixelsUnchanged: true, stateChanged: true });
+      assert.equal(r.finishError, null);
+      assert.deepEqual(r.historicalReceipt, {
+        fullRGBAEqual: true,
+        status: "witnessed",
+        differentWitnessPixels: 1,
+      });
+    } else if (mode.startsWith("read-")) {
       assert.equal(
         r.faultCount,
         1,
@@ -403,6 +473,16 @@ for (const mode of [
     } else {
       assert.equal(r.liveReceipt, true);
       assert.equal(r.getterError, ERROR);
+      if (mode === "getter-height-lease-dispose") {
+        assert.equal(
+          r.heightFault.fired,
+          true,
+          "last native actual size read must expire the lease",
+        );
+        assert.ok(r.heightFault.reads >= 2);
+        assert.equal(r.firstGetterValue, undefined, "the FIRST stale getter must not return true");
+        assert.equal(r.staleRetryGetterError, ERROR);
+      }
     }
     assert.equal(r.retryError, ERROR);
     assert.equal(r.afterOperationPreserved, true);
