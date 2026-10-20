@@ -1,6 +1,6 @@
 # P8 고정 native 구성 그룹 관측
 
-상태: 설계 검토 뒤 공개 native 선 테스트 작성 중. 제품 미구현, marker 허용·실제25건 대조 완료가 아니다.
+상태: 7f1ab39 공개 native17개 genuine capability RED 뒤 7c3ba6b 미완료 구현. 총괄 신규17+인접73=90/90 PASS, 서버3,211/3,211 PASS이나 독립 초기 검토에서 receipt 접근 중 재진입·폐기 P2 한 건을 확인해 보완 중이다. marker 허용·실제25건 대조 완료가 아니다.
 
 ## 목적
 
@@ -35,3 +35,9 @@ W×H 전체 page, A ROI 픽셀, R span, N member에 대해 첫 읽기·할당 �
 검정 B 위 검정 group이나 서로 다른 member 색도 replay와 실제가 같을 수 있다. 이는 관측기의 정상 성공일 수 있으며 marker 존재·동일 색 정책은 별도다. 중간 erase를 되돌려 최종 ROI가 같아지는 것도 이 helper만으로 배제되지 않는다. bridge는 최초 구성원부터 고정 완료 시점 t*까지 모든 사건을 검사하고, 비구성원 간섭과 이후 접촉을 별도로 sticky 거부해야 한다.
 
 후속 marker 연결은 source에 고정된 각 셀 경계 coverage·단일 대각선·native footprint/clip·색·실제 도형 존재·공란 registry·전체 glyph 비중첩/기여·독립 baseline 및 최종 페이지 RGBA를 함께 검증해야 한다. 실제 시작 B/reference 일치만으로 빠진 경계나 배경과 같은 색의 보이지 않는 도형을 허용하지 않는다. 이 설계는 실제 자료·저장·배포 또는 외부 AI 전송 범위를 넓히지 않는다.
+
+## 현재 검증과 미해결 접근 수명
+
+총괄 샌드박스 밖 macOS Chromium에서 정상 member별 clip/state·검정 B 무변화·다른 색의 독립 native 전제를 확인한 뒤 API 부재17RED를 재현했다. 구현 뒤 신규17개와 기존 backdrop/state/region73개 모두90PASS, 전체 서버3,211PASS다. Git 제외 근거는 `work/p8-review/captured-group-chief-red-20261020.log`, `captured-group-adjacent-chief-20261020.log`, `captured-group-node-chief-20261020.log`다.
+
+독립 초기 검토의 P2는 완료 receipt getter의 access guard가 실행되는 동안 busy 잠금과 외부 호출 뒤 수명 재검사가 없다는 점이다. 원본 native 결과를 그대로 전달하는 one-shot getContextAttributes 계측에서 동일 getter 재진입 또는 observation.dispose() 후 정상 attributes 반환을 각각 재현하는 선 회귀를 추가한다. 정상90PASS만으로 접근 수명 보완을 완료했다고 기록하지 않는다. 실제25건 원문 대조·공식 Opus·최종 HEAD CI·병합 조건은 유지하며 배포하지 않는다.

@@ -55,9 +55,14 @@ async function observe(mode) {
     const result = await page.evaluate(async (mode) => {
       const proto = CanvasRenderingContext2D.prototype;
       const native = Object.fromEntries(
-        ["save", "restore", "clip", "stroke", "getImageData"].map((k) => [k, proto[k]]),
+        ["save", "restore", "clip", "stroke", "getImageData", "getContextAttributes"].map((k) => [
+          k,
+          proto[k],
+        ]),
       );
       const readDescriptor = Object.getOwnPropertyDescriptor(proto, "getImageData");
+      const attributesDescriptor = Object.getOwnPropertyDescriptor(proto, "getContextAttributes");
+      let armedAccess;
       const NativePath = Path2D,
         W = 32,
         H = 24,
@@ -161,6 +166,18 @@ async function observe(mode) {
             return Reflect.apply(native.getImageData, this, args);
           },
         });
+        if (mode === "receipt-reentry" || mode === "receipt-access-dispose") {
+          Object.defineProperty(proto, "getContextAttributes", {
+            ...attributesDescriptor,
+            value(...args) {
+              const result = Reflect.apply(native.getContextAttributes, this, args);
+              const once = armedAccess;
+              armedAccess = undefined;
+              once?.(this, args, result);
+              return result;
+            },
+          });
+        }
         const owner = P.createPageSupportOwner(document);
         const run = (fault) => {
           const value = { fault },
@@ -260,6 +277,38 @@ async function observe(mode) {
             if (fault === "stale") lease.dispose();
             value.phase = "finish";
             receipt = observation.finish();
+            if (fault === "receipt-reentry" || fault === "receipt-access-dispose") {
+              // Arm only after real finish. The hook forwards the actual native
+              // attribute result, never invents a token or forces an exception.
+              value.phase = "receipt-access";
+              value.baselineBeforeAccess = equal(frame(actual), expected);
+              value.hookCalls = 0;
+              armedAccess = (receiver, args, nativeResult) => {
+                value.hookCalls++;
+                value.hookActualReceiver = receiver === actual;
+                value.hookArgumentCount = args.length;
+                value.hookColorSpace = nativeResult.colorSpace;
+                if (fault === "receipt-reentry") {
+                  try {
+                    value.innerReturned = receipt.rgbaEqual;
+                  } catch {
+                    value.innerRejected = true;
+                  }
+                } else {
+                  observation.dispose();
+                  value.disposedInsideAccess = true;
+                }
+                value.hookCompleted = true;
+              };
+              // Isolate the FIRST getter. A later summary getter throwing must
+              // not hide an incorrectly returned true from this access.
+              try {
+                value.firstAccessReturned = receipt.rgbaEqual;
+              } catch (error) {
+                value.firstAccessRejected = true;
+                throw error;
+              }
+            }
             value.receipt = {
               rgbaEqual: receipt.rgbaEqual,
               observedPixels: receipt.observedPixels,
@@ -282,6 +331,23 @@ async function observe(mode) {
           } finally {
             value.nativeReads = reads;
             value.nativeReadBytes = readBytes;
+            if (fault === "receipt-reentry" || fault === "receipt-access-dispose") {
+              armedAccess = undefined;
+              // Crucially measured BEFORE ordinary harness disposal can revoke it.
+              value.revokedBeforeCleanup = [
+                "rgbaEqual",
+                "observedPixels",
+                "memberCount",
+                "outsideRegion",
+              ].every((key) => {
+                try {
+                  void receipt[key];
+                  return false;
+                } catch {
+                  return true;
+                }
+              });
+            }
             observation?.dispose();
             if (observation) value.disposedStats = observation.stats();
             if (receipt) {
@@ -307,7 +373,9 @@ async function observe(mode) {
         }
         out.result = run(positive ? "normal" : mode);
       } finally {
+        armedAccess = undefined;
         Object.defineProperty(proto, "getImageData", readDescriptor);
+        Object.defineProperty(proto, "getContextAttributes", attributesDescriptor);
         for (const l of leases) l.dispose();
         for (const c of allCanvases) c.width = c.height = 0;
         out.released = allCanvases.every((c) => c.width === 0 && c.height === 0);
@@ -388,6 +456,8 @@ const faults = {
   "low-visits": "begin",
   "unsupported-method": "begin",
   "unsupported-composite": "begin",
+  "receipt-reentry": "receipt-access",
+  "receipt-access-dispose": "receipt-access",
 };
 for (const [mode, phase] of Object.entries(faults)) {
   test(`captured native group refuses ${mode} after successful control`, async () => {
@@ -395,10 +465,36 @@ for (const [mode, phase] of Object.entries(faults)) {
     premise(v);
     success(v, v.control);
     const r = v.result;
+    if (mode === "receipt-reentry" || mode === "receipt-access-dispose")
+      console.log("PUBLIC_GROUP_RECEIPT_ACCESS=" + JSON.stringify({ mode, result: r }));
     assert.equal(r.phase, phase);
     assert.ok(r.error, "injected fault must refuse at the intended stage");
     assert.equal(r.receipt, undefined);
     assert.equal(r.unexpectedSuccess, undefined);
+    if (mode === "receipt-reentry" || mode === "receipt-access-dispose") {
+      assert.equal(r.baselineBeforeAccess, true);
+      assert.equal(r.originalCalls, 2);
+      assert.equal(r.hookCalls, 1);
+      assert.equal(r.hookActualReceiver, true);
+      assert.equal(r.hookArgumentCount, 0);
+      assert.equal(r.hookColorSpace, "srgb");
+      assert.equal(r.hookCompleted, true, "forwarded native hook must complete normally");
+      assert.equal(r.firstAccessRejected, true, "the first single getter call must throw");
+      assert.equal(
+        r.firstAccessReturned,
+        undefined,
+        "a true return followed by later rejection is still a leak",
+      );
+      assert.equal(
+        r.revokedBeforeCleanup,
+        true,
+        "failed outer access must permanently revoke before harness disposal",
+      );
+      if (mode === "receipt-reentry") {
+        assert.equal(r.innerRejected, true);
+        assert.equal(r.innerReturned, undefined);
+      } else assert.equal(r.disposedInsideAccess, true);
+    }
     if (mode.endsWith("-state")) assert.equal(r.changedState, true);
     if (mode === "unsupported-method") assert.equal(r.firstMethod, "fillRect");
     if (mode === "unsupported-composite") assert.equal(r.firstState.composite, "multiply");
