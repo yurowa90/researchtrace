@@ -27,6 +27,7 @@ const positive = [
   "union-corners",
   "union-up",
   "union-corners-reverse",
+  "cell-neighbor-up",
 ];
 const negative = [
   "union-contained",
@@ -37,6 +38,7 @@ const negative = [
   "marker-erase-redraw",
   "border-erase-redraw",
   "mixed-path",
+  "cell-neighbor-intrusion",
 ];
 function replaceOnce(source, anchor, replacement) {
   assert.equal(source.split(anchor).length, 2, `OBSERVATION ANCHOR CHANGED: ${anchor}`);
@@ -375,9 +377,61 @@ ${anchor}`,
     }
   },
 };
+function acceptedReader(value) {
+  assert.equal(value.readerError, undefined, "READER INTEGRATION RED");
+  const result = value.reader;
+  assert.ok(result, "reader must run independently after bridge inspection");
+  assert.equal(result.identity, "matched");
+  assert.equal(
+    result.issues.some((i) => i.severity === "blocking"),
+    false,
+    "REGISTRY/PARSER RED: all three hazard consumers must retain supported rows",
+  );
+  assert.deepEqual(
+    result.data.grades.map((r) => [
+      r.grade,
+      r.semester,
+      r.subject,
+      r.credits,
+      r.achievement,
+      r.rank,
+      r.rawScore,
+      r.subjectMean,
+    ]),
+    EXPECTED_GRADES,
+  );
+  assert.deepEqual(
+    result.data.grades.map((r) => r.rawValues),
+    EXPECTED_RAW,
+  );
+  assert.deepEqual(
+    result.data.attendance.map((r) => r.schoolDays),
+    [190, 110],
+  );
+  assert.equal(result.data.activities.length, 7);
+  assert.equal(
+    result.data.grades.some(
+      (r) => r.credits === 0 || r.achievement === "P" || r.subject.includes("합계"),
+    ),
+    false,
+    "blank remains missing; never synthesize zero/P",
+  );
+  for (const row of [...result.data.grades, ...result.data.attendance, ...result.data.activities]) {
+    assert.ok(row.sourceRef?.length > 0);
+    for (const ref of row.sourceRef) {
+      assert.equal(ref.attachmentId, value.context.attachmentId);
+      assert.equal(ref.sha256, value.context.sha256);
+      assert.equal(ref.method, "pdf-text");
+    }
+  }
+  for (const canary of Object.values(CANARIES))
+    assert.equal(JSON.stringify(result).includes(canary), false);
+}
+
 let server, browser, origin, cache;
 before(async () => {
   // Missing generated PDF is a fixture prerequisite failure, NOT product RED.
+
   for (const kind of [...positive, ...negative]) {
     await access(
       resolve(root, "tests/fixtures/record-extract/pdf", markerObservationFilename(kind)),
@@ -956,6 +1010,41 @@ async function runPublic(kind, accept, bridgeOnly = false) {
               : null,
             hasCapability: typeof pixels.inspectMarker === "function",
           });
+          if (kind.startsWith("cell-neighbor-")) {
+            const neighbor = diagonals[1];
+            const neighborPacket = packets.find((p) => p.source.paintId === neighbor?.paintId);
+            const firstSupport = new Set(packet?.support ?? []);
+            report.neighbor = {
+              diagonalCount: diagonals.length,
+              geometry: neighbor,
+              sourceSinglePaint:
+                !!neighbor &&
+                source.fnArray[neighbor.operatorOrder] === pdfjs.OPS.constructPath &&
+                source.argsArray[neighbor.operatorOrder][0] === pdfjs.OPS.stroke,
+              native: native.filter(
+                (n) =>
+                  !!neighbor &&
+                  n.source.operatorOrder === neighbor.operatorOrder &&
+                  n.source.callOrdinal === neighbor.callOrdinal &&
+                  n.source.kind === "geometry-stroke",
+              ),
+              cells: cells
+                .filter((c) => c.x0 >= 0.24 && c.x1 <= 0.64 && c.y0 === 0.485 && c.y1 === 0.53)
+                .map((c) => ({
+                  x0: c.x0,
+                  x1: c.x1,
+                  y0: c.y0,
+                  y1: c.y1,
+                  text: c.items.map((i) => i.text).join(""),
+                })),
+              nativeSupportContact:
+                neighborPacket?.support.filter((p) => firstSupport.has(p)).length ?? null,
+              globalTextOverlap:
+                neighborPacket?.support.filter((p) => textSupport.has(p)).length ?? null,
+              changed: neighborPacket?.changed.length ?? null,
+              hazards: structure.hazards.filter((h) => h.reason === "diagonal_stroke"),
+            };
+          }
           // No fallback, mock receipt, capsule or caller boolean can satisfy capability.
           if (report.hasCapability) {
             try {
@@ -990,7 +1079,12 @@ async function runPublic(kind, accept, bridgeOnly = false) {
         }
         // A verified bridge inspection is NOT reader authority. Exercise the real
         // reader/registry/parser, without replacing or clearing any hazard.
-        if (accept && report.inspection?.status === "verified" && !report.prerequisiteError) {
+        if (
+          !report.prerequisiteError &&
+          ((accept && report.inspection?.status === "verified") ||
+            (kind === "cell-neighbor-intrusion" &&
+              ["refuse", "unknown"].includes(report.inspection?.status)))
+        ) {
           const { createObservedRecordReader } =
             await import("/lib/trace/record-extract/observed-read.ts");
           const reader = createObservedRecordReader(document, pdfjs),
@@ -1152,6 +1246,51 @@ function prerequisites(value, kind, accept) {
     assert.equal(glyph.boundaryContact, false);
     assert.equal(glyph.occludedSameColor, 0);
   }
+  if (kind.startsWith("cell-neighbor-")) {
+    const n = value.neighbor;
+    assert.equal(n.diagonalCount, 2);
+    assert.equal(n.sourceSinglePaint, true);
+    assert.ok(n.geometry.paintId > value.marker.paintId);
+    assert.equal(n.native.length, 2);
+    for (const row of n.native) {
+      assert.deepEqual(row.geometry.segments, n.geometry.segments);
+      assert.equal(row.actual.strokeStyle, value.markerNativeStyle);
+      for (const key of [
+        "nativeLineWidth",
+        "lineCap",
+        "lineJoin",
+        "miterLimit",
+        "dash",
+        "dashOffset",
+        "nativeTransform",
+      ])
+        assert.deepEqual(row.actual[key], row.geometry.pen[key]);
+    }
+    assert.equal(n.cells.length, 2, "two independently reconstructed closed source cells");
+    const [a, b] = [...n.cells].sort((x, y) => x.x0 - y.x0);
+    assert.equal(a.x1, b.x0);
+    for (const cell of n.cells) assert.equal(cell.text, "");
+    assert.ok(
+      n.nativeSupportContact > 0,
+      "real native support contact, not numeric fixture authority",
+    );
+    assert.ok(n.changed > 0);
+    assert.equal(n.globalTextOverlap, 0);
+    assert.equal(n.geometry.segments.length, 1);
+    const t = n.geometry.segments[0],
+      first = value.marker.segments[0];
+    assert.deepEqual([first.x0, first.y0, first.x1, first.y1], [a.x0, a.y0, a.x1, a.y1]);
+    if (accept) {
+      assert.deepEqual([t.x0, t.y0, t.x1, t.y1], [b.x0, b.y1, b.x1, b.y0]);
+    } else {
+      assert.ok(
+        t.x0 > a.x0 && t.x0 < a.x1 && t.y0 > a.y0 && t.y0 < a.y1,
+        "intrusion starts inside first actual cell, not a registered opposite corner",
+      );
+      assert.equal(n.hazards.length, 2);
+      for (const hazard of n.hazards) assert.deepEqual(hazard.bbox, [0, 0, 1, 1]);
+    }
+  }
   if (accept) {
     assert.equal(value.marker.segments.length, 1);
     assert.equal(
@@ -1203,6 +1342,39 @@ for (const kind of [...positive, ...negative]) {
       );
       assert.equal(typeof value.inspection.reason, "string");
       assert.ok(value.inspection.reason.length > 0);
+      if (kind === "cell-neighbor-intrusion") {
+        assert.equal(value.readerError, undefined, "reader must return its independent rejection");
+        assert.ok(value.reader, "reader must independently return its unsupported-content result");
+        // A separate supported-neighbor reader control must retain every field.
+        // Neither fixture expectations nor the first inspection become registry authority.
+        const control = await runPublic("cell-neighbor-up", true);
+        prerequisites(control, "cell-neighbor-up", true);
+        assert.equal(control.hasCapability, true);
+        assert.equal(control.inspectionError, undefined);
+        assert.equal(control.inspection?.status, "verified");
+        acceptedReader(control);
+        const rejected = value.reader;
+        assert.equal(rejected.identity, "matched", "identity failure is not the target rejection");
+        assert.ok(
+          rejected.issues.some(
+            (i) =>
+              i.code === "UNSUPPORTED_CONTENT" &&
+              i.severity === "blocking" &&
+              i.path === "document" &&
+              Array.isArray(i.sources) &&
+              i.sources.length === 0,
+          ),
+          "REGISTRY/PARSER RED: expected document-scoped unsupported-content rejection",
+        );
+        assert.deepEqual(rejected.data.grades, []);
+        assert.deepEqual(rejected.data.attendance, []);
+        assert.deepEqual(rejected.data.activities, []);
+        // Parser fail(UNSUPPORTED_CONTENT) deliberately exposes no hazard identity,
+        // page or operator in sources. This proves its public rejection contract,
+        // NOT which of the three hazard consumers or which paint caused it.
+        // A future isolated registry test must retain the intrusion's exact source
+        // hazard while exempting only the supported marker, without blanket removal.
+      }
       return;
     }
     assert.equal(
@@ -1210,57 +1382,6 @@ for (const kind of [...positive, ...negative]) {
       "verified",
       "POLICY RED: supported actual marker must verify",
     );
-    assert.equal(value.readerError, undefined, "READER INTEGRATION RED");
-    const result = value.reader;
-    assert.ok(result, "reader must run independently after bridge inspection");
-    assert.equal(result.identity, "matched");
-    assert.equal(
-      result.issues.some((i) => i.severity === "blocking"),
-      false,
-      "REGISTRY/PARSER RED: all three hazard consumers must retain supported rows",
-    );
-    assert.deepEqual(
-      result.data.grades.map((r) => [
-        r.grade,
-        r.semester,
-        r.subject,
-        r.credits,
-        r.achievement,
-        r.rank,
-        r.rawScore,
-        r.subjectMean,
-      ]),
-      EXPECTED_GRADES,
-    );
-    assert.deepEqual(
-      result.data.grades.map((r) => r.rawValues),
-      EXPECTED_RAW,
-    );
-    assert.deepEqual(
-      result.data.attendance.map((r) => r.schoolDays),
-      [190, 110],
-    );
-    assert.equal(result.data.activities.length, 7);
-    assert.equal(
-      result.data.grades.some(
-        (r) => r.credits === 0 || r.achievement === "P" || r.subject.includes("합계"),
-      ),
-      false,
-      "blank remains missing; never synthesize zero/P",
-    );
-    for (const row of [
-      ...result.data.grades,
-      ...result.data.attendance,
-      ...result.data.activities,
-    ]) {
-      assert.ok(row.sourceRef?.length > 0);
-      for (const ref of row.sourceRef) {
-        assert.equal(ref.attachmentId, value.context.attachmentId);
-        assert.equal(ref.sha256, value.context.sha256);
-        assert.equal(ref.method, "pdf-text");
-      }
-    }
-    for (const canary of Object.values(CANARIES))
-      assert.equal(JSON.stringify(result).includes(canary), false);
+    acceptedReader(value);
   });
 }

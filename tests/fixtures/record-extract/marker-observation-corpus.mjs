@@ -28,6 +28,8 @@ export const MARKER_PDF_CASES = Object.freeze([
   "border-erase",
   "border-erase-redraw",
   "mixed-path",
+  "cell-neighbor-up",
+  "cell-neighbor-intrusion",
 ]);
 
 // Future harness injections: never claim these are encoded by a PDF variant.
@@ -66,7 +68,7 @@ export const MARKER_HARNESS_CASES = Object.freeze([
   "parser-hazard-site-3",
 ]);
 
-const positives = new Set(MARKER_PDF_CASES.slice(0, 7));
+const positives = new Set([...MARKER_PDF_CASES.slice(0, 7), "cell-neighbor-up"]);
 export function markerObservationFilename(kind) {
   if (!MARKER_PDF_CASES.includes(kind)) throw Error("UNKNOWN_PUBLIC_MARKER_CASE");
   return `synthetic-marker-observation-${kind}.pdf`;
@@ -132,7 +134,7 @@ export function markerObservationFixture(kind = "cell-down") {
   }
   let p = [l, t],
     q = [right, b];
-  if (kind.includes("up"))
+  if (kind.includes("up") && kind !== "cell-neighbor-up")
     [p, q] = [
       [l, b],
       [right, t],
@@ -172,6 +174,16 @@ export function markerObservationFixture(kind = "cell-down") {
     color: kind === "grayscale-mismatch" ? 0.3 : 0.07,
     p,
     q,
+    ...(kind.startsWith("cell-neighbor-")
+      ? {
+          additionalMarkers: [
+            {
+              p: kind === "cell-neighbor-up" ? [divider, b] : [0.38, 0.5075],
+              q: [r, t],
+            },
+          ],
+        }
+      : {}),
     borders,
     tiles,
     extraText,

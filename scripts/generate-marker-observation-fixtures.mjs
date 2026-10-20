@@ -95,6 +95,13 @@ for v in p['variants']:
      path.moveTo(.30*750,(1-.49)*1050); path.lineTo(.30*750,(1-.52)*1050)
     c.drawPath(path,stroke=1,fill=0); c.restoreState()
    marker()
+   for neighbor in spec.get('additionalMarkers', []):
+    c.saveState()
+    c.setStrokeColorRGB(*([spec['color']]*3)); c.setLineWidth(spec['width']); c.setLineCap(spec['cap'])
+    path=c.beginPath()
+    path.moveTo(neighbor['p'][0]*750,(1-neighbor['p'][1])*1050)
+    path.lineTo(neighbor['q'][0]*750,(1-neighbor['q'][1])*1050)
+    c.drawPath(path,stroke=1,fill=0); c.restoreState()
    c.setFillColorRGB(.07,.07,.07)
    for item in spec['extraText']:
     if item['phase']=='after': text(item)
