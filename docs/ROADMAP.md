@@ -1,3 +1,9 @@
+## P8 native witness 비용 보완 (2026-10-20 · 1643dd7)
+
+- 공개744×1053·그룹19개에서 paint500/634회 모두 기존8M 방문·128MiB peak·512MiB read 한도 안에서 통과했다. 방문 수는 각각6,970,266 / 7,453,872다. 실제 원문 규모의 성공으로 확대하지 않는다.
+- 반복 replay guard와 append의 과거 전체 native 재검사를 줄였다. 현재 capture의 상태 검사, 최종 전체 deep 검사, 연속 native 경계와 마지막 clip/paint/restore 검사는 유지한다. 상한·전체 control 비교·실제 읽기 면적을 완화하지 않았다.
+- 총괄 샌드박스 밖 로컬 Chromium 신규49/49·서버3,227/3,227·타입·대상 lint/format PASS. Astra 비용 범위 최종 후속2/2 새 차단 없음이며 공식 Opus 검토가 아니다. 실제25건 원문 대조·source/font 그룹 결합 및 reader 연결·공식 Opus·최종 HEAD CI는 미완료다. 병합·배포하지 않는다.
+
 ## P8 동일 글자 그룹의 native witness 관측 (2026-10-20 · c6436d8)
 
 - 같은 source glyph의 모든 paint를 함께 제외한 전체 크기 재생과, 관측 전에 고정한 witness를 비교하는 독립 helper를 추가했다. 전체 control RGBA가 먼저 일치해야 하며 witness 차이0은 unknown이다. helper는 source/font/reader 권한을 발급하지 않고 아직 bridge에 연결하지 않았다.
