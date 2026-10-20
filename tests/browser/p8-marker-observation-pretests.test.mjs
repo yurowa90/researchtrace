@@ -85,6 +85,19 @@ const observer = {
   enforce: "pre",
   transform(source, id) {
     const file = id.split("?")[0];
+    if (file === resolve(root, "lib/trace/record-extract/observed-read.ts")) {
+      return {
+        code: replaceOnce(
+          source,
+          "      assertObservedPageSet(finalPages);",
+          `      assertObservedPageSet(finalPages);
+      for (const page of finalPages)
+        globalThis.__MARKER_REGISTERED_PAGE__?.(page, registry.get(page)!.ink);`,
+        ),
+        map: null,
+      };
+    }
+
     if (file === resolve(root, "lib/trace/record-extract/page-support.ts")) {
       source = observeGroupEntries(source);
       source = replaceOnce(
@@ -520,7 +533,7 @@ after(async () => {
   if (cache) await rm(cache, { recursive: true, force: true });
 });
 
-async function runPublic(kind, accept, bridgeOnly = false) {
+async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false) {
   const page = await browser.newPage();
   const external = [],
     errors = [];
@@ -545,7 +558,7 @@ async function runPublic(kind, accept, bridgeOnly = false) {
   try {
     await page.goto(origin);
     const result = await page.evaluate(
-      async ({ name, kind, accept, context, bridgeOnly }) => {
+      async ({ name, kind, accept, context, bridgeOnly, registryOnly }) => {
         const { createTwoPassPixelBridge } =
           await import("/lib/trace/record-extract/two-pass-pixel-bridge.ts");
         const { createPinnedPageReplay } =
@@ -1178,7 +1191,8 @@ async function runPublic(kind, accept, bridgeOnly = false) {
         // reader/registry/parser, without replacing or clearing any hazard.
         if (
           !report.prerequisiteError &&
-          ((accept && report.inspection?.status === "verified") ||
+          (registryOnly ||
+            (accept && report.inspection?.status === "verified") ||
             (kind === "cell-neighbor-intrusion" &&
               ["refuse", "unknown"].includes(report.inspection?.status)))
         ) {
@@ -1186,6 +1200,50 @@ async function runPublic(kind, accept, bridgeOnly = false) {
             await import("/lib/trace/record-extract/observed-read.ts");
           const reader = createObservedRecordReader(document, pdfjs),
             readerLoading = load();
+          const disposalProbes = [];
+          if (registryOnly) {
+            report.registryProbe = { pages: 0, hazards: [] };
+            globalThis.__MARKER_REGISTERED_PAGE__ = (page, ink) => {
+              report.registryProbe.pages++;
+              for (const hazard of page.structure.hazards) {
+                if (hazard.reason !== "diagonal_stroke") continue;
+                const row = {
+                  page: page.page,
+                  order: hazard.order,
+                  reason: hazard.reason,
+                  bbox: [...hazard.bbox],
+                  pageFrozen: Object.isFrozen(page),
+                  hazardFrozen: Object.isFrozen(hazard),
+                  capability: typeof ink.hasUnsupportedSourceHazard === "function",
+                };
+                report.registryProbe.hazards.push(row);
+                if (!row.capability) continue;
+                // Real registered ink and final owned hazard; never inject a receipt,
+                // mutate the page/registry, or replace the predicate's return value.
+                try {
+                  row.originalUnsupported = ink.hasUnsupportedSourceHazard(hazard);
+                  row.copyUnsupported = ink.hasUnsupportedSourceHazard({
+                    ...hazard,
+                    bbox: [...hazard.bbox],
+                  });
+                  row.otherReasonUnsupported = ink.hasUnsupportedSourceHazard({
+                    ...hazard,
+                    bbox: [...hazard.bbox],
+                    reason: "unknown-public-test-hazard",
+                  });
+                } catch (error) {
+                  row.error = String(error?.message ?? error);
+                }
+                disposalProbes.push(() => {
+                  try {
+                    row.afterDisposeReturned = ink.hasUnsupportedSourceHazard(hazard);
+                  } catch {
+                    row.afterDisposeRejected = true;
+                  }
+                });
+              }
+            };
+          }
           try {
             report.reader = await reader.read(
               await readerLoading.promise,
@@ -1196,6 +1254,8 @@ async function runPublic(kind, accept, bridgeOnly = false) {
             report.readerError = error.message;
           } finally {
             await reader.destroy();
+            for (const probe of disposalProbes) probe();
+            delete globalThis.__MARKER_REGISTERED_PAGE__;
             await readerLoading.destroy();
           }
         }
@@ -1206,6 +1266,7 @@ async function runPublic(kind, accept, bridgeOnly = false) {
         kind,
         accept,
         bridgeOnly,
+        registryOnly,
         context: { ...markerObservationFixture(kind).context },
       },
     );
@@ -1537,4 +1598,51 @@ test("P8 bridge final reference runs after final native paint and before release
   }
   // Snapshot comparison only. This test does not mint marker/reader authority
   // or establish same-color event completeness from final pixel equality.
+});
+
+test("P8 reader binds only original registered marker hazards and revokes on disposal", async () => {
+  const value = await runPublic("cell-down", false, false, true);
+  prerequisites(value, "cell-down", true);
+  assert.equal(value.baseline.independentDocument, true);
+  assert.equal(value.baseline.beforeObservation, true);
+  assert.equal(value.baseline.finiteRGBA, true);
+  assert.equal(value.baselineReleased, true);
+  console.log(
+    "PUBLIC_MARKER_REGISTRY_PROBE=" +
+      JSON.stringify({
+        probe: value.registryProbe,
+        readerError: value.readerError,
+      }),
+  );
+  assert.ok(
+    value.registryProbe?.pages > 0,
+    "REGISTRATION PREREQUISITE: real reader must reach finalPages registry before parser",
+  );
+  const rows = value.registryProbe.hazards;
+  assert.equal(rows.length, 1, "public cell-down has one original registered diagonal hazard");
+  const row = rows[0];
+  assert.equal(row.page, 2);
+  assert.equal(row.order, value.marker.operatorOrder);
+  assert.equal(row.reason, "diagonal_stroke");
+  assert.deepEqual(row.bbox, [0, 0, 1, 1]);
+  assert.equal(row.pageFrozen, true);
+  assert.equal(row.hazardFrozen, true);
+  assert.equal(
+    row.capability,
+    true,
+    "CAPABILITY RED after real source/native registration: hasUnsupportedSourceHazard missing",
+  );
+  assert.equal(row.error, undefined);
+  assert.equal(
+    row.originalUnsupported,
+    false,
+    "only the original supported source hazard is exempt",
+  );
+  assert.equal(row.copyUnsupported, true, "equal fields/order do not convey hazard identity");
+  assert.equal(row.otherReasonUnsupported, true, "same order never exempts another hazard reason");
+  assert.equal(row.afterDisposeRejected, true);
+  assert.equal(row.afterDisposeReturned, undefined);
+  // Subsequent integration gate: no synthetic mutation or registry substitution.
+  // This does not establish that all three parser hazard branches were exercised.
+  acceptedReader(value);
 });
