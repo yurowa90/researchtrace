@@ -44,12 +44,49 @@ function replaceOnce(source, anchor, replacement) {
   assert.equal(source.split(anchor).length, 2, `OBSERVATION ANCHOR CHANGED: ${anchor}`);
   return source.replace(anchor, replacement);
 }
+// Test-only sideband: original owned objects stay inside page-support. No receipt
+// replacement, result override, extra native paint or authority injection.
+function observeGroupEntries(source) {
+  const scope = "export function beginCapturedGroupObservation(input:";
+  assert.equal(source.split(scope).length, 2, "OBSERVATION ANCHOR CHANGED: group scope");
+  const at = source.indexOf(scope);
+  let body = source.slice(at);
+  for (const [anchor, replacement] of [
+    [
+      "  return Object.freeze({\n    append(paint: PageCapturedPaint)",
+      '  globalThis.__MARKER_GROUP_EVENT__?.("group-begin",context,firstPaint,{finalReference});\n  return Object.freeze({\n    append(paint: PageCapturedPaint)',
+    ],
+    [
+      "    finish(): CapturedGroupReceipt {\n      try {",
+      '    finish(): CapturedGroupReceipt {\n      globalThis.__MARKER_GROUP_EVENT__?.("group-finish-enter",context,firstPaint);\n      try {',
+    ],
+    [
+      "        capturedGroupReceipts.set(receipt, { check: access });\n        return receipt;",
+      '        capturedGroupReceipts.set(receipt, { check: access });\n        globalThis.__MARKER_GROUP_EVENT__?.("group-finish-success",context,firstPaint);\n        return receipt;',
+    ],
+    [
+      "    verifyFinal(): void {\n      try {",
+      '    verifyFinal(): void {\n      globalThis.__MARKER_GROUP_EVENT__?.("group-verify-enter",context,firstPaint);\n      try {',
+    ],
+    [
+      "        finalVerified = true;",
+      '        finalVerified = true;\n        globalThis.__MARKER_GROUP_EVENT__?.("group-verify-success",context,firstPaint);',
+    ],
+    [
+      '    dispose() {\n      if (phase === "disposed") return;',
+      '    dispose() {\n      globalThis.__MARKER_GROUP_EVENT__?.("group-dispose",context,firstPaint);\n      if (phase === "disposed") return;',
+    ],
+  ])
+    body = replaceOnce(body, anchor, replacement);
+  return source.slice(0, at) + body;
+}
 const observer = {
   name: "public-marker-native-evidence",
   enforce: "pre",
   transform(source, id) {
     const file = id.split("?")[0];
     if (file === resolve(root, "lib/trace/record-extract/page-support.ts")) {
+      source = observeGroupEntries(source);
       source = replaceOnce(
         source,
         `      syncFrom(actual);
@@ -227,6 +264,13 @@ const observer = {
                   globalThis.__MARKER_DIAGNOSTIC__?.("glyph:afterNative-catch",error);`,
         );
       }
+      if (diagnosticModule === "glyph-ink-observer.ts") {
+        source = replaceOnce(
+          source,
+          "                  canvas[dimension] = 0;",
+          '                  globalThis.__MARKER_GROUP_EVENT__?.("canvas-release",context,undefined,{dimension});\n                  canvas[dimension] = 0;',
+        );
+      }
       if (diagnosticModule !== "two-pass-pixel-bridge.ts") return { code: source, map: null };
     }
     if (file === resolve(root, "lib/trace/record-extract/native-geometry-owner.ts")) {
@@ -287,6 +331,22 @@ ${anchor}
       };
     }
     if (file === resolve(root, "lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
+      source = replaceOnce(
+        source,
+        "                afterNative(event) {\n                  if (pass === 1) probeAfter(event, paintAt);",
+        '                afterNative(event) {\n                  globalThis.__MARKER_GROUP_EVENT__?.("native-end",event.context);\n                  if (pass === 1) probeAfter(event, paintAt);',
+      );
+      source = replaceOnce(
+        source,
+        "                afterGeometry(event) {",
+        '                afterGeometry(event) {\n                  globalThis.__MARKER_GROUP_EVENT__?.("native-end",event.context);',
+      );
+      source = replaceOnce(
+        source,
+        "        for (const lease of leases) {\n          try {\n            lease.dispose();",
+        '        for (const lease of leases) {\n          try {\n            globalThis.__MARKER_GROUP_EVENT__?.("capture-release");\n            lease.dispose();',
+      );
+
       source = replaceOnce(
         source,
         "      } catch (error) {\n        revokeClosedBudget(regionBudget);",
@@ -559,6 +619,38 @@ async function runPublic(kind, accept, bridgeOnly = false) {
         globalThis.__MARKER_NATIVE__ = native;
         globalThis.__MARKER_PACKETS__ = packets;
         const report = { kind, context };
+        const groupTrace = { events: [], native: [], overflow: false };
+        const groupContexts = new WeakMap(),
+          groupKeys = new WeakMap();
+        let groupSequence = 0,
+          nextGroup = 0;
+        globalThis.__MARKER_GROUP_EVENT__ = (stage, actual, key, detail) => {
+          const sequence = ++groupSequence;
+          const pass = actual ? groupContexts.get(actual) : undefined;
+          if (stage === "native-end") {
+            if (pass !== undefined) {
+              const row = (groupTrace.native[pass - 1] ??= { pass, count: 0, last: 0 });
+              row.count++;
+              row.last = sequence;
+            }
+            return;
+          }
+          if (key && !groupKeys.has(key)) groupKeys.set(key, ++nextGroup);
+          if (groupTrace.events.length >= 128) {
+            groupTrace.overflow = true;
+            return;
+          }
+          groupTrace.events.push({
+            stage,
+            sequence,
+            pass,
+            group: key ? groupKeys.get(key) : undefined,
+            width: actual?.canvas.width,
+            height: actual?.canvas.height,
+            ...detail,
+          });
+        };
+
         const stateDiagnostics = [];
         globalThis.__MARKER_STATE_SNAPSHOT__ = (stage, actual, mirror, descriptors, stored) => {
           if (!globalThis.__MARKER_PUBLIC_DIAGONAL__ || stateDiagnostics.length >= 24) return;
@@ -857,17 +949,20 @@ async function runPublic(kind, accept, bridgeOnly = false) {
             render({ canvas, context, operationsFilter }) {
               phase = "render:" + (frames.length + 1);
               canvases.push(canvas);
+              groupContexts.set(context, canvases.length);
+              globalThis.__MARKER_GROUP_EVENT__("render-start", context);
               const task = replay.render({ canvas, context, operationsFilter });
               return {
                 cancel: () => task.cancel(),
                 promise: task.promise
-                  .then(() =>
+                  .then(() => {
+                    globalThis.__MARKER_GROUP_EVENT__("render-complete", context);
                     frames.push(
                       new Uint8ClampedArray(
                         context.getImageData(0, 0, canvas.width, canvas.height).data,
                       ),
-                    ),
-                  )
+                    );
+                  })
                   .catch((error) => {
                     globalThis.__MARKER_DIAGNOSTIC__("render:promise", error);
                     throw error;
@@ -1058,6 +1153,7 @@ async function runPublic(kind, accept, bridgeOnly = false) {
           report.prerequisiteError = error.message;
           report.failurePhase = phase;
         } finally {
+          report.groupTrace = groupTrace;
           report.diagnostics = diagnostics;
           report.stateDiagnostics = stateDiagnostics;
           report.rasterDiagnostic = rasterDiagnostic;
@@ -1068,6 +1164,7 @@ async function runPublic(kind, accept, bridgeOnly = false) {
           report.released = canvases.every((c) => c.width === 0 && c.height === 0);
           await loading.destroy();
           await baselineLoading.destroy();
+          delete globalThis.__MARKER_GROUP_EVENT__;
           delete globalThis.__MARKER_NATIVE__;
           delete globalThis.__MARKER_PACKETS__;
           delete globalThis.__MARKER_DIAGNOSTIC__;
@@ -1385,3 +1482,59 @@ for (const kind of [...positive, ...negative]) {
     acceptedReader(value);
   });
 }
+
+test("P8 bridge final reference runs after final native paint and before release", async () => {
+  const value = await runPublic("cell-down", false);
+  prerequisites(value, "cell-down", true);
+  assert.equal(value.baseline.independentDocument, true);
+  assert.equal(value.baseline.beforeObservation, true);
+  assert.equal(value.baseline.finiteRGBA, true);
+  assert.equal(value.baselineReleased, true);
+  assert.ok(value.sourcePremise.strokeOperators > 0);
+  console.log("PUBLIC_BRIDGE_GROUP_FINAL_TRACE=" + JSON.stringify(value.groupTrace));
+  const trace = value.groupTrace;
+  assert.equal(trace.overflow, false, "bounded test trace must be complete");
+  for (const pass of [1, 2]) {
+    const completed = trace.events.filter((e) => e.stage === "render-complete" && e.pass === pass);
+    assert.equal(completed.length, 1);
+    assert.ok(trace.native[pass - 1].count > 0);
+    assert.ok(trace.native[pass - 1].last < completed[0].sequence);
+  }
+  const begins = trace.events.filter((e) => e.stage === "group-begin" && e.pass === 2);
+  assert.ok(
+    begins.length > 0,
+    "INTEGRATION RED after source/native/fullRGBA prerequisites: no actual owned final-reference group in bridge pass1",
+  );
+  const complete = trace.events.find((e) => e.stage === "render-complete" && e.pass === 2);
+  const released = trace.events.find((e) => e.stage === "canvas-release" && e.pass === 2);
+  const captureRelease = trace.events.find((e) => e.stage === "capture-release");
+  assert.ok(released);
+  assert.ok(captureRelease);
+  for (const begin of begins) {
+    assert.equal(begin.finalReference, true);
+    const events = trace.events.filter((e) => e.group === begin.group);
+    const one = (stage) => {
+      const matches = events.filter((e) => e.stage === stage);
+      assert.equal(matches.length, 1, `exactly one ${stage} for this owned group`);
+      return matches[0];
+    };
+    const finishEnter = one("group-finish-enter"),
+      finish = one("group-finish-success");
+    const enter = one("group-verify-enter"),
+      verified = one("group-verify-success");
+    assert.ok(begin.sequence < finishEnter.sequence && finishEnter.sequence < finish.sequence);
+    assert.ok(finish.sequence < enter.sequence);
+    assert.ok(
+      complete.sequence < enter.sequence,
+      "verify only after original render promise settles",
+    );
+    assert.ok(trace.native[1].last < enter.sequence, "include every completed actual native paint");
+    assert.ok(enter.sequence < verified.sequence);
+    assert.ok(verified.sequence < released.sequence && verified.sequence < captureRelease.sequence);
+    assert.ok(verified.width > 0 && verified.height > 0);
+    for (const disposal of events.filter((e) => e.stage === "group-dispose"))
+      assert.ok(verified.sequence < disposal.sequence);
+  }
+  // Snapshot comparison only. This test does not mint marker/reader authority
+  // or establish same-color event completeness from final pixel equality.
+});
