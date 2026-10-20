@@ -25,6 +25,7 @@ type Capture = {
   width: number;
   height: number;
   live: () => boolean;
+  active: () => boolean;
   method: Method;
   args: unknown[];
   state: State;
@@ -41,6 +42,7 @@ type Owner = {
   readFrame: CanvasRenderingContext2D["getImageData"];
   putFrame: CanvasRenderingContext2D["putImageData"];
   contextAttributes: CanvasRenderingContext2D["getContextAttributes"];
+  nativeAttribute: Element["getAttribute"];
   fillText: CanvasRenderingContext2D["fillText"];
   witnessMethods: ReadonlyMap<Method, (...args: unknown[]) => unknown>;
   backdrop: {
@@ -125,6 +127,8 @@ export function createPageSupportOwner(ownerDocument: Document): PageSupportOwne
         readFrame: Context.prototype.getImageData,
         putFrame: Context.prototype.putImageData,
         contextAttributes: Context.prototype.getContextAttributes,
+        // Owner-captured trusted DOM primitive; not a bitmap mutation oracle.
+        nativeAttribute: realm.Element.prototype.getAttribute,
         fillText: Context.prototype.fillText,
         witnessMethods: new Map(
           (
@@ -261,6 +265,8 @@ export function createPageCapture(input: {
   const context = surface(owner.value, width, height);
   let live = true;
   let failed = false;
+  // One pure revocation stamp per lease; each private capture borrows a pointer.
+  const active = () => live && !failed;
   let clips: Clip[] = [];
   const stack: Clip[][] = [];
   const tokens = new Set<PageCapturedPaint>();
@@ -542,6 +548,7 @@ export function createPageCapture(input: {
         owner: owner.token,
         width,
         height,
+        active,
         live: () => {
           try {
             check();
@@ -2721,6 +2728,31 @@ export function beginCapturedGroupWitnessObservation(input: {
     metadata += bytes;
     checkPeak();
   };
+  // The 256N association envelope includes each borrowed active-stamp pointer.
+  const widthAttribute = Reflect.apply(owner.nativeAttribute, canvas, ["width"]) as string | null;
+  const heightAttribute = Reflect.apply(owner.nativeAttribute, canvas, ["height"]) as string | null;
+  for (const value of [widthAttribute, heightAttribute]) {
+    if (value !== null && typeof value !== "string") refuse();
+    const length = value === null ? 0 : value.length;
+    addMetadata(length * 2);
+    visit(length);
+  }
+  const attributeSentinel = () => {
+    for (const [key, expected] of [
+      ["width", widthAttribute],
+      ["height", heightAttribute],
+    ] as const) {
+      const actual = Reflect.apply(owner.nativeAttribute, canvas, [key]) as string | null;
+      if (actual === null || expected === null) {
+        visit();
+        if (actual !== expected) refuse();
+      } else {
+        if (typeof actual !== "string" || actual.length !== expected.length) refuse();
+        visit(expected.length);
+        if (actual !== expected) refuse();
+      }
+    }
+  };
   const ids: number[] = [];
   let prior = -1;
   for (let i = 0; i < n; i++) {
@@ -2832,6 +2864,51 @@ export function beginCapturedGroupWitnessObservation(input: {
     )
       refuse();
   };
+  const pureIdentity = (member: Member) => {
+    visit();
+    const c = member.capture;
+    if (
+      captures.get(member.paint) !== c ||
+      c.owner !== ownerToken ||
+      c.nativeContext !== context ||
+      c.width !== width ||
+      c.height !== height ||
+      !c.active()
+    )
+      refuse();
+  };
+  const phaseCheck = () => {
+    visit();
+    if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
+  };
+  const light = (member: Member) => {
+    // One bounded current-member check; no scan of the other captures.
+    visit();
+    const c = member.capture;
+    if (
+      (phase !== "open" && phase !== "finished") ||
+      !members ||
+      !groups ||
+      captures.get(member.paint) !== c ||
+      c.owner !== ownerToken ||
+      c.nativeContext !== context ||
+      c.width !== width ||
+      c.height !== height ||
+      !c.live()
+    )
+      refuse();
+    // The native-live check may forward; finish with pure revocation checks.
+    if (
+      (phase !== "open" && phase !== "finished") ||
+      !members ||
+      !groups ||
+      captures.get(member.paint) !== c ||
+      c.owner !== ownerToken ||
+      c.nativeContext !== context ||
+      !c.active()
+    )
+      refuse();
+  };
   const guard = (current?: Capture) => {
     visit();
     if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
@@ -2885,11 +2962,12 @@ export function beginCapturedGroupWitnessObservation(input: {
       size = owner.imageSize(canvas);
       if (size[0] !== width || size[1] !== height) refuse();
     }
-    // The captured size getters may forward to caller code. Recheck the
-    // original leases after the last such call, before any access can return.
-    if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
-    for (const member of members) identity(member);
-    if ((phase !== "open" && phase !== "finished") || !members || !groups) refuse();
+    // Last native size getters can mutate actual dimensions or another lease.
+    // Trusted attribute reads close the former; only pure checks follow them.
+    attributeSentinel();
+    phaseCheck();
+    for (const member of members!) pureIdentity(member);
+    phaseCheck();
   };
   const read = (target: CanvasRenderingContext2D, box: readonly number[]) => {
     guard();
@@ -2911,47 +2989,54 @@ export function beginCapturedGroupWitnessObservation(input: {
     return result;
   };
   const fullBox = [0, 0, width, height] as const;
-  const replay = (capture: Capture) => {
-    guard();
+  const replay = (member: Member) => {
+    const capture = member.capture;
+    light(member);
     const target = scratch!;
-    Reflect.apply(owner.backdrop.save, target, []);
+    const apply = (method: (...args: never[]) => unknown, args: readonly unknown[]) => {
+      light(member);
+      const value = Reflect.apply(method, target, args);
+      light(member);
+      return value;
+    };
+    apply(owner.backdrop.save, []);
     try {
       for (const clip of capture.state.clips) {
         visit();
-        Reflect.apply(owner.backdrop.setTransform, target, clip.matrix);
-        Reflect.apply(owner.backdrop.clip, target, [clip.path, clip.rule]);
-        guard();
+        apply(owner.backdrop.setTransform, clip.matrix);
+        apply(owner.backdrop.clip, [clip.path, clip.rule]);
+        light(member);
       }
       for (const [key, value] of Object.entries(capture.state.properties)) {
         visit();
         const d = owner.backdrop.properties.get(key);
         if (!d?.get || !d.set) refuse();
-        Reflect.apply(d.set, target, [key === "imageSmoothingEnabled" ? !!value : value]);
-        let actual = Reflect.apply(d.get, target, []);
+        apply(d.set, [key === "imageSmoothingEnabled" ? !!value : value]);
+        let actual = apply(d.get, []);
         if (
           (key === "letterSpacing" || key === "wordSpacing") &&
           value === "0px" &&
           actual === ""
         ) {
           visit(3);
-          Reflect.apply(d.set, target, ["1px"]);
-          if (Reflect.apply(d.get, target, []) !== "1px") refuse();
-          Reflect.apply(d.set, target, [value]);
-          actual = Reflect.apply(d.get, target, []);
+          apply(d.set, ["1px"]);
+          if (apply(d.get, []) !== "1px") refuse();
+          apply(d.set, [value]);
+          actual = apply(d.get, []);
         }
         if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) refuse();
       }
       visit(capture.state.dash.length + capture.args.length + 7);
-      Reflect.apply(owner.backdrop.setLineDash, target, [capture.state.dash]);
-      Reflect.apply(owner.backdrop.setTransform, target, capture.state.matrix);
+      apply(owner.backdrop.setLineDash, [capture.state.dash]);
+      apply(owner.backdrop.setTransform, capture.state.matrix);
       const method = owner.witnessMethods.get(capture.method);
       if (!method) refuse();
-      Reflect.apply(method, target, capture.args);
-      guard();
+      apply(method, capture.args);
+      light(member);
     } finally {
-      Reflect.apply(owner.backdrop.restore, target, []);
+      apply(owner.backdrop.restore, []);
     }
-    guard();
+    light(member);
   };
   const reset = () => {
     guard();
@@ -3011,7 +3096,7 @@ export function beginCapturedGroupWitnessObservation(input: {
         final = read(context, fullBox);
         retained += 4 * pixels;
         reset();
-        for (const member of members) replay(member.capture);
+        for (const member of members) replay(member);
         let control: ImageData | undefined = read(scratch!, fullBox);
         visit(pixels * 4);
         for (let i = 0; i < control.data.length; i++)
@@ -3029,7 +3114,7 @@ export function beginCapturedGroupWitnessObservation(input: {
                 break;
               }
             }
-            if (!omitted) replay(member.capture);
+            if (!omitted) replay(member);
           }
           const omission = read(scratch!, group.box);
           let different = 0;
