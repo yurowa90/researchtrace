@@ -1,3 +1,11 @@
+## P8 native 변환 재생 독립 모듈 중간 검증 (2026-10-20 · 9b3e3df)
+
+- 원 native 호출 순서를 보존하는 private recipe를 추가했다. 숫자 CTM 복사의 오차 허용이나 실제 source canvas 변경은 넣지 않았다. mirror/pass0 support/clip/PDF 경로에는 아직 연결하지 않았다.
+- 총괄의 샌드박스 밖 로컬 Chromium 검사13/13 PASS: 기본10, 마지막 getter/descriptor 변조2, 공개 규모 반복1. 기존 마지막 경계2FAIL과 반복6,249회 중단을 각각 재현·테스트 커밋한 뒤 보완했다. 보완 후12,642회 완료·고정8M 한도·원본 RGBA 불변·폐기 후 retained0·외부 요청0을 확인했다. 이 수치는 전체 PDF 비용이나 필드 정확성을 뜻하지 않는다.
+- 같은 수정본에서 서버3,227/3,227·타입·대상 lint/format PASS. 후속 독립 검토1에서 관측 wrapper와 delegate state의 descriptor 순회 비용 일부 미청구가 발견되어 추가 회귀 작성 중이다. 이 모듈은 최종 검토 통과 상태가 아니다.
+- 승인된 비공개 로컬25개 PDF의 해시25/25 일치·선언269쪽을 재확인했다. 성적·출결·세특25건 대조는 여전히 미완료다. source-group bridge2FAIL, reader 두 소비 경로·marker 미연결, pair ROI count 누락도 남는다.
+- 원격 CI39426540049는 이전 c07b83e 대상이며 실행 step0 FAILURE·브라우저 SKIPPED다. 새 커밋의 최종 CI 성공이 아니다. 공식 Opus·정확한 최종 HEAD CI 전 병합하지 않으며 배포·운영 데이터 변경·유료 호출하지 않는다.
+
 ## P8 mode2 bridge 첫 연결의 남은 차단 (2026-10-20 · WIP23e1877)
 
 - source 고정 그룹·전체 pass1 capture·live canvas 종료 전 witness·공유 pool 예약과 별도 query를 연결했지만, 총괄 공개 브라우저2개는 모두 native 검증 단계에서 FAIL이다. 통과나 실제 원문 허용으로 기록하지 않는다. reader 두 경로와 marker 소비는 미연결이다.
