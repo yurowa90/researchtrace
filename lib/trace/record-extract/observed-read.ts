@@ -54,6 +54,7 @@ export type VerifiedPageInk = {
   readonly opaque: InkOcclusionIndex;
   readonly visibleText: InkOcclusionIndex;
   readonly budget: InkGeometryBudget;
+  hasUnsupportedSourceHazard(hazard: PageStructure["hazards"][number]): boolean;
   hasUnsupportedBlankPaint(boxes: readonly (readonly number[])[]): boolean;
   hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean;
 };
@@ -401,6 +402,7 @@ export function createObservedRecordReader(
     const pages: TextPage[] = [],
       layoutPages: TextItem[][] = [];
     const registrations: Omit<Registration, "session" | "generation" | "document">[] = [];
+    const bindFinalHazards: ((page: TextPage) => void)[] = [];
     const budget = createInkGeometryBudget();
     let sourceMetadataBytes = 0;
     const reserveSource = (bytes: number) => {
@@ -992,11 +994,232 @@ export function createObservedRecordReader(
           };
           return prepared;
         };
+        // The parser sees owned(pages), not the mutable source-collection objects.
+        // Bind only the corresponding final objects after that private copy; a
+        // caller's equal fields/order never reconstruct this identity authority.
+        let finalHazards: readonly PageStructure["hazards"][number][] | undefined;
+        const originalHazards = structure.hazards;
+        bindFinalHazards.push((page) => {
+          const hazards = page.structure?.hazards;
+          if (finalHazards || !hazards || hazards.length !== originalHazards.length) reject();
+          for (let i = 0; i < hazards.length; i++) {
+            step();
+            const a = hazards[i],
+              b = originalHazards[i];
+            if (
+              a.reason !== b.reason ||
+              a.order !== b.order ||
+              a.bbox.length !== b.bbox.length ||
+              a.bbox.some((v, j) => v !== b.bbox[j])
+            )
+              reject();
+          }
+          finalHazards = hazards;
+        });
+        const allowedHazards = new WeakSet<object>();
+        const registeredMarkers = new Set<number>(),
+          registeredBoundaries = new Set<number>();
+        let markersPrepared = false;
+        const prepareMarkers = () => {
+          if (markersPrepared) return;
+          if (!finalHazards) reject();
+          const evidence = prepare();
+          type VerifiedMarker = Extract<
+            ReturnType<BridgePixels["inspectMarker"]>,
+            { status: "verified" }
+          >;
+          const candidates = new Map<
+            number,
+            {
+              inspection: VerifiedMarker;
+              hazard: PageStructure["hazards"][number];
+            }
+          >();
+          reserveSource(evidence.geometryById.size * 96 + finalHazards.length * 32);
+          const hazardsByOrder = new Map<number, PageStructure["hazards"][number][]>();
+          for (const hazard of finalHazards) {
+            step();
+            if (hazard.reason !== "diagonal_stroke" || hazard.order === undefined) continue;
+            const same = hazardsByOrder.get(hazard.order) ?? [];
+            same.push(hazard);
+            hazardsByOrder.set(hazard.order, same);
+          }
+          for (const row of evidence.geometryById.values()) {
+            step();
+            const segment = row.segments[0],
+              assessment = evidence.assessments.get(row.paintId);
+            if (
+              row.segments.length !== 1 ||
+              !segment ||
+              segment.x0 === segment.x1 ||
+              segment.y0 === segment.y1 ||
+              row.callOrdinal !== 0 ||
+              !row.pen ||
+              !assessment ||
+              assessment.source.kind !== "geometry-stroke" ||
+              assessment.clipLoss !== 0 ||
+              assessment.boundaryContact
+            )
+              continue;
+            const hazards = hazardsByOrder.get(row.operatorOrder);
+            if (
+              hazards?.length !== 1 ||
+              hazards[0].bbox.length !== 4 ||
+              hazards[0].bbox.some((v, i) => v !== (i < 2 ? 0 : 1))
+            )
+              continue;
+            const args = captured.argsArray[row.operatorOrder] as readonly unknown[];
+            if (
+              captured.fnArray[row.operatorOrder] !== OPS.constructPath ||
+              !Array.isArray(args) ||
+              args.length !== 3 ||
+              args[0] !== OPS.stroke ||
+              !Array.isArray(args[1]) ||
+              args[1].length !== 1
+            )
+              continue;
+            const path = args[1][0] as readonly number[],
+              bounds = args[2] as readonly number[];
+            if (
+              !Array.isArray(path) ||
+              path.length !== 6 ||
+              path[0] !== 0 ||
+              path[3] !== 1 ||
+              !path.every(Number.isFinite) ||
+              !Array.isArray(bounds) ||
+              bounds.length !== 4 ||
+              bounds[0] !== Math.min(path[1], path[4]) ||
+              bounds[1] !== Math.min(path[2], path[5]) ||
+              bounds[2] !== Math.max(path[1], path[4]) ||
+              bounds[3] !== Math.max(path[2], path[5])
+            )
+              continue;
+            const m = row.pen.sourceTransform;
+            if (
+              segment.segmentOrdinal !== 0 ||
+              segment.x0 !== (m[0] * path[1] + m[2] * path[2] + m[4]) / viewport.width ||
+              segment.y0 !== (m[1] * path[1] + m[3] * path[2] + m[5]) / viewport.height ||
+              segment.x1 !== (m[0] * path[4] + m[2] * path[5] + m[4]) / viewport.width ||
+              segment.y1 !== (m[1] * path[4] + m[3] * path[5] + m[5]) / viewport.height
+            )
+              continue;
+            const l = Math.min(segment.x0, segment.x1),
+              r = Math.max(segment.x0, segment.x1),
+              t = Math.min(segment.y0, segment.y1),
+              b = Math.max(segment.y0, segment.y1);
+            const cells: (typeof sourceCells)[number][] = [];
+            for (const cell of sourceCells) {
+              step();
+              if (cell.x0 >= l && cell.x1 <= r && cell.y0 >= t && cell.y1 <= b) {
+                cells.push(cell);
+                if (cells.length > 2) break;
+              }
+            }
+            if (cells.length < 1 || cells.length > 2 || cells.some((cell) => cell.items.length > 0))
+              continue;
+            if (cells.length === 1) {
+              const c = cells[0];
+              if (c.x0 !== l || c.x1 !== r || c.y0 !== t || c.y1 !== b) continue;
+            } else {
+              const [a, z] = cells;
+              const horizontal =
+                a.y0 === t &&
+                a.y1 === b &&
+                z.y0 === t &&
+                z.y1 === b &&
+                ((a.x0 === l && a.x1 === z.x0 && z.x1 === r) ||
+                  (z.x0 === l && z.x1 === a.x0 && a.x1 === r));
+              const vertical =
+                a.x0 === l &&
+                a.x1 === r &&
+                z.x0 === l &&
+                z.x1 === r &&
+                ((a.y0 === t && a.y1 === z.y0 && z.y1 === b) ||
+                  (z.y0 === t && z.y1 === a.y0 && a.y1 === b));
+              if (!horizontal && !vertical) continue;
+            }
+            const tiles = cells.map((c) => [c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0]);
+            if (tiles.some((tile) => !rectangleEdges(evidence.edges, tile))) continue;
+            let sourceText = false;
+            for (const text of structure!.textPaints ?? []) {
+              step();
+              if (tiles.some((tile) => overlaps(tile, text.bbox))) {
+                sourceText = true;
+                break;
+              }
+            }
+            if (sourceText) continue;
+            const inspection = output.pixels.inspectMarker(row.paintId, tiles);
+            if (inspection.status !== "verified" || inspection.markerPaintId !== row.paintId)
+              continue;
+            if (
+              inspection.tiles.length !== tiles.length ||
+              inspection.tiles.some(
+                (tile, i) => tile.length !== 4 || tile.some((v, j) => v !== tiles[i][j]),
+              )
+            )
+              reject();
+            reserveSource(
+              128 + (inspection.markerPaintIds.length + inspection.boundaryPaintIds.length) * 64,
+            );
+            candidates.set(row.paintId, { inspection, hazard: hazards[0] });
+          }
+          const sameIds = (a: readonly number[], b: readonly number[]) =>
+            a.length === b.length &&
+            a.every((id, i) => {
+              step();
+              return id === b[i];
+            });
+          for (const [id, candidate] of candidates) {
+            step();
+            const { markerPaintIds, boundaryPaintIds } = candidate.inspection;
+            if (
+              !markerPaintIds.includes(id) ||
+              !markerPaintIds.length ||
+              new Set(markerPaintIds).size !== markerPaintIds.length ||
+              !boundaryPaintIds.length ||
+              new Set(boundaryPaintIds).size !== boundaryPaintIds.length
+            )
+              reject();
+            // Every neighbor must independently pass the reader's real closed-cell,
+            // empty-source, single-paint and exact-hazard checks above.
+            const complete = markerPaintIds.every((memberId) => {
+              step();
+              const member = candidates.get(memberId);
+              return (
+                !!member &&
+                sameIds(member.inspection.markerPaintIds, markerPaintIds) &&
+                sameIds(member.inspection.boundaryPaintIds, boundaryPaintIds)
+              );
+            });
+            if (!complete) continue;
+            const boundaries = boundaryPaintIds.every((boundaryId) => {
+              step();
+              const row = evidence.assessments.get(boundaryId);
+              return (
+                evidence.borders.has(boundaryId) &&
+                row?.source.kind === "geometry-stroke" &&
+                row.clipLoss === 0 &&
+                !row.boundaryContact &&
+                evidence.effects.get(boundaryId)?.intersectsTextSupport === false
+              );
+            });
+            if (!boundaries) continue;
+            registeredMarkers.add(id);
+            allowedHazards.add(candidate.hazard);
+            for (const boundaryId of boundaryPaintIds) {
+              step();
+              registeredBoundaries.add(boundaryId);
+            }
+          }
+          markersPrepared = true;
+        };
         const unsupportedPixels = (
           boxes: readonly (readonly number[])[],
           blank: boolean,
         ): boolean => {
           if (!Array.isArray(boxes) || boxes.length > 4000) reject();
+          prepareMarkers();
           const evidence = prepare(),
             ids = new Set<number>();
           for (const box of boxes)
@@ -1083,6 +1306,10 @@ export function createObservedRecordReader(
                 return true;
               continue;
             }
+            // Only independently registered markers and their fully registered
+            // native group boundaries use snapshot equivalence. Glyph and all
+            // other paint predicates below retain their original strict policy.
+            if (registeredMarkers.has(id) || registeredBoundaries.has(id)) continue;
             const effect = evidence.effects.get(id);
             const geometryRow = evidence.geometryById.get(id),
               pen = geometryRow?.pen;
@@ -1144,6 +1371,12 @@ export function createObservedRecordReader(
           },
           get pixels() {
             return guarded(() => pixels);
+          },
+          hasUnsupportedSourceHazard(hazard: PageStructure["hazards"][number]): boolean {
+            return guarded(() => {
+              prepareMarkers();
+              return !allowedHazards.has(hazard);
+            });
           },
           hasUnsupportedBlankPaint(boxes: readonly (readonly number[])[]): boolean {
             return guarded(() => unsupportedPixels(boxes, true));
@@ -1249,13 +1482,16 @@ export function createObservedRecordReader(
     session.pages = finalPages;
     if (native) {
       if (registrations.length !== count) reject();
-      for (let i = 0; i < count; i++)
+      if (bindFinalHazards.length !== count) reject();
+      for (let i = 0; i < count; i++) {
+        bindFinalHazards[i](finalPages[i]);
         registry.set(finalPages[i], {
           ...registrations[i],
           session,
           generation: session.generation,
           document,
         });
+      }
       session.complete = true;
       assertObservedPageSet(finalPages);
     }

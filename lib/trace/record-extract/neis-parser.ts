@@ -1054,7 +1054,11 @@ export function parseNativeRecord(
       if (
         pageInk
           ? pageInk.hasUnsupportedBlankPaint(boxes) ||
-            structure.hazards.some((row) => boxes.some((box) => intersects(box, row.bbox))) ||
+            structure.hazards.some(
+              (row) =>
+                boxes.some((box) => intersects(box, row.bbox)) &&
+                pageInk.hasUnsupportedSourceHazard(row),
+            ) ||
             (structure.textPaints ?? []).some(
               (row) => !row.visible && boxes.some((box) => intersects(box, row.bbox)),
             )
@@ -1506,8 +1510,10 @@ export function parseNativeRecord(
           // A visible number elsewhere cannot exempt drawing inside a registered blank cell.
           const markedBlank = pageInk
             ? pageInk.hasUnsupportedBlankPaint(blankBoxes) ||
-              structure.hazards.some((row) =>
-                blankBoxes.some((box) => intersects(box, row.bbox)),
+              structure.hazards.some(
+                (row) =>
+                  blankBoxes.some((box) => intersects(box, row.bbox)) &&
+                  pageInk.hasUnsupportedSourceHazard(row),
               ) ||
               (structure.textPaints ?? []).some(
                 (row) => !row.visible && blankBoxes.some((box) => intersects(box, row.bbox)),
@@ -1816,7 +1822,11 @@ export function parseNativeRecord(
       return fail("UNSUPPORTED_CONTENT");
     const unsupportedProtectedPaint = pageInk?.hasUnsupportedProtectedPaint(permitted) ?? false;
     if (
-      structure.hazards.some((hazard) => permitted.some((box) => intersects(box, hazard.bbox))) ||
+      structure.hazards.some(
+        (hazard) =>
+          permitted.some((box) => intersects(box, hazard.bbox)) &&
+          (!pageInk || pageInk.hasUnsupportedSourceHazard(hazard)),
+      ) ||
       (structure.textPaints ?? []).some(
         (text) =>
           permitted.some((box) => intersects(box, text.bbox)) &&

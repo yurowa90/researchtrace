@@ -16,6 +16,7 @@ import {
 import type { StrokeGeometry } from "./rect-clip-observer";
 import type { NativeGeometryEvent } from "./native-geometry-owner";
 import {
+  beginCapturedGroupObservation,
   beginActualBackdropObservation,
   visitActualBackdropChanges,
   beginSupportBoundContributionProbe,
@@ -283,6 +284,16 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         // Buffer references/capabilities belong to this bridge. Numeric leases
         // only return logical accounting and never clear arbitrary buffers.
         strokeOffLine.clear();
+        for (const group of markerGroups.values()) {
+          group.observer?.dispose();
+          group.boundary.clear();
+          group.footprint.clear();
+        }
+        markerGroups.clear();
+        markerGeometry.clear();
+        sourceTextPaints = [];
+        for (const lease of markerRetainedLeases) lease.dispose();
+        markerRetainedLeases.length = 0;
         composedFlags = undefined;
         compositionRetained?.dispose();
         compositionRetained = undefined;
@@ -295,6 +306,46 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let support: SupportResult | undefined, sparse: Sparse | undefined;
       let textSupport: Uint8Array | undefined, earlierTextSupport: Uint8Array | undefined;
       let firstFrame: Uint8ClampedArray | undefined;
+      type MarkerGroup = {
+        paintId: number;
+        rect: [number, number, number, number];
+        axes: number[];
+        members: number[];
+        memberSet: Set<number>;
+        visitBudget: number;
+        ranges: [number, number][];
+        boundary: Set<number>;
+        footprint: Set<number>;
+        color: string;
+        textOverlap?: boolean;
+        reason?: string;
+        complete: boolean;
+        observer?: ReturnType<typeof beginCapturedGroupObservation>;
+        peak: number;
+        area: number;
+      };
+      const markerGroups = new Map<number, MarkerGroup>();
+      const markerGeometry = new Map<number, StrokeGeometry>();
+      const markerRetainedLeases: ReturnType<typeof reservePixelRegionRetained>[] = [];
+      let sourceTextPaints: ReturnType<PageInput["getTextPaints"]> = [];
+      let groupPool = 0,
+        markerVisits = 0;
+      const visitMarker = (n = 1) => {
+        if (!Number.isSafeInteger(n) || n < 0 || n > 8_000_000 - markerVisits)
+          throw new Error(LIMIT);
+        markerVisits += n;
+      };
+      const retainMarker = (n: number) => {
+        reserve(n);
+        markerRetainedLeases.push(reservePixelRegionRetained(regionBudget, n));
+      };
+      const stopGroup = (group: MarkerGroup, error: unknown) => {
+        group.observer?.dispose();
+        group.observer = undefined;
+        group.complete = false;
+        if (error instanceof Error && error.message === LIMIT) throw error;
+        group.reason = "native-group-not-verified";
+      };
       const backdropCandidates = new Set<number>();
       let backdropPool = 0;
       let backdropReferenceLimit = 0;
@@ -738,6 +789,34 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 },
               });
             }
+            if (pass === 1)
+              for (const group of markerGroups.values()) {
+                visitMarker();
+                if (group.reason || !group.memberSet.has(source.paintId)) continue;
+                try {
+                  if (source.paintId === group.members[0]) {
+                    if (group.observer) reject();
+                    group.observer = beginCapturedGroupObservation({
+                      owner,
+                      firstPaint: paint.token,
+                      context: event.context,
+                      memberIds: group.members,
+                      ranges: group.ranges,
+                      finalReference: true,
+                      limits: {
+                        readBytes: group.area * 16,
+                        peakBytes: group.peak,
+                        visits: group.visitBudget,
+                      },
+                    });
+                  } else {
+                    if (!group.observer) reject();
+                    group.observer.append(paint.token);
+                  }
+                } catch (error) {
+                  stopGroup(group, error);
+                }
+              }
             pending = { event, paint, tiles, borrowed };
           };
           const after = (event: NativeGlyphEvent | NativeGeometryEvent) => {
@@ -810,6 +889,17 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                     }
                   },
                 );
+                const markerGroup = markerGroups.get(pending.paint.source.paintId);
+                if (markerGroup) {
+                  retainMarker(64 + actualBackdropChanges.length * 24);
+                  if (receipt.clipAffected.length) markerGroup.reason = "actual-marker-clip";
+                  for (const pixel of actualBackdropChanges) {
+                    visitMarker();
+                    markerGroup.footprint.add(pixel);
+                    if (textSupport![pixel >>> 3] & (1 << (pixel & 7)))
+                      markerGroup.textOverlap = true;
+                  }
+                }
                 closeBackdrop();
               }
               const ink = support!.paints[paintAt];
@@ -862,6 +952,26 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   visitEffect();
                   earlierTextSupport![pixel >>> 3] |= 1 << (pixel & 7);
                 }
+              for (const group of markerGroups.values()) {
+                visitMarker();
+                if (
+                  !group.observer ||
+                  group.reason ||
+                  group.members[group.members.length - 1] !== paintAt
+                )
+                  continue;
+                try {
+                  const receipt = group.observer.finish();
+                  if (
+                    !receipt.rgbaEqual ||
+                    receipt.memberCount !== group.members.length ||
+                    receipt.observedPixels !== group.area
+                  )
+                    reject();
+                } catch (error) {
+                  stopGroup(group, error);
+                }
+              }
               release(pending.borrowed);
             }
             pending = undefined;
@@ -966,6 +1076,19 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   promise: task.promise.then(() => {
                     check();
                     if (!background || pending || preambleEvent) reject();
+                    if (pass === 1)
+                      for (const group of markerGroups.values()) {
+                        visitMarker();
+                        if (!group.observer || group.reason) continue;
+                        try {
+                          group.observer.verifyFinal();
+                          group.complete = true;
+                          group.observer.dispose();
+                          group.observer = undefined;
+                        } catch (error) {
+                          stopGroup(group, error);
+                        }
+                      }
                     final = read(options.context, 0, 0, width, height);
                   }),
                 };
@@ -974,7 +1097,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 check();
                 if (proofRead) reject();
                 proofRead = true;
-                return owned(getTextPaints());
+                const texts = owned(getTextPaints());
+                if (pass === 0) sourceTextPaints = texts;
+                return texts;
               },
             });
             check();
@@ -1153,6 +1278,303 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   alpha.fullyClearedPixels.length),
           );
         }
+        // Source/native-joined axis geometry supplies observation plans only.
+        // Actual closed-cell registration and blank-field semantics stay in reader.
+        const colorOf = (id: number) => {
+          visitMarker();
+          const signature = paints[id].signature;
+          const temporary = 4096 + signature.length * 4;
+          reserve(temporary);
+          try {
+            visitMarker(signature.length);
+            const state = JSON.parse(signature) as { properties?: { strokeStyle?: unknown } };
+            const color = state.properties?.strokeStyle;
+            return typeof color === "string" ? color : "";
+          } finally {
+            release(temporary);
+          }
+        };
+        type Edge = [boolean, number, number, number];
+        const edgesFor = (box: readonly number[]): Edge[] => [
+          [true, box[1], box[0], box[2]],
+          [true, box[3], box[0], box[2]],
+          [false, box[0], box[1], box[3]],
+          [false, box[2], box[1], box[3]],
+        ];
+        const coversEdge = (edge: Edge, ids: readonly number[]) => {
+          const [horizontal, at, start, end] = edge;
+          let cursor = start;
+          // Advance by authenticated intervals; no epsilon or bbox extension.
+          for (let pass = 0; pass <= ids.length * 4 && cursor < end; pass++) {
+            let next = cursor;
+            for (const id of ids)
+              for (const line of markerGeometry.get(id)!.segments) {
+                visitMarker();
+                if (
+                  horizontal ? line.y0 !== at || line.y1 !== at : line.x0 !== at || line.x1 !== at
+                )
+                  continue;
+                const a = horizontal ? Math.min(line.x0, line.x1) : Math.min(line.y0, line.y1);
+                const b = horizontal ? Math.max(line.x0, line.x1) : Math.max(line.y0, line.y1);
+                if (a <= cursor && b > next) next = b;
+              }
+            if (next === cursor) break;
+            cursor = next;
+          }
+          return cursor >= end;
+        };
+        for (const id of backdropCandidates) {
+          visitMarker();
+          const segment = paints[id].geometry!.segments[0];
+          const rect: [number, number, number, number] = [
+            Math.min(segment.x0, segment.x1),
+            Math.min(segment.y0, segment.y1),
+            Math.max(segment.x0, segment.x1),
+            Math.max(segment.y0, segment.y1),
+          ];
+          retainMarker(4096 + paints.length * 16);
+          const axes: number[] = [];
+          for (const paint of paints) {
+            visitMarker();
+            if (
+              paint.source.kind !== "geometry-stroke" ||
+              !paint.geometry?.segments.length ||
+              !paint.geometry.segments.every((line) => {
+                visitMarker();
+                return (line.x0 === line.x1) !== (line.y0 === line.y1);
+              })
+            )
+              continue;
+            const interiorDivider = paint.geometry.segments.some((line) => {
+              visitMarker();
+              return (
+                (line.x0 === line.x1 &&
+                  line.x0 > rect[0] &&
+                  line.x0 < rect[2] &&
+                  Math.min(line.y0, line.y1) <= rect[1] &&
+                  Math.max(line.y0, line.y1) >= rect[3]) ||
+                (line.y0 === line.y1 &&
+                  line.y0 > rect[1] &&
+                  line.y0 < rect[3] &&
+                  Math.min(line.x0, line.x1) <= rect[0] &&
+                  Math.max(line.x0, line.x1) >= rect[2])
+              );
+            });
+            if (
+              interiorDivider ||
+              paint.geometry.segments.some((line) =>
+                edgesFor(rect).some(([h, at, start, end]) => {
+                  visitMarker();
+                  if (h ? line.y0 !== at || line.y1 !== at : line.x0 !== at || line.x1 !== at)
+                    return false;
+                  return (
+                    (h ? Math.min(line.x0, line.x1) : Math.min(line.y0, line.y1)) <= end &&
+                    (h ? Math.max(line.x0, line.x1) : Math.max(line.y0, line.y1)) >= start
+                  );
+                }),
+              )
+            )
+              axes.push(paint.source.paintId);
+          }
+          for (const axis of axes)
+            if (!markerGeometry.has(axis)) {
+              const geometry = paints[axis].geometry!;
+              retainMarker(128 + geometry.segments.length * 40 + 1024);
+              markerGeometry.set(axis, owned(geometry));
+            }
+          const group: MarkerGroup = {
+            paintId: id,
+            rect,
+            axes,
+            members: [],
+            memberSet: new Set(),
+            visitBudget: 0,
+            ranges: [],
+            boundary: new Set(),
+            footprint: new Set(),
+            color: colorOf(id),
+            complete: false,
+            peak: 0,
+            area: 0,
+          };
+          if (!edgesFor(rect).every((edge) => coversEdge(edge, axes)))
+            group.reason = "source-boundary-not-closed";
+          markerGroups.set(id, group);
+        }
+        // Only independently closed diagonal plans enter exact-corner neighbor closure.
+        const neighbors = (a: MarkerGroup, b: MarkerGroup) => {
+          const x = a.rect,
+            y = b.rect;
+          const disjoint = x[2] <= y[0] || y[2] <= x[0] || x[3] <= y[1] || y[3] <= x[1];
+          if (!disjoint) return false;
+          const sa = paints[a.paintId].geometry!.segments[0],
+            sb = paints[b.paintId].geometry!.segments[0];
+          return [
+            [sa.x0, sa.y0],
+            [sa.x1, sa.y1],
+          ].some((p) =>
+            [
+              [sb.x0, sb.y0],
+              [sb.x1, sb.y1],
+            ].some((q) => p[0] === q[0] && p[1] === q[1]),
+          );
+        };
+        for (const group of markerGroups.values()) {
+          if (group.reason) continue;
+          retainMarker(256 + paints.length * 24);
+          const joined = new Set<number>([group.paintId]);
+          const queue = [group];
+          for (let i = 0; i < queue.length; i++)
+            for (const other of markerGroups.values()) {
+              visitMarker();
+              if (!other.reason && !joined.has(other.paintId) && neighbors(queue[i], other)) {
+                joined.add(other.paintId);
+                queue.push(other);
+              }
+            }
+          const members = new Set<number>();
+          for (const planned of queue) {
+            members.add(planned.paintId);
+            for (const id of planned.axes) members.add(id);
+          }
+          // Full native axis support is observed, so every authenticated axis
+          // touching that support must be fixed before the second render too.
+          const closureBytes = Math.ceil((width * height) / 8);
+          reserve(closureBytes);
+          try {
+            const axisMask = new Uint8Array(closureBytes);
+            const addAxis = (id: number) => {
+              for (const pixel of support!.paints[id].support) {
+                visitMarker();
+                axisMask[pixel >>> 3] |= 1 << (pixel & 7);
+              }
+            };
+            for (const id of members) {
+              visitMarker();
+              if (!markerGroups.has(id)) addAxis(id);
+            }
+            let changed = true;
+            while (changed) {
+              changed = false;
+              for (const paint of paints) {
+                visitMarker();
+                const id = paint.source.paintId;
+                if (
+                  members.has(id) ||
+                  paint.source.kind !== "geometry-stroke" ||
+                  !paint.geometry?.segments.length
+                )
+                  continue;
+                let axis = true;
+                for (const line of paint.geometry.segments) {
+                  visitMarker();
+                  if ((line.x0 === line.x1) === (line.y0 === line.y1)) axis = false;
+                }
+                if (!axis) continue;
+                const alpha = support!.paints[id];
+                if (alpha.clipLoss || alpha.pageBoundaryContact) continue;
+                let touches = false;
+                for (const pixel of alpha.support) {
+                  visitMarker();
+                  if (axisMask[pixel >>> 3] & (1 << (pixel & 7))) {
+                    touches = true;
+                    break;
+                  }
+                }
+                if (!touches || colorOf(id) !== group.color) continue;
+                if (!markerGeometry.has(id)) {
+                  retainMarker(128 + paint.geometry.segments.length * 40 + 1024);
+                  markerGeometry.set(id, owned(paint.geometry));
+                }
+                members.add(id);
+                addAxis(id);
+                changed = true;
+              }
+            }
+          } finally {
+            release(closureBytes);
+          }
+          group.members = [...members].sort((a, b) => a - b);
+          group.memberSet = members;
+          const count = width * height,
+            maskBytes = Math.ceil(count / 8);
+          reserve(maskBytes);
+          const mask = new Uint8Array(maskBytes);
+          const mark = (pixel: number) => {
+            visitMarker();
+            mask[pixel >>> 3] |= 1 << (pixel & 7);
+          };
+          const expected = support.paints[group.paintId];
+          const pixels = group.members.reduce(
+            (sum, id) => sum + support!.paints[id].support.length,
+            0,
+          );
+          retainMarker(512 + pixels * 32 + expected.support.length * 24 + (height + pixels) * 32);
+          for (const id of group.members) {
+            const alpha = support.paints[id];
+            if (alpha.clipLoss || alpha.pageBoundaryContact)
+              group.reason = "member-clipped-or-page-boundary";
+            if (colorOf(id) !== group.color) group.reason = "native-member-color-mismatch";
+            for (const pixel of alpha.support) {
+              mark(pixel);
+              if (
+                id !== group.paintId &&
+                paints[id].geometry!.segments.every(
+                  (line) => (line.x0 === line.x1) !== (line.y0 === line.y1),
+                )
+              )
+                group.boundary.add(pixel);
+            }
+          }
+          for (const pixel of expected.support) group.footprint.add(pixel);
+          for (
+            let y = Math.max(0, Math.floor(group.rect[1] * viewport.height));
+            y < Math.min(height, Math.ceil(group.rect[3] * viewport.height));
+            y++
+          )
+            for (
+              let x = Math.max(0, Math.floor(group.rect[0] * viewport.width));
+              x < Math.min(width, Math.ceil(group.rect[2] * viewport.width));
+              x++
+            )
+              mark(y * width + x);
+          for (let y = 0; y < height; y++) {
+            let start = -1;
+            for (let x = 0; x <= width; x++) {
+              visitMarker();
+              const pixel = y * width + x,
+                on = x < width && (mask[pixel >>> 3] & (1 << (pixel & 7))) !== 0;
+              if (on && start < 0) start = x;
+              if (!on && start >= 0) {
+                group.ranges.push([y * width + start, x - start]);
+                group.area += x - start;
+                start = -1;
+              }
+            }
+          }
+          release(maskBytes);
+          // Ranges can have more than one span per row. Reserve actual owned
+          // input storage separately from the helper's private copy workspace.
+          group.peak =
+            count * 8 +
+            group.area * 16 +
+            group.ranges.length * 32 +
+            group.members.length * 256 +
+            4096;
+          if (group.peak > PEAK_LIMIT) throw new Error(LIMIT);
+          charge(group.area * 16);
+          group.visitBudget =
+            4096 +
+            group.area * 12 +
+            group.ranges.length * (512 + group.members.length * 8) +
+            group.members.length * (2048 + group.members.length * 16);
+          if (!Number.isSafeInteger(group.visitBudget) || group.visitBudget > 8_000_000)
+            throw new Error(LIMIT);
+          visitMarker(group.visitBudget);
+          groupPool += group.peak;
+        }
+        if (markerGroups.size) retainMarker(128 + sourceTextPaints.length * 128);
+        if (groupPool) reserve(groupPool);
         if (backdropCandidates.size) {
           // Reserve the complete selected-candidate read allowance before pass 1.
           charge(backdropCandidates.size * pageBytes * 6);
@@ -1234,7 +1656,16 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               visitEffect();
               textSupport[pixel >>> 3] |= 1 << (pixel & 7);
             }
+        for (const group of markerGroups.values())
+          for (const pixel of group.footprint) {
+            visitMarker();
+            if (textSupport[pixel >>> 3] & (1 << (pixel & 7))) group.textOverlap = true;
+          }
         const verification = await run(1);
+        if (groupPool) {
+          release(groupPool);
+          groupPool = 0;
+        }
         closeBackdrop();
         if (backdropPool) {
           release(backdropPool);
@@ -1545,6 +1976,167 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           strokeQueries = 0,
           strokeVisits = 0;
         const pixels = Object.freeze({
+          inspectMarker(paintId: number, sourceCellTiles: readonly (readonly number[])[]) {
+            try {
+              checked();
+              if (visiting) reject();
+              visiting = true;
+              if (++strokeQueries > 100_000) throw new Error(LIMIT);
+              if (
+                !Number.isSafeInteger(paintId) ||
+                paintId < 0 ||
+                !Array.isArray(sourceCellTiles) ||
+                sourceCellTiles.length < 1 ||
+                sourceCellTiles.length > 2
+              )
+                reject();
+              const tiles: (readonly number[])[] = [];
+              retainMarker(256);
+              for (let i = 0; i < sourceCellTiles.length; i++) {
+                const row = sourceCellTiles[i];
+                checked();
+                if (!Array.isArray(row) || row.length !== 4) reject();
+                const x = row[0];
+                checked();
+                const y = row[1];
+                checked();
+                const w = row[2];
+                checked();
+                const h = row[3];
+                checked();
+                if (
+                  ![x, y, w, h].every(Number.isFinite) ||
+                  x < 0 ||
+                  y < 0 ||
+                  w <= 0 ||
+                  h <= 0 ||
+                  !(x + w > x) ||
+                  !(y + h > y) ||
+                  x + w > 1 ||
+                  y + h > 1
+                )
+                  reject();
+                tiles.push(Object.freeze([x, y, w, h]));
+              }
+              const reply = (status: "refuse" | "unknown", reason: string) =>
+                Object.freeze({
+                  get status() {
+                    checked();
+                    return status;
+                  },
+                  get reason() {
+                    checked();
+                    return reason;
+                  },
+                });
+              const group = markerGroups.get(paintId);
+              if (!group) return reply("refuse", "unsupported-source-diagonal");
+              if (group.reason) return reply("refuse", group.reason);
+              if (!group.complete) return reply("unknown", "native-final-reference-missing");
+              const l = Math.min(...tiles.map((t) => t[0])),
+                t = Math.min(...tiles.map((t) => t[1]));
+              const r = Math.max(...tiles.map((t) => t[0] + t[2])),
+                b = Math.max(...tiles.map((t) => t[1] + t[3]));
+              if (
+                group.rect[0] !== l ||
+                group.rect[1] !== t ||
+                group.rect[2] !== r ||
+                group.rect[3] !== b
+              )
+                return reply("refuse", "source-corners-do-not-match-tiles");
+              if (tiles.length === 2) {
+                const [a, b] = tiles;
+                const horizontal =
+                  a[1] === b[1] && a[3] === b[3] && (a[0] + a[2] === b[0] || b[0] + b[2] === a[0]);
+                const vertical =
+                  a[0] === b[0] && a[2] === b[2] && (a[1] + a[3] === b[1] || b[1] + b[3] === a[1]);
+                if (!horizontal && !vertical)
+                  return reply("refuse", "tiles-not-exact-rectangle-union");
+              }
+              const axisIds = group.members.filter((id) => !markerGroups.has(id));
+              for (const tile of tiles)
+                if (
+                  !edgesFor([tile[0], tile[1], tile[0] + tile[2], tile[1] + tile[3]]).every(
+                    (edge) => coversEdge(edge, axisIds),
+                  )
+                )
+                  return reply("refuse", "tile-source-boundary-not-closed");
+              if (group.textOverlap) return reply("refuse", "global-glyph-support-contact");
+              const intersects = (a: readonly number[], q: readonly number[]) =>
+                a[0] < q[0] + q[2] &&
+                a[0] + a[2] > q[0] &&
+                a[1] < q[1] + q[3] &&
+                a[1] + a[3] > q[1];
+              for (const source of sourceTextPaints) {
+                visitMarker();
+                if (tiles.some((tile) => intersects(source.bbox, tile)))
+                  return reply("refuse", "source-text-in-target-tiles");
+              }
+              for (const row of assessments) {
+                visitMarker();
+                if (row.source.kind !== "text-fill" && row.source.kind !== "text-stroke") continue;
+                const composed =
+                  row.source.kind === "text-fill" && composedFlags?.[row.paintId] === 1;
+                if (
+                  (!row.verified && !composed) ||
+                  row.clipLoss ||
+                  row.occludedSameColor ||
+                  row.boundaryContact ||
+                  (row.disturbedAt !== null && !composed)
+                )
+                  return reply("refuse", "glyph-contribution-not-verified");
+              }
+              for (const pixel of group.footprint) {
+                visitMarker();
+                const x = pixel % width,
+                  y = Math.floor(pixel / width);
+                const inside =
+                  x >= l * viewport.width &&
+                  x + 1 <= r * viewport.width &&
+                  y >= t * viewport.height &&
+                  y + 1 <= b * viewport.height;
+                if (!inside && !group.boundary.has(pixel))
+                  return reply("refuse", "native-marker-outside-authenticated-boundary");
+              }
+              const markerPaintIds = Object.freeze(
+                group.members.filter((id) => markerGroups.has(id)),
+              );
+              const boundaryPaintIds = Object.freeze(axisIds);
+              const frozenTiles = Object.freeze(tiles);
+              retainMarker(256 + (markerPaintIds.length + boundaryPaintIds.length) * 8);
+              checked();
+              // Bridge observation only. Reader must independently bind every
+              // marker to registered empty cells and exact hazard object identity.
+              return Object.freeze({
+                get status() {
+                  checked();
+                  return "verified" as const;
+                },
+                get markerPaintId() {
+                  checked();
+                  return paintId;
+                },
+                get markerPaintIds() {
+                  checked();
+                  return markerPaintIds;
+                },
+                get boundaryPaintIds() {
+                  checked();
+                  return boundaryPaintIds;
+                },
+                get tiles() {
+                  checked();
+                  return frozenTiles;
+                },
+              });
+            } catch (error) {
+              revokeClosedBudget(regionBudget);
+              session.revoke();
+              throw error;
+            } finally {
+              visiting = false;
+            }
+          },
           hasStrokeInteriorPixels(paintId: number, boxes: readonly (readonly number[])[]): boolean {
             try {
               checked();
@@ -1740,6 +2332,10 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           closeBackdrop();
         } catch {
           cleanupFailed = true;
+        }
+        for (const group of markerGroups.values()) {
+          group.observer?.dispose();
+          group.observer = undefined;
         }
         backdropCandidates.clear();
         if (imageAuthority) {
