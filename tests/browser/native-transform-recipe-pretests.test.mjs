@@ -215,3 +215,369 @@ for (const branch of [false, true])
       assert.deepEqual(r.sourceRestored, r.original);
     }
   });
+
+// Five additional groups; normal native/control evidence precedes hostile actions.
+async function adversarial(kind) {
+  const page = await browser.newPage(),
+    external = [],
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin !== new URL(origin).origin) {
+      external.push(u.origin);
+      return route.abort();
+    }
+    if (u.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Transform guards</title>",
+      });
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    const r = await page.evaluate(async (kind) => {
+      const canvases = [],
+        trackers = [],
+        p = CanvasRenderingContext2D.prototype;
+      const native = Object.fromEntries(
+        [
+          "translate",
+          "scale",
+          "save",
+          "restore",
+          "getTransform",
+          "setTransform",
+          "beginPath",
+          "rect",
+          "clip",
+          "fillRect",
+          "getImageData",
+        ].map((k) => [k, p[k]]),
+      );
+      const invoke = (c, k, args = []) => Reflect.apply(native[k], c, args);
+      const make = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 96;
+        canvas.height = 64;
+        canvases.push(canvas);
+        return canvas.getContext("2d");
+      };
+      const matrix = (c) => {
+        const m = invoke(c, "getTransform");
+        return [m.a, m.b, m.c, m.d, m.e, m.f];
+      };
+      const frame = (c) => invoke(c, "getImageData", [0, 0, 96, 64]).data;
+      const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+      const err = (fn) => {
+        try {
+          fn();
+          return null;
+        } catch (e) {
+          return e.message;
+        }
+      };
+      const limits = { nodes: 128, depth: 32, bytes: 65536, visits: 10000 },
+        r = { kind };
+      try {
+        const a = make(),
+          b = make();
+        for (const c of [a, b]) {
+          invoke(c, "translate", [11.25, 8.5]);
+          invoke(c, "scale", [0.75, 1]);
+          invoke(c, "fillRect", [0, 0, 20, 16]);
+        }
+        r.nativeControl =
+          same(matrix(a), matrix(b)) && same(frame(a), frame(b)) && frame(a).some((v) => v > 0);
+        if (!r.nativeControl) return r;
+        const url = "/lib/trace/record-extract/native-transform-recipe.ts",
+          response = await fetch(url);
+        r.modulePresent = response.ok;
+        if (!r.modulePresent) return r;
+        const api = await import(url);
+        r.capability = [
+          "observeNativeTransforms",
+          "captureNativeTransform",
+          "replayNativeTransform",
+        ].every((k) => typeof api[k] === "function");
+        if (!r.capability) return r;
+        const observe = (c, l = limits) => {
+          const t = api.observeNativeTransforms({ context: c, limits: l });
+          trackers.push(t);
+          return t;
+        };
+        const capture = api.captureNativeTransform,
+          replay = api.replayNativeTransform;
+        const c = make(),
+          scratch = make();
+        observe(c);
+        c.translate(11.25, 8.5);
+        c.scale(0.75, 1);
+        const token = capture(c);
+        replay(token, scratch, { visits: 10000 });
+        invoke(scratch, "fillRect", [0, 0, 20, 16]);
+        r.ownedControl = same(matrix(scratch), matrix(a)) && same(frame(scratch), frame(a));
+        if (!r.ownedControl) return r;
+        if (kind === "nested-clip") {
+          const source = make(),
+            reference = make(),
+            target = make();
+          observe(source);
+          const clip = (ctx) => {
+            invoke(ctx, "beginPath");
+            invoke(ctx, "rect", [0, 0, 20, 20]);
+            invoke(ctx, "clip");
+          };
+          source.translate(12.25, 9.5);
+          const first = capture(source);
+          source.save();
+          source.scale(0.625, 0.75);
+          const second = capture(source);
+          // Clip is deliberately recreated by native operations; tokens do NOT
+          // claim to contain clip state. Full-canvas output is an independent oracle.
+          invoke(reference, "translate", [12.25, 9.5]);
+          clip(reference);
+          invoke(reference, "scale", [0.625, 0.75]);
+          clip(reference);
+          invoke(reference, "fillRect", [-20, -20, 80, 80]);
+          replay(first, target, { visits: 10000 });
+          clip(target);
+          replay(second, target, { visits: 10000 });
+          clip(target);
+          invoke(target, "fillRect", [-20, -20, 80, 80]);
+          r.clipEqual = same(frame(reference), frame(target));
+          r.clipNonempty = frame(reference).some((v) => v > 0);
+          source.restore();
+          r.parentEqual = same(matrix(source), [1, 0, 0, 1, 12.25, 9.5]);
+        } else if (kind === "overload-native-preservation") {
+          const original = make(),
+            subject = make();
+          observe(subject);
+          const counts = [0, 0];
+          const arg = (i) => ({
+            get a() {
+              counts[i]++;
+              return 0.75;
+            },
+            get e() {
+              counts[i]++;
+              return 3.25;
+            },
+          });
+          const before = invoke(original, "setTransform", [arg(0)]),
+            after = subject.setTransform(arg(1));
+          r.returnEqual = before === after;
+          r.getterCounts = counts;
+          r.matrixEqual = same(matrix(original), matrix(subject));
+          r.invalid = err(() => capture(subject));
+          const thrown = {},
+            x = make(),
+            y = make();
+          observe(y);
+          let originalThrown,
+            observedThrown,
+            ng = 0,
+            og = 0;
+          try {
+            invoke(x, "setTransform", [
+              {
+                get a() {
+                  ng++;
+                  throw thrown;
+                },
+              },
+            ]);
+          } catch (e) {
+            originalThrown = e;
+          }
+          try {
+            y.setTransform({
+              get a() {
+                og++;
+                throw thrown;
+              },
+            });
+          } catch (e) {
+            observedThrown = e;
+          }
+          r.throwIdentity = originalThrown === thrown && observedThrown === thrown;
+          r.throwCounts = [ng, og];
+          r.throwInvalid = err(() => capture(y));
+          const underflow = make();
+          observe(underflow);
+          const control = make();
+          r.underflowReturn = underflow.restore() === invoke(control, "restore");
+          r.underflowInvalid = err(() => capture(underflow));
+        } else if (kind === "ownership-and-disposal") {
+          r.duplicate = err(() => observe(c));
+          const selfSource = make();
+          observe(selfSource);
+          selfSource.translate(1, 2);
+          const selfToken = capture(selfSource);
+          replay(selfToken, make(), { visits: 10000 });
+          r.sourceTarget = err(() => replay(selfToken, selfSource, { visits: 10000 }));
+          const foreignSource = make();
+          observe(foreignSource);
+          foreignSource.translate(3, 4);
+          const foreignToken = capture(foreignSource),
+            other = make();
+          observe(other);
+          replay(foreignToken, make(), { visits: 10000 });
+          r.otherTarget = err(() => replay(foreignToken, other, { visits: 10000 }));
+          r.copy = err(() => replay({}, make(), { visits: 10000 }));
+          r.untracked = err(() => capture(make()));
+          const disposable = make(),
+            disposedTracker = observe(disposable);
+          disposable.translate(5, 6);
+          const disposableToken = capture(disposable);
+          replay(disposableToken, make(), { visits: 10000 });
+          disposedTracker.dispose();
+          r.stale = err(() => replay(disposableToken, make(), { visits: 10000 }));
+          r.disposedCapture = err(() => capture(disposable));
+          r.retained = disposedTracker.stats().retainedBytes;
+        } else if (kind === "descriptor-and-reentry") {
+          const source = make();
+          observe(source);
+          source.translate(1, 2);
+          let getters = 0;
+          Object.defineProperty(source, "translate", {
+            configurable: true,
+            get() {
+              getters++;
+              return native.translate;
+            },
+          });
+          r.descriptor = err(() => capture(source));
+          r.descriptorAgain = err(() => capture(source));
+          r.descriptorGetterCalls = getters;
+          const nested = make();
+          observe(nested);
+          let inner,
+            coercions = 0;
+          nested.setTransform({
+            get a() {
+              coercions++;
+              inner = err(() => capture(nested));
+              return 1;
+            },
+          });
+          r.inner = inner;
+          r.coercions = coercions;
+          r.outer = err(() => capture(nested));
+        } else if (kind === "budgets") {
+          r.zeroReplay = err(() => replay(token, make(), { visits: 0 }));
+          const limited = make();
+          observe(limited, { ...limits, nodes: 1, depth: 1 });
+          // Observation failure must not suppress the original native operation.
+          let nativeError;
+          try {
+            limited.translate(2, 3);
+            limited.scale(2, 2);
+            limited.save();
+            limited.save();
+          } catch (e) {
+            nativeError = e.message;
+          }
+          r.nativeError = nativeError;
+          r.nativeMatrix = matrix(limited);
+          r.limitCapture = err(() => capture(limited));
+          const small = make();
+          r.byteLimit = err(() => observe(small, { ...limits, bytes: 0 }));
+          // Actual replay accounting establishes a call cost; no timer or invented
+          // O(N) threshold substitutes for the cumulative visits contract.
+          const measured = make(),
+            mt = observe(measured);
+          measured.translate(4, 5);
+          const mtoken = capture(measured),
+            s0 = mt.stats().visits;
+          const result = replay(mtoken, make(), { visits: 10000 });
+          r.replayVisits = result.visits;
+          r.charged = mt.stats().visits - s0;
+          r.callBoundary = err(() =>
+            replay(mtoken, make(), { visits: Math.max(0, result.visits - 1) }),
+          );
+        }
+      } catch (e) {
+        r.error = e.message;
+      } finally {
+        for (const t of trackers) t.dispose();
+        for (const c of canvases) {
+          c.width = 0;
+          c.height = 0;
+        }
+        r.released = canvases.every((c) => c.width === 0 && c.height === 0);
+      }
+      return r;
+    }, kind);
+    assert.deepEqual(external, []);
+    assert.deepEqual(errors, []);
+    return r;
+  } finally {
+    await page.close();
+  }
+}
+for (const kind of [
+  "nested-clip",
+  "overload-native-preservation",
+  "ownership-and-disposal",
+  "descriptor-and-reentry",
+  "budgets",
+])
+  test("native transform recipe guards: " + kind, async () => {
+    const r = await adversarial(kind),
+      invalid = "PDF_NATIVE_TRANSFORM_NOT_VERIFIED",
+      budget = "PDF_RASTER_LIMIT";
+    assert.equal(r.nativeControl, true, JSON.stringify(r));
+    assert.equal(r.released, true);
+    assert.equal(r.modulePresent, true, "CAPABILITY RED after native control");
+    assert.equal(r.capability, true);
+    assert.equal(r.error, undefined, JSON.stringify(r));
+    assert.equal(r.ownedControl, true, JSON.stringify(r));
+    if (kind === "nested-clip") {
+      assert.equal(r.clipEqual, true);
+      assert.equal(r.clipNonempty, true);
+      assert.equal(r.parentEqual, true);
+    }
+    if (kind === "overload-native-preservation") {
+      assert.equal(r.returnEqual, true);
+      assert.ok(r.getterCounts[0] > 0);
+      assert.equal(r.getterCounts[0], r.getterCounts[1]);
+      assert.equal(r.matrixEqual, true);
+      assert.equal(r.invalid, invalid);
+      assert.equal(r.throwIdentity, true);
+      assert.deepEqual(r.throwCounts, [1, 1]);
+      assert.equal(r.throwInvalid, invalid);
+      assert.equal(r.underflowReturn, true);
+      assert.equal(r.underflowInvalid, invalid);
+    }
+    if (kind === "ownership-and-disposal") {
+      for (const k of [
+        "duplicate",
+        "sourceTarget",
+        "otherTarget",
+        "copy",
+        "untracked",
+        "stale",
+        "disposedCapture",
+      ])
+        assert.equal(r[k], invalid, k);
+      assert.equal(r.retained, 0);
+    }
+    if (kind === "descriptor-and-reentry") {
+      for (const k of ["descriptor", "descriptorAgain", "inner", "outer"])
+        assert.equal(r[k], invalid, k);
+      assert.equal(r.descriptorGetterCalls, 0);
+      assert.equal(r.coercions, 1);
+    }
+    if (kind === "budgets") {
+      assert.equal(r.zeroReplay, budget);
+      assert.equal(r.nativeError, undefined);
+      assert.deepEqual(r.nativeMatrix, [2, 0, 0, 2, 2, 3]);
+      assert.equal(r.limitCapture, budget);
+      assert.equal(r.byteLimit, budget);
+      assert.ok(Number.isSafeInteger(r.replayVisits) && r.replayVisits > 0);
+      assert.ok(r.charged >= r.replayVisits);
+      assert.equal(r.callBoundary, budget);
+    }
+  });
