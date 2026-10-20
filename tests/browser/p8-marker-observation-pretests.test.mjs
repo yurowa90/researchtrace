@@ -39,6 +39,7 @@ const negative = [
   "border-erase-redraw",
   "mixed-path",
   "cell-neighbor-intrusion",
+  "cell-white-invisible",
 ];
 function replaceOnce(source, anchor, replacement) {
   assert.equal(source.split(anchor).length, 2, `OBSERVATION ANCHOR CHANGED: ${anchor}`);
@@ -54,7 +55,7 @@ function observeGroupEntries(source) {
   for (const [anchor, replacement] of [
     [
       "  return Object.freeze({\n    append(paint: PageCapturedPaint)",
-      '  globalThis.__MARKER_GROUP_EVENT__?.("group-begin",context,firstPaint,{finalReference});\n  return Object.freeze({\n    append(paint: PageCapturedPaint)',
+      '  globalThis.__MARKER_GROUP_EVENT__?.("group-begin",context,firstPaint,{finalReference,memberIds});\n  return Object.freeze({\n    append(paint: PageCapturedPaint)',
     ],
     [
       "    finish(): CapturedGroupReceipt {\n      try {",
@@ -78,6 +79,35 @@ function observeGroupEntries(source) {
     ],
   ])
     body = replaceOnce(body, anchor, replacement);
+  const finishStart = body.indexOf("    finish(): CapturedGroupReceipt {");
+  const finishEnd = body.indexOf("    verifyFinal(): void {");
+  assert.ok(
+    finishStart >= 0 && finishEnd > finishStart,
+    "OBSERVATION ANCHOR CHANGED: group finish bounds",
+  );
+  let finish = body.slice(finishStart, finishEnd);
+  finish = replaceOnce(
+    finish,
+    `          for (let i = 0; i < expected.data.length; i++)
+            if (expected.data[i] !== actual.data[i]) fail();`,
+    `          for (let i = 0; i < expected.data.length; i++)
+            if (expected.data[i] !== actual.data[i]) {
+              globalThis.__MARKER_GROUP_EVENT__?.("group-finish-byte-mismatch",context,firstPaint,
+                {start,length,index:i,expected:expected.data[i],actual:actual.data[i]});
+              fail();
+            }`,
+  );
+  finish = replaceOnce(
+    finish,
+    `      } catch (error) {
+        return failed(error);`,
+    `      } catch (error) {
+        globalThis.__MARKER_GROUP_EVENT__?.("group-finish-catch",context,firstPaint,
+          {message:String(error?.message ?? error).slice(0,240)});
+        globalThis.__MARKER_DIAGNOSTIC__?.("group:finish-catch",error);
+        return failed(error);`,
+  );
+  body = body.slice(0, finishStart) + finish + body.slice(finishEnd);
   return source.slice(0, at) + body;
 }
 const observer = {
@@ -653,6 +683,26 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
             groupTrace.overflow = true;
             return;
           }
+          const publicDetail = {};
+          for (const field of [
+            "finalReference",
+            "dimension",
+            "index",
+            "expected",
+            "actual",
+            "start",
+            "length",
+            "message",
+          ]) {
+            const value = detail?.[field];
+            if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value)))
+              publicDetail[field] = value;
+            else if (typeof value === "string") publicDetail[field] = value.slice(0, 240);
+          }
+          if (Array.isArray(detail?.memberIds)) {
+            publicDetail.memberIds = detail.memberIds.slice(0, 256).filter(Number.isSafeInteger);
+            publicDetail.memberIdsTruncated = detail.memberIds.length > 256;
+          }
           groupTrace.events.push({
             stage,
             sequence,
@@ -660,7 +710,7 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
             group: key ? groupKeys.get(key) : undefined,
             width: actual?.canvas.width,
             height: actual?.canvas.height,
-            ...detail,
+            ...publicDetail,
           });
         };
 
@@ -1156,7 +1206,9 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
           // No fallback, mock receipt, capsule or caller boolean can satisfy capability.
           if (report.hasCapability) {
             try {
-              report.inspection = pixels.inspectMarker(marker.paintId, boxes);
+              // Invoke live getters now, before bridge disposal. This plain copy
+              // is report data only; the independent reader obtains its own proof.
+              report.inspection = structuredClone(pixels.inspectMarker(marker.paintId, boxes));
             } catch (error) {
               report.inspectionError = error.message;
             }
@@ -1193,6 +1245,7 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
           !report.prerequisiteError &&
           (registryOnly ||
             (accept && report.inspection?.status === "verified") ||
+            kind === "cell-white-invisible" ||
             (kind === "cell-neighbor-intrusion" &&
               ["refuse", "unknown"].includes(report.inspection?.status)))
         ) {
@@ -1362,7 +1415,28 @@ function prerequisites(value, kind, accept) {
     value.markerPacket?.support > 0,
     "NATIVE PREREQUISITE: complete actual marker support exists",
   );
-  assert.ok(value.markerPacket.changed > 0, "NATIVE PREREQUISITE: marker actually changes pixels");
+  if (kind === "cell-white-invisible") {
+    // Transparent-alpha support is not visible contribution on the actual white
+    // backdrop. Only this deliberately invisible fixture requires zero change.
+    assert.equal(
+      value.markerPacket.changed,
+      0,
+      "NATIVE PREMISE: white marker changes no actual pixel",
+    );
+    assert.equal(value.markerPacket.support, value.markerPacket.clipped);
+    assert.equal(value.markerNativeStyle, "#ffffff");
+    assert.deepEqual(
+      value.borderNativeStyles,
+      ["#ffffff"],
+      "all actual grid members share the invisible color",
+    );
+    assert.equal(value.markerPacket.globalTextOverlap, 0);
+  } else {
+    assert.ok(
+      value.markerPacket.changed > 0,
+      "NATIVE PREREQUISITE: marker actually changes pixels",
+    );
+  }
   assert.equal(value.markerNative.length, 2, "source identity joins both actual native calls");
   for (const row of value.markerNative) {
     assert.deepEqual(row.geometry.segments, value.marker.segments);
@@ -1476,6 +1550,17 @@ function prerequisites(value, kind, accept) {
 for (const kind of [...positive, ...negative]) {
   const accept = positive.includes(kind);
   test(`P8 actual marker ${accept ? "accept" : "reject"}: ${kind}`, async () => {
+    if (kind === "cell-white-invisible") {
+      const control = await runPublic("cell-down", true);
+      prerequisites(control, "cell-down", true);
+      assert.equal(control.inspectionError, undefined);
+      assert.equal(
+        control.inspection?.status,
+        "verified",
+        "CONTROL PREREQUISITE: unresolved normal group is not an invisible-marker P1 reproduction",
+      );
+      acceptedReader(control);
+    }
     const value = await runPublic(kind, accept);
     console.log(
       "PUBLIC_MARKER_UNCLIPPED_RASTER_DIAGNOSTIC=" + JSON.stringify(value.rasterDiagnostic),
@@ -1500,6 +1585,25 @@ for (const kind of [...positive, ...negative]) {
       );
       assert.equal(typeof value.inspection.reason, "string");
       assert.ok(value.inspection.reason.length > 0);
+      if (kind === "cell-white-invisible") {
+        assert.equal(value.readerError, undefined, "independent reader must report rejection");
+        assert.ok(value.reader);
+        assert.equal(value.reader.identity, "matched");
+        assert.ok(
+          value.reader.issues.some(
+            (i) =>
+              i.code === "UNSUPPORTED_CONTENT" &&
+              i.severity === "blocking" &&
+              i.path === "document" &&
+              Array.isArray(i.sources) &&
+              i.sources.length === 0,
+          ),
+          "P1: source geometry and exact replay equality cannot certify an invisible marker/border",
+        );
+        assert.deepEqual(value.reader.data.grades, []);
+        assert.deepEqual(value.reader.data.attendance, []);
+        assert.deepEqual(value.reader.data.activities, []);
+      }
       if (kind === "cell-neighbor-intrusion") {
         assert.equal(value.readerError, undefined, "reader must return its independent rejection");
         assert.ok(value.reader, "reader must independently return its unsupported-content result");

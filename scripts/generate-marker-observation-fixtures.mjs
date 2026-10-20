@@ -71,9 +71,11 @@ for v in p['variants']:
    if width>item['width']*750: tt.setHorizScale(item['width']*750/width*100)
    tt.textOut(item['text']); c.drawText(tt)
   c.setStrokeColorRGB(.07,.07,.07); c.setLineWidth(.525); c.setLineCap(0)
+  if spec and 'gridColor' in spec: c.setStrokeColorRGB(*([spec['gridColor']]*3))
   for e in page['structure']['rules']: line(e)
   if spec:
    c.saveState()
+   if 'borderColor' in spec: c.setStrokeColorRGB(*([spec['borderColor']]*3))
    if kind=='clip-border': clip(.242,.48,.65,.54)
    for e in spec['borders']: line(e)
    c.restoreState()

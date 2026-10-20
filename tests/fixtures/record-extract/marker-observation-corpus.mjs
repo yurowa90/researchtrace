@@ -30,6 +30,7 @@ export const MARKER_PDF_CASES = Object.freeze([
   "mixed-path",
   "cell-neighbor-up",
   "cell-neighbor-intrusion",
+  "cell-white-invisible",
 ]);
 
 // Future harness injections: never claim these are encoded by a PDF variant.
@@ -171,7 +172,8 @@ export function markerObservationFixture(kind = "cell-down") {
     kind,
     width: 0.525,
     cap: 1,
-    color: kind === "grayscale-mismatch" ? 0.3 : 0.07,
+    color: kind === "cell-white-invisible" ? 1 : kind === "grayscale-mismatch" ? 0.3 : 0.07,
+    ...(kind === "cell-white-invisible" ? { borderColor: 1, gridColor: 1 } : {}),
     p,
     q,
     ...(kind.startsWith("cell-neighbor-")
