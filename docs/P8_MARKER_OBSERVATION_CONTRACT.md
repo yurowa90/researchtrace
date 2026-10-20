@@ -186,6 +186,14 @@ full-page read를 모든 paint로 확대하지 않고 전역 캡도 높이지 �
 
 총괄 샌드박스 밖 macOS 로컬 Chromium 실행에서 9개 모두 native 전제를 통과했다(alpha419·실제변화424·alpha 밖 변화5). 이후 새 export 부재로 9개가 실패했다. 이는 구현 전 API 부재 RED이며, 거부 시나리오가 구현 후 실제로 거부됨을 아직 입증하지 않는다. 로그는 `work/p8-review/native-backdrop-chief-red-all-20261020.log`다. 이 선 테스트를 명시적으로 커밋한 뒤 Sol 구현을 시작한다.
 
+## 실제 배경 관측 primitive 구현 체크포인트
+
+선 테스트83830f2 이후 Sol이215c528에서 단일 stroke의 실제 배경 관측을 구현했다. 총괄 native9/9·인접61/61·서버3,175/3,175를 확인했다. Astra 초기 검토에서 생성 중 getContext null/throw일 때 scratch 정리가 빠지는 P2를 확인했고, 추가 선 테스트bf93c56의 기존9PASS·신규2RED 후4c75a10에서 보완했다.
+
+4c75a10 기준 총괄 샌드박스 밖 macOS 로컬 Chromium72/72·서버3,175/3,175·타입·대상 lint/format 통과다. Astra 후속 검토1/2는 초기P2 해결·범위 한정 새 차단 없음이다. 로그는 `native-backdrop-cleanup-chief-green-20261020.log`와 `native-backdrop-cleanup-node-chief-20261020.log`이며 모두 Git 제외 점검 경로에 있다.
+
+이 primitive는 bridge/source 순서·원호출 exactly-once·reader 등록·marker 허용에 아직 연결하지 않았다. 부분clip·비균일 배경·재진입·사전 allocation 계측도 추가 검증이 필요하다. 기존 source alpha/clipLoss/overwrite는 변경하지 않았다. 실제25건 필드 검수·공식 Opus·최종 HEAD CI·병합·배포 완료를 뜻하지 않는다.
+
 ```sh
 fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='native backdrop observation: normal$' tests/browser/native-backdrop-observation-pretests.test.mjs
 ```
