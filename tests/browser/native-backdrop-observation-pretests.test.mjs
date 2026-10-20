@@ -60,13 +60,16 @@ async function observe(mode) {
         const NativePath = Path2D,
           proto = CanvasRenderingContext2D.prototype;
         const stroke = proto.stroke,
-          read = proto.getImageData;
+          read = proto.getImageData,
+          nativeClip = proto.clip;
         const P = await import("/lib/trace/record-extract/page-support.ts");
         const W = 750,
           H = 1050,
           watched = 384944;
         const limits = { readBytes: 128 * 2 ** 20, peakBytes: 128 * 2 ** 20 };
         const canvases = [];
+        const partialClip = mode === "partial-clip";
+        const nonuniform = mode === "nonuniform-backdrop";
         const make = (opaque) => {
           const canvas = document.createElement("canvas");
           canvas.width = W;
@@ -76,6 +79,16 @@ async function observe(mode) {
           if (opaque) {
             c.fillStyle = "#ffffff";
             c.fillRect(0, 0, W, H);
+            if (nonuniform) {
+              // Keep watched x=194 on white; the same stroke also crosses
+              // several real opaque colored patches in all backdrop copies.
+              c.fillStyle = "#9a7843";
+              c.fillRect(250, 0, 60, H);
+              c.fillStyle = "#255b93";
+              c.fillRect(310, 0, 70, H);
+              c.fillStyle = "#858585";
+              c.fillRect(260, 536, 110, 10);
+            }
           }
           c.setTransform(1, 0, 0, -1, 0, H);
           c.lineWidth = 1;
@@ -111,18 +124,33 @@ async function observe(mode) {
         try {
           const transparent = make(false),
             oracle = make(true),
+            clippedOracle = make(true),
             actual = make(true);
           const before = frame(oracle);
+          const oracleBackdropsMatch = equal(before, frame(clippedOracle));
+          const clip = new NativePath();
+          clip.rect(0, 0, 285.25, H);
+          if (partialClip) Reflect.apply(nativeClip, clippedOracle, [clip]);
           draw(transparent);
           draw(oracle);
+          draw(clippedOracle);
           const alphaFrame = frame(transparent),
-            expected = frame(oracle);
+            uncutExpected = frame(oracle),
+            expected = frame(clippedOracle);
           const alpha = [];
           for (let p = 0; p < W * H; p++) if (alphaFrame[p * 4 + 3] > 0) alpha.push(p);
           const diff = changed(before, expected),
             alphaSet = new Set(alpha);
           out.native = {
             actualChanges: diff,
+            unclippedChanges: changed(before, uncutExpected),
+            clipAffected: changed(uncutExpected, expected),
+            actualBeforeMatches: equal(before, frame(actual)),
+            oracleBackdropsMatch,
+            beforeOpaque: before.every((value, index) => index % 4 !== 3 || value === 255),
+            backgroundSamples: [194, 270, 330].map((x) =>
+              Array.from(before.slice((525 * W + x) * 4, (525 * W + x) * 4 + 4)),
+            ),
             alphaSupportCount: alpha.length,
             missingFromAlpha: diff.filter((p) => !alphaSet.has(p)),
             alphaPixel: Array.from(alphaFrame.slice(watched * 4, watched * 4 + 4)),
@@ -142,6 +170,10 @@ async function observe(mode) {
           if (!out.hasCapability) return out;
           const owner = P.createPageSupportOwner(document);
           lease = P.createPageCapture({ owner, width: W, height: H });
+          if (partialClip) {
+            Reflect.apply(nativeClip, actual, [clip]);
+            lease.mirrorState("clip", [clip], actual, 0);
+          }
           const { paint } = lease.captureFrom({ id: 0, method: "stroke", args: [path] }, actual);
           support = P.observePageSupport({
             owner,
@@ -166,37 +198,48 @@ async function observe(mode) {
           if (mode === "low-peak") input.limits = { ...limits, peakBytes: 0 };
           const scratchFailure =
             mode === "scratch-context-null" || mode === "scratch-context-throw";
+          const reentry = mode === "scratch-support-dispose";
+          const budgetProbe = mode === "low-read" || mode === "low-peak";
+          const watchFactory = scratchFailure || reentry || budgetProbe;
           let restoreFactory = () => {};
           let scratch,
             restoreContext = () => {};
-          if (scratchFailure) {
+          if (watchFactory) {
             // Install only after actual context/capture/support creation. Keep
             // the real canvas so cleanup assertions cannot be satisfied by a mock.
             const ownFactory = Object.getOwnPropertyDescriptor(document, "createElement");
             const nativeFactory = document.createElement;
             out.scratchContextCalls = 0;
+            out.scratchFactoryCalls = 0;
             Object.defineProperty(document, "createElement", {
               configurable: true,
               value(...args) {
+                if (String(args[0]).toLowerCase() === "canvas") out.scratchFactoryCalls++;
                 const canvas = Reflect.apply(nativeFactory, this, args);
                 if (!scratch && String(args[0]).toLowerCase() === "canvas") {
                   scratch = canvas;
                   canvases.push(canvas);
-                  const ownContext = Object.getOwnPropertyDescriptor(canvas, "getContext");
-                  Object.defineProperty(canvas, "getContext", {
-                    configurable: true,
-                    value() {
-                      out.scratchContextCalls++;
-                      out.scratchSizeAtFailure = [canvas.width, canvas.height];
-                      if (mode === "scratch-context-throw")
-                        throw Error("PUBLIC_SCRATCH_CONTEXT_FAILURE");
-                      return null;
-                    },
-                  });
-                  restoreContext = () => {
-                    if (ownContext) Object.defineProperty(canvas, "getContext", ownContext);
-                    else delete canvas.getContext;
-                  };
+                  if (reentry) {
+                    support.dispose();
+                    out.supportDisposedInsideFactory = true;
+                  }
+                  if (scratchFailure) {
+                    const ownContext = Object.getOwnPropertyDescriptor(canvas, "getContext");
+                    Object.defineProperty(canvas, "getContext", {
+                      configurable: true,
+                      value() {
+                        out.scratchContextCalls++;
+                        out.scratchSizeAtFailure = [canvas.width, canvas.height];
+                        if (mode === "scratch-context-throw")
+                          throw Error("PUBLIC_SCRATCH_CONTEXT_FAILURE");
+                        return null;
+                      },
+                    });
+                    restoreContext = () => {
+                      if (ownContext) Object.defineProperty(canvas, "getContext", ownContext);
+                      else delete canvas.getContext;
+                    };
+                  }
                 }
                 return canvas;
               },
@@ -254,7 +297,7 @@ async function observe(mode) {
           } catch (error) {
             out.expectedError = error.message;
           } finally {
-            if (scratchFailure) {
+            if (watchFactory) {
               // Read BEFORE harness cleanup; a leaked scratch must fail even
               // though the test itself releases it in the outer finally.
               out.scratchSizeAfterBegin = scratch ? [scratch.width, scratch.height] : null;
@@ -292,6 +335,9 @@ const modes = [
   "disposed-observation",
   "scratch-context-null",
   "scratch-context-throw",
+  "partial-clip",
+  "nonuniform-backdrop",
+  "scratch-support-dispose",
 ];
 for (const mode of modes)
   test(`native backdrop observation: ${mode}`, async () => {
@@ -331,7 +377,8 @@ for (const mode of modes)
       true,
       "CAPABILITY RED after actual native prerequisite: beginActualBackdropObservation export missing",
     );
-    if (mode !== "normal") {
+    const positive = ["normal", "partial-clip", "nonuniform-backdrop"].includes(mode);
+    if (!positive) {
       assert.equal(
         typeof r.expectedError,
         "string",
@@ -352,6 +399,31 @@ for (const mode of modes)
           "begin must release scratch backing before throwing, not rely on harness cleanup",
         );
       } else assert.match(r.expectedError, /^PDF_(PIXEL_INK_NOT_VERIFIED|RASTER_LIMIT)$/);
+      if (mode === "low-read" || mode === "low-peak") {
+        assert.equal(r.expectedError, "PDF_RASTER_LIMIT");
+        assert.equal(
+          r.scratchFactoryCalls,
+          0,
+          "budget rejection must precede the first scratch factory",
+        );
+        assert.equal(r.scratchSizeAfterBegin, null);
+        assert.equal(r.scratchFactoryRestored, true);
+      }
+      if (mode === "scratch-support-dispose") {
+        assert.equal(r.supportDisposedInsideFactory, true);
+        assert.equal(r.scratchFactoryCalls, 1);
+        assert.notEqual(
+          r.began,
+          true,
+          "support invalidation during scratch construction revokes begin",
+        );
+        assert.equal(r.scratchFactoryRestored, true);
+        assert.deepEqual(
+          r.scratchSizeAfterBegin,
+          [0, 0],
+          "reentrant support disposal must release scratch",
+        );
+      }
       assert.notEqual(r.finished, true);
       if (mode === "disposed-observation") {
         assert.notEqual(r.disposedFinishAccepted, true);
@@ -360,6 +432,17 @@ for (const mode of modes)
       return;
     }
     assert.equal(r.expectedError, undefined);
+    assert.equal(
+      r.native.actualBeforeMatches,
+      true,
+      "independent oracle and original share the same actual B",
+    );
+    assert.equal(
+      r.native.oracleBackdropsMatch,
+      true,
+      "unclipped and clipped native oracles start from identical B",
+    );
+    assert.equal(r.native.beforeOpaque, true);
     assert.equal(
       r.actualMatchesIndependentNative,
       true,
@@ -371,15 +454,35 @@ for (const mode of modes)
       "finish must independently compare actual post against clipped replay full RGBA",
     );
     assert.deepEqual(r.receipt.actualChanges, r.native.actualChanges);
-    assert.deepEqual(r.receipt.unclippedChanges, r.native.actualChanges);
-    assert.deepEqual(r.receipt.clipAffected, []);
+    assert.deepEqual(r.receipt.unclippedChanges, r.native.unclippedChanges);
+    assert.deepEqual(r.receipt.clipAffected, r.native.clipAffected);
+    if (mode === "partial-clip") {
+      assert.ok(
+        r.native.clipAffected.length > 0,
+        "partial clip must create measured U/C RGBA differences",
+      );
+      assert.ok(
+        r.native.actualChanges.includes(384944),
+        "clip retains the fixed alpha-missing witness",
+      );
+      assert.ok(r.native.unclippedChanges.length > r.native.actualChanges.length);
+      assert.ok(
+        r.originalAlpha.clipLoss > 0,
+        "source alpha clip loss remains an independent nonzero fact",
+      );
+    } else assert.equal(r.originalAlpha.clipLoss, 0);
+    if (mode === "nonuniform-backdrop")
+      assert.equal(
+        new Set(r.native.backgroundSamples.map((p) => JSON.stringify(p))).size,
+        3,
+        "stroke crosses three distinct actual opaque backdrop colors",
+      );
     assert.equal(new Set(r.receipt.actualChanges).size, r.receipt.actualChanges.length);
     assert.equal(
       r.alphaUnchanged,
       true,
       "actual changes cannot replace alpha support/clipLoss/alpha255 overwrite evidence",
     );
-    assert.equal(r.originalAlpha.clipLoss, 0);
     assert.equal(
       r.originalAlpha.overwrite.includes(384944),
       false,
