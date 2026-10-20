@@ -47,6 +47,48 @@ const observer = {
   enforce: "pre",
   transform(source, id) {
     const file = id.split("?")[0];
+    if (file === resolve(root, "lib/trace/record-extract/page-support.ts")) {
+      const scope = "export function beginActualBackdropObservation(input:";
+      assert.equal(source.split(scope).length, 2, "OBSERVATION ANCHOR CHANGED: backdrop scope");
+      const start = source.indexOf(scope);
+      const prefix = source.slice(0, start);
+      const body = source.slice(start);
+      const anchor = `      for (const [key, value] of Object.entries(state.properties)) {
+        const descriptor = owner.backdrop.properties.get(key)!;
+        Reflect.apply(descriptor.set!, target, [key === "imageSmoothingEnabled" ? !!value : value]);
+        const actual = Reflect.apply(descriptor.get!, target, []);
+        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();
+      }`;
+      return {
+        code:
+          prefix +
+          replaceOnce(
+            body,
+            anchor,
+            anchor.replace(
+              '        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();',
+              `        if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) {
+          try {
+            const bounded = (v) => typeof v === "string" ? v.slice(0, 160) :
+              typeof v === "number" || typeof v === "boolean" || v === null ? v : "[non-primitive]";
+            globalThis.__MARKER_DIAGNOSTIC__?.("backdrop:replay-property-mismatch",
+              new Error("PUBLIC_BACKDROP_PROPERTY_MISMATCH"),
+              {key,expectedType:typeof value,expected:bounded(value),
+               actualType:typeof actual,actual:bounded(actual),applyClip});
+          } catch (error) {
+            try {
+              globalThis.__MARKER_DIAGNOSTIC__?.("test-hook:backdrop-property-diagnostic-error",error);
+            } catch {
+              // Diagnostic failure must not replace the original rejection below.
+            }
+          }
+          fail();
+        }`,
+            ),
+          ),
+        map: null,
+      };
+    }
     const diagnosticModules = [
       "two-pass-pixel-bridge.ts",
       "glyph-ink-observer.ts",
