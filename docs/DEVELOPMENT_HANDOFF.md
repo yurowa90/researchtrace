@@ -1,5 +1,6 @@
 ## P8 witness 비용 보완 인계 (2026-10-20 · 1643dd7)
 
+- 후속 공개 입력 `cd99a2e`는 `--mode2-only`로 생성한 소수 fill+stroke/제목 가림 PDF2개다. 기존 normal 바이트 불변과 생성기 정적 검사만 확인했고 native 결합·reader 검증은 미실행이다. 최신 원격c802993 CI39422625456도 동일 계정 제한으로 steps0 FAILURE였다.
 - 별도 P8 worktree에서 독립 선 테스트·총괄 native 실행·Sol 보완·Astra 비용 범위 최종 후속2/2를 수행했다. 공개500/634 paint·19그룹은 고정8M 한도 안에서 통과했다. 신규49/49·인접32/32(분리 실행)·서버3,227/3,227·타입·대상 lint/format PASS다.
 - helper만 보완한 상태다. 실제 대표 자료 정상 경로의 성적/출결/활동0건과25건 원문 대조 미완료는 바뀌지 않았다. 다음은 소수 mode2 공개 PDF로 정확한 source glyph의 fill/stroke 결합·render 종료 전 관측·reader 두 경로와 marker 소비를 검증하는 것이다. 다른 glyph의 동일 문자로 증거를 대신하지 않는다.
 - 마지막 원격a567187 CI39417810426은 계정 제한으로 steps0 FAILURE이며 현 제품1643dd7 CI가 아니다. 공식 Opus와 최종 HEAD CI 전 병합·배포하지 않는다. 운영·실자료 변경과 유료 호출 없음.
