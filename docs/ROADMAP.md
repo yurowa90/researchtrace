@@ -756,3 +756,6 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - `60f7e44` 전체 서버3,342/3,342·타입·lint를 총괄이 재실행해 통과했다. 최신 이미지 읽기 공유 청구 변경을 포함한 검사이며 최종 브라우저/빌드/CI 증거는 아니다.
 - 독립 분석에서 기존 first-pass support를 second-pass paint에 이전하는 capability가 없음을 확인했다. caller ROI 분리·최종 frame 동등만으로 batch omission을 허용하지 않는다. 현재 정상 대표 입력은 witness finish 공유16M 한도에서 거부되며 실제25건 정상 필드 대조는 미완료다.
 - 다음은 불변 native recipe path 구성과 필수 native 경계 비용을 구분하는 좁은 설계 조사다. [재생 감소 설계](P8_WITNESS_REPLAY_REDUCTION_DESIGN.md)를 따른다. 최종 Opus·최종 HEAD CI 전 병합하지 않고 배포하지 않는다.
+
+- 후속 실제 비용 계측에서 반복 recipe path 구성 제거 상한은 관측 recipe 비용의 약0.76%여서 작은 캐시 구현을 보류했다. omission11/81 시작 뒤 한도가 소진됐다. 매 group full-frame prefix checkpoint도 opacity 방문만 local8M을 초과하므로 채택하지 않는다. 현재 후보는 둘째 pass 자체의 native alpha partition으로 같은 pass support를 인증한 뒤 독립 group 검증을 묶는 방식이며, 추가 비용·안전성 설계 중이다.
+- `fad1955` 대상7파일의 총괄 샌드박스 밖 로컬 Chromium 회귀46/46 PASS, skip0. 전체 E2E/실제25건/최종 Opus/최종 CI와 구분한다.

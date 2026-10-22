@@ -35,3 +35,19 @@ Astra 읽기 전용 분석과 총괄 소스 대조 결과, 현재 API만으로�
 Astra 공개 소스 분석은 previous 연결에서 path 배열을 만드는 부분만 캐시할 수 있다고 판단했다. 원 native reset과 root→leaf 명령, 명령별 source full check·target 등록 확인, 원 인자의 실행 비용은 남는다. 깊이 D인 같은 recipe를 R회 재생할 때 관리 비용을 제외한 절약 상한은 `(R−1)×D` visits다. 현재 주요 항 `(depth+1)×(full+2)`를 삭제할 수 있는 안이 아니다. 공개 fixture의 D 분포와 이 상한을 먼저 계측하고 해결량에 못 미치면 채택하지 않는다.
 
 캐시를 만들더라도 private token/node identity만 키로 삼고, 보유 배열 bytes를 선예약해 dispose에서 한 번 반환해야 한다. prefix마다 전체 path를 보유하면 최악 이차 메모리가 된다. 현재 제품 캐시는 구현하지 않았다.
+
+### 총괄 로컬 비용 상한 관측
+
+`fad1955` 제품 소스를 변경하지 않는 읽기 전용 진단에서, 기존 공유 한도 거부에 도달할 때까지 recipe replay33,849회·명령 경로 깊이 합92,477·최대 깊이5·recipe 청구11,992,383 visits를 관측했다. 동일 private node의 반복 path 구성 제거 상한은90,761 visits로 관측된 recipe 비용의 약0.76%다. 새로운 캐시 관리 비용은 포함하지 않은 낙관 상한이다. 원 native 호출 경계126,326회와 source check 비용6,189,974는 경로 캐시로 제거되지 않는다.
+
+이 수치는 거부 전 관측 범위이며 문서 끝까지의 총량이나 향후 성공을 뜻하지 않는다. 제품·원본 해시 불변, 외부 요청0·쓰기0·page error0·로컬 파일 GET1을 확인했다. 정상 대표 결과는 계속 `PDF_TEXT` 거부·추출 필드0이다. 이 진단은 정상 경로 성공이나 원문 필드 대조 증거가 아니다. 작은 경로 캐시 구현은 현재 병목 해결안에서 보류하고, 정확한 private pass 결합 및 안전한 replay 감소 설계로 조사 범위를 옮긴다.
+
+### prefix checkpoint 대안의 비용 한계
+
+추가 readonly 진단에서 기존81개 group 중11번째 omission을 시작한 뒤 공유 한도에 도달함을 확인했다. group의 첫 멤버 순서는 단조 증가하지만, 이를 근거로 prefix 캐시 성공을 보장할 수 없다. 독립 분석은 매 group full-frame checkpoint를 읽고 원 opacity 검사를 수행하면 checkpoint만으로 약40.6M pixel visits가 필요해 local8M을 초과한다고 지적했다. 중간 clear/비불투명 prefix가 최종 opaque로 바뀌는 경우도 있어 최종 opacity를 중간 prefix에 소급할 수 없다. 원 검사 생략이나 비불투명 read/put의 exact 보존을 가정하지 않는다. 매 group checkpoint 안은 구현하지 않는다.
+
+다음 좁은 후보는 첫→둘째 pass support 이전 대신, 둘째 pass의 정확한 text capture들에 기존 full-D native alpha partition을 직접 적용해 같은 pass의 private support receipt를 얻는 것이다. full clipped support가 서로 교차하지 않는 그룹만 batch한다면 source-over/locality 조건 아래 각 ROI를 개별 omission과 대조할 수 있다. 이 후보 역시 추가 alpha replay/read/보유 bytes·교차 비교를 기존 공유 장부에 반영해야 하며, 비용·안전성 독립 설계와 선회귀 전에는 구현하지 않는다. caller ROI나 명목 text bbox로 support를 대체하지 않는다.
+
+### 최신 통합 브라우저 회귀
+
+`fad1955`에서 총괄 샌드박스 밖 로컬 Chromium으로 공유composition·component상한·pass1workspace·sparsefinish·이미지권한·이미지공유읽기·two-pass bridge의 대상7파일을 함께 재실행했다. `node --test --test-concurrency=1` 결과46/46 PASS, fail/skip0이다. 이는 공개 가상 입력의 관련 회귀 범위이며 전체 E2E·실제25건 정상 대조·최종 Opus·원격 CI가 아니다.
