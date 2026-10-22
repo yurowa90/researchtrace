@@ -802,3 +802,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 총괄 native172개 PASS(신규/배치91·일반/단계69·bridge12), 순수3342/3342·타입·학교빌드·산출물 PASS와 Astra 최초 제품 정적PASS다. 테스트 관측 훅의 옛 read 좌표/변수명을 실제 chunk 호출로 이관했으며 준비 실패를 제품 실패나 성공으로 세지 않았다. [설계/검증](P8_STRIPED_READBACK_DESIGN.md).
 - 최신 대표1건 정상 읽기는 여전히PDF_TEXT다. 기존 메모리 거부는 해소됐지만 alpha 완료 전 원래 공유 visits 한도에서 거부됐다. first-fit은 이 이후 단계이므로 보류하고, bounded-replay 단독 variant도 실패하여 채택하지 않는다. 다음은 [witness 전용 clipped 관측](P8_CLIPPED_SUPPORT_DESIGN.md)의 별도 선테스트다.
 - 현재 stripe 후보의25건 정상 원문 대조·공식 Opus 최종검토·최종HEAD CI 성공은 미완료다. 최신25건0/25 기록은 이전369a54f 후보의 결과와 구분한다. 병합/배포/운영자료변경은 하지 않는다.
+
+
+### P8 clipped 전용 관측 선테스트 (2026-10-23 ·04955e2)
+
+- 공개 가상 native9건에서 새 계약5 RED·기존 receipt 보호4 PASS를 확인하고 테스트를 먼저 커밋·push했다. 실제 clip 손실과 독립 omission 결과 일치가 성립한 뒤 미관측 채널 노출에서 실패함을 확인했다. 고정 alpha600,000 visits는 구현 전 선언했으며 일반 full oracle718,427 visits를 배제한다.
+- Sol은 page-support 단일 파일의 내부 producer·별도 registry 구현을 담당한다. 총괄은 테스트/실제 로컬 대조를 담당하며 공개 API의 전체 채널과 원래 공유 한도는 유지한다. 아직 제품 구현 검증이나25건 성공이 아니다.
+- 04955e2 CI39840717700은 계정 결제/지출한도로 job이 시작되지 않았다. 로컬 검사로 원격 성공을 대신하지 않으며 결제 설정은 변경하지 않는다. 공식 Opus·최종 HEAD CI·25건 원문 대조 전 병합/배포하지 않는다.
