@@ -1229,6 +1229,7 @@ function observePageSupportCore(
             }
           }
           if (
+            !clippedOnly &&
             partitionStrategy === "bounded-replay" &&
             count <= 128 &&
             nonAdditivePrefix[start] === nonAdditivePrefix[end]
