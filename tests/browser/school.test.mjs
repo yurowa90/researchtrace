@@ -1846,10 +1846,10 @@ test(
     });
     await page.getByText("등록 계정 관리 (2)", { exact: true }).click();
     const row = page.locator(".trace-account").filter({ hasText: t.account.email });
-    await row.getByText("개인 비밀번호 지정", { exact: true }).click();
-    const password = row.getByLabel("새 개인 비밀번호", { exact: true }),
-      confirmation = row.getByLabel("새 개인 비밀번호 확인", { exact: true }),
-      submit = row.getByRole("button", { name: "교사 비밀번호 변경", exact: true });
+    await row.getByText("교사 인증키 지정", { exact: true }).click();
+    const password = row.getByLabel("새 인증키", { exact: true }),
+      confirmation = row.getByLabel("새 인증키 확인", { exact: true }),
+      submit = row.getByRole("button", { name: "교사 인증키 변경", exact: true });
     for (const input of [password, confirmation]) {
       assert.equal(await input.getAttribute("type"), "password");
       assert.equal(await input.getAttribute("minlength"), "6");
@@ -1859,7 +1859,10 @@ test(
     await password.fill(next);
     await confirmation.fill("fixture-teacher-different");
     await submit.click();
-    await row.getByRole("alert").filter({ hasText: "두 비밀번호가 일치하지 않습니다." }).waitFor();
+    await row
+      .getByRole("alert")
+      .filter({ hasText: "두 인증키가 일치하지 않습니다. 다시 확인해 주세요." })
+      .waitFor();
     assert.equal(posts.length, 0);
     await password.fill("");
     await password.pressSequentially("x!2");
@@ -1879,7 +1882,7 @@ test(
     await submit.click();
     await page
       .getByRole("status")
-      .filter({ hasText: "교사 개인 비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인하세요." })
+      .filter({ hasText: "교사 인증키를 변경했습니다. 새 인증키로 다시 로그인하세요." })
       .waitFor();
     assert.equal(posts.length, 2);
     assert.deepEqual(posts[1], posts[0]);
@@ -2353,10 +2356,10 @@ test(
     for (const actor of [s.account, t.account]) {
       const u = await ui(f, actor);
       await u.page.getByRole("button", { name: "로그아웃", exact: true }).waitFor();
-      assert.equal(await u.page.getByText("개인 비밀번호 지정", { exact: true }).count(), 0);
-      assert.equal(await u.page.getByLabel("새 개인 비밀번호", { exact: true }).count(), 0);
+      assert.equal(await u.page.getByText("교사 인증키 지정", { exact: true }).count(), 0);
+      assert.equal(await u.page.getByLabel("새 인증키", { exact: true }).count(), 0);
       assert.equal(
-        await u.page.getByRole("button", { name: "교사 비밀번호 변경", exact: true }).count(),
+        await u.page.getByRole("button", { name: "교사 인증키 변경", exact: true }).count(),
         0,
       );
       assert.deepEqual(u.errors, []);
@@ -2369,7 +2372,7 @@ test(
       await page
         .locator(".trace-account")
         .filter({ hasText: s.account.email })
-        .getByText("개인 비밀번호 지정", { exact: true })
+        .getByText("교사 인증키 지정", { exact: true })
         .count(),
       0,
     );
@@ -2377,7 +2380,7 @@ test(
       await page
         .locator(".trace-account")
         .filter({ hasText: t.account.email })
-        .getByText("개인 비밀번호 지정", { exact: true })
+        .getByText("교사 인증키 지정", { exact: true })
         .count(),
       1,
     );
@@ -2385,8 +2388,8 @@ test(
       .getByRole("combobox", { name: "화면 검토", exact: true })
       .selectOption("teacher:" + t.account.id);
     await page.getByText("등록 계정 관리 (3)", { exact: true }).waitFor({ state: "hidden" });
-    assert.equal(await page.getByText("개인 비밀번호 지정", { exact: true }).count(), 0);
-    assert.equal(await page.getByLabel("새 개인 비밀번호", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("교사 인증키 지정", { exact: true }).count(), 0);
+    assert.equal(await page.getByLabel("새 인증키", { exact: true }).count(), 0);
     assert.deepEqual(
       u.requests.filter((request) => request.method === "POST"),
       [],
@@ -4726,7 +4729,7 @@ test(
       );
       await second.page
         .getByRole("status")
-        .filter({ hasText: "먼저 Google 계정을 확인해 주세요" })
+        .filter({ hasText: "먼저 '1. Google 계정 확인'을 진행하세요" })
         .waitFor();
       assert.equal(second.checks(), 0);
       await first.page.reload();
@@ -7295,7 +7298,7 @@ test(
     await page.goto(baseURL + "/school");
     const guidance = page
       .getByRole("status")
-      .filter({ hasText: "먼저 Google 계정을 확인해 주세요" });
+      .filter({ hasText: "먼저 '1. Google 계정 확인'을 진행하세요" });
     await guidance.waitFor();
     const guidanceId = await guidance.getAttribute("id");
     assert.ok(guidanceId, "unverified guidance must be associated with a real control");

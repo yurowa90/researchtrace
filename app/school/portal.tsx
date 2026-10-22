@@ -707,8 +707,8 @@ export function SchoolPortal({
                       </p>
                     )}
                     <p>
-                      관리자는 PDF 글자층에서 성적·출결·활동 초안을 읽고 원문 대조 후 반영할 수
-                      있습니다. 읽기 어려운 PDF는 시트 양식으로 등록하세요.
+                      관리자는 &apos;PDF 읽기&apos;로 성적·출결·활동 초안을 불러와 원문과 대조한 뒤
+                      반영할 수 있습니다. 읽지 못하는 PDF는 CSV(시트) 양식으로 등록하세요.
                     </p>
                     <h3>등록된 PDF ({view.document?.files.length || 0})</h3>
                     <StudentFileActions
@@ -1359,7 +1359,7 @@ function LoginPanel({
                 <li>
                   <strong>등록된 Google 계정으로 확인</strong>
                   <p>
-                    관리자에게 미리 알려 준 계정을 사용해 주세요. 가입 신청 없이 등록된 계정만
+                    관리자에게 등록한 Google 계정을 사용해 주세요. 별도 가입 없이 등록된 계정만
                     접속할 수 있습니다.
                   </p>
                 </li>
@@ -1432,7 +1432,7 @@ function LoginPanel({
           </a>
           {busy && (
             <p className="trace-login-guidance" id="trace-google-busy-help">
-              로그인 확인 중에는 Google 계정 확인을 시작할 수 없습니다.
+              로그인 확인 중에는 Google 계정 확인을 진행할 수 없습니다. 잠시만 기다려 주세요.
             </p>
           )}
           <p className="trace-login-account-note">
@@ -1497,7 +1497,8 @@ function LoginPanel({
             </div>
             {!verifiedRole && (
               <p className="trace-login-guidance" id="trace-login-verify-help" role="status">
-                먼저 Google 계정을 확인해 주세요. 돌아오면 아래에서 로그인을 이어갈 수 있습니다.
+                먼저 &apos;1. Google 계정 확인&apos;을 진행하세요. 확인 후 이 화면에서 인증키로
+                로그인할 수 있습니다.
               </p>
             )}
             {studentVerification && (

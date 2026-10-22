@@ -22,11 +22,11 @@ export function TeacherPasswordPanel({
     setError("");
     setSaved(false);
     if (password !== confirmation) {
-      setError("두 비밀번호가 일치하지 않습니다.");
+      setError("두 인증키가 일치하지 않습니다. 다시 확인해 주세요.");
       return;
     }
     if (password.trim().length < 6 || password.trim().length > 128) {
-      setError("비밀번호는 앞뒤 공백을 제외하고 6~128자로 입력하세요.");
+      setError("인증키는 앞뒤 공백을 제외하고 6~128자로 입력하세요.");
       return;
     }
     inFlight.current = true;
@@ -50,14 +50,14 @@ export function TeacherPasswordPanel({
 
   return (
     <details className="trace-password-panel">
-      <summary>개인 비밀번호 지정</summary>
+      <summary>교사 인증키 지정</summary>
       <form onSubmit={(event) => void submit(event)} aria-busy={submitting}>
         <p>
-          이 교사의 개인 비밀번호를 관리자가 지정합니다. Google 계정 확인은 계속 필요하며 기존
-          로그인은 종료됩니다.
+          해당 교사의 새 인증키를 지정합니다. 변경 즉시 교사의 기존 로그인이 종료되며, 재접속 시
+          Google 계정 확인과 새 인증키가 필요합니다.
         </p>
         <label className="trace-field">
-          <span>새 개인 비밀번호</span>
+          <span>새 인증키</span>
           <input
             type="password"
             name="personalPassword"
@@ -75,7 +75,7 @@ export function TeacherPasswordPanel({
           />
         </label>
         <label className="trace-field">
-          <span>새 개인 비밀번호 확인</span>
+          <span>새 인증키 확인</span>
           <input
             type="password"
             name="personalPasswordConfirmation"
@@ -97,11 +97,9 @@ export function TeacherPasswordPanel({
             {error}
           </p>
         )}
-        {saved && (
-          <p role="status">교사 개인 비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인하세요.</p>
-        )}
+        {saved && <p role="status">교사 인증키를 변경했습니다. 새 인증키로 다시 로그인하세요.</p>}
         <button className="trace-button" type="submit" disabled={disabled || submitting}>
-          {submitting ? "변경 중…" : "교사 비밀번호 변경"}
+          {submitting ? "변경 중…" : "교사 인증키 변경"}
         </button>
       </form>
     </details>

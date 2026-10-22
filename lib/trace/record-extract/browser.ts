@@ -8,22 +8,26 @@ import type { SourceRef } from "./types";
 
 const assets = "/trace-pdfjs/6.3.289/";
 const fallback =
-  "PDF 글자층을 읽지 못했습니다. 암호·스캔본·지원하지 않는 서식은 CSV 양식으로 입력하세요.";
+  "PDF에서 글자를 읽지 못했습니다. 암호가 걸려 있거나 스캔본이거나 지원하지 않는 서식일 수 있습니다. 원문을 확인해 CSV 양식으로 등록하세요.";
 class BrowserRecordError extends Error {}
 const readFailures = {
   fetch:
-    "PDF를 가져오는 중 연결이 끊겼습니다. 잠시 뒤 추출을 다시 시작하거나 CSV 양식을 이용하세요. [PDF_FETCH]",
-  integrity: "PDF 판본을 확인하지 못했습니다. 브라우저와 파일 연결을 확인하세요. [PDF_INTEGRITY]",
+    "PDF를 불러오는 중 연결이 끊겼습니다. 잠시 후 'PDF 읽기'를 다시 시도하거나 CSV 양식을 이용하세요. [PDF_FETCH]",
+  integrity:
+    "PDF 원본 정보를 확인하지 못했습니다. 'PDF 읽기'를 다시 시도해 보고, 계속 실패하면 관리자에게 등록 파일 확인을 요청하세요. [PDF_INTEGRITY]",
   module:
-    "PDF 처리 모듈을 불러오지 못했습니다. 사이트 파일 연결과 브라우저를 확인하세요. [PDF_MODULE]",
-  open: "PDF 문서를 여는 중 실패했습니다. 파일 연결과 PDF 처리 모듈을 확인하거나 CSV 양식을 이용하세요. [PDF_OPEN]",
-  text: "PDF 글자층을 읽는 중 실패했습니다. PDF 처리 모듈과 글자층을 확인하거나 CSV 양식을 이용하세요. [PDF_TEXT]",
-  parse: "PDF 구조를 분석하지 못했습니다. CSV 양식으로 입력하세요. [PDF_PARSE]",
+    "PDF 읽기 도구를 불러오지 못했습니다. 네트워크 연결을 확인한 뒤 화면을 새로고침하거나 관리자에게 문의하세요. [PDF_MODULE]",
+  open: "PDF 문서를 열지 못했습니다. 'PDF 읽기'를 다시 시도해 보고, 계속 실패하면 CSV 양식을 이용하세요. [PDF_OPEN]",
+  text: "PDF에서 글자를 읽는 중 문제가 발생했습니다. 'PDF 읽기'를 다시 시도하거나 CSV 양식으로 입력해 주세요. [PDF_TEXT]",
+  parse:
+    "PDF 내용과 구조를 분석하지 못했습니다. 원문을 확인해 CSV 양식으로 입력하세요. [PDF_PARSE]",
 };
 const stoppedReads = {
-  cancel: "추출 작업이 취소되었습니다. 추출을 다시 시작하세요. [PDF_CANCELLED]",
-  timeout: "PDF 읽기 제한 시간을 넘었습니다. 잠시 뒤 추출을 다시 시작하세요. [PDF_TIMEOUT]",
-  password: "암호가 필요한 PDF는 자동 추출하지 않습니다. CSV 양식을 이용하세요. [PDF_PASSWORD]",
+  cancel: "PDF 읽기가 취소되었습니다. 다시 진행하려면 'PDF 읽기'를 눌러 주세요. [PDF_CANCELLED]",
+  timeout:
+    "PDF 읽기 제한 시간을 초과했습니다. 잠시 후 'PDF 읽기'를 다시 시도하거나 CSV 양식을 이용하세요. [PDF_TIMEOUT]",
+  password:
+    "암호 입력이 필요한 PDF는 자동으로 읽지 않습니다. CSV 양식을 이용하세요. [PDF_PASSWORD]",
 };
 export type BrowserRecordSession = {
   read(
