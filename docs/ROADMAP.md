@@ -729,3 +729,10 @@ finish 후보 fe71837 제품 코드에 대해 총괄이 전체 서버3,342/3,342
 F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용하고, F/T/H를 남기는 최소 pool 선택을 구현했다. 타입·대상 lint/format 및 독립 정적 검토는 PASS지만 native2건은 아직 실패다. pool8,761,860/8,761,859 선택 조건은 통과했고 pass1 fixed 예약도 진입했으나 preamble 전 glyph 검증에서 거부된다. glyph-ink-observer의 native lifetime이 observer canvas의 pageBytes를 별도 retain하므로, 초기 read 한 장만 남긴 H로는 이 동시 공간까지 보장하지 못한다. 추가 native header 비용은 임의 상수로 채우지 않고 실제 청구 위치를 조사한다. 코드 보완은 진행 중이며 정상 성공으로 취급하지 않는다.
 
 원격448f91e CI39811530297은 GitHub 결제/사용 한도로 steps0 FAILURE·브라우저 SKIPPED임을 annotation으로 재확인했다. 결제 설정은 변경하지 않았다. 공식 Opus·최종 HEAD CI·25건 대조 전 병합/배포하지 않는다.
+
+
+### P8 native prelude 계획 통과와 다음 read 한도 (2026-10-23 · e057f1b)
+
+구간 peak 기반 보완 후 총괄 Chromium 공개 이미지 지원2/2PASS다. sparsePool5,608,080/5,608,079에서 원래 pass1 preamble read가 완료되고 양 pass native동등·640assessments·기여12·cleanup0을 확인했다. 독립 정적 수정 검토도 지정범위추가finding없음 PASS이며 공식 Opus와 구분한다.
+
+동일 코드의 실제 대표1건 정상 경로는 여전히 PDF_TEXT로 거부됐다. 읽기 전용 위치 진단에서 기존 peak 단계는 지나 tile 읽기의512MiB 장부에1024청구 시 reads536,870,020으로 한도가 부족함을 확인했다. source/input 불변·외부/쓰기0이며 원문 필드는 출력하지 않았다. bridge는 이미지 읽기128MiB를 미리 청구하고 실제 이미지 모듈은 별도 실제 read를 계수한다. 기존128/512MiB 상한을 유지하며 실제 이미지 읽기를 같은 장부에 사전 청구하는 계약을 조사한다. 실제25건 대조·최종Opus·최종HEAD CI는 미완료이고 병합/배포하지 않는다.
