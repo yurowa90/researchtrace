@@ -56,3 +56,12 @@ Astra 최소 공개5개를 총괄 native Chromium에서4 PASS/1 genuine RED로 �
 수정 후 승인된 대표1건 정상 경로는 accepted0/refused1(PDF_TEXT)이었다. 별도 내용 없는 진단에서 shared READ536,870,912bytes 중536,870,460을 쓴 뒤 다음1,024bytes가 거부됨을 확인했다. 경로는 charge→consumeShared→chargeWitnessRead→private clipped-only support의 read/walk다. 이 실행에서는 native 누적 한도 거부를 관측하지 않았으며, 정상 완료를 의미하지 않는다. 원본hash일치·코드불변·외부요청0·쓰기0·pageError0을 유지했다.
 
 다음 후보는 witness private clipped-only producer의 adaptive16px를 기존 bounded row 경로로 바꾸는 독립 선검증이다. clippedOnly frontier는 계속 제외하고, public adaptive 기본값은 유지한다. 아직 제품 정책은 변경하지 않았다. unclipped support를 근거로 clipped 바깥 관측을 생략하는 별도 안은 native 픽셀 부분집합 보장이 없어 채택하지 않았다.
+
+## Private alpha 후보의 현재 결과 (2026-10-23 ·3254dc4)
+
+- 독립 native 선테스트에서 실제 읽기량이 adaptive 대조군과 같다는 RED를 먼저 확인했다. 무조건 bounded로 바꾼 첫 구현은 기존 작은 입력의 방문·읽기 경계를 회귀시켰다. 기존 검사를 약화하지 않고 paint 수128 이하는 adaptive, 초과는 bounded로 제한했다. 신규128/129 경계와 witness 계열168/168 PASS·skip0을 확인했다. 이는 해당 가상 검사 범위이며 전체 검증이 아니다.
+- 대표1건의 정상 경로는 accepted0/refused1(PDF_TEXT), 성적·출결·활동 추출0으로 여전히 실패했다. 별도 내용 없는 실패 위치 진단에서는 local witness 방문7,999,967/8,000,000에서 다음163 청구가 거부됐다. 당시 shared read는535,669,800bytes였다. 앞선512MiB read 소진과 현재 local visit 거부를 같은 한도로 취급하지 않는다.
+- 정상 검사와 진단 모두 원본hash일치·검사중코드불변·외부요청0·쓰기0·pageError0을 확인했다. 진단은 인메모리 관측 코드를 추가하므로 정상 경로 성공 증거가 아니다.25건 원문 필드 대조는 미완료다.
+- 다음 선검증은 bounded 경로의 순서 불변식을 이용한 canonical row streaming이다. 단일 full root의 row scan과 이후 정렬·비중복 height1 mask가 순서를 보존한다는 공개 코드 독립 검토를 받았다. 실제 없애는 정렬·복사·두 번째 배열의 비용만 줄이며 남은 callback·native·수명 검사를 생략하지 않는다. adaptive와 clipped raster 독립 관측은 유지한다. 아직 구현하지 않았다.
+
+공식 Opus 최종 검토와 최종 HEAD CI 전 병합하지 않으며 배포·운영 자료 변경은 하지 않는다.

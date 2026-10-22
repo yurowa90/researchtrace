@@ -852,3 +852,9 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 남은 모든 조상 sibling의 leaf 읽기 상한까지 실제 잔여 예산에 들어갈 때만 중간 재생을 줄이는 후보를 구현했다. 새 drain은 실제 parent 관측 mask 이후만 적용한다. 첫pass/adaptive/clippedOnly는 보존한다.
 - 최소7 native PASS 뒤 확장139/143에서 root 과다 읽기를 발견해 수정했고, 수정 후143/143 PASS·skip0을 확인했다. 독립 최초/수정 정적 검토와 공식 Opus 최종 검토는 구분한다.
 - 대표1건 정상 추출은 여전히PDF_TEXT로 거부됐다. 최신 비용 진단은 native 방문 한도 대신 witness clipped-only의 shared READ512MiB 소진을 확인했다.25건 필드 대조는 미완료이며 private alpha bounded-row 선검증을 다음으로 진행한다. 부모/main 병합·배포·운영자료변경하지 않았다.
+
+### P8 private alpha 크기별 정책 (2026-10-23 ·3254dc4)
+
+- 작은 입력의 기존 비용 경계를 보존하도록 private alpha는128 paint 이하 adaptive, 초과 bounded로 제한했다. 독립 선테스트 RED와 첫 구현의 기존 회귀를 확인한 뒤 보완했으며 witness 계열168/168 PASS·skip0이다. 전체 서버·E2E·빌드·최종 CI 성공으로 확대 해석하지 않는다.
+- 대표1건 정상 읽기는 accepted0/refused1(PDF_TEXT)이며 성적·출결·세특 대조는 시작하지 못했다. 별도 metadata 진단은 local witness 방문8M 소진을 확인했다. 원본hash일치·코드불변·외부요청0·쓰기0을 유지했다. 자세한 수치·범위는 [row 계약](P8_ROW_MASK_CONTRACT.md)을 따른다.
+- 분리 후보 브랜치는 원격에 보관했으나 부모/main에 병합하지 않았다. 다음은 bounded canonical 순서 기반 정렬·복사 제거의 독립 선테스트다. 남은 실제25건 정상 경로 대조·공식 Opus 최종 검토·최종 HEAD CI 조건과 배포 금지는 그대로다.
