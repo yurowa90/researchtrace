@@ -1178,9 +1178,8 @@ function observePageSupportCore(
               return;
             }
           }
-          visit(); // occupied-set construction, before acquiring the parent
+          visit(); // mask construction, before acquiring the parent
           const parent = allocate();
-          const occupied = new Set<number>();
           try {
             if (nonAdditivePrefix[start] === nonAdditivePrefix[end]) {
               // Source-over cannot erase prior alpha. All captures use the same
@@ -1222,7 +1221,91 @@ function observePageSupportCore(
                   free(child);
                 }
               }
-            const gridSize = partitionStrategy === "bounded-replay" ? 8 : 16;
+            if (partitionStrategy === "bounded-replay") {
+              let raw: Tile[] | undefined, sorted: Tile[] | undefined, next: Tile[] | undefined;
+              let rawBytes = 0,
+                sortBytes = 0,
+                nextBytes = 0;
+              try {
+                visit();
+                reserve(64);
+                rawBytes = 64;
+                raw = [];
+                for (const tile of tiles) {
+                  visit();
+                  // Each input tile starts its own run. Tile traversal need not
+                  // be globally ordered by row, even though each native read is.
+                  let run: Tile | undefined;
+                  read(parent, tile, false, (pixel) => {
+                    visit();
+                    const y = Math.floor(pixel / width),
+                      x = pixel % width;
+                    if (run && run.y === y && run.x + run.width === x) {
+                      visit();
+                      run.width++;
+                    } else {
+                      visit(2); // raw object and owned array slot, before allocation
+                      reserve(64);
+                      rawBytes += 64;
+                      run = { x, y, width: 1, height: 1 };
+                      raw!.push(run);
+                    }
+                  });
+                }
+                // Reserve the explicit sorting reference array, not VM internals.
+                visit(1 + raw.length);
+                const workingBytes = 64 + raw.length * 8;
+                reserve(workingBytes);
+                sortBytes = workingBytes;
+                sorted = raw.slice();
+                sorted.sort((a, b) => {
+                  visit();
+                  return a.y - b.y || a.x - b.x || a.width - b.width;
+                });
+                visit();
+                reserve(64);
+                nextBytes = 64;
+                next = [];
+                for (const row of sorted) {
+                  visit();
+                  const previous = next.length ? next[next.length - 1] : undefined;
+                  if (previous && previous.y === row.y && row.x <= previous.x + previous.width) {
+                    visit();
+                    previous.width =
+                      Math.max(previous.x + previous.width, row.x + row.width) - previous.x;
+                  } else {
+                    visit(2); // canonical object and array slot coexist with raw
+                    reserve(64);
+                    nextBytes += 64;
+                    next.push({ x: row.x, y: row.y, width: row.width, height: 1 });
+                  }
+                }
+                // Drop both raw references before returning their reservations.
+                raw.length = 0;
+                raw = undefined;
+                sorted.length = 0;
+                sorted = undefined;
+                unreserve(rawBytes + sortBytes);
+                rawBytes = sortBytes = 0;
+                free(parent);
+                const middle = start + Math.floor((end - start) / 2);
+                walk(start, middle, next);
+                walk(middle, end, next);
+              } finally {
+                // Mandatory cleanup never invokes accounting, including a failed
+                // read, comparison, merge, callback, or either recursive child.
+                if (raw) raw.length = 0;
+                raw = undefined;
+                if (sorted) sorted.length = 0;
+                sorted = undefined;
+                if (next) next.length = 0;
+                next = undefined;
+                unreserve(rawBytes + sortBytes + nextBytes);
+              }
+              return;
+            }
+            const occupied = new Set<number>();
+            const gridSize = 16;
             const columns = Math.ceil(width / gridSize);
             for (const tile of tiles)
               read(parent, tile, false, (p) => {
