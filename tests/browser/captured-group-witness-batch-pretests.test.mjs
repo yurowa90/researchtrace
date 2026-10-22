@@ -21,10 +21,11 @@ before(async () => {
             assert.equal(source.split(a).length, 2, "batch observation anchor changed");
             source = source.replace(a, b);
           };
-          const call = "    return observePageSupportCore(input, visit, track, close, owner);";
+          const call =
+            "    return observePageSupportCore(input, visit, track, close, owner, clippedOnly);";
           once(
             call,
-            "    globalThis.__BATCH_ALPHA_ENTER__?.(input);\n    const observed=observePageSupportCore(input, visit, track, close, owner);\n    globalThis.__BATCH_ALPHA_DONE__?.(observed);\n    return observed;",
+            "    globalThis.__BATCH_ALPHA_ENTER__?.(input);\n    const observed=observePageSupportCore(input, visit, track, close, owner, clippedOnly);\n    globalThis.__BATCH_ALPHA_DONE__?.(observed);\n    return observed;",
           );
           const consume = "        Reflect.apply(consume, receiver, [amount]);";
           once(consume, consume + "\n        globalThis.__BATCH_ALPHA_CHARGE__?.(amount);");
@@ -738,7 +739,10 @@ async function run(
             })),
           };
           stats = observation.stats();
-          if (strategy === "same-pass-batched" && ["clipped-channel", "clip-time"].includes(variant)) {
+          if (
+            strategy === "same-pass-batched" &&
+            ["clipped-channel", "clip-time"].includes(variant)
+          ) {
             active = false;
             referencePhase = true;
             let fullVisits = 0;

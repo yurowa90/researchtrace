@@ -714,6 +714,7 @@ type SupportReceipt = {
   check(): void;
 };
 const supportReceipts = new WeakMap<object, SupportReceipt>();
+const clippedTextReceipts = new WeakMap<object, SupportReceipt & { channel: "clipped-nonzero" }>();
 
 type Tile = { x: number; y: number; width: number; height: number };
 type Support = {
@@ -741,7 +742,21 @@ type SupportObservationInput = {
 
 type SupportVisit = ((count?: number) => void) & { read?(bytes: number): void };
 const activeSupportObservations = new WeakMap<PageSupportOwner, { failed: boolean }>();
-export function observePageSupport(input: SupportObservationInput) {
+type FullSupportObservation = Extract<
+  ReturnType<typeof observePageSupportCore>,
+  { domain: unknown }
+>;
+type ClippedTextSupportObservation = Exclude<
+  ReturnType<typeof observePageSupportCore>,
+  FullSupportObservation
+>;
+export function observePageSupport(input: SupportObservationInput): FullSupportObservation {
+  return observeSupport(input, false) as FullSupportObservation;
+}
+function observeClippedTextSupport(input: SupportObservationInput): ClippedTextSupportObservation {
+  return observeSupport(input, true) as ClippedTextSupportObservation;
+}
+function observeSupport(input: SupportObservationInput, clippedOnly: boolean) {
   const owner = resolveOwner(input.owner);
   const previous = activeSupportObservations.get(owner.token);
   if (previous) {
@@ -823,7 +838,7 @@ export function observePageSupport(input: SupportObservationInput) {
         if (state.failed) fail();
         close(); // prepaid source guards; no external callback follows them
       };
-    return observePageSupportCore(input, visit, track, close, owner);
+    return observePageSupportCore(input, visit, track, close, owner, clippedOnly);
   } catch (error) {
     state.failed = true;
     if (error instanceof Error && error.message === LIMIT) throw error;
@@ -838,6 +853,7 @@ function observePageSupportCore(
   track: (capture: Capture) => void,
   close: () => void,
   owner: ReturnType<typeof resolveOwner>,
+  clippedOnly: boolean,
 ) {
   dimensions(input.width, input.height);
   const { width, height } = input;
@@ -981,6 +997,11 @@ function observePageSupportCore(
       state.shadowOffsetX === 0 &&
       state.shadowOffsetY === 0 &&
       (state.shadowColor === "rgba(0, 0, 0, 0)" || state.shadowColor === "#00000000");
+    if (
+      clippedOnly &&
+      (!additive || (capture.method !== "fillText" && capture.method !== "strokeText"))
+    )
+      fail();
     nonAdditivePrefix.push(nonAdditivePrefix[nonAdditivePrefix.length - 1] + Number(!additive));
   }
   const replayAdditive = (
@@ -1046,7 +1067,7 @@ function observePageSupportCore(
   // Extra owned sidebands come only from the independent clipped leaf raster.
   // Numeric DTO ownership is not authenticated glyph/source identity.
   visit();
-  const results = Array.from({ length: 4 }, () => {
+  const results = Array.from({ length: clippedOnly ? 1 : 4 }, () => {
     visit(2);
     return all.map(() => {
       visit();
@@ -1062,7 +1083,7 @@ function observePageSupportCore(
   const recordLeaf = (pass: number, index: number, pixel: number, alpha: number) => {
     visit();
     store(results[pass][index], pixel);
-    if (pass !== 1) return;
+    if (clippedOnly || pass !== 1) return;
     const capture = all[index];
     if (capture.method === "clearRect") {
       // The leaf starts opaque: alpha zero proves complete native clearing.
@@ -1085,10 +1106,10 @@ function observePageSupportCore(
       visit();
       receiptCaptures.set(paintTokens[i], all[i]);
     }
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < (clippedOnly ? 1 : 2); pass++) {
       visit();
       let selected = 0;
-      const clipped = pass === 1;
+      const clipped = clippedOnly || pass === 1;
       if (input.mode === "reference") {
         for (let i = 0; i < all.length; i++) {
           visit();
@@ -1116,7 +1137,7 @@ function observePageSupportCore(
               free(canvas);
             }
             sortPixels(results[pass][start]);
-            if (clipped) {
+            if (clipped && !clippedOnly) {
               sortPixels(results[2][start]);
               sortPixels(results[3][start]);
             }
@@ -1247,6 +1268,63 @@ function observePageSupportCore(
     const check = () => {
       if (!live) fail();
     };
+    if (clippedOnly) {
+      visit(2);
+      let paints = Object.freeze(
+        paintTokens.map((token, i) => {
+          visit(2);
+          const clipped = results[0][i];
+          visit();
+          Object.freeze(clipped);
+          return Object.freeze({
+            id: token.id,
+            get clipped() {
+              check();
+              return clipped;
+            },
+          });
+        }),
+      );
+      visit(2);
+      const result = Object.freeze({
+        get paints() {
+          check();
+          return paints;
+        },
+        get stats() {
+          check();
+          return Object.freeze({
+            readBytes: reads,
+            peakBytes: peak,
+            retainedBytes: retained,
+            drawCalls,
+            accounting: "observer-working-buffers" as const,
+          });
+        },
+        dispose() {
+          if (!live) return;
+          live = false;
+          clippedTextReceipts.delete(result);
+          receiptCaptures?.clear();
+          receiptCaptures = undefined;
+          all.length = 0;
+          paintTokens.length = 0;
+          paints = [];
+          results.length = 0;
+          unreserve(retained);
+        },
+      });
+      close();
+      clippedTextReceipts.set(result, {
+        owner: owner.token,
+        width,
+        height,
+        captures: receiptCaptures,
+        channel: "clipped-nonzero",
+        check,
+      });
+      return result;
+    }
     visit(2);
     let paints: readonly Support[] = Object.freeze(
       paintTokens.map((token, i) => {
@@ -3288,7 +3366,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     groups.push({ id, members, witnesses, box });
   }
   let peakBytes = 20 * pixels + metadata;
-  let alphaReceipt: ReturnType<typeof observePageSupport> | undefined;
+  let alphaReceipt: ClippedTextSupportObservation | undefined;
   let supportRetained = 0,
     plannerBytes = 0;
   const accountPeak = (liveBytes: number) => {
@@ -3790,7 +3868,7 @@ export function beginCapturedGroupWitnessObservation(input: {
               )
                 throw new Error(LIMIT);
               guard();
-              alphaReceipt = observePageSupport({
+              alphaReceipt = observeClippedTextSupport({
                 owner: ownerToken,
                 width,
                 height,
@@ -3816,9 +3894,10 @@ export function beginCapturedGroupWitnessObservation(input: {
               supportRetained = alphaStats.retainedBytes;
               retained += supportRetained;
               guard();
-              const receipt = supportReceipts.get(alphaReceipt);
+              const receipt = clippedTextReceipts.get(alphaReceipt);
               if (
                 !receipt ||
+                receipt.channel !== "clipped-nonzero" ||
                 receipt.owner !== ownerToken ||
                 receipt.width !== width ||
                 receipt.height !== height

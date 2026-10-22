@@ -34,3 +34,11 @@ Astra 공개 코드 조사에서 witness가 실제로 사용하는 것은 exact 
 총괄의 샌드박스 밖 로컬 native 브라우저 검사에서 새 계약9건은 기존 구현 기준5 RED·4 PASS였다. RED는 미관측 필드 노출, 실제 replay 비용 미절감, 일반 full receipt 수용, 고정 alpha600,000 visits 초과, 실제 clip 손실 사례의 미관측 필드 노출이다. 일반 full 독립 관측은718,427 visits여서 고정 예산의 배제 전제를 확인했다. 복제·다른 owner·크기·capture의 genuine receipt 거부4건은 기존 보호를 확인했다.
 
 clip 사례는 independent와 batched 결과 일치 및 실제 unclipped/clipped 차이를 먼저 통과하고 전용 채널 필드 assertion에서 실패했다. 독립 전략에는 alpha 입력이 없으므로 full oracle은 batched 전략에서만 실행하도록 선테스트 준비 오류를 고쳤다. 이 수정 뒤의 RED만 구현 전 근거로 사용한다. 실제 학생 자료는 사용하지 않았다.
+
+## 최초 후보 검증 · 2026-10-23
+
+Sol 구현 후 총괄 unrestricted local Chromium에서 새9건과 기존 witness 전체77/77 PASS·skip0를 확인했다. 일반 관측 호출 hook은 공유 wrapper의 private 인자 추가에 맞추되 실제 호출·callback·oracle을 유지했다. Astra 최초 정적 검토는 차단 결함 없음이다. 공식 Opus 최종검토를 대체하지 않는다.
+
+실제 대표1건 정상 browserRecordSession은 여전히 PDF_TEXT다. 원본/코드hash불변·외부요청0·쓰기0·pageError0였다. 읽기 전용 단계 진단에서는 이번에 alpha ENTER와 DONE을 모두 관측했고, 그 뒤 COMPOSITION 공유 visits가16,000,000 한도에서 거부됐다. alpha 완주를 전체 PDF 추출 성공으로 보고하지 않는다. 일반 API 확대회귀와 실제25건 필드 대조·공식검토·최종CI는 아직 미완료다.
+
+총괄 확대검사: 일반 page-support native86/86 PASS·skip0, 서버3342/3342·타입·학교빌드·학교산출물 PASS. witness77과 일반86은 서로 다른 파일 집합이다. 테스트9개는 witness77에 포함되므로 중복 합산하지 않는다. 원격CI 성공·공식Opus 최종검토와는 구분한다.
