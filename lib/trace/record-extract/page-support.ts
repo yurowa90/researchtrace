@@ -1143,10 +1143,14 @@ function observePageSupportCore(
             } finally {
               free(canvas);
             }
-            sortPixels(results[pass][start]);
-            if (clipped && !clippedOnly) {
-              sortPixels(results[2][start]);
-              sortPixels(results[3][start]);
+            // Bounded inputs are a full root or ordered, disjoint height-one
+            // masks, so every channel is already in increasing pixel order.
+            if (partitionStrategy !== "bounded-replay") {
+              sortPixels(results[pass][start]);
+              if (clipped && !clippedOnly) {
+                sortPixels(results[2][start]);
+                sortPixels(results[3][start]);
+              }
             }
             return;
           }
@@ -1270,20 +1274,18 @@ function observePageSupportCore(
                 }
               }
             if (partitionStrategy === "bounded-replay") {
-              let raw: Tile[] | undefined, sorted: Tile[] | undefined, next: Tile[] | undefined;
-              let rawBytes = 0,
-                sortBytes = 0,
-                nextBytes = 0;
+              let next: Tile[] | undefined, run: Tile | undefined;
+              let nextBytes = 0;
               try {
                 visit();
                 reserve(64);
-                rawBytes = 64;
-                raw = [];
+                nextBytes = 64;
+                next = [];
+                // The sole full root scans in row order. Every recursive input
+                // is our own ordered, disjoint height-one mask; no external tiles
+                // enter walk. Keep the last run across adjacent input tiles.
                 for (const tile of tiles) {
                   visit();
-                  // Each input tile starts its own run. Tile traversal need not
-                  // be globally ordered by row, even though each native read is.
-                  let run: Tile | undefined;
                   read(parent, tile, false, (pixel) => {
                     visit();
                     const y = Math.floor(pixel / width),
@@ -1292,49 +1294,14 @@ function observePageSupportCore(
                       visit();
                       run.width++;
                     } else {
-                      visit(2); // raw object and owned array slot, before allocation
+                      visit(2); // canonical object and array slot before allocation
                       reserve(64);
-                      rawBytes += 64;
+                      nextBytes += 64;
                       run = { x, y, width: 1, height: 1 };
-                      raw!.push(run);
+                      next!.push(run);
                     }
                   });
                 }
-                // Reserve the explicit sorting reference array, not VM internals.
-                visit(1 + raw.length);
-                const workingBytes = 64 + raw.length * 8;
-                reserve(workingBytes);
-                sortBytes = workingBytes;
-                sorted = raw.slice();
-                sorted.sort((a, b) => {
-                  visit();
-                  return a.y - b.y || a.x - b.x || a.width - b.width;
-                });
-                visit();
-                reserve(64);
-                nextBytes = 64;
-                next = [];
-                for (const row of sorted) {
-                  visit();
-                  const previous = next.length ? next[next.length - 1] : undefined;
-                  if (previous && previous.y === row.y && row.x <= previous.x + previous.width) {
-                    visit();
-                    previous.width =
-                      Math.max(previous.x + previous.width, row.x + row.width) - previous.x;
-                  } else {
-                    visit(2); // canonical object and array slot coexist with raw
-                    reserve(64);
-                    nextBytes += 64;
-                    next.push({ x: row.x, y: row.y, width: row.width, height: 1 });
-                  }
-                }
-                // Drop both raw references before returning their reservations.
-                raw.length = 0;
-                raw = undefined;
-                sorted.length = 0;
-                sorted = undefined;
-                unreserve(rawBytes + sortBytes);
-                rawBytes = sortBytes = 0;
                 free(parent);
                 const middle = start + Math.floor((end - start) / 2);
                 let leftDeferred = deferredUpper,
@@ -1373,14 +1340,11 @@ function observePageSupportCore(
                 walk(middle, end, next, deferredUpper, deferredAllAdditive);
               } finally {
                 // Mandatory cleanup never invokes accounting, including a failed
-                // read, comparison, merge, callback, or either recursive child.
-                if (raw) raw.length = 0;
-                raw = undefined;
-                if (sorted) sorted.length = 0;
-                sorted = undefined;
+                // read, callback, or either recursive child.
+                run = undefined;
                 if (next) next.length = 0;
                 next = undefined;
-                unreserve(rawBytes + sortBytes + nextBytes);
+                unreserve(nextBytes);
               }
               return;
             }
