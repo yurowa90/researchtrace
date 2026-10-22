@@ -1,4 +1,5 @@
-// Integration-policy proposal: one cumulative shared 16M counter, individual 8M unchanged.
+// Candidate only: explicit lower-quota controls; production modes never lower quotas.
+// Candidate shared32M/native lifetime16M; explicit lower-quota 16M/8M controls remain separate.
 // Synthetic direct consume is an explicit budget-boundary fault, NOT measured work.
 // Raising shared budget doubles its DoS work envelope; a 60s timer cannot hard-preempt synchronous JS.
 // Existing mode2-marker-consumer-pretests + witness-container-reuse-pretests remain full consumer gates.
@@ -17,7 +18,39 @@ const replaceOnce = (source, anchor, replacement) => {
   assert.equal(source.split(anchor).length, 2, "peak diagnostic anchor changed");
   return source.replace(anchor, replacement);
 };
+const lowerModes = new Set(["exact-shared", "small-remainder", "normal"]);
+function quotaControl(source, mode, audit) {
+  const shared = /const COMPOSITION_VISIT_LIMIT = ([\d_]+),/g;
+  const matches = [...source.matchAll(shared)];
+  assert.equal(matches.length, 1, "unique shared constant");
+  const originalShared = Number(matches[0][1].replaceAll("_", ""));
+  assert.ok([16_000_000, 32_000_000].includes(originalShared), "unrecognized shared policy");
+  const request = /(nativeTransformLifetime: \{\s+limits: \{\s+nodes: 8_000_000,\s+depth: 8_000_000,\s+bytes: Math\.min\(maxPeak, 128 \* 2 \*\* 20\),\s+visits: )([A-Z_]+|[\d_]+)(,)/g;
+  const requests = [...source.matchAll(request)];
+  assert.equal(requests.length, 1, "unique actual native lifetime request");
+  const expr = requests[0][2];
+  let originalNative;
+  if (/^[\d_]+$/.test(expr)) originalNative = Number(expr.replaceAll("_", ""));
+  else {
+    const defs = [...source.matchAll(new RegExp("\\b" + expr + " = ([\\d_]+)[,;]", "g"))];
+    assert.equal(defs.length, 1, "unique numeric native request definition");
+    originalNative = Number(defs[0][1].replaceAll("_", ""));
+  }
+  assert.ok([8_000_000, 16_000_000].includes(originalNative), "unrecognized native request");
+  const lower = lowerModes.has(mode);
+  audit.push({ originalShared, originalNative, lower,
+    changes: lower ? Number(originalShared !== 16_000_000) + Number(originalNative !== 8_000_000) : 0,
+    effectiveShared: lower ? 16_000_000 : originalShared,
+    effectiveNative: lower ? 8_000_000 : originalNative });
+  if (!lower) return source;
+  if (originalShared !== 16_000_000)
+    source = source.replace(shared, "const COMPOSITION_VISIT_LIMIT = 16_000_000,");
+  if (originalNative !== 8_000_000)
+    source = source.replace(request, (_, prefix, _value, suffix) => prefix + "8_000_000" + suffix);
+  return source;
+}
 async function run(mode) {
+  const quotaAudit = [];
   const cache = await mkdtemp(resolve(tmpdir(), "p8-composition-shared-"));
   let server, browser;
   try {
@@ -54,6 +87,7 @@ async function run(mode) {
             } else if (path.endsWith("/lib/trace/record-extract/text-composition-plan.ts")) {
               before("  let resident = 0,", "  globalThis.__SHARED_PLANNER__?.(input);\n");
             } else if (path.endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
+              source = quotaControl(source, mode, quotaAudit);
               before(
                 "                            return witnessPeakLimit + selectedFinishExtra;",
                 "                            globalThis.__SHARED_FINISH_SELECTION__?.({extra:selectedFinishExtra,available,ceiling:finishExtraHint});\n",
@@ -182,9 +216,9 @@ async function run(mode) {
         }
       };
       globalThis.__SHARED_BEFORE_PLAN__ = () => {
-        if (mode === "small-remainder" && !injected) {
+        if (["small-remainder", "resource-small-remainder"].includes(mode) && !injected) {
           injected = true;
-          consumeTo(16_000_000 - 100);
+          consumeTo((mode === "resource-small-remainder" ? 32_000_000 : 16_000_000) - 100);
         }
       };
       globalThis.__SHARED_PLANNER__ = (input) =>
@@ -361,6 +395,10 @@ async function run(mode) {
     }, mode);
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
+    assert.equal(quotaAudit.length, 1, "one bridge transform in this isolated Vite graph");
+    report.quotaAudit = quotaAudit[0];
+    assert.equal(report.quotaAudit.lower, lowerModes.has(mode));
+    if (!lowerModes.has(mode)) assert.equal(report.quotaAudit.changes, 0);
     return report;
   } finally {
     await browser?.close();
@@ -369,7 +407,18 @@ async function run(mode) {
   }
 }
 
+function productionPolicy(r) {
+  assert.equal(r.quotaAudit.lower, false);
+  assert.equal(r.quotaAudit.changes, 0);
+  assert.equal(r.quotaAudit.effectiveShared, 32_000_000);
+  assert.equal(r.quotaAudit.effectiveNative, 16_000_000);
+  assert.ok(r.trace.nativeLimits.length > 0);
+  assert.ok(r.trace.nativeLimits.every(n => n === 16_000_000));
+}
 function base(r) {
+  assert.equal(r.quotaAudit.lower, true);
+  assert.equal(r.quotaAudit.effectiveShared, 16_000_000);
+  assert.equal(r.quotaAudit.effectiveNative, 8_000_000);
   console.log("PUBLIC_SHARED_COMPOSITION=" + JSON.stringify(r));
   assert.equal(r.nativePremise, true, "original opaque full-form native baseline");
   assert.ok(r.operators > 100 && r.nativeBytes > 1_000_000);
@@ -385,7 +434,7 @@ function base(r) {
   for (let i = 1; i < r.trace.snapshots.length; i++)
     assert.ok(r.trace.snapshots[i] >= r.trace.snapshots[i - 1], "no phase reset/refund");
 }
-test("shared exact16M allows original consume; next1 refuses and actual render propagates failure", async () => {
+test("lower-quota 16M/8M control: shared exact16M allows original consume; next1 refuses and actual render propagates failure", async () => {
   const r = await run("exact-shared");
   base(r);
   assert.equal(
@@ -410,7 +459,7 @@ test("shared exact16M allows original consume; next1 refuses and actual render p
   assert.notEqual(r.success, true);
   assert.equal(r.assessments, undefined);
 });
-test("planner receives actual smaller shared remainder with no partial result", async () => {
+test("lower-quota 16M/8M control: planner receives actual smaller shared remainder with no partial result", async () => {
   const r = await run("small-remainder");
   base(r);
   assert.equal(r.trace.faultError, undefined, "SHARED_16M_POLICY_RED");
@@ -422,7 +471,7 @@ test("planner receives actual smaller shared remainder with no partial result", 
   assert.notEqual(r.success, true);
   assert.equal(r.assessments, undefined);
 });
-test("full-form native integration retains individual planner/witness clamp and actual contribution", async () => {
+test("lower-quota 16M/8M control: full-form native integration retains individual planner/witness clamp and actual contribution", async () => {
   const r = await run("normal");
   base(r);
   assert.ok(r.trace.plans.length > 0, "PLANNER_REACHABILITY");
@@ -455,6 +504,7 @@ test("full-form native integration retains individual planner/witness clamp and 
 
 test("resource policy native16M supports public depth16 full native oracle", async () => {
   const r = await run("resource-positive");
+  productionPolicy(r);
   assert.equal(r.nativePremise, true);
   assert.equal(r.success, true, r.error);
   assert.deepEqual(r.frames, [true, true]);
@@ -477,6 +527,7 @@ test("resource policy native16M supports public depth16 full native oracle", asy
 
 test("resource policy exact shared32M admits boundary and rejects next native work", async () => {
   const r = await run("exact-shared32");
+  productionPolicy(r);
   assert.equal(r.nativePremise, true);
   assert.equal(r.trace.faultError, undefined);
   assert.equal(r.trace.exactAccepted, 32_000_000);
@@ -487,6 +538,26 @@ test("resource policy exact shared32M admits boundary and rejects next native wo
   assert.equal(r.trace.finalCounter, 32_000_000);
   assert.notEqual(r.success, true);
   assert.equal(r.assessments, undefined);
+  assert.equal(r.borrowedReleased, true);
+  assert.equal(r.retainedAfterBridge, 0);
+  assert.equal(r.retainedAfterOutside, 0);
+});
+
+
+test("production shared32M smaller remainder preserves original planner refusal", async () => {
+  const r = await run("resource-small-remainder");
+  productionPolicy(r);
+  assert.equal(r.nativePremise, true);
+  assert.equal(r.trace.counterRegistrations, 1);
+  assert.equal(r.trace.faultError, undefined);
+  assert.equal(r.trace.exactAccepted, 31_999_900);
+  assert.equal(r.trace.plans.length, 1);
+  assert.equal(r.trace.plans[0].counter, 31_999_900);
+  assert.equal(r.trace.plans[0].limit, 100);
+  assert.ok(["PDF_RASTER_LIMIT", "PDF_TWO_PASS_PIXELS_NOT_VERIFIED"].includes(r.error));
+  assert.notEqual(r.success, true);
+  assert.equal(r.assessments, undefined);
+  assert.ok(r.trace.finalCounter >= 31_999_900 && r.trace.finalCounter <= 32_000_000);
   assert.equal(r.borrowedReleased, true);
   assert.equal(r.retainedAfterBridge, 0);
   assert.equal(r.retainedAfterOutside, 0);
