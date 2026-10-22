@@ -103,6 +103,11 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
           unchargedReads = 0,
           receiverWrong = false,
           callbackFailed = false;
+        let alphaReadCalls = 0,
+          callbackStopReads = -1,
+          callbackStopCalls = -1,
+          callbackFault = false,
+          firstAlphaBytes = 0;
         let witnessBase,
           alphaBefore = 0,
           alphaStats,
@@ -331,12 +336,38 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
               consumeReadBytes(amount) {
                 accountingCalls++;
                 if (this !== accounting) receiverWrong = true;
+                if (alphaPhase) {
+                  alphaReadCalls++;
+                  if (!firstAlphaBytes) firstAlphaBytes = amount;
+                }
+                if (
+                  observation &&
+                  !callbackFault &&
+                  ["read-reenter", "read-dispose"].includes(accountingMode)
+                ) {
+                  callbackFault = true;
+                  callbackStopReads = reads;
+                  callbackStopCalls = calls;
+                  sharedRead += amount;
+                  if (accountingMode === "read-dispose") observation.dispose();
+                  else
+                    try {
+                      observation.finish();
+                    } catch {}
+                  return;
+                }
+
                 if (
                   (accountingMode === "first-read-short" && sharedRead + amount > W * H * 4 - 1) ||
                   (accountingMode === "first-read-exact" && sharedRead + amount > W * H * 4) ||
-                  (accountingMode === "alpha-throw" && alphaPhase)
+                  (accountingMode === "alpha-throw" && alphaPhase) ||
+                  (accountingMode === "alpha-first-short" && alphaPhase) ||
+                  (accountingMode === "alpha-first-exact" && alphaReadCalls > 1) ||
+                  (accountingMode === "alpha-second-throw" && alphaReadCalls > 1)
                 ) {
                   callbackFailed = true;
+                  callbackStopReads = reads;
+                  callbackStopCalls = calls;
                   throw Error("PDF_PAGE_SUPPORT_LIMIT");
                 }
                 sharedRead += amount;
@@ -344,6 +375,22 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
               consumeVisits(amount) {
                 accountingCalls++;
                 if (this !== accounting) receiverWrong = true;
+                if (
+                  observation &&
+                  !callbackFault &&
+                  ["visit-reenter", "visit-dispose"].includes(accountingMode)
+                ) {
+                  callbackFault = true;
+                  callbackStopReads = reads;
+                  callbackStopCalls = calls;
+                  sharedVisits += amount;
+                  if (accountingMode === "visit-dispose") observation.dispose();
+                  else
+                    try {
+                      observation.finish();
+                    } catch {}
+                  return;
+                }
                 if (accountingMode === "alpha-visit-throw" && alphaPhase) {
                   callbackFailed = true;
                   throw Error("PDF_PAGE_SUPPORT_LIMIT");
@@ -366,6 +413,19 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
                   throw Error("UNEXPECTED_GETTER");
                 },
               });
+            if (accountingMode === "visits-accessor")
+              Object.defineProperty(accounting, "consumeVisits", {
+                get() {
+                  accountingGetterCalls++;
+                  throw Error("UNEXPECTED_GETTER");
+                },
+              });
+            if (accountingMode === "missing-read") delete accounting.consumeReadBytes;
+            if (accountingMode === "inherited-read") {
+              const method = accounting.consumeReadBytes;
+              delete accounting.consumeReadBytes;
+              Object.setPrototypeOf(accounting, { consumeReadBytes: method });
+            }
             if (accountingMode === "null") input.accounting = null;
             if (accountingMode === "call-poison")
               for (const method of Object.values(accounting))
@@ -388,6 +448,11 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
           // Invalid option must fail before the constructor's native baseline read.
           active = true;
           observation = P.beginCapturedGroupWitnessObservation(input);
+          if (accountingMode === "replace-methods") {
+            input.accounting.consumeReadBytes = input.accounting.consumeVisits = () => {
+              throw Error("REPLACED_METHOD_EXECUTED");
+            };
+          }
           active = false;
           for (let i = 0; i < G; i++)
             for (let part = 0; part < 2; part++) {
@@ -469,6 +534,11 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
           }
         }
         return {
+          alphaReadCalls,
+          callbackStopReads,
+          callbackStopCalls,
+          callbackFault,
+          firstAlphaBytes,
           sharedRead,
           sharedVisits,
           accountingCalls,
@@ -708,4 +778,58 @@ test("shared accounting captures receiver and ignores own call poison", async ()
   assert.equal(r.sharedVisits, r.stats.visits);
   assert.equal(r.receiverWrong, false);
   assert.equal(r.accountingGetterCalls, 0);
+});
+
+for (const mode of ["visits-accessor", "missing-read", "inherited-read"])
+  test(`shared accounting rejects ${mode} without native read or accessor execution`, async () => {
+    const r = await run("same-pass-batched", "normal", {}, mode);
+    assert.equal(r.accepted, false);
+    assert.equal(r.accountingGetterCalls, 0);
+    assert.equal(r.readBytesPhysical, 0);
+    assert.equal(r.surfacesReleased, true);
+  });
+test("shared accounting fixes original methods before later replacement", async () => {
+  const r = await run("same-pass-batched", "normal", {}, "replace-methods");
+  assert.equal(r.accepted, true, r.error);
+  assert.ok(r.accountingCalls > 0);
+  assert.equal(r.sharedRead, r.readBytesPhysical);
+  assert.equal(r.sharedVisits, r.stats.visits);
+  assert.equal(r.receiverWrong, false);
+});
+for (const mode of ["read-reenter", "read-dispose", "visit-reenter", "visit-dispose"])
+  test(`shared accounting ${mode} invalidates outer operation before further native work`, async () => {
+    const r = await run("same-pass-batched", "normal", {}, mode);
+    assert.equal(r.accepted, false);
+    assert.equal(r.callbackFault, true);
+    assert.equal(r.reads, r.callbackStopReads);
+    assert.equal(r.calls, r.callbackStopCalls);
+    assert.equal(r.surfacesReleased, true);
+  });
+test("shared accounting alpha first read exact and one-short retain only admitted actual bytes", async () => {
+  const exact = await run("same-pass-batched", "normal", {}, "alpha-first-exact");
+  const short = await run("same-pass-batched", "normal", {}, "alpha-first-short");
+  assert.equal(exact.accepted, false);
+  assert.equal(short.accepted, false);
+  assert.equal(exact.callbackFailed && short.callbackFailed, true);
+  assert.equal(short.alphaReadBytes, 0);
+  assert.ok(exact.firstAlphaBytes > 0);
+  assert.equal(exact.alphaReadBytes, exact.firstAlphaBytes);
+  for (const r of [exact, short]) {
+    assert.equal(r.reads, r.callbackStopReads);
+    assert.equal(r.calls, r.callbackStopCalls);
+    assert.equal(r.unchargedReads, 0);
+    assert.equal(r.sharedRead, r.readBytesPhysical);
+    assert.equal(r.surfacesReleased, true);
+  }
+});
+test("shared accounting second alpha read throw stops before omission without refund", async () => {
+  const r = await run("same-pass-batched", "normal", {}, "alpha-second-throw");
+  assert.equal(r.accepted, false);
+  assert.equal(r.callbackFailed, true);
+  assert.equal(r.alphaReadCalls, 2);
+  assert.ok(r.alphaReadBytes > 0);
+  assert.equal(r.reads, r.callbackStopReads);
+  assert.equal(r.calls, r.callbackStopCalls);
+  assert.equal(r.sharedRead, r.readBytesPhysical);
+  assert.equal(r.surfacesReleased, true);
 });
