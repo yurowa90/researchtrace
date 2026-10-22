@@ -2975,6 +2975,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     witnessPixels: readonly number[];
   }[];
   limits: { readBytes: number; peakBytes: number; visits: number };
+  strategy?: "independent" | "same-pass-batched";
 }) {
   const errorCode = "PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED";
   // Capture comparison intrinsics before any readback can forward. A later
@@ -3010,6 +3011,9 @@ export function beginCapturedGroupWitnessObservation(input: {
   const { token: ownerToken, value: owner } = resolveOwner(
     data<PageSupportOwner | undefined>(input, "owner", true),
   );
+  const requestedStrategy = data<unknown>(input, "strategy", true);
+  const strategy = requestedStrategy === undefined ? "independent" : requestedStrategy;
+  if (strategy !== "independent" && strategy !== "same-pass-batched") refuse();
   const context = data<CanvasRenderingContext2D>(input, "context");
   if (!(context instanceof owner.Context)) refuse();
   const canvas = Reflect.apply(owner.contextCanvas, context, []) as HTMLCanvasElement;
@@ -3149,7 +3153,15 @@ export function beginCapturedGroupWitnessObservation(input: {
     if (!Number.isSafeInteger(requiredRead) || requiredRead > readLimit) throw new Error(LIMIT);
     groups.push({ id, members, witnesses, box });
   }
-  const peakBytes = 20 * pixels + metadata;
+  let peakBytes = 20 * pixels + metadata;
+  let alphaReceipt: ReturnType<typeof observePageSupport> | undefined;
+  let supportRetained = 0,
+    plannerBytes = 0;
+  const accountPeak = (liveBytes: number) => {
+    if (!Number.isSafeInteger(liveBytes) || liveBytes < 0 || liveBytes > peakLimit)
+      throw new Error(LIMIT);
+    peakBytes = Math.max(peakBytes, liveBytes);
+  };
   type Member = { paint: PageCapturedPaint; capture: Capture };
   let members: Member[] | undefined = [];
   let before: ImageData | undefined,
@@ -3159,6 +3171,9 @@ export function beginCapturedGroupWitnessObservation(input: {
     busy = false;
   retained = metadata;
   const cleanup = () => {
+    alphaReceipt?.dispose();
+    alphaReceipt = undefined;
+    supportRetained = plannerBytes = 0;
     before = undefined;
     final = undefined;
     members = undefined;
@@ -3483,39 +3498,262 @@ export function beginCapturedGroupWitnessObservation(input: {
           }
         }
         control = undefined;
-        const results = [];
-        for (const group of groups) {
-          reset();
+        type Batch = { indices: number[]; omitted: Set<number> };
+        let batches: Batch[] | undefined;
+        if (strategy === "same-pass-batched") {
+          // Unknown/nonlocal compositing keeps the complete independent path.
+          // This is a performance admission condition, never an error fallback.
+          let local = true;
           for (const member of members) {
-            let omitted = false;
-            for (const id of group.members) {
+            visit();
+            const state = member.capture.state.properties;
+            if (
+              member.capture.method === "clearRect" ||
+              state.globalCompositeOperation !== "source-over" ||
+              (state.filter !== undefined && state.filter !== "none") ||
+              state.shadowBlur !== 0 ||
+              state.shadowOffsetX !== 0 ||
+              state.shadowOffsetY !== 0 ||
+              (state.shadowColor !== "rgba(0, 0, 0, 0)" && state.shadowColor !== "#00000000")
+            )
+              local = false;
+          }
+          if (local) {
+            if (scratch) release(scratch);
+            scratch = undefined;
+            let roiBytes = 0,
+              maxRoi = 0;
+            for (const group of groups) {
               visit();
-              if (id === member.paint.id) {
-                omitted = true;
-                break;
+              const size = group.box[2] * group.box[3] * 4;
+              roiBytes += size;
+              maxRoi = Math.max(maxRoi, size);
+            }
+            if (!Number.isSafeInteger(roiBytes)) refuse();
+            const planReserve = (bytes: number) => {
+              if (!Number.isSafeInteger(bytes) || bytes < 0) refuse();
+              accountPeak(16 * pixels + maxRoi + metadata + supportRetained + plannerBytes + bytes);
+              plannerBytes += bytes;
+            };
+            visit();
+            planReserve(128);
+            const wanted = new Set<number>();
+            for (const group of groups) {
+              visit();
+              for (const id of group.members) {
+                visit();
+                if (!wanted.has(id)) {
+                  visit();
+                  planReserve(32);
+                  wanted.add(id);
+                }
               }
             }
-            if (!omitted) replay(member);
+            visit();
+            planReserve(64);
+            const alphaTokens: PageCapturedPaint[] = [];
+            let textOnly = true;
+            for (const member of members) {
+              visit();
+              if (wanted.has(member.paint.id)) {
+                if (member.capture.method !== "fillText" && member.capture.method !== "strokeText")
+                  textOnly = false;
+                visit();
+                planReserve(8);
+                alphaTokens.push(member.paint);
+              }
+            }
+            if (textOnly) {
+              const alphaReadLimit = readLimit - reads - roiBytes;
+              const alphaPeakLimit = peakLimit - 12 * pixels - metadata - plannerBytes;
+              if (
+                !Number.isSafeInteger(alphaReadLimit) ||
+                alphaReadLimit < 0 ||
+                !Number.isSafeInteger(alphaPeakLimit) ||
+                alphaPeakLimit < 0
+              )
+                throw new Error(LIMIT);
+              guard();
+              alphaReceipt = observePageSupport({
+                owner: ownerToken,
+                width,
+                height,
+                paints: alphaTokens,
+                mode: "partition",
+                partitionStrategy: "adaptive",
+                accounting: {
+                  consumeVisits(amount) {
+                    if (phase !== "open" || !busy || !members || !groups) refuse();
+                    visit(amount);
+                  },
+                },
+                limits: { readBytes: alphaReadLimit, peakBytes: alphaPeakLimit },
+              });
+              const alphaStats = alphaReceipt.stats;
+              if (alphaStats.readBytes > alphaReadLimit || alphaStats.peakBytes > alphaPeakLimit)
+                throw new Error(LIMIT);
+              reads += alphaStats.readBytes;
+              accountPeak(12 * pixels + metadata + plannerBytes + alphaStats.peakBytes);
+              supportRetained = alphaStats.retainedBytes;
+              retained += supportRetained;
+              guard();
+              const receipt = supportReceipts.get(alphaReceipt);
+              if (
+                !receipt ||
+                receipt.owner !== ownerToken ||
+                receipt.width !== width ||
+                receipt.height !== height
+              )
+                refuse();
+              receipt.check();
+              visit();
+              planReserve(64);
+              const supportById = new Map<number, readonly number[]>();
+              const rows = alphaReceipt.paints;
+              if (rows.length !== alphaTokens.length) refuse();
+              for (let i = 0; i < alphaTokens.length; i++) {
+                visit();
+                const token = alphaTokens[i],
+                  capture = captures.get(token);
+                if (!capture || receipt.captures.get(token) !== capture || rows[i].id !== token.id)
+                  refuse();
+                visit();
+                planReserve(32);
+                supportById.set(token.id, rows[i].clipped);
+              }
+              visit();
+              planReserve(128 + groups.length * 16);
+              const supports: Set<number>[] = [],
+                eligible: boolean[] = [];
+              for (const group of groups) {
+                visit();
+                planReserve(64);
+                const union = new Set<number>();
+                for (const id of group.members) {
+                  visit();
+                  const support = supportById.get(id);
+                  if (!support) refuse();
+                  for (const pixel of support) {
+                    visit();
+                    if (!union.has(pixel)) {
+                      visit();
+                      planReserve(32);
+                      union.add(pixel);
+                    }
+                  }
+                }
+                let subset = union.size > 0;
+                for (const pixel of group.witnesses) {
+                  visit();
+                  if (!union.has(pixel)) subset = false;
+                }
+                visit(2);
+                supports.push(union);
+                eligible.push(subset);
+              }
+              visit();
+              planReserve(64 + groups.length * 8);
+              const order = groups.map((_, i) => {
+                visit();
+                return i;
+              });
+              visit();
+              planReserve(64);
+              batches = [];
+              let current: Batch | undefined;
+              let occupied: Set<number> | undefined;
+              for (const index of order) {
+                visit();
+                let collision = !eligible[index];
+                if (current && !collision)
+                  for (const pixel of supports[index]) {
+                    visit();
+                    if (occupied!.has(pixel)) collision = true;
+                  }
+                if (!current || collision) {
+                  visit();
+                  planReserve(264);
+                  current = { indices: [], omitted: new Set<number>() };
+                  batches.push(current);
+                  occupied = new Set<number>();
+                }
+                visit();
+                planReserve(8);
+                current.indices.push(index);
+                for (const id of groups[index].members) {
+                  visit();
+                  if (!current.omitted.has(id)) {
+                    planReserve(32);
+                    current.omitted.add(id);
+                  }
+                }
+                for (const pixel of supports[index]) {
+                  visit();
+                  if (!occupied!.has(pixel)) {
+                    planReserve(32);
+                    occupied!.add(pixel);
+                  }
+                }
+                if (!eligible[index]) current = undefined;
+              }
+              receipt.check();
+              guard();
+            }
           }
-          const omission = read(scratch!, group.box);
-          let different = 0;
-          for (const pixel of group.witnesses) {
-            visit(5);
-            const offset =
-              ((Math.floor(pixel / width) - group.box[1]) * group.box[2] +
-                (pixel % width) -
-                group.box[0]) *
-              4;
-            let differs = false;
-            for (let c = 0; c < 4; c++)
-              if (final.data[pixel * 4 + c] !== omission.data[offset + c]) differs = true;
-            if (differs) different++;
+        }
+        const results = new Array(g);
+        const workCount = batches ? batches.length : groups.length;
+        for (let workIndex = 0; workIndex < workCount; workIndex++) {
+          const batch = batches?.[workIndex];
+          if (batch) visit();
+          reset();
+          for (const member of members) {
+            if (batch) {
+              visit();
+              if (!batch.omitted.has(member.paint.id)) replay(member);
+            } else {
+              let omitted = false;
+              for (const id of groups[workIndex].members) {
+                visit();
+                if (id === member.paint.id) {
+                  omitted = true;
+                  break;
+                }
+              }
+              if (!omitted) replay(member);
+            }
           }
-          const id = group.id,
-            count = group.witnesses.length,
-            difference = different;
-          results.push(
-            Object.freeze({
+          const groupIndices = batch ? batch.indices : [workIndex];
+          for (const index of groupIndices) {
+            const group = groups[index];
+            if (batch) {
+              visit(3);
+              accountPeak(
+                16 * pixels +
+                  metadata +
+                  plannerBytes +
+                  supportRetained +
+                  group.box[2] * group.box[3] * 4,
+              );
+            }
+            const omission = read(scratch!, group.box);
+            let different = 0;
+            for (const pixel of group.witnesses) {
+              visit(5);
+              const offset =
+                ((Math.floor(pixel / width) - group.box[1]) * group.box[2] +
+                  (pixel % width) -
+                  group.box[0]) *
+                4;
+              let differs = false;
+              for (let c = 0; c < 4; c++)
+                if (final.data[pixel * 4 + c] !== omission.data[offset + c]) differs = true;
+              if (differs) different++;
+            }
+            const id = group.id,
+              count = group.witnesses.length,
+              difference = different;
+            results[index] = Object.freeze({
               get groupId() {
                 access();
                 return id;
@@ -3536,10 +3774,14 @@ export function beginCapturedGroupWitnessObservation(input: {
                 access();
                 return "unknown" as const;
               },
-            }),
-          );
+            });
+          }
         }
         guard();
+        alphaReceipt?.dispose();
+        alphaReceipt = undefined;
+        retained -= supportRetained;
+        supportRetained = 0;
         if (scratch) release(scratch);
         scratch = undefined;
         before = undefined;
