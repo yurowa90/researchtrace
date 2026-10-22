@@ -29,7 +29,7 @@ before(async () => {
           );
           once(
             "        const workCount = batches ? batches.length : groups.length;",
-            "        const workCount = batches ? batches.length : groups.length;\n        globalThis.__BATCH_WORK_COUNT__?.(workCount);",
+            "        const workCount = batches ? batches.length : groups.length;\n        globalThis.__BATCH_WORK_COUNT__?.(workCount,batches?.map(batch=>batch.indices.slice()));",
           );
           const consume = "        Reflect.apply(consume, receiver, [amount]);";
           once(consume, consume + "\n        globalThis.__BATCH_ALPHA_CHARGE__?.(amount);");
@@ -117,8 +117,9 @@ async function run(
           strokeDescriptor = Object.getOwnPropertyDescriptor(proto, "strokeText"),
           readDescriptor = Object.getOwnPropertyDescriptor(proto, "getImageData");
         const create = document.createElement;
-        let batchWorkCount;
-        globalThis.__BATCH_WORK_COUNT__ = (count) => {
+        let batchWorkCount, batchIndices;
+        globalThis.__BATCH_WORK_COUNT__ = (count, indices) => {
+          batchIndices = indices;
           batchWorkCount = count;
         };
         let active = false,
@@ -893,6 +894,7 @@ async function run(
           decoded,
           stats,
           batchWorkCount,
+          batchIndices,
           calls,
           reads,
           getters,
@@ -1053,18 +1055,32 @@ for (const variant of [
     assert.equal(r.surfacesReleased, true);
   });
 
-test("same-pass next-fit follows group input order without sorting paint IDs", async () => {
+test("same-pass first-fit follows group input order without sorting paint IDs", async () => {
   const ordered = await run("same-pass-batched", "ordered-pairs");
   const shuffled = await run("same-pass-batched", "shuffled-pairs");
   const oracle = await run("independent", "shuffled-pairs");
+  assert.equal(oracle.accepted, true, oracle.error);
   assert.equal(ordered.accepted, true, ordered.error);
   assert.equal(shuffled.accepted, true, shuffled.error);
   assert.deepEqual(shuffled.decoded, oracle.decoded);
   assert.equal(ordered.nativePremise.disjoint, false);
   assert.equal(shuffled.nativePremise.disjoint, false);
-  assert.ok(
-    shuffled.calls < ordered.calls,
-    "A,C,B,D groups need two batches; paint sorting makes three",
+  assert.equal(ordered.batchWorkCount, 2);
+  assert.equal(shuffled.batchWorkCount, 2);
+  assert.deepEqual(
+    ordered.batchIndices.map((batch) => batch.filter((index) => index < 4)),
+    [
+      [0, 2],
+      [1, 3],
+    ],
+  );
+  assert.deepEqual(
+    shuffled.batchIndices.map((batch) => batch.filter((index) => index < 4)),
+    [
+      [0, 1],
+      [2, 3],
+    ],
+    "first-fit membership must follow input positions, not sorted paint IDs",
   );
   assert.equal(shuffled.surfacesReleased, true);
 });

@@ -3792,7 +3792,12 @@ export function beginCapturedGroupWitnessObservation(input: {
           guard();
           closeSharedSources();
         }
-        type Batch = { indices: number[]; omitted: Set<number> };
+        type Batch = {
+          indices: number[];
+          omitted: Set<number>;
+          occupied: Set<number>;
+          reusable: boolean;
+        };
         let batches: Batch[] | undefined;
         if (strategy === "same-pass-batched") {
           // Unknown/nonlocal compositing keeps the complete independent path.
@@ -3960,25 +3965,33 @@ export function beginCapturedGroupWitnessObservation(input: {
               visit();
               planReserve(64);
               batches = trackPlanner([] as Batch[]);
-              let current: Batch | undefined;
-              let occupied: Set<number> | undefined;
               for (const index of order) {
                 visit();
-                let collision = !eligible[index];
-                if (current && !collision)
-                  for (const pixel of supports[index]) {
-                    visit();
-                    if (occupied!.has(pixel)) collision = true;
+                let current: Batch | undefined;
+                if (eligible[index])
+                  for (const candidate of batches) {
+                    visit(); // each batch search, including isolated singletons
+                    if (!candidate.reusable) continue;
+                    let collision = false;
+                    for (const pixel of supports[index]) {
+                      visit();
+                      if (candidate.occupied.has(pixel)) collision = true;
+                    }
+                    if (!collision) {
+                      current = candidate;
+                      break;
+                    }
                   }
-                if (!current || collision) {
-                  visit();
-                  planReserve(264);
+                if (!current) {
+                  visit(5); // object/container construction and batch insertion
+                  planReserve(280); // existing envelope plus occupied/reusable fields
                   current = {
                     indices: trackPlanner([] as number[]),
                     omitted: trackPlanner(new Set<number>()),
+                    occupied: trackPlanner(new Set<number>()),
+                    reusable: eligible[index],
                   };
                   batches.push(current);
-                  occupied = trackPlanner(new Set<number>());
                 }
                 visit();
                 planReserve(8);
@@ -3986,18 +3999,19 @@ export function beginCapturedGroupWitnessObservation(input: {
                 for (const id of groups[index].members) {
                   visit();
                   if (!current.omitted.has(id)) {
+                    visit();
                     planReserve(32);
                     current.omitted.add(id);
                   }
                 }
                 for (const pixel of supports[index]) {
                   visit();
-                  if (!occupied!.has(pixel)) {
+                  if (!current.occupied.has(pixel)) {
+                    visit();
                     planReserve(32);
-                    occupied!.add(pixel);
+                    current.occupied.add(pixel);
                   }
                 }
-                if (!eligible[index]) current = undefined;
               }
               receipt.check();
               guard();

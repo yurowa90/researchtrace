@@ -19,3 +19,9 @@ clipped-only 후보는 대표 정상 읽기에서 alpha를 완료했지만 witne
 실제 자료는 총괄 로컬에만 두고 모델 입력은 공개 코드·가상 사례로 제한한다. 실제25건 원문 대조·공식Opus·최종CI는 미완료이며 병합·배포·운영 변경하지 않는다.
 
 Astra 선테스트 보강 의견에 따라 alpha 완료 뒤 workCount 전 첫 planner callback의 throw/삼킨 reentry/dispose3건을 추가했다. 기존 구현에서3/3 PASS이며 alpha 완료·workCount 미도달·부분 결과 없음·후속 native read/text 호출 없음·surface cleanup을 확인했다. 구현 후 각 batch 검색 및 membership/Set 삽입의 선청구는 정적 검토로 별도 확인한다.
+
+## 최초 후보 검증
+
+총괄 unrestricted local Chromium 선테스트8/8와 전체witness85/85 PASS·skip0다. 기존 next-fit의 shuffled 비용 우위 assertion은 first-fit에서 두 순서 모두2묶음이 되어 성립하지 않는다. 이를 삭제하지 않고 실제 batch.indices를 읽기 전용으로 관측해 ordered 첫4개[[0,2],[1,3]], shuffled[[0,1],[2,3]]과 독립 결과 일치를 직접 검사했다. 실제 paint 재생 순서와 group 반환 순서 조건은 유지한다.
+
+Astra 제품 최초 정적검토는 차단 결함 없음이다. 실제 대표1건은 묶음9→2로 감소했지만 원래 공유16M visits에서 여전히 PDF_TEXT 거부된다. 정상 경로의 원본/코드hash불변·외부요청0·쓰기0다. 실제25건 대조·공식Opus·최종CI를 완료한 상태가 아니다.
