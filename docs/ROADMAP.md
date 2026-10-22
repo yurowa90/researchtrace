@@ -680,3 +680,10 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 - 추가 개별/미래 예약 native3건은2PASS/1FAIL이다. 실패는 목표 witness precharge 도달 전제부터 재검토 중이며 전체 경계 검증 완료가 아니다.
 - dd51ecc 정상 browserRecordSession 대표1건을 총괄 비공개 로컬로 재실행했다. source/input digest 불변·외부 요청0·쓰기0·page error0이며 기존 LIMIT 대신 PDF_TEXT로 거부됐다. 추출0건·필드 대조 미실시다. 이는25건 성공이나 전체 재검사를 뜻하지 않는다.
 - 원격 마지막623a388 CI39802192384는 steps0 FAILURE·브라우저 SKIPPED 상태를 재확인했다. 최종 HEAD CI·공식 Opus·25건 필드 대조 전 병합하지 않으며 배포·운영 자료 변경도 하지 않는다.
+
+
+### P8 추가 경계·오류 위치 확인 (2026-10-23)
+
+- 6f09330의 실제 Chromium 추가3/3PASS: witness 공유 잔여250k·미래 예약, 미래 예약 후0 생성 전 거부, native tracker/replay/witness 개별8M+1 거부. 최초 witness-small 실패는 방문 루프보다 앞선 최소작업 preflight 거부를 잘못 예상한 테스트 전제였으며, 같은 예산에서 원래 preflight 진입/미통과·후속 방문0을 직접 관측하도록 정정한 뒤 통과했다.
+- e8539e2에 sparse finish 추가 예약 설계를 동결했다. 기존 전역 한도 안에서 정확 부족분만 예약하고 비교 후 한 번 반환하는 계약이며 구현 전 독립 선테스트를 작성 중이다. 기존 standalone fixed limit과 전체 frame 비교는 유지한다.
+- 대표 실제1건의 읽기 전용 내부 위치 관측은 PDF_TEXT가 glyph-ink-observer 내부 거부→two-pass→observed-read의 공통 오류 변환임을 확인했다. 최초 latch는 native geometry 소유권 경로에서 관측되었으나 구체적인 실패 조건은 아직 미확정이다. 학생 원문이나 추출 필드는 기록·전송하지 않았고 source/input 불변·외부/쓰기0을 확인했다. 진단 실행은 정상 추출 성공이나25건 필드 대조를 대체하지 않는다.
