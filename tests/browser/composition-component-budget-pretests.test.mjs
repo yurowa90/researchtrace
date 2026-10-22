@@ -1,4 +1,8 @@
-// Shared16M vs component8M follow-up. Public synthetic data only.
+// Current-checkout shared remainder vs witness/replay8M. Public synthetic data only.
+// Numeric shared-limit observation does not approve a policy increase on main.
+// Candidate native constructor16M is distinct from per-replay/witness8M.
+// Exact cumulative16M/+1 is covered by native-transform-resource-policy-pretests;
+// this file preserves a real native CTM control at constructor16M before +1 refusal.
 // Direct consumption is an explicit counter fault, not measured work or raised limits.
 // No product source edits: Vite hooks observe original arguments/closures; only the
 // named negative fault invokes the original consumeVisits to spend existing budget.
@@ -85,7 +89,7 @@ async function run(mode) {
               );
               before(
                 "        const visitComposition = () => {",
-                "        globalThis.__SHARED_COUNTER__?.(() => compositionVisits);\n",
+                "        globalThis.__SHARED_COUNTER__?.(() => compositionVisits, () => COMPOSITION_VISIT_LIMIT);\n",
               );
               before(
                 "            plan = planTextCompositions({",
@@ -153,8 +157,9 @@ async function run(mode) {
           oracle.translate(2.5, 3.25);
           tracker = N.observeNativeTransforms({
             context: source,
-            limits: { nodes: 100, depth: 100, bytes: 1024 * 1024, visits: 8_000_000 },
+            limits: { nodes: 100, depth: 100, bytes: 1024 * 1024, visits: 16_000_000 },
           });
+          result.constructorLimitAccepted = 16_000_000;
           source.translate(2.5, 3.25);
           const token = N.captureNativeTransform(source);
           N.replayNativeTransform(token, target, { visits: 8_000_000 });
@@ -173,7 +178,7 @@ async function run(mode) {
           try {
             const unexpected = N.observeNativeTransforms({
               context: fresh,
-              limits: { nodes: 100, depth: 100, bytes: 1024 * 1024, visits: 8_000_001 },
+              limits: { nodes: 100, depth: 100, bytes: 1024 * 1024, visits: 16_000_001 },
             });
             result.setupRaisedAccepted = true;
             unexpected.dispose();
@@ -277,8 +282,11 @@ async function run(mode) {
       let readCounter,
         actualAccounting,
         injected = false;
-      globalThis.__SHARED_COUNTER__ = (read) => {
+      globalThis.__SHARED_COUNTER__ = (read, limit) => {
         readCounter = read;
+        trace.sharedLimit = limit();
+        if (!Number.isSafeInteger(trace.sharedLimit) || trace.sharedLimit <= 0)
+          throw Error("SHARED_LIMIT_OBSERVATION_PREMISE");
         trace.counterRegistrations = (trace.counterRegistrations ?? 0) + 1;
       };
       globalThis.__SHARED_ACCOUNTING__ = (ctx, accounting, input) => {
@@ -313,12 +321,12 @@ async function run(mode) {
         injected = true;
         trace.future = future;
         trace.requestedLocal = mode === "future-zero" ? 0 : 250_000;
-        consumeTo(16_000_000 - future - trace.requestedLocal);
+        consumeTo(trace.sharedLimit - future - trace.requestedLocal);
       };
       globalThis.__SHARED_BEFORE_PLAN__ = () => {
         if (mode === "small-remainder" && !injected) {
           injected = true;
-          consumeTo(16_000_000 - 100);
+          consumeTo(trace.sharedLimit - 100);
         }
       };
       globalThis.__SHARED_PLANNER__ = (input) =>
@@ -401,7 +409,7 @@ async function run(mode) {
             trace.snapshots.push(readCounter());
             if (mode === "exact-shared" && !injected) {
               injected = true;
-              consumeTo(16_000_000);
+              consumeTo(trace.sharedLimit);
               try {
                 actualAccounting.consumeVisits(1);
                 trace.nextAccepted = true;
@@ -507,13 +515,17 @@ for (const mode of ["witness-small", "future-zero"])
     assert.ok(r.operators > 100 && r.nativeBytes > 1_000_000);
     assert.equal(r.frames[0], true, "independent first-pass full-frame native premise");
     assert.equal(r.trace.counterRegistrations, 1);
+    assert.ok(Number.isSafeInteger(r.trace.sharedLimit) && r.trace.sharedLimit > 0);
     assert.equal(
       r.trace.faultError,
       undefined,
       "original shared consume must accept the requested admitted boundary",
     );
     assert.ok(r.trace.future > 0, "public full-form contains actual planned future work");
-    assert.equal(r.trace.exactAccepted, 16_000_000 - r.trace.future - r.trace.requestedLocal);
+    assert.equal(
+      r.trace.exactAccepted,
+      r.trace.sharedLimit - r.trace.future - r.trace.requestedLocal,
+    );
     assert.equal(r.trace.witness.length, 1);
     assert.equal(
       r.trace.witness[0].limit,
@@ -560,11 +572,14 @@ for (const mode of ["witness-small", "future-zero"])
     assert.equal(r.borrowedReleased, true);
     assert.equal(r.retainedAfterBridge, 0);
     assert.equal(r.retainedAfterOutside, 0);
-    assert.ok(r.trace.finalCounter >= r.trace.exactAccepted && r.trace.finalCounter <= 16_000_000);
+    assert.ok(
+      r.trace.finalCounter >= r.trace.exactAccepted && r.trace.finalCounter <= r.trace.sharedLimit,
+    );
   });
-test("original native tracker/replay and witness directly reject individual8M+1 after native controls", async () => {
+test("candidate native constructor16M+1 and original replay/witness8M+1 reject after native controls", async () => {
   const r = await run("individual-caps");
   console.log("PUBLIC_INDIVIDUAL_CAPS=" + JSON.stringify(r));
+  assert.equal(r.constructorLimitAccepted, 16_000_000);
   assert.equal(r.nativePremise, true);
   assert.deepEqual(r.witnessPremise, { equal: true, status: "witnessed", different: 1 });
   assert.equal(r.setupRaisedAccepted, undefined);

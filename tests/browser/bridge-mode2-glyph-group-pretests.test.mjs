@@ -140,7 +140,7 @@ before(async () => {
           s = once(
             s,
             "        type Pair = {",
-            "        globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__?.(visitComposition,()=>compositionVisits,reserve,release,()=>resident,maxPeak);\n",
+            "        globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__?.(visitComposition,()=>compositionVisits,reserve,release,()=>resident,maxPeak,()=>COMPOSITION_VISIT_LIMIT);\n",
           );
           s = once(
             s,
@@ -329,9 +329,10 @@ async function run(covered, budgetMode = "normal") {
         release,
         resident,
         maxPeak,
+        visitLimit,
       ) => {
         visitConsumer = consume;
-        Object.assign(ledger, { visits, reserve, release, resident, maxPeak });
+        Object.assign(ledger, { visits, reserve, release, resident, maxPeak, visitLimit });
       };
       globalThis.__PUBLIC_WITNESS_CHARGE__ = (bytes) => {
         if (!shared.input) preCharges.push(bytes);
@@ -445,8 +446,23 @@ async function run(covered, budgetMode = "normal") {
         ) {
           shared.visitFault = true;
           shared.nativeAtFault = shared.nativeReads;
-          const target = 16_000_000 - amount + (budgetMode === "visit-short" ? 1 : 0);
+          const actualLimit = ledger.visitLimit(),
+            counter = ledger.visits();
+          if (
+            !Number.isSafeInteger(actualLimit) ||
+            actualLimit <= 0 ||
+            !Number.isSafeInteger(amount) ||
+            amount <= 0 ||
+            !Number.isSafeInteger(counter) ||
+            counter < 0
+          )
+            throw Error("VISIT_BOUNDARY_INTEGER_PREMISE");
+          const target = actualLimit - amount + (budgetMode === "visit-short" ? 1 : 0);
+          if (!Number.isSafeInteger(target) || target < counter || target > actualLimit)
+            throw Error("VISIT_BOUNDARY_TARGET_PREMISE");
           while (ledger.visits() < target) visitConsumer();
+          if (ledger.visits() !== target) throw Error("VISIT_BOUNDARY_EXACT_COUNTER_PREMISE");
+          shared.visitBoundaryEstablished = true;
         }
         beforeDebt = ledger.reads();
         beforeVisits = ledger.visits();
@@ -901,6 +917,11 @@ for (const mode of ["visit-exact", "visit-short"])
   test(`mode2 bridge original composition admission ${mode}`, async () => {
     const r = await run(false, mode);
     assert.equal(r.shared.visitFault, true);
+    assert.equal(
+      r.shared.visitBoundaryEstablished,
+      true,
+      "original ledger reached its exact target",
+    );
     assert.notEqual(r.error, undefined);
     assert.equal(r.shared.visitAdmitted, mode === "visit-exact" ? 1 : 0);
     assert.equal(r.shared.nativeReads, r.shared.nativeAtFault);
