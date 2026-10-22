@@ -165,10 +165,35 @@ export function paintedTextItems(
 }
 
 /** Reconcile ordered Unicode coverage without inferring character positions. */
+type ReconciliationCells = readonly Pick<RuledCell, "page" | "x0" | "y0" | "x1" | "y1">[];
+export type ReconciledTextSpan = {
+  outputIndex: number;
+  start: number;
+  end: number;
+  links: { paintedIndex: number; start: number; end: number }[];
+};
 export function reconcileCellTextItems(
   original: readonly TextItem[],
   painted: readonly TextItem[],
-  cells: readonly Pick<RuledCell, "page" | "x0" | "y0" | "x1" | "y1">[],
+  cells: ReconciliationCells,
+): TextItem[] {
+  return reconcileCellTextItemsInternal(original, painted, cells);
+}
+/** Pure ordered coverage only; these spans confer no native/source authority. */
+export function reconcileCellTextItemsWithSpans(
+  original: readonly TextItem[],
+  painted: readonly TextItem[],
+  cells: ReconciliationCells,
+): { items: TextItem[]; spans: ReconciledTextSpan[] } {
+  const spans: ReconciledTextSpan[] = [];
+  const items = reconcileCellTextItemsInternal(original, painted, cells, spans);
+  return { items, spans };
+}
+function reconcileCellTextItemsInternal(
+  original: readonly TextItem[],
+  painted: readonly TextItem[],
+  cells: ReconciliationCells,
+  outputSpans?: ReconciledTextSpan[],
 ): TextItem[] {
   const fail = () => {
     throw new Error("PDF_TEXT_CELLS_NOT_VERIFIED");
@@ -273,6 +298,22 @@ export function reconcileCellTextItems(
     return { contained, intersected };
   };
   const result: TextItem[] = [];
+  // Called only by the span API: the legacy wrapper retains no extra mapping.
+  const recordSpan = (start: number, end: number, indices: readonly number[]) => {
+    const intersections: ReconciledTextSpan["links"] = [];
+    let covered = start;
+    for (const paintedIndex of indices) {
+      const paintSpan = rendered.spans[paintedIndex];
+      const left = Math.max(start, paintSpan.start),
+        right = Math.min(end, paintSpan.end);
+      if (left >= right) continue;
+      if (left !== covered) fail();
+      intersections.push({ paintedIndex, start: left, end: right });
+      covered = right;
+    }
+    if (covered !== end) fail();
+    outputSpans!.push({ outputIndex: result.length - 1, start, end, links: intersections });
+  };
   const paintCells = new Map<number, ReturnType<typeof classify>>();
   for (let o = 0; o < original.length; o++) {
     const item = original[o],
@@ -281,6 +322,7 @@ export function reconcileCellTextItems(
     if (placement.contained === 1 || placement.intersected === 0) {
       if (result.length >= 50_000) throw new Error("PDF_TEXT_LIMIT");
       result.push({ ...item });
+      if (outputSpans) recordSpan(source.spans[o].start, source.spans[o].end, links[o]);
       continue;
     }
     const span = source.spans[o];
@@ -302,6 +344,7 @@ export function reconcileCellTextItems(
         paintSpan.end === span.end ? item.text.length : span.offsets[paintSpan.end - span.start];
       if (result.length >= 50_000) throw new Error("PDF_TEXT_LIMIT");
       result.push({ ...painted[p], text: item.text.slice(start, end) });
+      if (outputSpans) recordSpan(paintSpan.start, paintSpan.end, [p]);
       covered = paintSpan.end;
     }
     if (covered !== span.end) fail();
