@@ -2397,7 +2397,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                 visitMarker();
                 if (row.source.kind !== "text-fill" && row.source.kind !== "text-stroke") continue;
                 const composed =
-                  row.source.kind === "text-fill" && composedFlags?.[row.paintId] === 1;
+                  (row.source.kind === "text-fill" && composedFlags?.[row.paintId] === 1) ||
+                  ((!row.verified || row.disturbedAt !== null) &&
+                    glyphGroupFlags?.[row.source.paintId] === 1);
                 if (
                   (!row.verified && !composed) ||
                   row.clipLoss ||
