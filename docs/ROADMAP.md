@@ -1,3 +1,10 @@
+## P8 marker 기여 연결 검증 (2026-10-22 · 제품 6aea19c)
+
+- 전체 서식 예산 실패를 그대로 보존한 채 최소 native C3 회귀를 추가했다(6602425). control/covered/target-text 3PASS와 정상1RED를 먼저 확인했다. 정상은 전체 native RGBA·정확 source/member·두 paint omission·기여 true·기존 hard flag 없음·실제 global glyph gate 도달 전제를 충족했다.
+- 6aea19c는 marker global glyph gate에서 검증이 부족한 해당 row에만 private exact mode2 group flag를 대체 근거로 소비한다. target blank·source text·clip·samecolor·boundary·수명 거부는 유지했다. 총괄 로컬 native minimal4+기존 bridge2=6/6PASS, 타입·대상 lint/format 통과다. 최초 독립 정적 검토는 요청 중이며 공식 Opus 최종 검토가 아니다.
+- 가려진 학년 제목 A/B의 전체 native RGBA 동일·숨은 title member false·visible numeric true 전제 뒤 학년 출력이 달라지는 genuine RED를 4c43c3b에 커밋했다. private source-span 연결 설계와 no-draw whitespace native 선회귀를 진행한다. 실제25건 필드 대조는 미완료다.
+- 985d9d5 원격 CI39789196743도 계정 결제/사용한도로 steps0 FAILURE·브라우저 SKIPPED다. 최종 HEAD 성공 증거가 아니며 결제 설정은 변경하지 않았다. 검토·CI·원문 대조 전 병합하지 않고 배포·운영 자료 변경도 하지 않는다.
+
 ## P8 reader 소비 연결 · 정상 원문 대조 차단 조사 (2026-10-22 · 제품 a7e82d7)
 
 - bounded 선택량을 helper pass별 공유 quota로 제한한 884f817 뒤 native 대상17/17을 통과했다. reader의 두 소비 분기는 6a78102의 실제 RED 뒤 a7e82d7에서 정확한 mode2 member 증거를 소비한다. 정상 공개 추출 양성 및 분기별 원복 mutation 실패로 두 연결의 필요성을 확인했다.
