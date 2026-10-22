@@ -1,3 +1,10 @@
+## P8 실제 PDF 수명 연결 선회귀 (2026-10-22 · cefac9a)
+
+- 실제 공개 가상 PDF를 원 native baseline과 대조하는 선테스트5개를 추가했다. 총괄 샌드박스 밖 로컬 Chromium 실행은 기존 default cleanup1PASS·새 lifetime 기능부재4RED이며, native 렌더 및 clip/paint 시점 차이 전제를 먼저 확인했다. RED 확인 후 테스트를 커밋했다.
+- 제품3파일의 bridge 전용 원문 canvas/tracker 수명·공유 장부·clip/paint 각각의 private recipe 연결을 구현·동결했다. 총괄 native 첫19개는15PASS/4FAIL이며 기존glyph12개는통과다. 테스트의 성공output·bitmap별장부·clip path/rule·할당전거부 검사를 강화한 뒤 수명5개는4PASS/1FAIL이다. 기존mode2 두건과 새mode2 수명사례는 여전히실패다.
+- 공개가상진단에서 CTM mismatch0·pass0 support12,271·양pass mirror594회를 관측했으나 witness helper가 visits1,201,739/limit1,683,186 상태에서787,500을추가요청하여PDF_RASTER_LIMIT로중단됐다. 전체페이지검증성공이아니다. Vite변환후stack줄만으로처음추정했던group helper가아니라함수별계측으로witness helper임을확인했다. 고정상한을늘리지않고계산량·예약을진단중이며제품최초독립검토도진행중이다. 실제25건 정상 필드 대조는 미완료다.
+- 최신 원격 de7731c CI39771987791은 결제/사용한도 제한으로 실행 steps0 FAILURE, 브라우저 SKIPPED다. 결제 설정을 변경하지 않았다. 로컬 검사 성공으로 이를 대체하지 않는다. 공식 Opus와 최종 HEAD CI 전 병합하지 않으며 배포·운영 자료 변경은 하지 않는다.
+
 ## P8 공유 예산 연결 모듈 검증 (2026-10-22)
 
 - 선테스트 dd38b70에서 기존 동작 대조1개 PASS·공유 장부 미호출7개 genuine RED를 확인한 뒤 optional accounting을 구현했다. 함수 참조를 data descriptor로 고정하고 초기·후속 방문 및 메모리 예약/반환을 공유 장부에 연결했다.

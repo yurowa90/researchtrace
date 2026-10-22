@@ -34,6 +34,17 @@ before(async () => {
           const observe = (anchor, call) => {
             code = beforeOnce(code, anchor, `globalThis.__PUBLIC_PDF_LIFETIME__?.(${call});`);
           };
+          const observeAfter = (anchor, call) => {
+            assert.equal(
+              code.split(anchor).length,
+              2,
+              `LIFETIME SIDEBAND ANCHOR CHANGED: ${anchor}`,
+            );
+            code = code.replace(
+              anchor,
+              anchor + `\nglobalThis.__PUBLIC_PDF_LIFETIME__?.(${call});`,
+            );
+          };
           if (file.endsWith("/lib/trace/record-extract/glyph-ink-observer.ts")) {
             observe(
               "        let canvas: HTMLCanvasElement | undefined, context: CanvasRenderingContext2D | undefined;",
@@ -41,7 +52,27 @@ before(async () => {
             );
             observe(
               "          // Normalize only the fresh owned canvas's native defaults, before the",
-              '"fresh", context',
+              '"fresh", { input, context }',
+            );
+            observe(
+              "            lifetime.accounting.retainBytes(Math.ceil(width) * Math.ceil(height) * 4);",
+              '"bitmap-retain-begin", { input, bytes: Math.ceil(width) * Math.ceil(height) * 4 }',
+            );
+            observeAfter(
+              "            lifetime.accounting.retainBytes(Math.ceil(width) * Math.ceil(height) * 4);",
+              '"bitmap-retain-end", { input, bytes: Math.ceil(width) * Math.ceil(height) * 4 }',
+            );
+            observe(
+              "            lifetime!.accounting.releaseBytes(bytes);",
+              '"bitmap-release-begin", { input, bytes, canvas }',
+            );
+            observeAfter(
+              "            lifetime!.accounting.releaseBytes(bytes);",
+              '"bitmap-release-end", { input, bytes, canvas }',
+            );
+            observe(
+              '          canvas = ownerDocument.createElement("canvas");',
+              '"bitmap-allocation", { input, bytes: Math.ceil(width) * Math.ceil(height) * 4 }',
             );
           } else if (file.endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
             observe("        resident += bytes;", '"reserve", { before: resident, bytes }');
@@ -114,6 +145,46 @@ async function run(fixture) {
       const number = clip ? 1 : 2;
       const proto = CanvasRenderingContext2D.prototype;
       const nativeGetTransform = proto.getTransform;
+      const pathGlobal = Object.getOwnPropertyDescriptor(window, "Path2D");
+      const NativePath = pathGlobal.value,
+        pathCommands = new WeakMap();
+      const pathMethods = new Map(
+        Object.getOwnPropertyNames(NativePath.prototype)
+          .filter((key) => key !== "constructor")
+          .map((key) => [key, Object.getOwnPropertyDescriptor(NativePath.prototype, key)])
+          .filter(([, descriptor]) => typeof descriptor.value === "function"),
+      );
+      const copyPath = (path) => {
+        const rows = pathCommands.get(path);
+        return rows ? rows.map((row) => ({ method: row.method, args: [...row.args] })) : null;
+      };
+      // Observe native construction/copy and path commands without replacing
+      // their geometry. Unknown/coercing forms stay unknown and cannot pass.
+      Object.defineProperty(window, "Path2D", {
+        ...pathGlobal,
+        value: new Proxy(NativePath, {
+          construct(target, args, newTarget) {
+            const path = Reflect.construct(target, args, newTarget);
+            pathCommands.set(
+              path,
+              args.length === 0 ? [] : args.length === 1 ? copyPath(args[0]) : null,
+            );
+            return path;
+          },
+        }),
+      });
+      for (const [method, descriptor] of pathMethods)
+        Object.defineProperty(NativePath.prototype, method, {
+          ...descriptor,
+          value: function (...args) {
+            const result = Reflect.apply(descriptor.value, this, args);
+            const rows = pathCommands.get(this);
+            if (rows && args.every((arg) => typeof arg === "number" && Number.isFinite(arg)))
+              rows.push({ method, args: [...args] });
+            else pathCommands.set(this, null);
+            return result;
+          },
+        });
       const methods = [
         "save",
         "restore",
@@ -133,6 +204,8 @@ async function run(fixture) {
       const clipStates = new WeakMap(),
         calls = new WeakMap(),
         captures = new WeakMap();
+      const bitmapRows = new Map();
+      let pendingBitmap;
       const sources = [],
         fresh = [],
         frames = [],
@@ -154,6 +227,7 @@ async function run(fixture) {
         checks,
         configured: 0,
         support: [0, 0],
+        clippedSupport: [0, 0],
         mirrors: [0, 0],
         mismatches: [],
         nativePremise: false,
@@ -174,7 +248,11 @@ async function run(fixture) {
       };
       const placement = (ctx) => ({
         matrix: matrix(ctx),
-        clips: state(ctx).active.map((m) => [...m]),
+        clips: state(ctx).active.map((clip) => ({
+          matrix: [...clip.matrix],
+          rule: clip.rule,
+          path: clip.path?.map((row) => ({ method: row.method, args: [...row.args] })) ?? null,
+        })),
       });
       const alive = (ctx) => ctx.canvas.width > 0 && ctx.canvas.height > 0;
       const glyphRestored = (ctx) =>
@@ -187,6 +265,18 @@ async function run(fixture) {
         resident,
         sourceBytes: sources.reduce((n, ctx) => n + 4 * ctx.canvas.width * ctx.canvas.height, 0),
         allLive: sources.every(alive),
+        bitmapOwnershipExact:
+          sources.length > 0 &&
+          sources.every((ctx) => {
+            const row = [...bitmapRows.values()].find((item) => item.context === ctx);
+            return (
+              row &&
+              row.retains === 1 &&
+              row.releases === 0 &&
+              row.bridgeRetains === 1 &&
+              row.outstanding === 4 * ctx.canvas.width * ctx.canvas.height
+            );
+          }),
       });
       for (const [method, d] of saved)
         Object.defineProperty(proto, method, {
@@ -207,18 +297,67 @@ async function run(fixture) {
             const s = state(this);
             if (method === "save") s.stack.push(s.active.slice());
             else if (method === "restore" && s.stack.length) s.active = s.stack.pop();
-            else if (method === "clip") s.active.push(matrix(this));
+            else if (method === "clip")
+              s.active.push({
+                matrix: matrix(this),
+                path: copyPath(args[0]),
+                rule: args[1] === undefined ? "nonzero" : args[1],
+              });
             return value;
           },
         });
       globalThis.__PUBLIC_PDF_LIFETIME__ = (kind, value) => {
         if (kind === "input") {
           const d = Object.getOwnPropertyDescriptor(value, "nativeTransformLifetime");
-          if (d && "value" in d && d.value) r.configured++;
-        } else if (kind === "fresh") fresh.push(value);
-        else if (kind === "reserve") resident = value.before + value.bytes;
-        else if (kind === "release") resident = value.before - value.bytes;
-        else if (kind === "pass0-returned") {
+          const configured = Boolean(d && "value" in d && d.value);
+          if (configured) r.configured++;
+          bitmapRows.set(value, {
+            configured,
+            allocations: 0,
+            retains: 0,
+            releases: 0,
+            outstanding: 0,
+            bridgeRetains: 0,
+            bridgeReleases: 0,
+          });
+        } else if (kind === "fresh") {
+          fresh.push(value.context);
+          bitmapRows.get(value.input).context = value.context;
+        } else if (kind === "bitmap-allocation") {
+          const row = bitmapRows.get(value.input);
+          row.allocations++;
+          row.bytes = value.bytes;
+          row.reservedBeforeAllocation = !row.configured || row.outstanding === value.bytes;
+        } else if (kind.endsWith("-begin") && kind.startsWith("bitmap-")) {
+          pendingBitmap = { input: value.input, bytes: value.bytes, kind, bridgeCalls: 0 };
+          if (kind === "bitmap-release-begin")
+            bitmapRows.get(value.input).zeroBeforeRefund =
+              value.canvas?.width === 0 && value.canvas?.height === 0;
+        } else if (kind.endsWith("-end") && kind.startsWith("bitmap-")) {
+          const row = bitmapRows.get(value.input),
+            retain = kind === "bitmap-retain-end";
+          check(
+            `${kind} matches accounting boundary`,
+            pendingBitmap?.input === value.input && pendingBitmap?.bytes === value.bytes,
+          );
+          row[retain ? "retains" : "releases"]++;
+          row[retain ? "bridgeRetains" : "bridgeReleases"] += pendingBitmap?.bridgeCalls ?? 0;
+          row.outstanding += retain ? value.bytes : -value.bytes;
+          pendingBitmap = undefined;
+        } else if (kind === "reserve" || kind === "release") {
+          resident = value.before + (kind === "reserve" ? value.bytes : -value.bytes);
+          if (
+            pendingBitmap &&
+            pendingBitmap.kind ===
+              (kind === "reserve" ? "bitmap-retain-begin" : "bitmap-release-begin")
+          ) {
+            check(
+              "bitmap boundary matches shared ledger delta",
+              pendingBitmap.bytes === value.bytes,
+            );
+            pendingBitmap.bridgeCalls++;
+          }
+        } else if (kind === "pass0-returned") {
           r.pass0Returned = true;
           r.pass0Snapshot = snapshot();
           r.pass0GlyphRestored = sources.length === 1 && glyphRestored(sources[0]);
@@ -244,6 +383,15 @@ async function run(fixture) {
             return;
           }
           r.support[bound.pass]++;
+          if (value.clipped && bound.expected.clips.length > 0) {
+            r.clippedSupport[bound.pass]++;
+            if (
+              !bound.expected.clips.every(
+                (clip) => clip.path?.length > 0 && ["nonzero", "evenodd"].includes(clip.rule),
+              )
+            )
+              r.unknownClipPath = true;
+          }
           if (!alive(bound.actual)) r.deadSupportSource = true;
           const actual = placement(value.context);
           if (
@@ -301,8 +449,15 @@ async function run(fixture) {
           baselinePaints.length > 0 &&
           baselineRGBA.every((v, i) => i % 4 !== 3 || v === 255);
         r.clipPremise = baselinePaints.some((row) =>
-          row.placement.clips.some((m) => !same(m, row.placement.matrix)),
+          row.placement.clips.some((clip) => !same(clip.matrix, row.placement.matrix)),
         );
+        r.nativeClipPathsKnown =
+          baselinePaints.some((row) => row.placement.clips.length > 0) &&
+          baselinePaints.every((row) =>
+            row.placement.clips.every(
+              (clip) => clip.path?.length > 0 && ["nonzero", "evenodd"].includes(clip.rule),
+            ),
+          );
         const raw = await actualPage.getOperatorList(),
           source = snapshotPdfOperators(raw, pdfjs.OPS.constructPath);
         const refs = new Set();
@@ -424,9 +579,22 @@ async function run(fixture) {
           try {
             await observer.observeCandidatePage(input);
             r.budgetRejected = false;
-          } catch {
+          } catch (error) {
             r.budgetRejected = true;
+            r.budgetError = String(error?.message ?? error);
           }
+          // The trusted accounting boundary throws PDF_RASTER_LIMIT. The
+          // existing glyph API intentionally maps it to its public error code.
+          check(
+            "budget refusal has exact glyph public error",
+            r.budgetError === "PDF_GLYPH_INK_NOT_VERIFIED",
+          );
+          check(
+            "budget refusal precedes bitmap allocation",
+            [...bitmapRows.values()].every(
+              (row) => row.allocations === 0 && row.retains === 0 && row.releases === 0,
+            ) && fresh.length === 0,
+          );
           r.budgetCallbacks = visits > 0 || refused > 0;
           check(
             "reservation refused before real render",
@@ -470,7 +638,12 @@ async function run(fixture) {
             check("aborted result refused", r.abortRejected && cancelCalls === 1);
           } else output = await observed;
         }
-        if (output) {
+        const expectsOutput = ["mode2-pass0-support", "clip-time", "default-cleanup"].includes(
+          fixture,
+        );
+        if (expectsOutput)
+          check("successful fixture must return output", output !== undefined && output !== null);
+        if (expectsOutput) {
           check(
             "original source calls and clip placement preserved",
             sources.every((ctx) => same(calls.get(ctx), baselineCalls)),
@@ -482,9 +655,9 @@ async function run(fixture) {
           if (!direct)
             check(
               "normal bridge final frame verified",
-              output.pixels.finalFrameVerified === true && output.pixels.passes === 2,
+              output?.pixels?.finalFrameVerified === true && output?.pixels?.passes === 2,
             );
-          else check("default glyph output preserved", output.glyphs.length > 0);
+          else check("default glyph output preserved", output?.glyphs?.length > 0);
         }
         if (!direct) {
           check(
@@ -500,18 +673,45 @@ async function run(fixture) {
           );
           check(
             "pass1 shares live source bitmap reservation",
-            r.pass1Snapshot?.allLive && r.pass1Snapshot.resident >= r.pass1Snapshot.sourceBytes,
+            r.pass1Snapshot?.allLive &&
+              r.pass1Snapshot.bitmapOwnershipExact &&
+              r.pass0Snapshot.bitmapOwnershipExact &&
+              r.pass1Snapshot.resident >= r.pass1Snapshot.sourceBytes,
           );
           check(
             "mirror and support exact CTM/clip placement",
             r.mirrors[0] > 0 && r.mismatches.length === 0,
           );
         }
+        if (fixture === "clip-time")
+          check(
+            "clipped support observes known native paths and rules",
+            r.nativeClipPathsKnown && r.clippedSupport[0] > 0 && !r.unknownClipPath,
+          );
+        const bitmapRecords = [...bitmapRows.values()];
+        if (!direct)
+          check(
+            "each actual bitmap has one shared reservation and one refund",
+            bitmapRecords.length === sources.length &&
+              bitmapRecords.every(
+                (row) =>
+                  row.allocations === 1 &&
+                  row.reservedBeforeAllocation &&
+                  row.retains === 1 &&
+                  row.releases === 1 &&
+                  row.bridgeRetains === 1 &&
+                  row.bridgeReleases === 1 &&
+                  row.outstanding === 0 &&
+                  row.zeroBeforeRefund,
+              ),
+          );
         // These checks run BEFORE bridge.dispose, proving observePage's finally
         // ends the render/recipe lifetime while computed result queries can live.
         check(
           "observation exit releases all actual canvases",
-          fresh.length > 0 && fresh.every((ctx) => !alive(ctx) && fullyRestored(ctx)),
+          (fixture === "lifetime-budget-refusal"
+            ? bitmapRecords.length === 1 && bitmapRecords[0].allocations === 0 && fresh.length === 0
+            : fresh.length > 0) && fresh.every((ctx) => !alive(ctx) && fullyRestored(ctx)),
         );
         const scratch = document.createElement("canvas");
         scratch.width = scratch.height = 8;
@@ -541,8 +741,14 @@ async function run(fixture) {
         r.allFreshReleased = fresh.every((ctx) => !alive(ctx) && fullyRestored(ctx));
         r.mirrorsReleased = [...mirrors].every((ctx) => !alive(ctx));
         r.passes = sources.length;
+        r.bitmapLedger = [...bitmapRows.values()].map((record) =>
+          Object.fromEntries(Object.entries(record).filter(([key]) => key !== "context")),
+        );
         delete globalThis.__PUBLIC_PDF_LIFETIME__;
         for (const [method, d] of saved) Object.defineProperty(proto, method, d);
+        for (const [method, descriptor] of pathMethods)
+          Object.defineProperty(NativePath.prototype, method, descriptor);
+        Object.defineProperty(window, "Path2D", pathGlobal);
         baselineCanvas.width = baselineCanvas.height = 0;
         await loading?.destroy();
         await baselineLoading?.destroy();
@@ -573,6 +779,12 @@ for (const fixture of [
     );
     if (fixture === "clip-time")
       assert.equal(r.clipPremise, true, "NATIVE PREMISE FAILED: clip and paint CTMs must differ");
+    if (fixture === "clip-time")
+      assert.equal(
+        r.nativeClipPathsKnown,
+        true,
+        "NATIVE PREMISE FAILED: clip paths and rules must be independently observed",
+      );
     if (fixture !== "default-cleanup")
       assert.ok(
         r.configured > 0,
