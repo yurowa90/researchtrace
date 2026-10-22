@@ -895,8 +895,12 @@ export function parseNativeRecord(
     line.items.forEach((item) => consumed.add(item));
     return [{ page: line.page, y: line.y, grade: Number(key[1]), items: line.items }];
   });
-  const yearAt = (position: Position) =>
-    [...years].reverse().find((marker) => before(marker, position))?.grade ?? 0;
+  const usedYears = new Set<(typeof years)[number]>();
+  const yearAt = (position: Position) => {
+    const selected = [...years].reverse().find((marker) => before(marker, position));
+    if (selected) usedYears.add(selected);
+    return selected?.grade ?? 0;
+  };
   const captions = gradeLines.flatMap((line) => {
     const key = publicLine(line, [
       "<체육예술>",
@@ -1052,15 +1056,24 @@ export function parseNativeRecord(
       ];
       // Empty means no drawn evidence, even when no extraction item was recovered.
       if (
-        [
-          ...structure.paints,
-          ...structure.hazards,
-          ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
-        ].some((evidence) => boxes.some((box) => intersects(box, evidence.bbox))) ||
-        (pageInk !== undefined && boxes.some((box) => pageInk.ink.intersectsAny(box))) ||
-        structure.images.some((image) =>
-          boxes.some((box) => intersects(box, [image.x, image.y, image.width, image.height])),
-        )
+        pageInk
+          ? pageInk.hasUnsupportedBlankPaint(boxes) ||
+            structure.hazards.some(
+              (row) =>
+                boxes.some((box) => intersects(box, row.bbox)) &&
+                pageInk.hasUnsupportedSourceHazard(row),
+            ) ||
+            (structure.textPaints ?? []).some(
+              (row) => !row.visible && boxes.some((box) => intersects(box, row.bbox)),
+            )
+          : [
+              ...structure.paints,
+              ...structure.hazards,
+              ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
+            ].some((evidence) => boxes.some((box) => intersects(box, evidence.bbox))) ||
+            structure.images.some((image) =>
+              boxes.some((box) => intersects(box, [image.x, image.y, image.width, image.height])),
+            )
       )
         return null;
       return {
@@ -1499,18 +1512,26 @@ export function parseNativeRecord(
           const structure = sourcePage.structure!;
           const pageInk = observedByPage.get(sourcePage);
           // A visible number elsewhere cannot exempt drawing inside a registered blank cell.
-          const markedBlank =
-            [
-              ...structure.paints,
-              ...structure.hazards,
-              ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
-            ].some((evidence) => blankBoxes.some((box) => intersects(box, evidence.bbox))) ||
-            (pageInk !== undefined && blankBoxes.some((box) => pageInk.ink.intersectsAny(box))) ||
-            structure.images.some((image) =>
-              blankBoxes.some((box) =>
-                intersects(box, [image.x, image.y, image.width, image.height]),
-              ),
-            );
+          const markedBlank = pageInk
+            ? pageInk.hasUnsupportedBlankPaint(blankBoxes) ||
+              structure.hazards.some(
+                (row) =>
+                  blankBoxes.some((box) => intersects(box, row.bbox)) &&
+                  pageInk.hasUnsupportedSourceHazard(row),
+              ) ||
+              (structure.textPaints ?? []).some(
+                (row) => !row.visible && blankBoxes.some((box) => intersects(box, row.bbox)),
+              )
+            : [
+                ...structure.paints,
+                ...structure.hazards,
+                ...(structure.textPaints ?? []).filter((text) => !pageInk || !text.visible),
+              ].some((evidence) => blankBoxes.some((box) => intersects(box, evidence.bbox))) ||
+              structure.images.some((image) =>
+                blankBoxes.some((box) =>
+                  intersects(box, [image.x, image.y, image.width, image.height]),
+                ),
+              );
           if (
             !courses.length ||
             courses.length !== group.rows ||
@@ -1788,6 +1809,13 @@ export function parseNativeRecord(
     [9, result.data.activities.filter((row) => row.kind === "behavior").length],
   ])
     if (!count) issue("SECTION_NOT_FOUND", "blocking", `sections/${n}`);
+  for (const marker of usedYears) {
+    const sourcePage = pages.find((page) => page.page === marker.page);
+    if (!sourcePage) return fail("UNSUPPORTED_CONTENT");
+    const pageInk = observedByPage.get(sourcePage);
+    if (observed.some((ink) => ink !== undefined) && !pageInk) return fail("UNSUPPORTED_CONTENT");
+    if (pageInk?.hasUnsupportedSemanticAnchor(marker.items)) return fail("UNSUPPORTED_CONTENT");
+  }
   for (const page of pages) {
     const permitted = [...protectedCells].filter((cell) => cell.page === page.page).map(cellBox);
     const structure = page.structure!;
@@ -1805,7 +1833,11 @@ export function parseNativeRecord(
       return fail("UNSUPPORTED_CONTENT");
     const unsupportedProtectedPaint = pageInk?.hasUnsupportedProtectedPaint(permitted) ?? false;
     if (
-      structure.hazards.some((hazard) => permitted.some((box) => intersects(box, hazard.bbox))) ||
+      structure.hazards.some(
+        (hazard) =>
+          permitted.some((box) => intersects(box, hazard.bbox)) &&
+          (!pageInk || pageInk.hasUnsupportedSourceHazard(hazard)),
+      ) ||
       (structure.textPaints ?? []).some(
         (text) =>
           permitted.some((box) => intersects(box, text.bbox)) &&

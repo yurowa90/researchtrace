@@ -195,8 +195,8 @@ for (const [name, native, curriculum] of [
       assert.equal(value.methodsRestored, true);
       assert.deepEqual(
         value.renders,
-        Array.from({ length: value.pages }, (_, i) => i + 1),
-        "one render per page; no pre-observation render",
+        Array.from({ length: value.pages }, (_, i) => (native ? [i + 1, i + 1] : [i + 1])).flat(),
+        "native pages use two observed passes; legacy pages use one render",
       );
       if (name.includes("ink-cover")) {
         assert.ok(

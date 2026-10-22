@@ -10,7 +10,13 @@ export type ImageBox = {
   height: number;
   kind: "image" | "mask" | "unresolved";
 };
-export type PageRule = { x0: number; y0: number; x1: number; y1: number };
+export type PageRule = {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  source?: { operatorOrder: number; callOrdinal: number; segmentOrdinal: number };
+};
 export type PageStructure = {
   images: ImageBox[];
   rules: PageRule[];
@@ -93,6 +99,7 @@ export function collectPageStructure(
   viewport: Viewport,
   OPS: Readonly<Record<string, number>>,
   bboxReader?: BBoxReader | null,
+  options?: { sourceRules: true },
 ): PageStructure {
   const result: PageStructure = { images: [], rules: [], paints: [], hazards: [] };
   if (bboxReader) result.textPaints = [];
@@ -614,7 +621,7 @@ export function collectPageStructure(
         ) &&
         closed;
       if (visibleStroke && geometryKnown && segmentsValid)
-        for (const [a, b] of normalizedSegments) {
+        for (const [segmentOrdinal, [a, b]] of normalizedSegments.entries()) {
           if (Math.abs(a[0] - b[0]) >= EPSILON && Math.abs(a[1] - b[1]) >= EPSILON) continue;
           if (Math.abs(a[0] - b[0]) < EPSILON && Math.abs(a[1] - b[1]) < EPSILON) continue;
           if (outputs++ >= MAX_OUTPUTS) {
@@ -624,7 +631,17 @@ export function collectPageStructure(
           }
           const reverse = a[0] > b[0] || (Math.abs(a[0] - b[0]) < EPSILON && a[1] > b[1]);
           const [p, q] = reverse ? [b, a] : [a, b];
-          result.rules.push({ x0: p[0], y0: p[1], x1: q[0], y1: q[1] });
+          result.rules.push({
+            x0: p[0],
+            y0: p[1],
+            x1: q[0],
+            y1: q[1],
+            ...(options?.sourceRules
+              ? {
+                  source: { operatorOrder: order, callOrdinal: paintsFill ? 1 : 0, segmentOrdinal },
+                }
+              : {}),
+          });
         }
       if (visibleFill) {
         result.paints.push({ bbox: bbox && validBox(bbox) ? bbox : [...PAGE], order });

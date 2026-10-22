@@ -1,3 +1,241 @@
+## P8 공개 mode2 전체 경로 통과 · 실제25건 대조는 미완료 (2026-10-22)
+
+- 전체 RGBA 동등성과 불투명성을 실제 한 번의 pixel 순회에서 검사하고, bridge support에만 명시적 bounded-replay 전략을 선택했다. 기본 adaptive는 유지한다. 작은 예산 첫 pass 소진 회귀는 가상 RED 뒤 수정했으며 unknown/null/reference+bounded 거부도 확인했다.
+- 총괄 샌드박스 밖 로컬 Chromium 통합42/42·기존 witness49/49(총91, skip0), 서버3,227/3,227, 타입·대상 lint/format·학교 Google 빌드·학교 산출물 검사 통과다. 공개 mode2 normal/covered 및 실제 공개 PDF 수명8/8도 포함한다. opacity 독립 최초 및 cutoff 후속1 검토는 범위 제한 PASS다. 공식 Opus 최종 검토가 아니다.
+- 실제25건 정상 성적·출결·세특 대조는 아직 완료하지 않았다. 다음은 reader의 두 근거 소비 판정과 marker의 global glyph 판정에 guarded mode2 group 증거를 연결하는 선회귀다. 최종 Opus·정확한 최종 HEAD CI 성공 전 병합하지 않고 배포·운영 자료 변경도 하지 않는다. [계산량 보완과 증거](P8_NATIVE_REPLAY_COST_PLAN.md)를 따른다.
+
+## P8 RGBA 비교 보완 · 전체 추출은 미완료 (2026-10-22 · 64bca24)
+
+- 전체 RGBA의 실제 word 비교와 비용 선청구를 구현했다. shadowed buffer 및 전역 생성자 교체 우회를 가상 브라우저 RED로 먼저 확인했고, intrinsic snapshot 보완 뒤 관련 native66/66·서버3,227/3,227·타입·대상 lint/format이 통과했다. Astra word 범위 후속1은 P1 해결·추가 차단 없음이다. 공식 Opus 검토는 아니다.
+- mode2/수명 별도8개는5PASS/3FAIL이다. 공개 진단의 support 비용·witness 잔여 한도는 이전과 동일하며 비교 전 opacity 읽기에서 차단된다. 실제25건 정상 성적·출결·세특 대조는 여전히 미완료다. 다음은 [실제 재생 비용 감소](P8_NATIVE_REPLAY_COST_PLAN.md)의 독립 설계·선회귀다.
+- 원격64bca24의 CI39779875828은 계정 결제/사용한도 제한으로 두 작업 steps0 FAILURE·브라우저 SKIPPED다. 결제 설정은 변경하지 않았다. PR40은 초안이며 공식 Opus·정확한 최종 HEAD CI 전 병합하지 않고 배포·운영 자료 변경도 하지 않는다.
+
+## P8 PDF 수명 연결 중간 검증 · 미완료 (2026-10-22)
+
+- 원문 source bitmap·native tracker를 support 소비 종료까지 유지하고, paint-time/clip-time recipe를 mirror·공통 support·backdrop·group·witness 재생에 연결했다. 공유 방문/메모리 장부를 유지하며 원문 canvas를 source cleanup과 함께 해제한다. 기본 glyph 관측의 즉시 정리 정책은 유지한다.
+- 최초 독립 검토의 cleanup P1은 ab0c72c의 실제 공개 PDF height-setter 실패 선회귀 뒤 수정했다. native height 예외에서도 width 초기화·bitmap 반환·token 폐기를 확인했다. 기존 default 중복 reset 두 서버 회귀도 해결했다. Astra 후속1은 이 P1 해결·새 차단 없음이며 전체 통합 PASS 판정은 아니다.
+- 총괄 샌드박스 밖 로컬 Chromium 관련49개=46PASS/3FAIL, skip0. 실패는 기존 mode2 normal/covered와 새 mode2 수명 사례이며 모두 전체페이지 witness 예산 초과가 남는다. CTM·clip·abort/settle·cleanup 관련 통과를 전체 PDF 추출 성공으로 확대하지 않는다. 전체 서버3,227/3,227·타입·대상 lint/format PASS다.
+- 승인된 원본25건의 해시는25/25 일치했다. 실제25건 성적·출결·세특 정상 경로 대조, reader/marker 연결, 공식 Opus 및 정확한 최종 HEAD CI는 미완료다. 병합·배포·운영 자료 변경은 하지 않았다. 다음은 고정8M 한도 내 실제 중복 계산을 줄이는 설계와 가상 회귀다.
+
+## P8 실제 PDF 수명 연결 선회귀 (2026-10-22 · cefac9a)
+
+- 실제 공개 가상 PDF를 원 native baseline과 대조하는 선테스트5개를 추가했다. 총괄 샌드박스 밖 로컬 Chromium 실행은 기존 default cleanup1PASS·새 lifetime 기능부재4RED이며, native 렌더 및 clip/paint 시점 차이 전제를 먼저 확인했다. RED 확인 후 테스트를 커밋했다.
+- 제품3파일의 bridge 전용 원문 canvas/tracker 수명·공유 장부·clip/paint 각각의 private recipe 연결을 구현·동결했다. 총괄 native 첫19개는15PASS/4FAIL이며 기존glyph12개는통과다. 테스트의 성공output·bitmap별장부·clip path/rule·할당전거부 검사를 강화한 뒤 수명5개는4PASS/1FAIL이다. 기존mode2 두건과 새mode2 수명사례는 여전히실패다.
+- 공개가상진단에서 CTM mismatch0·pass0 support12,271·양pass mirror594회를 관측했으나 witness helper가 visits1,201,739/limit1,683,186 상태에서787,500을추가요청하여PDF_RASTER_LIMIT로중단됐다. 전체페이지검증성공이아니다. Vite변환후stack줄만으로처음추정했던group helper가아니라함수별계측으로witness helper임을확인했다. 고정상한을늘리지않고계산량·예약을진단중이며제품최초독립검토도진행중이다. 실제25건 정상 필드 대조는 미완료다.
+- 최신 원격 de7731c CI39771987791은 결제/사용한도 제한으로 실행 steps0 FAILURE, 브라우저 SKIPPED다. 결제 설정을 변경하지 않았다. 로컬 검사 성공으로 이를 대체하지 않는다. 공식 Opus와 최종 HEAD CI 전 병합하지 않으며 배포·운영 자료 변경은 하지 않는다.
+
+- 제품 최초 Astra 독립 검토에서 source canvas.height 초기화 예외가 width 초기화와 bitmap 예약 반환을 중단하는 P1을 발견했다. 실제 공개 clip PDF의 성공한 source lease에만 own setter 오류를 주입해 width750·height1050·예약3,150,000 잔류를 총괄 native에서 재현하고 선회귀 ab0c72c로 커밋했다. 수정·후속 검토 중이며 PASS가 아니다. 전체 서버 첫 검사는3,225PASS/2FAIL로 default cleanup의 중복 dimension 초기화도 기존 회귀에서 확인했다. 타입 검사는 통과다.
+
+## P8 공유 예산 연결 모듈 검증 (2026-10-22)
+
+- 선테스트 dd38b70에서 기존 동작 대조1개 PASS·공유 장부 미호출7개 genuine RED를 확인한 뒤 optional accounting을 구현했다. 함수 참조를 data descriptor로 고정하고 초기·후속 방문 및 메모리 예약/반환을 공유 장부에 연결했다.
+- 총괄 샌드박스 밖 로컬 Chromium 기존21개+공유 예산8개=29/29 PASS, 실패·skip0. 거부 시 native 작업 차단, 재진입, callback 중 폐기와 예약 단일 반환을 검사했다. Astra의 이번 범위 최초 독립 검토는 PASS다. 실패한 consume/retain의 원자성 및 release의 순수·비예외·비재진입은 호출자 계약이다.
+- 전체 서버3,227/3,227·타입·대상 lint·diff 검사는 PASS다. 제품 PDF bridge에는 아직 연결하지 않았다. pass0 bitmap/tracker 수명 및 기존 bridge 예산 통합, clip 시점별 재생, reader/marker 연결과 실제25건 정상 필드 대조가 남는다.
+- 공식 Opus와 정확한 최종 HEAD CI는 미완료다. 병합·배포·운영 자료 변경·유료 호출은 하지 않았다.
+
+## P8 초기 비용 보완 완료 · 화면 문구 분담 (2026-10-22)
+
+- 사용자의 추가1회 승인 후 초기 native snapshot 비용을22로 선예약하고 source 설치 descriptor행 own16/delegate12를 반복 전에 예약했다(450a5df). cap21에서 native 조회가 실행되는 문제와 정상 등록 하한 미달을 선회귀2c900bf에서4genuine RED로 재현했다.
+- 총괄 샌드박스 밖 로컬 Chromium 변환21/21 PASS, 전체 서버3,227/3,227·타입·대상 lint PASS. 고정8M 한도와 원 native 흐름을 유지했다. 새 Astra 최종 추가검토1회는 초기 등록 비용 범위 PASS다. 공식 Opus 검토를 대체하지 않는다. 기존 승인 대기였던 초기 비용 쟁점은 해결됐다.
+- 다음 통합은 성공한 pass0 bitmap·transform tracker의 private lease와 기존 bridge 메모리 예약 수명을 함께 연장하는 것이다. 일반 glyph 관측의 즉시 정리·만료된 event guard·source/font/clip 권한은 유지한다. 아직 제품에 연결하지 않았다.
+- 사용자 요청으로 프론트엔드 카피라이팅을 Gemini 앱의 Argon 보통에 배정하고 실제 모델 표시·응답을 확인했다. 현재 문구1차 범위와 의미 보존 대조는 [화면 문구 검토](UI_COPY_REVIEW.md)를 따른다. Gemini 문구 적용 후 총괄 로컬 Chromium 로그인·교사 인증키·역할 제한6/6, 전체 서버3,227/3,227·타입·대상 lint PASS다. UI 문자 이외의 처리 분기·진단 코드·검증 조건은 유지했다.
+- 실제25건 정상 필드 대조·reader/marker 연결·공식 Opus·최종 HEAD CI가 남는다. 병합·배포·운영 자료 변경은 하지 않았다.
+
+## P8 공유 pair 예산 선회귀의 전제 미충족 (2026-10-20)
+
+- 독립 읽기에서 pass1 ROI 계산 순회의 `count`가 미래 allowance에 빠진 기존 P2를 확인했다. 필요한 미래 비용은 pair당 `5 × count + 3 + 2 × ROI`다. 계획 시점의 ROI 순회는 이미 현재 누적값에 들어가므로 다시 더하지 않는다.
+- 총괄 로컬 Chromium에서 공개 mixed pair/witness 진단을 실행했다. 독립 native baseline prefix·두 pass 시작·mixed plan은 성립했으나 실제 pass1 ROI 순회/예약에 도달하지 못했다. 따라서 예산 부등식 genuine RED가 아니며 제품 수정 근거로 쓰지 않는다. 이 진단만으로 정확한 중단 paint와 원인까지 확정하지 않았다.
+- 미완성 선테스트는 Git 제외 work 진단으로 보관하고 공개 CI 테스트에 추가하지 않았다. native 변환 초기 비용 보완의 추가 승인과 PDF 변환 통합 뒤 실제 ROI 전제를 재검증한다. 초기 비용 누락·최종 Opus·최종 HEAD CI·25건 정상 필드 대조의 완료 조건은 그대로다.
+
+## P8 변환 비용 보완 후 최종 재검토 잔여 쟁점 (2026-10-20 · 0e8baa0)
+
+- 독립 실제 descriptor/CTM 조회 하한 회귀2개는 wrapper84<88·delegate89<101 genuine RED였다. 1973984에 선테스트를 커밋한 뒤 각 실행 경로의 실제 scan·성분·인수·node·stack 비용을 명시해 보완했다. 총괄 로컬 Chromium15/15 PASS, 타입·대상 lint PASS다. 초기13개에 새 비용2개를 더한15개이며 중복 합산하지 않는다.
+- 최종 Astra 후속2/2에서 초기 identity 등록의 exact 성분 비교6회 미청구가 남았다. 기존15개는 등록 이후 delta를 검사하므로 이 문제의 통과 증거가 아니다. 추가 수정·재검토는 AGENTS.md의 최대2회 규칙에 따라 중지하고 보고한다. 이 항목을 해결한 것으로 기록하지 않는다.
+- 실제 PDF 연결 선회귀 b680655의 공개2건은 계속 FAIL이다. normal의 pass0 mirror594회·pass1 266회 및 pass0 support12,184회에서 원문 결합을 관측했고 actual→mirror의 exact CTM 손실을 확인했다. 실패를 API 부재 RED나 정상 추출로 세지 않는다.
+- 기존 clip 입력에 paint CTM/활성 clip CTM·순서의 독립 baseline 대조를 추가했다. 총괄 native glyph12/12 PASS(clip 입력2개 모드 포함), paint와 clip 시점 CTM 차이·원문 native/전체 RGBA 보존을 확인했다. 서로 다른 두 clip CTM의 반례나 새 recipe 통합 성공은 아니다.
+- 실제25건 필드 대조, source-group 비용/reader/marker 연결, 공식 Opus와 최종 HEAD CI는 남는다. 병합·배포·운영 자료 변경·유료 호출하지 않았다.
+
+## P8 native 변환 재생 독립 모듈 중간 검증 (2026-10-20 · 9b3e3df)
+
+- 원 native 호출 순서를 보존하는 private recipe를 추가했다. 숫자 CTM 복사의 오차 허용이나 실제 source canvas 변경은 넣지 않았다. mirror/pass0 support/clip/PDF 경로에는 아직 연결하지 않았다.
+- 총괄의 샌드박스 밖 로컬 Chromium 검사13/13 PASS: 기본10, 마지막 getter/descriptor 변조2, 공개 규모 반복1. 기존 마지막 경계2FAIL과 반복6,249회 중단을 각각 재현·테스트 커밋한 뒤 보완했다. 보완 후12,642회 완료·고정8M 한도·원본 RGBA 불변·폐기 후 retained0·외부 요청0을 확인했다. 이 수치는 전체 PDF 비용이나 필드 정확성을 뜻하지 않는다.
+- 같은 수정본에서 서버3,227/3,227·타입·대상 lint/format PASS. 후속 독립 검토1에서 관측 wrapper와 delegate state의 descriptor 순회 비용 일부 미청구가 발견되어 추가 회귀 작성 중이다. 이 모듈은 최종 검토 통과 상태가 아니다.
+- 승인된 비공개 로컬25개 PDF의 해시25/25 일치·선언269쪽을 재확인했다. 성적·출결·세특25건 대조는 여전히 미완료다. source-group bridge2FAIL, reader 두 소비 경로·marker 미연결, pair ROI count 누락도 남는다.
+- 원격 CI39426540049는 이전 c07b83e 대상이며 실행 step0 FAILURE·브라우저 SKIPPED다. 새 커밋의 최종 CI 성공이 아니다. 공식 Opus·정확한 최종 HEAD CI 전 병합하지 않으며 배포·운영 데이터 변경·유료 호출하지 않는다.
+
+## P8 mode2 첫 연결 미완료 인계 (2026-10-20 · WIP23e1877)
+
+- 공개 mode2 입력의 모드 누출을4de84c7에서 수정했다. 원본6glyph/12native의 정확 결합·전체 native baseline·그룹별 whole omission 전제 성공 뒤79c7703 선테스트2개 genuine API RED를 확인했다.
+- source-group bridge 첫 구현23e1877은 총괄 native2FAIL이다. 실제 CTM을 mirror에 숫자/DOMMatrix/transform으로 복사하면 a성분의 native 정밀도가 바뀌어 append guard가 거부한다. 실제 source canvas를 변경하거나 오차 허용을 넣지 않았다. 공개 최소3호출 recipe는 CTM/RGBA exact를 재현했다.
+- 다음 담당은 native transform prefix의 private 소유권·save/restore branch·clip 시점·pass0 support·mirror 연결의 독립 선 테스트부터 진행한다. 같은 글자 그룹 조회를 reader 두 소비 경로와 marker에 아직 연결하지 않았다. pair 미래 visits의 ROI count 누락 P2도 미해결이다. reader covered 계약 진단은 work에 보관하며 검증된 테스트로 집계하지 않는다.
+- 現23e1877에서 전체 서버3,227/3,227·타입·대상 lint/format PASS, 신규 native 브라우저2FAIL이다. 전체 브라우저·빌드·원격 CI는 현재 구현에서 통과한 것으로 기록하지 않는다.
+- 실제25건 대조·최종 공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 변경하지 않는다. 최신 완료 원격9101881 CI39422878226도 계정 제한 steps0 FAILURE였으며 이 WIP의 CI가 아니다.
+
+## P8 witness 비용 보완 인계 (2026-10-20 · 1643dd7)
+
+- 후속 공개 입력 `cd99a2e`는 `--mode2-only`로 생성한 소수 fill+stroke/제목 가림 PDF2개다. 기존 normal 바이트 불변과 생성기 정적 검사만 확인했고 native 결합·reader 검증은 미실행이다. 최신 원격c802993 CI39422625456도 동일 계정 제한으로 steps0 FAILURE였다.
+- 별도 P8 worktree에서 독립 선 테스트·총괄 native 실행·Sol 보완·Astra 비용 범위 최종 후속2/2를 수행했다. 공개500/634 paint·19그룹은 고정8M 한도 안에서 통과했다. 신규49/49·인접32/32(분리 실행)·서버3,227/3,227·타입·대상 lint/format PASS다.
+- helper만 보완한 상태다. 실제 대표 자료 정상 경로의 성적/출결/활동0건과25건 원문 대조 미완료는 바뀌지 않았다. 다음은 소수 mode2 공개 PDF로 정확한 source glyph의 fill/stroke 결합·render 종료 전 관측·reader 두 경로와 marker 소비를 검증하는 것이다. 다른 glyph의 동일 문자로 증거를 대신하지 않는다.
+- 마지막 원격a567187 CI39417810426은 계정 제한으로 steps0 FAILURE이며 현 제품1643dd7 CI가 아니다. 공식 Opus와 최종 HEAD CI 전 병합·배포하지 않는다. 운영·실자료 변경과 유료 호출 없음.
+
+## P8 source 고정 native 구성 관측 (2026-10-20 · 88e99c2)
+
+- 사용자 기여 보존 대상은 각 glyph다. 정상적인 표 경계·대각선 교차까지 비문자 최초 모든 성분의 무약화로 확장했던 자체 계약을 정정했다(47cc50c). 원문 전체 RGBA·glyph 기여·공란·가림 이력 조건은 유지한다.
+- 고정 current-pass capture 순서를 실제 시작 ROI에서 native 재생해 종료 ROI와 비교하는 도구를 추가했다. Astra 선 테스트17개 genuine RED 뒤 구현했고, 초기 독립 검토의 receipt 접근 수명 P2는 추가2개 genuine RED 뒤 수정했다. 총괄 샌드박스 밖 로컬 Chromium 신규19+인접73=92/92, 서버3,211/3,211·타입·대상 lint/format PASS, 독립 후속1 차단 없음이다. [경계와 근거](P8_NATIVE_GROUP_CONTRACT.md)를 따른다.
+- 최신 완료 원격2ae893c CI39396569432는 최종FAILURE다. 정적/서버/빌드 성공, 브라우저622개584PASS/38FAIL, native-region37개 Linux PASS다. 실패는 구 API import13, marker API부재13, marker관측전제2, 기존 native/pixel oracle10이며 이전 실패와 이름·오류를 대조했다. 이후 새 group 구현은 이 CI에 포함되지 않는다.
+- 다음은 이 관측을 실제 source 셀·경계·marker와 연결하고 정상 한 셀/두 셀 및 한 페이지 여러 marker의 공유 접촉을 검증하는 일이다. 새 도구 자체는 marker/reader 권한이 아니다. 실제25건 성적·출결·세특/sourceRef/귀속 대조·공식 Opus·최종 HEAD CI가 남으며 병합·배포·운영 변경하지 않는다.
+
+## P8 제한 영역 관측 비용 보완 (2026-10-20 · e6eb1f4)
+
+- 추가485721b: 투명 초기 bitmap/bootstrap 거부를 실제 bridge로 이식했다. 최초 정상 control 실패는 fixture의 fillStyle 원복 누락으로 확인해 기존 정상 bootstrap 순서로 수정했다. 총괄 native1/1, 전체 Canvas58개45PASS/13FAIL/skip0이며 남은13개는 삭제된 구 모듈 import 실패다. 반환 객체 미발급·native bootstrap 보존·wrapper 복원·정리를 검사했고 Astra 후속1 차단 없음이다. 빈 source 초기화 계약에 한정하며 실제 PDF 전체 검증이 아니다. 근거는 Git 제외 `work/p8-review/transparent-bootstrap-chief-followup-20261020.log`, `pixel-observer-resume-full-chief-20261020.log`다.
+- 비용 회귀3320530의34PASS/3RED 뒤 입력 tuple 접근 전 최소비용 검사·방문 소진 전 검사·누적 제한 이진 탐색을 구현했다. Astra 범위 한정 후속1은 두 P2 해결·새 차단 없음이다. 공식 Opus 최종 검토가 아니다.
+- 총괄 샌드박스 밖 macOS 로컬 Chromium 재검사73/73, 전체 서버3,211/3,211·타입·대상 lint/format PASS. 근거: Git 제외 `work/p8-review/region-resume-chief-20261020.log`, `region-resume-node-20261020.log`, `region-resume-typecheck-20261020.log`.
+- 구 graphics 검사 현재 API 이식01589e9는 로컬25/25, pixel region invalid-limit 이식bab55f1은5/5다. Canvas 전체는44PASS/14FAIL이며, 남은14개는 삭제된 구 모듈 import 단계 실패다. 이식된 graphics 관측 성공을 과거 reader 거부 정책 검증으로 확대하지 않는다.
+- 최신 원격87357d2 CI39391004795는 최종FAILURE: 서버3,211PASS, 브라우저585개518PASS/67FAIL. 이전52실패는 이름·파일·오류·stack을 대조해 동일했고, 신규15실패는 marker API 부재13개와 source/native 전제 실패2개다. 이후 로컬 커밋은 해당 원격 CI에 없으므로 수치를 상쇄하지 않는다.
+- 다음은 실제 bridge 초기 투명 프레임 거부 검사의 이식과 marker/테두리 후속 기여 보존 설계다. 제한 영역 B/A·최종 색 일치만으로 기여 보존을 승인하지 않는다. 기존25건 성적·출결·세특/sourceRef/귀속 원문 대조, 공식 Opus와 최종 HEAD CI가 남는다. 부모/main 병합·배포·운영 자료 변경은 하지 않았다.
+
+## P8 실제 배경 연결 재현 통과 (2026-10-20 · 3842b48 / 04fc929)
+
+- 총괄 macOS 로컬 native에서 배경 관측 기존25개+active-save/혼합상태·거부11개=36/36 PASS, 공개 PDF의 두 pass 전체 RGBA와 별도 native baseline 일치1PASS를 확인했다. 실제 context 값이나 exact 검사를 완화하지 않고 private scratch의 native 상태 전이를 재현했다. 전체 서버3,211/3,211·타입·대상 lint/format PASS다.
+- Astra 새 integration state 범위 최종 후속2/2는 새 차단 없음이다. 공식 Opus 검토를 대체하지 않는다.
+- marker 전체 실행16개는1PASS·15FAIL:13개는 native/source/fullRGBA 전제 후 inspectMarker 부재 genuine RED, clip-marker/mixed-path2개는 관측 전제 거부다. 실패를 모두 같은 API RED로 세지 않는다. 다음은 marker 관측과 reader private registry의 정확한 hazard 해제 연결이며 실제25건 필드 대조·최종 CI·공식 Opus는 미완료다.
+- 원격bcb9d8b CI39386901383은 서버 성공·브라우저547개 중495PASS/52FAIL이다. 위 로컬 수정본의 CI가 아니다. 병합·배포·운영 자료 변경하지 않는다. [상세 근거](P8_MARKER_OBSERVATION_CONTRACT.md).
+
+## P8 실제 배경 연결 점검 (2026-10-20 · 제품813fb0b)
+
+- 총괄 macOS 로컬 native 실행에서 별도 문서 baseline·원본 해시·source·외부 요청0 전제를 먼저 확인한 뒤 bridge 통합 실패를 재현해1e7a795에 선 테스트를 커밋했다. 실제 선이 바꾼 alpha 밖 픽셀을 별도 경로로 연결하는813fb0b는 미완료 보존본이다. 후속 실행은 `letterSpacing` native 상태 재현 불일치에서 거부되며 이를 임의 정규화하거나 검사 완화로 처리하지 않았다.
+- 숫자 채널의 독립 허용·거부 검사36/36은 총괄 로컬 PASS다. 전체 서버3,210/3,210과 인접 native19/19는2e64279 시점이며 최신 제품 전체 통과로 합산하지 않는다.
+- 원격bcb9d8b CI39386901383은 최종 FAILURE: 서버3,175PASS, 브라우저547개 중495PASS·52FAIL·skip0. 이전 run의52개 실패와 이름·오류 본문·위치·stack이 실행 시간 제외 동일하며 신규14개 native backdrop 검사는 Linux PASS다. 후속 로컬 변경의 최종 CI는 아니다.
+- 실제25건 원문/성적/출결/세특 필드 대조·marker/reader 연결·공식 Opus·최종 HEAD CI가 남는다. 병합·배포·운영 자료 변경하지 않는다. 세부는 [관측 계약](P8_MARKER_OBSERVATION_CONTRACT.md)을 따른다.
+
+## P8 대각선 관측 선행 검증 (2026-10-20 · 테스트590dd98)
+
+계획 단계와 실제 RGBA 기여 판정을 분리한 테스트는 총괄 샌드박스 밖 macOS Chromium 3/3과 Astra 범위 한정 독립 소스 검토를 통과했다. 제품 허용 기준은 변경하지 않았다. Linux 수정 후 성공은 아직 확인하지 않았다.
+
+새 공개 대각선 사례의 최초 실패는 실제 native stroke의 미세 RGB 변화가 isolated support 밖에 발생한 것이다. 순서 오류나 테스트 픽셀 복사 예외로 판정하지 않는다. 다음 작업은 같은 source stroke의 reference/partition과 투명·불투명 배경, 원 path/clone, native state를 구분하는 관측이다. 가상 PDF 생성이나 이 전제 실패를 marker 정책 RED·실자료 필드 성공으로 세지 않는다.
+
+추가 native 관측에서 동일 path/state의 투명 배경 support419, 흰 배경 변화424, 검정 배경 변화397을 확인했다. 문제 픽셀은 투명 배경에서는 alpha0, 흰 배경에서는 RGB254였다. 원 path와 native clone의 전체 RGBA는 세 배경 모두 동일했고 scratch 폐기를 확인했다. 배경 합성 차이로 좁혀졌지만 clip·partition 전체·임의 배경 보증은 아니다. 다음 선 테스트는 alpha 증거와 실제 배경 기여를 구분해야 한다.
+
+CI 39382696669(20e26ba)의 정적·서버·빌드는 성공했고 브라우저 shard3 실패·나머지 실행 중으로 확인했다. 590dd98의 최종 CI는 아니다. 25건 원문 필드 대조·공식 Opus·최종 HEAD CI가 남아 있으며 병합·배포하지 않는다.
+
+## P8 단일 테두리 cap 및 CI 분류 (2026-10-20 · 제품15f2b28, 진단af311d1)
+
+- Astra 독립 cap 선회귀9222150은 native/source/fullRGBA·실제 interior 전제를 통과한 정상 round/square2RED와 거부13PASS였다. 단일 선분 cap에만 butt/round/square를 명시하고 닫힌 사각형은butt만 유지했다. 전역 text-support 비접촉·원문/native·CTM·최소 폭·clip·가림 조건은 유지한다.
+- 총괄 샌드박스 밖 로컬 cap15/15, 서버3,175/3,175 PASS. 범위 한정 Astra 초기 검토에서 추가 차단 없음이다. 이는 공식 Opus·전체 최종 HEAD CI가 아니다.
+- 글꼴 회귀0d4ccae는 measureText의 잘못된 잉크 enclosure 전제를 제거하고32glyph×3size×3scale×4offset×2mode=2,304개에서 독립 native 전체 support/bbox/분할/폐기를 정확 대조했다. 총괄 실제 브라우저와 독립 후속 검토 통과다. 실제 잉크가 metric 밖인 반례도 남기며 padding·허용 오차를 추가하지 않는다.
+- 기존 Canvas 검사3건을 이식했다(2d59c5c): clip·readBytes·실제 정리/접근 폐기. 총괄58개39PASS/19FAIL/skip0, 독립 후속 검토 통과.19개는 구 API 계약으로 남으며 [분류](P8_LEGACY_CANVAS_REVIEW.md)를 따른다.
+- 원격 f6629a7 CI39226554173 최종FAILURE: 정적/서버/빌드 성공, 브라우저518개463PASS/55FAIL/skip0. 구 graphics 계약22하위+부모1, 제거 API22, glyph metric1, stage control+전제연쇄3과 나머지 실제 assertion6을 구분했다. 후속 로컬 수정은 해당 CI 성공으로 표시하지 않는다.
+- Linux stage의 후보 선정과 최종 실제 기여 검증은 다른 단계다. 불일치 쌍의 실제 predicate·기여·최종 composed 진단을 추가했고 mac3/3은 통과했다. assertion은 완화하지 않았으며 Linux 원인과 genuine 반올림 부정 선회귀는 아직 미완료다.
+- 대표 실제 원문은cap보완 후에도 읽기/신원/해시1/1·코드불변·외부/쓰기0이나 반환 필드0이다. 추가 차단 위치 진단 중이며25건 필드 대조 성공으로 합산하지 않는다. native scratch 중 Path2D 변조 쟁점은 추가 검토 승인 대기다. 공식 Opus·최종 CI 전 병합하지 않고 배포·운영 변경하지 않는다.
+
+## P8 시간순 배경·native 선 두께 체크포인트 (2026-10-19 · a093d0d)
+
+- 원문 재현·기여 보존 승인 기준으로 시간순 text-support와 무변화 배경 판정을 보완했다(f4b7a78). 숫자 선회귀61개52PASS/9RED 확인·0b14909 커밋 뒤 구현했고, 총괄 샌드박스 밖 로컬 Chromium13/13·전체 서버3,175/3,175·독립 Astra 초기 범위 검토를 통과했다. 늦은 동일색 덮기·실제 변화 배경·clip 거부는 유지한다.
+- 실제 native setter/getter 정규화로 선 두께를 정확 비교한다. 정상1.25배 포함 reader5/5와 native8/8, 최종 native+기존 보호 셀17/17이 통과했다. 계측 anchor만 갱신한 합성 단계 예산3/3도 통과했다. 검사는 각각 다른 스냅샷에서 실행했으므로 전체 최종 HEAD CI 성공으로 합치지 않는다.
+- **미해결 차단:** native width의 Astra 최종 후속2에서 최초 scratch factory 중 Path2D 추가 선분 변경이 원래 source metadata와 달라질 수 있는 경로를 발견했다. restore 재진입·실제 pen 변경은 보완됐으나 이 경로는 아직 선회귀·수정 전이다. AGENTS 재검토2회 제한에 따라 이 쟁점만 추가1회 승인을 요청했으며 완료 또는 Opus 통과로 표시하지 않는다.
+- 총괄 비공개 대표 원문 재검사: 정상 읽기·학생 일치·원본 해시1/1, 코드 불변·외부/쓰기/페이지 오류0이나 필드0이다. 무변화 배경 이후 차단은 최소 두께 단일 표 테두리7건이다. 선 끝 모양 butt 조건만 불일치하고 source/native/CTM·global text 비중첩·clip/가림 검사는 통과했다. round/square의 공개 합성 독립 선 테스트를 별도로 준비한다. 원문 자체 내용·좌표·개인정보는 기록하지 않는다.
+- 실제25건 필드/sourceRef/귀속 대조·서술형 경계·나머지 회귀·공식 Opus 최종 검토·최종 HEAD CI가 남는다. 원격 dad6fac CI39220441635 FAILURE가 최신 조회 결과다. 부모/main 병합·배포·운영 변경하지 않는다.
+
+## P8 원문 재현·기여 보존 후속 (2026-10-19 · 구현 진행 중)
+
+- 사용자 승인 기준은 원본 글꼴·배치·전체 렌더·가림 이력과 각 글자의 실제 기여 보존이다. 글자의 자연스러운 자간이나 판독성은 자동 보증하지 않으며 교사의 원문 확인 후 저장을 유지한다.
+- 최소 source 테두리와 단일 셀의 명시적 MLLLZ 사각형을 제한적으로 보완했다(42b9668/eaaed97). 총괄 로컬 Chromium14개 중13PASS이며 실험적1.25배는 정책 전제 실패다. 열린 반환 L 경로·다중 셀 사각형·두꺼운선·내부선 거부는 통과했다. 서버3,151/3,151·타입 검사는 eaaed97에서 통과했다.
+- 합성 단계 예산 검사는 고정 macOS 픽셀 번호 대신 완전한 실제 native raster oracle과 두 연결의 동시 관측으로 보완했다(420ca87). 총괄 Chromium3/3·독립 범위 검토 통과이며 Linux CI 성공은 아직 확인하지 않았다.
+- 대표 실제 자료의 정상 읽기·학생 일치·원본 해시 각1/1, 외부/쓰기0이나 필드 반환0이다. 읽기 성공을 필드 검수 성공으로 세지 않는다. 관측 전용 진단에서 무변화 배경7건은 실제 이전 글자와 겹치지 않지만 미래 글자까지 합친 전체 support와 겹치는 것으로 판정됐다. 제품 판정은 아직 바꾸지 않았다.
+- Astra 독립 선 테스트0b14909: 숫자61개 중52PASS/9RED. 실제 브라우저의 무변화 배경 긍정 전제와 늦은 덮기·변화 배경 거부를 확인했다. 빈 공간 fixture 생성 시점 불일치는 재생성해 별도2개 genuine RED로 확인했다. Sol은 시간순 support·무변화 배경 origin·글자 실제 기여를 보완 중이다.
+- 실험적1.25배의 최초 실패는 source 기대 선 두께0.8과 native getter0.800000011920929의 차이다. epsilon으로 허용하지 않고 실제 native 정규화 계약의 독립 선 테스트를 준비한다.
+- 원격 dad6fac CI39220441635는 최종 FAILURE: 정적/서버/빌드 성공, 브라우저4개 shard와 집계 실패. 현재 새 로컬 커밋의 최종 CI는 미실행이다. 실제25건 필드/sourceRef/귀속 대조·서술형 경계·남은 회귀·최종 공식 Opus·최종 HEAD CI가 남는다. 병합·배포·운영 변경하지 않는다.
+
+## P8 GState dash 후속 보완 (2026-10-19 · 9f063b1)
+
+- Astra 초기 검토의 정상 D 입력 거부를 독립 선 회귀91dcdd4에서 확인했다(기존14PASS·정상2RED·변조1은 정상D 전제실패). 일반 재귀 depth 제한을 넓히지 않고 D에만 고정 스키마·최대32행/32dash·중첩 identity/length/scalar 변경 검사를 적용했다.
+- 총괄 샌드박스 밖 로컬 Chromium17/17, 전체 서버3,151/3,151, 전체 타입 검사 PASS. 담당 대상 lint/format PASS이며 Astra 범위 한정 후속1에서 새 상위 차단 없음이다. 적대적 custom render의 native heap 전체 상한은 계속 미입증이며 이를 정상 pinned 회계 결함 또는 해결된 보장으로 기록하지 않는다.
+- 정상 reader 최소 테두리 정책은 미구현이다. 선 테스트4411c79의 scale1은 원문/source/native/fullRGBA 전제 후 정책 RED1, 실험적1.25배는 PDF_OBSERVED_READ_NOT_VERIFIED 전제 실패다. 두 결과를 합쳐 정책 RED2로 세지 않는다.
+- 실제25건 필드/sourceRef/귀속 대조·서술형 경계·미이식 회귀·최종 공식 Opus·최종 HEAD CI가 남는다. 병합·배포·운영 변경하지 않는다.
+
+## P8 source/native pen 로컬 체크포인트 (2026-10-19 · cd30eb4)
+
+- 독립 선 테스트14개 genuine RED(ca6b1ec) 뒤 source pen 상태·q/Q 복원·native exact 대조·두 pass metadata 비교·최종 DTO·비용 선청구를 구현했다. 부분 OPS는 segment-only이며 실제 bridge의 stroke에는 pen을 필수로 요구한다. reader의 테두리 허용 정책은 아직 변경하지 않았다.
+- 총괄 샌드박스 밖 로컬 Chromium 신규14/14·인접 source 연결3/3, 전체 서버3,151/3,151 PASS. 담당 전체 타입·대상 lint/format PASS다. 공식 Opus 검토가 아니다.
+- Astra 초기 정적 검토는 GState dash 정상 입력의 바인딩 depth 거부1개를 확정했다. source 기반 pool은 선청구되므로 native dash를 정상 회계 누락으로 단정하지 않는다. 단 custom render의 적대적 native heap 상한은 미입증이며 선예약만으로 해결됐다고 주장하지 않는다. D 정상 회귀·보완 전 완료 처리하지 않는다. 후속 reader 선 테스트는 scale1 native/fullRGBA/metadata 전제 통과 후 정책 RED1, scale1.25는 PDF_OBSERVED_READ_NOT_VERIFIED(후속 렌더 취소) 전제 실패라 정책 RED로 세지 않는다. 이 구분을4411c79에 선 테스트로 기록했다.
+- 실제25건 읽기는 이전 동결 제품2c6ab05의 결과다. 새 pen 구현으로25건 필드 검수가 성공했다고 합산하지 않는다. 공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 변경하지 않는다.
+
+## P8 정상 읽기 25건 재검사 (2026-10-19 · 고정 제품 2c6ab05)
+
+- 가용 공간 분할 보완 후 별도 동결 worktree에서 승인된25건을 정상 browserRecordSession으로 재실행했다. 읽기25/25·학생 일치25/25·원본 해시25/25·검사 중 코드 불변·외부/쓰기/페이지 오류0을 확인했다. 이는 읽기 성공이며 필드 대조 성공이 아니다.
+-25건 모두 보호 셀 판단에서 차단되어 반환 성적/출결/활동0, 차단 없는 문서0이다. 공개 정상 parser에서도 얇은 source 테두리의 native 최소 두께/AA 픽셀을 내부 침범으로 판정하는 사례를 확인했다. source/native pen 결합 선 테스트를 준비하며 두꺼운선·혼합경로·내부선·가림 거부를 유지한다. 공개 생성기의 실제 source 폭.525와 pinned replay로 정상 전제를 확립한 뒤14개 genuine RED(메타데이터 누락8·변조 미차단6)를 확인해 ca6b1ec에 커밋했다. 구현은 별도 담당이 두 source/bridge 파일만 수정한다.
+- 공식 Claude Code2.1.296 전용 빈 디렉터리·safe-mode·Opus5.5 medium 세션의 /usage에서 주간100%와10월23일05:59(Asia/Seoul) 재설정을 확인했다. 이번 확인은 모델 입력/출력0이며 최종 검토를 실행하지 않았다. API·추가 과금으로 전환하지 않는다.
+- 13d5d5e CI39216681962는 최종 failure다. 서버·빌드 성공, 브라우저475개 중407PASS/68FAIL/skip0이며 모든4개 shard와 집계 gate가 실패했다. Linux native 픽셀 전제 차이와 미이식/정상 parser/UI 실패를 구분하며 수만 비교해 회귀 부재를 주장하지 않는다. 남은22개 legacy canvas 사례, 정상 parser, 전체 필드/sourceRef/귀속과 서술형 경계, 공식 Opus 최종 검토·최종 HEAD CI가 미완료다. 병합·배포·운영 변경하지 않는다.
+
+## P8 후속 상태 (2026-10-19 · 제품 b881eab, 문서 f865517)
+
+- 사용자가 원문 재현·글자 기여 보존 기준의 잉크 overhang 보완을 승인했다. 자연 자간·판독성 또는 tiny-width 배치의 안전성을 자동 보증하지 않으며, 교사의 원문 확인 후 저장 흐름을 유지한다. 현재 제품의 폭 제한은 아직 변경하지 않았다. 독립 계약/선 테스트를 준비한다.
+- 현재 제품을 고정해 실제25건 정상 browserRecordSession을 총괄 로컬에서 실행했다. 해시25/25·외부/쓰기0이며25건 모두 PDF_RASTER_LIMIT, 반환 성적/출결/활동0이다. 대표1건의 제한 도달 위치는 숫자 합성 계획기의 메모리 청구다. 정상 추출·필드 대조 성공으로 세지 않는다.
+- 단계별 메모리 순서 개선의 공개 선 테스트는 정상 대조와 낮은 한도 거부2건 PASS였으나 중간 한도는 fixture 조건 불성립이다. 제품 RED로 집계하거나 한도를 올리지 않는다. 유효한 회귀를 먼저 확보한다.
+- 원격 b1ca5ad CI39207551653은 브라우저 단계 중20분 제한으로 cancelled 종료됐다. TAP에는 종료 전 not-ok99개가 기록됐으나 전체 실행 결과가 아니다. 그중 구 fixture2개의64개는 없는 pixel-observer.ts import로 공통 before hook에서 실패했다. 현재 API로 검증 목적을 보존해 이식하며 삭제/skip하지 않는다. 나머지 실패와 정상 parser 미해결은 별도로 다룬다.
+- 최종 공식 Opus·최종 HEAD CI와25건 정상 원문 필드 대조는 미완료다. 부모/main 병합·배포·운영 자료 변경은 하지 않는다.
+
+## P8 최신 검증 기록 (2026-10-19 · 제품 b881eab)
+
+- 숫자 합성 계획기의 키 목록 선할당 문제는 고정 필드 descriptor 투영으로 보완했다. 사용자가 추가 허용한 Astra 검토 1회를 마쳤고 해당 쟁점의 차단 지적은 없다. 숫자 계획기19건과 정확한 source cursor endpoint9건은 총괄28/28 통과다.
+- 실제 native bridge 합성과 reader의 두 소비 루프를 연결했다. 공유 retained 메모리 정상 보유·query 실패 시 즉시 해제/양쪽 접근 차단·별도 예산 보존을 샌드박스 밖 로컬 Chromium에서 신규2/2 검증했다. 테스트는 공개 합성 PDF만 사용했다.
+- 현재 제품의 서버3,139/3,139·타입·전체lint·서식·Google 학교 빌드/산출물 검사가 통과했다. 정상 parser 공개9건은6PASS/3FAIL로 남는다. source cursor의 부동소수 연산 경로를 맞췄지만 실제 글자 잉크가 논리적 폭 밖으로 나오는 사례는 엄격한 현 정책에 의해 계속 차단된다.
+- 폭 밖 잉크를 원문 재현·기여 보존 기준으로 허용할지는 사용자 선택 대기다. 자연스러운 자간·판독성을 자동 보증한다고 주장하지 않으며 승인 전 현 제한을 완화하지 않는다.
+- 실제25건 정상 성적·출결·세특 대조는 미완료다. 과거 진단 후보 대조와 전체 렌더 기록을 정상 추출 성공으로 합치지 않는다. 최종 공식 Opus 검토·최종 HEAD CI는 미완료이며 병합·배포하지 않는다.
+
+P8 인접 글자 후속(2026-10-19): source slot 보존과 제한 ROI 기여 관측을 추가했다. Node3,111/3,111·관련 로컬 Chromium51/51·타입/lint·학교 빌드/산출물 통과. font 환경 고정·slot/전체 paint 이력의 실제 reader 통합과25건 정상 필드 대조·최종 Opus/CI는 남았다. parser 허용을 확대하지 않았으며 병합·배포하지 않는다. [상세 근거](P8_PIXEL_CHECKPOINT_20261019.md).
+
+P8 원문 대조 후속: 고정25건의 과거 진단 후보를 추가 대조했다. 출결50행의 원문 연결·숫자/상태/집계와 성적752행의 등급/성취도가 일치했다. 서술형516건은 bbox만으로 완전 본문을 확정할 수 없고 세특22건은 별도 구간 검토 대상으로 남긴다. 정상25건 추출은 여전히 미완료다. [범위·한계·다음 조건](P8_PIXEL_CHECKPOINT_20261019.md). 최종 Opus·CI 전 병합하지 않으며 배포하지 않는다.
+
+## 최신 재개 상태 (2026-10-19 · 15f69d6)
+
+- 글꼴 변경 감지와 원본 문자 슬롯 전달을 보완했다. 제품 `af4e16b` 기준 총괄의 샌드박스 밖 로컬 Chromium 관련40/40, 서버3,111/3,111, 타입/lint, Google 학교 빌드·산출물 검사가 통과했다. 현재 진행 중인 새 통합 테스트까지 통과했다는 의미는 아니다.
+- 숫자 합성 계획기의 독립 선 테스트15개는12PASS/3RED였다. 미선언 상태 필드 허용과 정확한 슬롯 경계를 수정한 뒤 총괄15/15 PASS를 확인했다. 단, 독립 후속2차에서 키 목록을 예산 청구 전에 전체 할당하는 문제가 남아 계획기 구현은 미커밋·통합 보류다. 실제 bridge 신규3개는 초기 관측기 생성 순서 오류를 고친 뒤 source/native·두 pass·전체 RGBA 등 선행조건이 모두 통과하고 미구현 composedText API 부재에서3RED를 확인했다. 초기 선행조건 실패 실행은 기능 RED에 합산하지 않는다.
+- 비공개 입력25건·269쪽의 동일성 확인과 과거 두 pass 렌더 기록은 유지한다. 과거 진단 후보752행의 학점·원점수·과목평균·교과군이 기존 독립 원문 오라클과 각각752/752 일치했지만, 정상 경로 결과가 아니며 출결·세특·전체 필드 대조 완료를 뜻하지 않는다. 현재 정상 경로25건 대조는 미완료다.
+- 원격 `8b8906d`의 [CI39200884876](https://github.com/yurowa90/researchtrace/actions/runs/39200884876)은 브라우저 단계20분 제한으로 cancelled 종료됐다. 앞 단계 통과를 전체 CI 성공으로 바꾸지 않는다. `2f1cc26`에서 동일 테스트·직렬 실행·제한 시간을 유지하고 TAP으로 실패 상세를 즉시 출력하도록 변경했다. 최신 HEAD 최종 CI는 미완료다.
+- 현 로컬 WIP를 포함한 전체 서버3,126/3,126·타입·전체lint는 재실행해 통과했다. 미커밋 계획기의 예산 차단 사항과 신규 브라우저 선행조건 실패는 이 결과로 해결된 것으로 취급하지 않는다.
+- 이번 재개에서 실제1건을 현재 정상 browserRecordSession으로 다시 읽었다. 해시1/1·학생 식별1/1·외부/쓰기0, 정상 경로 안전 차단으로 성적/출결/활동 반환 각각0이다. 차단 없는 문서0/1이며 원문 필드 대조 성공이 아니다.
+- 최종 공식 Opus 검토·최종 HEAD CI 성공 전에는 병합하지 않는다. 배포·운영 자료 변경·실제 원문의 외부 AI 전송은 하지 않았다.
+
+
+P8 최신 체크포인트(2026-10-19): 공유 retained/실패 정리, 기대·실제 셀 소유권, 같은 색 opaque 덮어쓰기 보완을 실제 브라우저로 검증했다. 전체 Node3,099/3,099·타입/lint·학교 빌드/산출물 통과. 정상 parser와25건 전체 필드 원문 대조·최종 Opus·최종 HEAD CI는 남았다. 병합·배포하지 않는다. [검증 범위와 다음 작업](P8_PIXEL_CHECKPOINT_20261019.md).
+
+P8 parser 연결 WIP(2026-10-19, 제품64363d1/입력fix2f214c2): 세 정상 판단 경로에 실제 픽셀 소비를 연결했다. 오라클 좌표계를 바로잡은 실제 공개9개는6PASS/3FAIL이며 정상base/wide·protected-cover 판정 도달 문제가 남는다. 기존noop-gap도1FAIL이다. getter 변조2개는RED→74da6ce→2f214c2 뒤 실제2PASS, 전체 서버3,088PASS다. expected layout owner·문서 공유 retained·정상 text disturbance 정책은 미해결이다.25건 정상 필드 대조 완료가 아니며 최종Opus/최종HEAD CI 전 병합·배포하지 않는다. [상세 차단](P8_PROTECTED_PIXEL_PLAN.md)을 따른다.
+
+P8 공간 조회/소비 선 테스트 체크포인트(2026-10-19): 제품7a0e2ab의 실제1건 진단은748/748 질의·visits4,654,954·외부/쓰기0으로 예산 소진을 해소했다. 이는 관측 전용이며 필드 반환0,25건 정상 원문 대조 완료가 아니다. 전체 서버3,088/3,088·관련 로컬Chromium40/40·타입/lint·Google학교빌드/산출물 통과다. 공개 parser6개는 b276303에서 모두 RED(빈 셀 내부stroke 실제 오허용 포함) 확인 후 Sol이 실제3판단 경로를 구현 중이다.37a26f7 CI39193606078은 취소 상태다. 최종 공식 Opus·최종HEAD CI 전 병합하지 않고 배포하지 않는다. [현재 계획](P8_PROTECTED_PIXEL_PLAN.md)을 따른다.
+
+P8 source 선분 연결 체크포인트(2026-10-19, 제품656476d): 검증된 stroke의 명시M/L/Z와 native paintId·두pass를 연결하고 private pixels.geometry()/reader 수명 guard로 제공했다. source선8개1PASS/7RED+실제browser3RED(0fbb35d) 뒤 구현했고, 고정viewport 회귀10개8PASS/2RED(c0f9df3) 뒤 치수·비교 peak를 보완했다. 총괄 실제 로컬Chromium30/30·전체서버3,082/3,082·타입/lint·Google학교빌드/산출물 통과, Astra 범위제한 후속2차 새 차단 없음이다. 실제1건 진단의 차단은1820행/reader 첫paint검사이고 해당fill support/clipped의검사영역침범도확인했다. bbox오거부로단정하지 않는다. source후보1건/10쪽의1,109개text항목은과거capture와문자/좌표전부동일하나필드반환0이다. 정상parser3경로 소비·검증된테두리/채움/가림 정책·25건 전체필드/sourceRef/귀속 대조·공식Opus·최종HEAD CI가남는다. [보호 셀 계획](P8_PROTECTED_PIXEL_PLAN.md)을따른다. 병합·배포하지 않는다.
+
+P8 정상 reader 픽셀 연결 체크포인트(2026-10-19, 제품c95a0a6): Astra 선4개에서2PASS/2RED를 확인·63ad583에 커밋한 뒤 private registry에 두 native pass의 픽셀 증거·공간 질의·수명 검사를 연결했다(4bf7573). 후속 검토의 empty-query callback 결함도 실제4PASS/1RED(5bb82a4) 뒤 최소 보완했다. 총괄 실제 샌드박스 밖 로컬 Chromium14/14·전체 서버3,072/3,072·타입/lint·Google학교 빌드/산출물 검사 통과다. 원문1건 정상 browserRecordSession pilot은 해시/읽기/학생 일치1/1·외부/쓰기0이지만 기존 안전 차단으로 성적/출결/활동0이며 필드 검수 완료가 아니다. 앞선25건/269쪽 관측과 정상 reader 성공을 합산하지 않는다. parser 픽셀 소비·테두리/가림 구분·25건 전체 필드/sourceRef/귀속 대조·공식 Opus·최종HEAD CI가 남는다. [연결 계약과 검증](P8_READER_PIXEL_BINDING.md)을 따른다. 병합·배포하지 않는다.
+
+P8 bridge 공간 질의 체크포인트(2026-10-19, 제품2081bb7): bridge가 검증된 source별 support/clipped를 소유 인덱스로 보관하고 원 viewport 기준 질의·실제 glyph bbox를 제공한다. 숫자 index stats는 질의 예산 없이 shared/index 수명을 검사한다. 선 브라우저8개 중1PASS/7RED와 stats2개 RED 후 구현했고, source metadata의 JSON key 순서 오판은5개 scalar 엄밀 비교로 보완했다. 추가10개 중9PASS/1RED(4a526ae) 뒤 rect getter 재진입과 input/staging/owned metadata 공존 예산을 보완했다. 총괄 신규/인접 Chromium23/23·numeric19/19·전체 서버3,072/3,072·전체 타입/lint·Google학교 빌드/산출물 검사 통과, Astra 제한 정적 후속2차 새 차단 없음이다. 최신 bridge의 실제 원문1건/1쪽 pilot도 해시 일치·두 pass 승인·기준RGBA 차이0·코드 불변을 확인했다. 앞선25건/269쪽 전체 통과는 렌더b6de0ca 기준이며 새 bridge 전체/정상 reader 필드 검증과 합산하지 않는다. source clip·마지막 부분 glyph fixture, 정상 reader/private registry/테두리·marker·전체 성적/출결/세특 값과 귀속, 공식 Opus·최종HEAD CI가 남는다. CI 실패 대응은 P8_CI_COVERAGE_RECONCILIATION.md를 따른다. 병합·배포하지 않는다.
+
+P8 실제 전체 픽셀 관측 완료 체크포인트(2026-10-19): 렌더 제품b6de0ca를 고정해 승인된25건/269쪽을 총괄 비공개 로컬 Chromium에서 재실행했다. 입력해시25/25·269쪽 승인/0거부·native render538회·image25쪽·이미지 기준 렌더 전체RGBA 차이0·검사 중 렌더/bridge/가상harness 코드 불변을 확인했다. 이는 실제 관측이며 normalExtraction=false다. 정상 reader의 성적·출결·세특 전체 값/sourceRef/귀속 대조 완료가 아니다. e47e505 CI39188942731은 서버·세 빌드·산출물 단계를 지나 브라우저341개 중251PASS/90FAIL로 종료했다. 앞선1ee3080과 실패 이름 집합은 같고 pixel-observer 모듈 부재, 정상 reader 픽셀 증거 미연결, graphics/기하 가정 실패가 남는다. 실패 개수 일치만으로 회귀가 없다고 판정하지 않는다. 다음은 bridge 소유 공간질의·fractional viewport 정규화의 공개 선 회귀다. 공식 Opus·최종HEAD CI·정상25건 필드 대조 전 병합하지 않고 배포하지 않는다.
+
+P8 공간 인덱스 체크포인트(2026-10-19, 제품793179e): Astra의 신규 숫자 인덱스 선계약13개를830c823에 커밋하고 모듈 부재 RED 확인 후92a2bab로 구현했다. 후속16개 중15PASS·1RED(dec8821) 뒤 양수 질의 끝점 소실과 staging/owned 메타데이터 복사 peak를 보완했다. 총괄 대상16/16·전체 서버3,069/3,069·전체 타입/lint 통과, Astra 범위 한정 정적 후속2차 새 차단 없음이다. 이 모듈은 순수 숫자 검색이며 bridge/reader/private registry 연결·원문 필드 대조의 인증이 아니다. 실제25건/269쪽 픽셀 관측은 고정된 렌더 코드로 재실행 중이다. 공식 Opus·최종HEAD CI 전 병합하지 않고 배포하지 않는다.
+
+P8 실제 DISPLAY 연결 체크포인트(2026-10-19, 제품 b6de0ca): OPLIST와 실제 RenderTask의 이미지 자원 차이를 공개 JPEG로 재현한 뒤, Astra 선계약9개 RED(fc519eb)→실제 task/목록/배열/pool 결합(d925dfc)→추가17개 중16PASS·1RED(311294c)→callback false 거부(b6de0ca)를 적용했다. 총괄 대상 Node45/45·전체 서버3,053/3,053·샌드박스 밖 로컬 Chromium43/43와 Google학교 빌드/산출물 검사를 통과했다. Astra 제한적 정적 후속2차는 범위 한정 새 차단 없음이며 공식 Opus 검토가 아니다. 최신 후보의 원문25건/269쪽 픽셀 관측 재실행을 시작했으며 완료 결과는 아직 없다. 이전255+수정후14 결과를 최신 전체 성공으로 합산하지 않는다. 정상 reader/공간 질의·전체 필드 대조·최종 HEAD CI·공식 Opus는 남아 있다. 병합·배포하지 않는다.
+
+P8 픽셀 관측 재개 체크포인트(2026-10-19): mixed 이미지 ID 대응·interpolate 재검사·native VideoFrame 지원을 보완했다. 실제 원문은 총괄 비공개 로컬에서만 확인했다. 앞선 전체 25건/269쪽 실행은 255승인·14거부이며, VideoFrame 보완 후 해당14쪽 재검사는14승인·0거부·기준 렌더 RGBA 차이0이다. 두 실행은 코드 버전이 다르므로 최신269쪽 전체 통과가 아니다. 신규 공개 direct JPEG 회귀에서 OPLIST와 실제 DISPLAY RenderTask의 이미지 ID가 달라 동일성이 거부됨을 확인했다. 동일성 검사를 완화하지 않고 실제 task 소비 연산과 자원 연결을 보완한다. 재개 후 대상 Node29/29·타입 검사가 통과했다. 정상 reader/private registry·공간별 잉크 질의와 성적·출결·세특 전체 필드 대조는 미완료다. 원격1ee3080 CI39184667259 FAILURE를 재확인했으며 현재 HEAD 최종CI가 아니다. 공식 Opus와 최종HEAD CI 전 병합하지 않고 배포·운영자료 변경도 하지 않는다.
+
+P8 이미지 원문 결합 보완(2026-10-19): Astra 독립 선 테스트의 동작 RED를 커밋한 뒤 bitmap XObject의 원본 RGBA·pinned 축소 결과·native 정수 배치·소스 순서·private ticket을 연결했다. 캡처가 renderer의 임시 canvas 폐기 뒤에도 사본을 유지하고, image를 비문자 가림 출처로 계산한다. 경로 도형 없는 페이지는 cleanup을 생략하되 cached operator 전체/이미지 ID와 새 bbox identity를 매 pass 검사한다. SMask는 정확한 false만 중립 처리하고 기존 unsafe/alpha를 초기화하지 않는다. 총괄 샌드박스 밖 로컬 Chromium 신규/인접65/65·전체Node3,015/3,015·전체lint/types·수정서식·Google학교빌드/산출물 검사를 확인했다. 공개 이미지 PDF는 native 이미지 호출2회와 별도 기준 렌더의 전체 RGBA 일치를 확인했다. Astra 제한적 정적 후속은 새 차단 없음이며 공식Opus가 아니다. 총괄 비공개 로컬의 고정해시 실제 첫쪽은 mask 해제 오판 보완 후 두 번째 replay까지 진행하지만 mixed 도형/이미지의 fresh resource ID 재발급에 따른 전체 연산 목록 비교에서 여전히 거부된다. 기존25건/269쪽·752행 원문 문자열 연결·116,416좌표 대조 기록과 정상 reader 필드 검증을 구분한다. mixed resource 일대일 대응+실제 bytes 결합, private registry/parser 연결과25건 전체 성적/출결/세특 대조는 남아 있다. 원격 c6cb824 CI39147046265은 FAILURE(브라우저 pixel-observer 모듈 부재 등)이며 현재 보완의 최종CI가 아니다. 최종Opus/최종HEAD CI 전 병합하지 않고 배포·운영자료 변경도 하지 않는다.
+
+P8 실제 two-pass 연결 체크포인트(2026-10-19): 별도 candidate factory로 측정 bbox 포함 사전승인만 보류하고 기존 strict 경로/font/source/clip ancestry 검증을 유지했다. 실제 source hook→scratch capture/partition→두 번째 native 전후 tile→sparse full-D final 대조를 연결했다. pinned replay는 cleanup 뒤 fresh operator 원문 일치를 확인하고 recordedBBoxes를 초기화해 새 기록 identity를 요구한다. 총괄 Node3,012/3,012·candidate111/111·인접glyph256/256·실제 로컬Chromium bridge7/7 및 인접32+19=51/51·전체lint/types·수정서식·Google학교빌드/산출물 통과다. Astra 범위별 정적 후속은 추가 차단 없음이며 공식Opus/전체E2E 통과가 아니다. 총괄 비공개 로컬에서 고정해시 원본1건의 이미지 없는 페이지1쪽이 진단 변환 없이 실제 두pass를 통과했다. 첫쪽은 unsupported drawImage에서 거부된다. 원본25건/269쪽 fresh 재조회에서 단일 paintImageXObject25개/25쪽이며 다른 image/mask/repeat op는0이다. 이미지 source/resource와 pinned scaling·snapshot/provenance 검증을 보완해야 하며 이미지를 무시하거나 header 면제하지 않는다. private registry/parser 연결과25건 정상 성적·출결·세특 전체 대조는 미완료다. 이전6bc6f17 CI39145153306은 FAILURE이며 현재 체크포인트 최종CI가 아니다. 최종Opus/최종HEAD CI 전 병합·배포하지 않는다.
+
+P8 full-D 최종 대조 선행 보완(2026-10-19): Astra의 새 two-pass 연결 선계약에 따라, 두 렌더가 같은 paint를 함께 누락하는 경우를 잡도록 sparse 계산기에 전체 페이지 RGBA 재구성 대조를 추가했다. 초기/미방문 픽셀과 모든 RGBA byte·read/borrowed-peak 예산·폐기/reentrant finish를 확인한다. 입력값은 인증된 native 증거가 아니며 기존 인수 없는 계산 완료는 finalFrameVerified=false다. 선 테스트6건과 getter 폐기/재진입3건의 동작 RED 후 Sol 구현·총괄 관련67/67·전체Node2,999/2,999·types/대상lint/서식 통과, Astra 후속2회 마지막 범위 내 새 차단 없음이다. 순수 계산 변경으로 실제 native bridge·parser 연결·25건 정상 필드 대조는 계속 미완료다. 도형 연결의 실제 로컬Chromium21/21·학교빌드/산출물은 앞 체크포인트 검증이며 이 계산 변경 후 재실행한 브라우저/빌드 결과로 합치지 않는다. 최종Opus·최종HEAD CI 전 병합하지 않고 배포하지 않는다.
+
+P8 도형 원문/native 연결 보완(2026-10-19): 별도 픽셀 worktree에서 M/L/Z 최대5명령 도형을 실제 native fill/stroke 인수·호출 순서에 연결했다. 소스/transform/clip 의존성 변경·중복/누락 호출·초기 배경·wrapper 변조를 거부하며 native 호출 자체는 정확히1회 보존한다. Astra 선 테스트와 후속2회에서 발견한 source dependency 및 cleanup 쟁점을 동작 RED 후 보완했다. 최종 후속의 cleanup 수정은 총괄 검증이며 추가 독립 PASS를 뜻하지 않는다. 총괄 서버2,990/2,990·관련104/104·샌드박스 밖 실제 로컬Chromium21/21·전체lint/types·수정파일서식·Google학교빌드/산출물 통과다. 실제25원본/269쪽을 새로 읽어 고정해시25/25와 기존 비공개 native 기록의 도형30,540호출 원문 명령/순서 일치를 확인했다. 기존 기록 대조이며 현재 정상reader 필드 대조나 픽셀 증거 발급이 아니다. 이전 원격fa1b34a CI39142852114은 FAILURE이며 이 변경의 최종CI가 아니다. 실제 two-pass capture/verification·private 증거 등록·parser3경로·25건 정상 성적/출결/세특·공식Opus·최종CI는 남았다. 부모/main 병합과 배포는 하지 않는다.
+
+P8 native owner 통지 연결(2026-10-19): `73843d6`은 기존 glyph/rect 단일 native wrapper 안에 trusted raster adapter용 operation·paint 전/후·state 성공 후 통지를 연결한다. Astra 선 테스트8건 동작 RED 뒤 구현했고, 실제 context/args/result 누락3건도 추가 RED 후 보완했다. 총괄 Node2,965/2,965·관련합성79/79·실제 샌드박스 밖 로컬Chromium15/15·전체lint/types·수정서식·Google학교빌드/산출물이 통과했다. 공개6PDF에서 native 호출·인수·픽셀 보존 및 source/event 대응을 확인했으며 Astra 마지막 정적 후속은 hook 범위 차단 지적 해소다. 정상 reader pixel 증거 발급은 별도 선 테스트1건이 여전히 RED다. 도형 native/source join·두-pass capture/verification·private pixel 등록·parser3경로·실제25건 정상 필드 대조·공식Opus·최종CI는 남았다. 병합/배포하지 않는다.
+
+P8 realm 연결 선행 보완(2026-10-19): page support의 canvas와 Path2D snapshot을 사전 발급한 opaque document owner에 묶었다. 같은 문서의 다른 token·위조/proxy/null token·main/iframe 혼합을 할당 전 거부하며, trusted bootstrap 이후 global Path2D proxy 교체에도 저장한 생성자로 복제한다. Astra 선계약·API 부재 RED 후 구현했고, 후속 지적의 bootstrap TDZ 오류도 실제Chromium RED로 확인 후 수정했다. 총괄 실제 샌드박스 밖 로컬Chromium 신규/인접30/30·서버2,952/2,952·타입 검사가 통과했고 Astra 최종 정적 후속은 해당 범위 새 차단 없음이다. native 진위 인증이나 reader 통합 완료가 아니며 `observed-pixel-read`의 증거 부재 RED는 남아 있다. 최종Opus·최종CI 전 병합하지 않고 배포하지 않는다.
+
+P8 streaming·원문 행 연결 후속(2026-10-19): `88c1694`는 sparse 출처 스트림의 source getter 재조회·custom iterator 과금 우회2건을 동작 RED 후 보완했다. 총괄 sparse21+bounded37=58/58·전체서버2,952/2,952·전체lint/typecheck 통과다. 실제25PDF/269쪽을 총괄 로컬 재읽기해 고정해시25/25, 문자29,104조각·좌표116,416개 일치와 성적 기준752행 전체의 지정 쪽 유일한 연속 문자열 일치를 확인했다(공백 제거 비교). 표 캐시에서 연결되지 않던25행도 포함되나 필드 값/행bbox/raster/정상 추출 검증은 아니다. `4d60efd`의 실제 로컬Chromium 선 테스트는 기존 private registry 정상 대조 뒤 pixel 증거 부재에서1건 RED다. 원격 `f792860` CI39139644537은 정적/서버/3빌드 통과·브라우저 실패이며 최신 로컬HEAD CI가 아니다. 실제owner 연결·25건 정상 성적/출결/세특·공식Opus·최종CI는 남았고 병합/배포하지 않는다.
+
+P8 coverage 후속(2026-10-19): `5c6de65`는 실제 clipped scratch leaf의 alpha255/clear sentinel alpha0에서 완전 덮기·지우기 coverage를 관측한다. source-over 아닌 alpha는 opaque 증거로 쓰지 않는다. 총괄의 신규/인접 support Chromium28/28과 기존 별도 인접25/25를 구분한다. 실제 PDF의 private source ticket/native owner 연결과25건 정상 reader 결과 대조는 아직 남았다. [초안 PR #40](https://github.com/yurowa90/researchtrace/pull/40)이며 최종 Opus·최종CI 전 병합/배포하지 않는다.
+
+P8 픽셀 관측·출처 계산 체크포인트(2026-10-19): 별도 `codex/p8-pixel-observation`에서 유한 페이지 support와 bounded reference provenance를 구현했다. 총괄 로컬 Node2,931/2,931·픽셀 Chromium24/24·인접 Chromium25/25·전체 lint/types/format 통과다. 공개0.5Mpx/3,000paint 기준 partition은 독립 reference와 일치하며 약2.80초(기준9.19초)였다. 실제25건/269쪽은 원본 문자층29,104조각과 캐시 문자열/순서·좌표116,416개 일치까지 확인했으며 정상 reader/필드 결과 대조는 아니다. 실제 coverage/private source 결합·세 parser 경로·25건 전체 성적/출결/세특·공식Opus·최종CI는 남았다. 병합/배포하지 않는다. [완료 범위와 다음 연결](P8_PIXEL_OBSERVATION_PLAN.md).
+
 P8 제목 보완 제품 체크포인트: `7875690`의 원격 CI38799724813 SUCCESS를 확인했다(서버2,580·브라우저149 포함). 이후 문서는 도형·비고 선검토와 비공개 진단 집계를 기록한 것이며 P8 최종 완료/최신 문서 HEAD CI로 간주하지 않는다. 실제25건 정상 출력0·공식 Opus 최종 검토 미완료 상태는 유지한다.
 
 P8 단일 등록 과목의 제목 줄바꿈 보완 `5e7e7aa`: Astra 독립 선계약·총괄 RED 선 테스트 뒤 같은 셀의 제목 전용 줄을 다음 본문에 연결했다. 학년 표지·공백 줄 경계 두 건도 독립 지적과 총괄 RED 확인 후 수정1회로 보완했다. 총괄 관련27/27·수정 전 기본 구현의 전체 서버2,578/2,578·실제 로컬 가상 PDF4/4, 수정 후 범위 한정 Astra 정적 PASS다. 최신 전체 로컬 릴리스는 서버2,580/2,580·브라우저149/149·lint/format/typecheck·각 모드 빌드/산출물 검사까지 통과했다. **실제25건 도형 차단과 공동 과목/콜론 해석·전체 필드 대조는 여전히 남아 있다.** 공식 Opus·최종 HEAD CI 전 병합하지 않고 배포하지 않는다. [세특 재현과 보완 경계](P8_SHARED_SUBJECT_FINDINGS.md), [도형 선검토안](P8_GRAPHICS_PRETEST_PROPOSAL.md)을 참고한다.

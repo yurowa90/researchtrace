@@ -165,11 +165,40 @@ export function paintedTextItems(
 }
 
 /** Reconcile ordered Unicode coverage without inferring character positions. */
+type ReconciliationCells = readonly Pick<RuledCell, "page" | "x0" | "y0" | "x1" | "y1">[];
+export type ReconciledTextSpan = {
+  outputIndex: number;
+  start: number;
+  end: number;
+  links: { paintedIndex: number; start: number; end: number }[];
+};
 export function reconcileCellTextItems(
   original: readonly TextItem[],
   painted: readonly TextItem[],
-  cells: readonly Pick<RuledCell, "page" | "x0" | "y0" | "x1" | "y1">[],
+  cells: ReconciliationCells,
 ): TextItem[] {
+  return reconcileCellTextItemsInternal(original, painted, cells);
+}
+/** Pure ordered coverage only; these spans confer no native/source authority. */
+export function reconcileCellTextItemsWithSpans(
+  original: readonly TextItem[],
+  painted: readonly TextItem[],
+  cells: ReconciliationCells,
+  accounting?: { visit(): void; reserve(bytes: number): void },
+): { items: TextItem[]; spans: ReconciledTextSpan[] } {
+  const spans: ReconciledTextSpan[] = [];
+  const items = reconcileCellTextItemsInternal(original, painted, cells, spans, accounting);
+  return { items, spans };
+}
+function reconcileCellTextItemsInternal(
+  original: readonly TextItem[],
+  painted: readonly TextItem[],
+  cells: ReconciliationCells,
+  outputSpans?: ReconciledTextSpan[],
+  accounting?: { visit(): void; reserve(bytes: number): void },
+): TextItem[] {
+  const step = () => accounting?.visit();
+  const reserve = (bytes: number) => accounting?.reserve(bytes);
   const fail = () => {
     throw new Error("PDF_TEXT_CELLS_NOT_VERIFIED");
   };
@@ -182,7 +211,10 @@ export function reconcileCellTextItems(
     cells.length > 4000
   )
     fail();
+  // Stream/links/result headers are charged before their allocation.
+  reserve(256 + (original.length + painted.length) * 128);
   for (const cell of cells) {
+    step();
     if (
       !cell ||
       !Number.isInteger(cell.page) ||
@@ -202,9 +234,11 @@ export function reconcileCellTextItems(
       spans: Span[] = [];
     let rawCharacters = 0;
     for (const item of items) {
+      step();
       if (!item || !validGeometry(item)) fail();
       rawCharacters += item.text.length;
       if (rawCharacters > 50_000) throw new Error("PDF_TEXT_LIMIT");
+      reserve(64 + item.text.length * 32);
       if (
         /[\uD800-\uDFFF\uFFFD\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u.test(
           item.text,
@@ -215,6 +249,7 @@ export function reconcileCellTextItems(
         offsets: number[] = [];
       let offset = 0;
       for (const char of item.text) {
+        step();
         if (!/^\s$/u.test(char)) {
           chars.push(char);
           offsets.push(offset);
@@ -237,13 +272,19 @@ export function reconcileCellTextItems(
   const links: number[][] = original.map(() => []);
   let cursor = 0;
   for (let p = 0; p < painted.length; p++) {
+    step();
     const paintSpan = rendered.spans[p];
     if (paintSpan.start === paintSpan.end) continue;
-    while (cursor < source.spans.length && source.spans[cursor].end <= paintSpan.start) cursor++;
+    while (cursor < source.spans.length && source.spans[cursor].end <= paintSpan.start) {
+      step();
+      cursor++;
+    }
     let linked = false;
     for (let o = cursor; o < original.length && source.spans[o].start < paintSpan.end; o++) {
+      step();
       if (source.spans[o].start === source.spans[o].end) continue;
       if (!overlaps(original[o], painted[p])) fail();
+      reserve(8);
       links[o].push(p);
       linked = true;
     }
@@ -254,6 +295,7 @@ export function reconcileCellTextItems(
     let contained = 0,
       intersected = 0;
     for (const cell of cells) {
+      step();
       if (++cellChecks > 2_000_000) throw new Error("PDF_TEXT_LIMIT");
       if (
         item.x >= cell.x0 - EPS &&
@@ -273,20 +315,42 @@ export function reconcileCellTextItems(
     return { contained, intersected };
   };
   const result: TextItem[] = [];
+  // Called only by the span API: the legacy wrapper retains no extra mapping.
+  const recordSpan = (start: number, end: number, indices: readonly number[]) => {
+    reserve(64 + indices.length * 32);
+    const intersections: ReconciledTextSpan["links"] = [];
+    let covered = start;
+    for (const paintedIndex of indices) {
+      step();
+      const paintSpan = rendered.spans[paintedIndex];
+      const left = Math.max(start, paintSpan.start),
+        right = Math.min(end, paintSpan.end);
+      if (left >= right) continue;
+      if (left !== covered) fail();
+      intersections.push({ paintedIndex, start: left, end: right });
+      covered = right;
+    }
+    if (covered !== end) fail();
+    outputSpans!.push({ outputIndex: result.length - 1, start, end, links: intersections });
+  };
   const paintCells = new Map<number, ReturnType<typeof classify>>();
   for (let o = 0; o < original.length; o++) {
+    step();
     const item = original[o],
       placement = classify(item);
     if (placement.contained > 1) fail();
     if (placement.contained === 1 || placement.intersected === 0) {
       if (result.length >= 50_000) throw new Error("PDF_TEXT_LIMIT");
+      reserve(128);
       result.push({ ...item });
+      if (outputSpans) recordSpan(source.spans[o].start, source.spans[o].end, links[o]);
       continue;
     }
     const span = source.spans[o];
     if (!links[o].length || span.start === span.end) fail();
     let covered = span.start;
     for (const p of links[o]) {
+      step();
       const paintSpan = rendered.spans[p];
       // A paint spanning API-item boundaries cannot supply a trustworthy cut.
       if (paintSpan.start !== covered || paintSpan.start < span.start || paintSpan.end > span.end)
@@ -301,7 +365,9 @@ export function reconcileCellTextItems(
       const end =
         paintSpan.end === span.end ? item.text.length : span.offsets[paintSpan.end - span.start];
       if (result.length >= 50_000) throw new Error("PDF_TEXT_LIMIT");
+      reserve(128 + (end - start) * 2);
       result.push({ ...painted[p], text: item.text.slice(start, end) });
+      if (outputSpans) recordSpan(paintSpan.start, paintSpan.end, [p]);
       covered = paintSpan.end;
     }
     if (covered !== span.end) fail();

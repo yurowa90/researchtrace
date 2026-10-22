@@ -27,7 +27,7 @@ const assert = {
   },
 };
 // TEST ONLY (browser): hand-driven adapter imitating pinned PDF.js 6.3.289 call shapes.
-import { createGlyphInkDocument } from "../../../lib/trace/record-extract/glyph-ink-observer.ts";
+import { createTwoPassPixelBridge } from "../../../lib/trace/record-extract/two-pass-pixel-bridge.ts";
 
 const OPS = {
   dependency: 1,
@@ -44,9 +44,14 @@ const OPS = {
   clip: 29,
   eoClip: 30,
   setGState: 31,
+  setLineWidth: 40,
+  setLineCap: 41,
+  setLineJoin: 42,
+  setMiterLimit: 43,
+  setDash: 44,
 };
 const viewport = { width: 100, height: 100, transform: [1, 0, 0, -1, 0, 100] };
-const ERROR = /PDF_GLYPH_INK_NOT_VERIFIED/;
+const ERROR = /^PDF_TWO_PASS_PIXELS_NOT_VERIFIED$/;
 const line = (x0, y0, x1, y1) => [
   OPS.constructPath,
   [
@@ -93,61 +98,161 @@ function fillAt(ctx, filter, order, [x0, y0, x1, y1], style = "#ffffff") {
   ctx.fillStyle = style;
   ctx.fill(p);
 }
-async function observe(rows, drive) {
-  const doc = createGlyphInkDocument(document);
+async function observe(rows, drive, penOverrides = {}) {
+  const expanded = [],
+    orders = [];
+  for (let i = 0; i < rows.length; i++) {
+    const prefix = [];
+    if (rows[i][1][0] === OPS.stroke) {
+      const pen = { width: 2, cap: "round", ...penOverrides[i] };
+      prefix.push(
+        [OPS.setLineWidth, [pen.width]],
+        [OPS.setLineCap, [["butt", "round", "square"].indexOf(pen.cap)]],
+        [OPS.setLineJoin, [0]],
+        [OPS.setMiterLimit, [10]],
+        [OPS.setDash, [[], 0]],
+      );
+    }
+    orders.push({ start: expanded.length, prefix });
+    expanded.push(...prefix, rows[i]);
+  }
+  const replay = (c, f) =>
+    drive(c, (order) => {
+      const { start, prefix } = orders[order];
+      for (let j = 0; j < prefix.length; j++) {
+        const [op, args] = prefix[j];
+        f(start + j);
+        if (op === OPS.setLineWidth) c.lineWidth = args[0];
+        else if (op === OPS.setLineCap) c.lineCap = ["butt", "round", "square"][args[0]];
+        else if (op === OPS.setLineJoin) c.lineJoin = "miter";
+        else if (op === OPS.setMiterLimit) c.miterLimit = args[0];
+        else {
+          c.setLineDash(args[0]);
+          c.lineDashOffset = args[1];
+        }
+      }
+      f(start + prefix.length);
+    });
+  const doc = createTwoPassPixelBridge(document),
+    frames = [],
+    sourceOrder = [];
+  let driverError;
   try {
-    return await doc.observePage({
+    const r = await doc.observePage({
+      supportedPaints: "fill-and-stroke",
       supportedClips: "rectangular-end-path",
-      supportedGraphics: "line-stroke-and-white-fill",
-      operators: { fnArray: rows.map((r) => r[0]), argsArray: rows.map((r) => r[1]) },
+      supportedGeometry: "source-paths",
+      operators: { fnArray: expanded.map((r) => r[0]), argsArray: expanded.map((r) => r[1]) },
       viewport,
       OPS,
       signal: new AbortController().signal,
       resolveFont() {
-        throw new Error("unused");
+        throw Error("UNEXPECTED_FONT_REQUEST");
       },
       getTextPaints: () => [],
       render: ({ context, operationsFilter }) => ({
-        promise: Promise.resolve().then(() => {
-          drive(context, operationsFilter);
-          context.restore(); // pinned endDrawing balances beginDrawing save
-        }),
+        promise: Promise.resolve()
+          .then(() => {
+            replay(context, (index) => {
+              sourceOrder.push(index);
+              return operationsFilter(index);
+            });
+            context.restore();
+            frames.push(new Uint8ClampedArray(context.getImageData(0, 0, 100, 100).data));
+          })
+          .catch((error) => {
+            driverError = error;
+            throw error;
+          }),
         cancel() {},
       }),
     });
+    const baseline = document.createElement("canvas");
+    baseline.width = baseline.height = 100;
+    let baselineEqual = false;
+    try {
+      const c = baseline.getContext("2d", { willReadFrequently: true });
+      replay(c, () => {});
+      c.restore();
+      const expected = c.getImageData(0, 0, 100, 100).data;
+      baselineEqual =
+        frames.length === 2 &&
+        frames.every((f) => f.length === expected.length && f.every((v, i) => v === expected[i]));
+    } finally {
+      baseline.width = baseline.height = 0;
+    }
+    assert.equal(baselineEqual, true);
+    assert.deepEqual(sourceOrder, [...expanded.keys(), ...expanded.keys()]);
+    assert.equal(r.pixels.passes, 2);
+    assert.equal(r.pixels.finalFrameVerified, true);
+    const snapshot = {
+      glyphs: r.glyphs,
+      geometryFrozen:
+        Object.isFrozen(r.pixels.geometry()) &&
+        r.pixels
+          .geometry()
+          .every(
+            (g) =>
+              Object.isFrozen(g) &&
+              Object.isFrozen(g.segments) &&
+              g.segments.every(Object.isFrozen) &&
+              Object.isFrozen(g.pen),
+          ),
+      geometry: r.pixels.geometry(),
+      effects: r.pixels.paintEffects(),
+      assessments: r.pixels.assessments,
+      baselineEqual,
+      expectedOrders: orders.map((o) => o.start + o.prefix.length),
+    };
+    // Copy guarded evidence while the original observation is alive.
+    return JSON.parse(JSON.stringify(snapshot));
+  } catch (error) {
+    if (driverError && !/^PDF_[A-Z_]+$/.test(String(driverError.message)))
+      throw Error("NATIVE_DRIVER_FAILURE: " + String(driverError.message));
+    throw error;
   } finally {
     doc.dispose();
   }
 }
-const diagonals = (r) => r.graphics.structure.hazards.filter((h) => h.reason === "diagonal_stroke");
-const proofs = (r) => r.graphics.structure.paints.map((p) => [p.order, p.proof]);
-const PAGE_DIAGONAL = { bbox: [0, 0, 1, 1], reason: "diagonal_stroke", order: 0 };
+const stroke = (r) => {
+  assert.equal(r.geometry.length, 1);
+  const g = r.geometry[0];
+  assert.equal(g.operatorOrder, r.expectedOrders[0]);
+  assert.equal(g.callOrdinal, 0);
+  assert.ok(r.effects.find((e) => e.paintId === g.paintId).changedPixels > 0);
+  assert.ok(r.assessments.find((a) => a.paintId === g.paintId).clipLoss === 0);
+  return g;
+};
 
 test("H00 unchanged empty observer entry accepts the controlled adapter", async () => {
   const r = await observe([], (c) => begin(c));
   assert.deepEqual(r.glyphs, []);
 });
 
-test("G01 observed round diagonal localizes to its device capsule", async () => {
+test("G01 round diagonal retains exact source/native geometry and full RGBA", async () => {
   const r = await observe([line(10, 10, 20, 20)], (c, f) => {
     begin(c);
     strokeAt(c, f, 0, [10, 10, 20, 20]);
   });
-  const [h] = diagonals(r);
-  assert.deepEqual(
-    [h.order, h.capsule, h.pixels],
-    [0, { p: [10, 90], q: [20, 80], r: 1 }, [8, 78, 21, 91]],
-  );
+  const g = stroke(r);
+  assert.deepEqual(g.segments, [{ segmentOrdinal: 0, x0: 0.1, y0: 0.9, x1: 0.2, y1: 0.8 }]);
+  assert.equal(g.pen.sourceLineWidth, 2);
+  assert.equal(g.pen.nativeLineWidth, 2);
+  assert.equal(g.pen.lineCap, "round");
+  assert.deepEqual(g.pen.sourceTransform, g.pen.nativeTransform);
 });
-
-for (const [name, opts] of [["square cap", { cap: "square" }]])
-  test(`G-keep ${name}: honest unsupported shape keeps PAGE`, async () => {
-    const r = await observe([line(10, 10, 20, 20)], (c, f) => {
+test("G-keep square cap: observer geometry is distinct from reader allowance", async () => {
+  const r = await observe(
+    [line(10, 10, 20, 20)],
+    (c, f) => {
       begin(c);
-      strokeAt(c, f, 0, [10, 10, 20, 20], opts);
-    });
-    assert.deepEqual(diagonals(r), [PAGE_DIAGONAL]);
-  });
+      strokeAt(c, f, 0, [10, 10, 20, 20], { cap: "square" });
+    },
+    { 0: { cap: "square" } },
+  );
+  assert.equal(stroke(r).pen.lineCap, "square");
+  assert.equal(r.geometryFrozen, true);
+});
 
 for (const [name, drive] of [
   [
@@ -252,12 +357,25 @@ for (const [name, drive] of [
     "drawImage",
     (c, f) => {
       begin(c);
-      c.drawImage(document.createElement("canvas"), 0, 0);
+      const source = document.createElement("canvas");
+      source.width = source.height = 1;
+      try {
+        c.drawImage(source, 0, 0);
+      } finally {
+        source.width = source.height = 0;
+      }
       strokeAt(c, f, 0, [10, 10, 20, 20]);
     },
   ],
 ])
   test(`G-reject ${name}`, async () => {
+    // Same source/pen sequence succeeds before introducing this single fault.
+    stroke(
+      await observe([line(10, 10, 20, 20)], (c, f) => {
+        begin(c);
+        strokeAt(c, f, 0, [10, 10, 20, 20]);
+      }),
+    );
     await assert.rejects(observe([line(10, 10, 20, 20)], drive), ERROR);
   });
 
@@ -267,7 +385,10 @@ test("F white fill disjoint from all earlier ink is a pixel no-op", async () => 
     strokeAt(c, f, 0, [10, 10, 20, 20]);
     fillAt(c, f, 1, [40, 40, 50, 50]);
   });
-  assert.deepEqual(proofs(r), [[1, "white-noop"]]);
+  const fill = r.effects.find((e) => e.paintId === 1);
+  assert.equal(fill.changedPixels, 0);
+  assert.equal(fill.intersectsEarlierTextSupport, false);
+  assert.deepEqual(r.glyphs, []);
 });
 
 for (const [name, rows, drive] of [
@@ -306,10 +427,26 @@ for (const [name, rows, drive] of [
     },
   ],
 ])
-  test(`F-keep ${name}: paint stays without proof`, async () => {
-    const r = await observe(rows, drive);
-    assert.ok(proofs(r).every(([, proof]) => proof === undefined));
-  });
+  test(
+    name === "transparent background"
+      ? "F-reject transparent initial bitmap: bridge requires opaque white"
+      : `F-observe ${name}: changed paint is not a white no-op`,
+    async () => {
+      if (name === "transparent background") {
+        await assert.rejects(observe(rows, drive), ERROR);
+        return;
+      }
+      const r = await observe(
+        rows,
+        drive,
+        name === "erases rule outside any B" ? { 0: { width: 1 } } : {},
+      );
+      const fill = r.effects.at(-1);
+      assert.ok(fill.changedPixels > 0);
+      assert.equal(r.assessments.at(-1).verified, false);
+      assert.deepEqual(r.glyphs, []);
+    },
+  );
 
 for (const [name, setup] of [
   [
@@ -326,40 +463,53 @@ for (const [name, setup] of [
     },
   ],
 ])
-  test(`F-reject ${name}`, async () => {
-    await assert.rejects(
-      observe([rect(40, 40, 50, 50)], (c, f) => {
-        begin(c);
-        setup(c);
-        fillAt(c, f, 0, [40, 40, 50, 50]);
-      }),
-      ERROR,
-    );
+  test(`F-observe ${name}: native effects do not grant white-noop authority`, async () => {
+    const control = await observe([rect(40, 40, 50, 50)], (c, f) => {
+      begin(c);
+      fillAt(c, f, 0, [40, 40, 50, 50]);
+    });
+    assert.equal(control.effects[0].changedPixels, 0);
+    const r = await observe([rect(40, 40, 50, 50)], (c, f) => {
+      begin(c);
+      setup(c);
+      fillAt(c, f, 0, [40, 40, 50, 50]);
+    });
+    assert.ok(r.effects[0].changedPixels > 0);
+    assert.equal(r.assessments[0].verified, false);
+    assert.deepEqual(r.glyphs, []);
   });
 
-test("G2 single-segment axis rule exposes observed device region and style", async () => {
-  const r = await observe([line(10, 30, 90, 30)], (c, f) => {
-    begin(c);
-    strokeAt(c, f, 0, [10, 30, 90, 30], { width: 1 });
-  });
-  assert.deepEqual(r.graphics.strokes, [
-    {
-      order: 0,
-      region: { p: [10, 70], q: [90, 70], r: 0.5 },
-      strokeStyle: "#000000",
+test("G2 axis rule exposes exact owned geometry and pen", async () => {
+  const r = await observe(
+    [line(10, 30, 90, 30)],
+    (c, f) => {
+      begin(c);
+      strokeAt(c, f, 0, [10, 30, 90, 30], { width: 1 });
     },
-  ]);
+    { 0: { width: 1 } },
+  );
+  const g = stroke(r);
+  assert.deepEqual(g.segments, [{ segmentOrdinal: 0, x0: 0.1, y0: 0.7, x1: 0.9, y1: 0.7 }]);
+  assert.equal(g.pen.sourceLineWidth, 1);
+  assert.equal(g.pen.nativeLineWidth, 1);
+  assert.deepEqual(g.pen.sourceTransform, g.pen.nativeTransform);
 });
-
-test("G1 localized diagonal is exposed only through its frozen observer record", async () => {
-  const r = await observe([line(10, 10, 20, 20)], (c, f) => {
-    begin(c);
-    strokeAt(c, f, 0, [10, 10, 20, 20], { width: 1 });
-  });
-  const value = r.graphics.diagonal(0);
-  assert.deepEqual(value, { region: { p: [10, 90], q: [20, 80], r: 0.5 }, strokeStyle: "#000000" });
-  assert.equal(r.graphics.diagonal(1), null);
-  assert.ok(Object.isFrozen(value));
+test("G1 exact frozen diagonal geometry; reader authority untested", async () => {
+  const r = await observe(
+    [line(10, 10, 20, 20)],
+    (c, f) => {
+      begin(c);
+      strokeAt(c, f, 0, [10, 10, 20, 20], { width: 1 });
+    },
+    { 0: { width: 1 } },
+  );
+  const g = stroke(r);
+  assert.deepEqual(g.segments, [{ segmentOrdinal: 0, x0: 0.1, y0: 0.9, x1: 0.2, y1: 0.8 }]);
+  assert.equal(g.pen.sourceLineWidth, 1);
+  assert.equal(g.pen.nativeLineWidth, 1);
+  assert.deepEqual(g.pen.sourceTransform, g.pen.nativeTransform);
+  assert.equal(g.pen.lineCap, "round");
+  assert.equal(r.geometryFrozen, true);
 });
 
 export async function runPretests() {

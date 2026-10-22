@@ -1,8 +1,22 @@
+import {
+  beginImagePass,
+  beforeImageOperation,
+  authorizeImageDraw,
+  finishImagePass,
+  type ImageSourceAuthority,
+} from "./image-source-authority";
+import { createNativeGeometryOwner, type NativeGeometryEvent } from "./native-geometry-owner";
 import { captureFontFaces } from "./fontface-capture";
-import { createRectClipObserver, type RectClipObserver } from "./rect-clip-observer";
+import { observeNativeTransforms, captureNativeTransform } from "./native-transform-recipe";
+import {
+  createRectClipObserver,
+  type RectClipObserver,
+  type NativeStateEvent,
+} from "./rect-clip-observer";
 import { createFontCmap, type FontCmap } from "./font-cmap";
 import {
   collectTextLayouts,
+  type SourceGlyphSlot,
   type ExpectedGlyph,
   type ExpectedPaintGlyph,
   type ExpectedStrokeState,
@@ -25,8 +39,45 @@ export type PaintedGlyphInk = Omit<GlyphInk, "callOrdinal" | "bbox"> & {
   paints: { kind: "fill" | "stroke"; callOrdinal: number; bbox: GlyphInk["bbox"] }[];
 };
 type RenderTask = { promise: Promise<unknown>; cancel(): void };
+/** Trusted internal hook DTO, not parser evidence. Context and any host argument
+ * retain identity; only the copied containers and numeric/string metadata freeze. */
+export type NativeGlyphEvent = Readonly<{
+  assertBoundFont(): void;
+  context: CanvasRenderingContext2D;
+  args: readonly unknown[];
+  operatorOrder: number;
+  glyphOrdinal: number;
+  kind: "fill" | "stroke";
+  sourceOrdinal: number;
+  callOrdinal: number;
+  glyph: Readonly<{
+    operatorOrder: number;
+    glyphOrdinal: number;
+    fontRef: string;
+    unicode: string;
+    fontChar: string;
+  }>;
+}>;
+type NativeHooks = {
+  beforeGeometry?(event: NativeGeometryEvent): unknown;
+  afterGeometry?(event: NativeGeometryEvent, nativeResult?: unknown): unknown;
+  beforeOperation?(
+    event: Readonly<{ operatorOrder: number; context: CanvasRenderingContext2D }>,
+  ): unknown;
+  beforeNative?(event: NativeGlyphEvent): unknown;
+  afterNative?(event: NativeGlyphEvent, nativeResult?: unknown): unknown;
+  afterStateNative?(event: NativeStateEvent, nativeResult?: unknown): unknown;
+};
 type PageInput = {
+  nativeTransformLifetime?: {
+    limits: Parameters<typeof observeNativeTransforms>[0]["limits"];
+    accounting: NonNullable<Parameters<typeof observeNativeTransforms>[0]["accounting"]>;
+    accept(lease: { check(): void; dispose(): void }): void;
+  };
+  imageAuthority?: ImageSourceAuthority;
+  nativeHooks?: NativeHooks;
   supportedClips?: "rectangular-end-path";
+  supportedGeometry?: "source-paths";
   supportedPaints?: "fill-and-stroke";
   operators: Operators;
   viewport: Viewport;
@@ -52,6 +103,36 @@ export type GlyphInkDocument = {
   ): Promise<{ layoutItems: TextLayoutItem[]; glyphs: (GlyphInk | PaintedGlyphInk)[] }>;
   dispose(): void;
 };
+/** Provisional finite device-coordinate measurement, never verified ink evidence. */
+export type GlyphCandidate = Omit<GlyphInk, "bbox"> & {
+  readonly sourceSlot: SourceGlyphSlot;
+  candidateBBox: GlyphInk["bbox"];
+};
+export type PaintedGlyphCandidate = Omit<PaintedGlyphInk, "paints"> & {
+  readonly sourceSlot: SourceGlyphSlot;
+  paints: { kind: "fill" | "stroke"; callOrdinal: number; candidateBBox: GlyphInk["bbox"] }[];
+};
+/** Internal semantic-query accounting; never exposed by VerifiedPageInk. */
+export type SourceFontAccounting = { visit(): void; reserve(bytes: number): void };
+type SourceFontGuard = { readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void };
+export type GlyphCandidateDocument = {
+  observeCandidatePage(input: PageInput & { supportedPaints: "fill-and-stroke" }): Promise<{
+    readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void;
+    layoutCandidates: TextLayoutItem[];
+    glyphCandidates: PaintedGlyphCandidate[];
+  }>;
+  observeCandidatePage(input: PageInput & { supportedPaints?: undefined }): Promise<{
+    readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void;
+    layoutCandidates: TextLayoutItem[];
+    glyphCandidates: GlyphCandidate[];
+  }>;
+  observeCandidatePage(input: PageInput): Promise<{
+    readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void;
+    layoutCandidates: TextLayoutItem[];
+    glyphCandidates: (GlyphCandidate | PaintedGlyphCandidate)[];
+  }>;
+  dispose(): void;
+};
 type Binding = {
   object: Record<string, unknown>;
   name: string;
@@ -60,6 +141,7 @@ type Binding = {
   cmap: FontCmap;
   matrix: number[];
   face?: FontFace;
+  faceDescriptors?: readonly (string | undefined)[];
 };
 type SourceGlyph = {
   order: number;
@@ -88,6 +170,20 @@ type Actual = {
 };
 const ERROR = "PDF_GLYPH_INK_NOT_VERIFIED";
 const GLYPHS = 50_000;
+const FACE_DESCRIPTORS = [
+  "style",
+  "weight",
+  "stretch",
+  "variant",
+  "sizeAdjust",
+  "unicodeRange",
+  "featureSettings",
+  "variationSettings",
+  "display",
+  "ascentOverride",
+  "descentOverride",
+  "lineGapOverride",
+] as const;
 const FONT_BYTES = 4 * 1024 * 1024;
 const METHODS = ["fillText", "measureText", "clip", "strokeText"] as const;
 const SPACING = ["letterSpacing", "wordSpacing"] as const;
@@ -111,15 +207,25 @@ function finite(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) reject();
   return value as number;
 }
-function family(value: unknown): string {
+function family(value: unknown, accounting?: SourceFontAccounting): string {
+  accounting?.visit();
   if (typeof value !== "string") reject();
+  if (accounting) {
+    accounting.reserve(128 + (value as string).length * 4);
+    for (let i = 0; i < (value as string).length; i++) accounting.visit();
+  }
   const text = (value as string).trim().replace(/^(["'])(.*)\1$/, "$2");
   if (!/^[A-Za-z_][A-Za-z0-9_-]{0,199}$/.test(text)) reject();
   return text;
 }
 // Unrelated document faces may have ordinary CSS names containing spaces.
-function faceFamily(value: unknown): string {
+function faceFamily(value: unknown, accounting?: SourceFontAccounting): string {
+  accounting?.visit();
   if (typeof value !== "string" || value.length > 1024) reject();
+  if (accounting) {
+    accounting.reserve(128 + value.length * 4);
+    for (let i = 0; i < value.length; i++) accounting.visit();
+  }
   return value.trim().replace(/^(["'])(.*)\1$/, "$2");
 }
 function byteLength(bytes: Uint8Array): number {
@@ -155,9 +261,13 @@ function strokeNumberMatches(actual: number, expected: number): boolean {
     (actual === expected || actual === Math.fround(expected))
   );
 }
-function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+function equalBytes(a: Uint8Array, b: Uint8Array, accounting?: SourceFontAccounting): boolean {
+  accounting?.visit();
   if (byteLength(a) !== b.length) return false;
-  for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+  for (let i = 0; i < b.length; i++) {
+    accounting?.visit();
+    if (a[i] !== b[i]) return false;
+  }
   return true;
 }
 
@@ -197,15 +307,65 @@ function snapshot(value: unknown): unknown {
   };
   return copy(value, 0);
 }
-function same(source: unknown, owned: unknown): boolean {
+function same(source: unknown, owned: unknown, accounting?: SourceFontAccounting): boolean {
+  accounting?.visit();
+  if (accounting && typeof source === "string" && typeof owned === "string") {
+    if (source.length !== owned.length) return false;
+    // Conservative character work bound before the engine compares values.
+    for (let i = 0; i < owned.length; i++) accounting.visit();
+    return source === owned;
+  }
   if (source === owned) return true;
   if (typeof source === "number" && typeof owned === "number") return Object.is(source, owned);
   if (Array.isArray(owned)) {
     if (!Array.isArray(source) && !ArrayBuffer.isView(source)) return false;
     const array = source as ArrayLike<unknown>;
-    return array.length === owned.length && owned.every((v, i) => same(array[i], v));
+    if (array.length !== owned.length) return false;
+    for (let i = 0; i < owned.length; i++) {
+      accounting?.visit();
+      if (!same(array[i], owned[i], accounting)) return false;
+    }
+    return true;
   }
   if (!source || !owned || typeof source !== "object" || typeof owned !== "object") return false;
+  if (accounting) {
+    // Only the private pinned snapshot supplies a key array. Current source is
+    // the bridge's recursively owned frozen graph, not the mutable PDF cache.
+    // Count only the private null-prototype snapshot, without retaining any
+    // per-object metadata or allocating a key array before its reservation.
+    let pinnedCount = 0;
+    for (const key in owned) {
+      accounting.visit();
+      if (!Object.hasOwn(owned, key) || ++pinnedCount > 2048) reject();
+    }
+    accounting.reserve(64 + pinnedCount * 8);
+    const keys = Object.keys(owned);
+    let ownCount = 0,
+      enumerated = 0;
+    for (const key in source) {
+      accounting.visit();
+      if (++enumerated > 4096) reject();
+      accounting.reserve(64);
+      const descriptor = Object.getOwnPropertyDescriptor(source, key);
+      if (!descriptor) continue;
+      if (!descriptor.enumerable) continue;
+      if (++ownCount > keys.length || !Object.hasOwn(owned, key) || !("value" in descriptor))
+        return false;
+    }
+    if (ownCount !== keys.length) return false;
+    for (const key of keys) {
+      accounting.visit();
+      accounting.reserve(64);
+      const descriptor = Object.getOwnPropertyDescriptor(source, key);
+      if (
+        !descriptor?.enumerable ||
+        !("value" in descriptor) ||
+        !same(descriptor.value, (owned as Record<string, unknown>)[key], accounting)
+      )
+        return false;
+    }
+    return true;
+  }
   const keys = Object.keys(owned),
     actual = Object.keys(source);
   return (
@@ -217,15 +377,27 @@ function same(source: unknown, owned: unknown): boolean {
     )
   );
 }
-function faces(set: FontFaceSet): FontFace[] {
+function faces(set: FontFaceSet, accounting?: SourceFontAccounting): FontFace[] {
+  accounting?.reserve(64);
+  accounting?.visit();
   const result: FontFace[] = [];
-  for (const face of set) {
+  const iterator = set[Symbol.iterator]();
+  for (;;) {
+    accounting?.visit();
+    accounting?.reserve(32); // iterator result, before advancing
+    const next = iterator.next();
+    if (next.done) break;
     if (result.length >= 2048) reject();
-    result.push(face);
+    accounting?.visit();
+    accounting?.reserve(8);
+    result.push(next.value);
   }
   return result;
 }
-function validateFont(object: Record<string, unknown>): void {
+function validateFont(object: Record<string, unknown>, accounting?: SourceFontAccounting): void {
+  // Fixed scalar/flag accesses and bounded loadedName normalization.
+  for (let i = 0; i < 32; i++) accounting?.visit();
+  accounting?.reserve(1024);
   if (object.vertical !== false || object.isType3Font !== false) reject();
   for (const key of [
     "remeasure",
@@ -240,7 +412,7 @@ function validateFont(object: Record<string, unknown>): void {
   for (const key of ["systemFontInfo", "cssFontInfo"])
     if (object[key] !== null && object[key] !== undefined) reject();
   if (!(object.data instanceof Uint8Array)) reject();
-  family(object.loadedName);
+  family(object.loadedName, accounting);
 }
 function opaqueColor(value: unknown): boolean {
   if (typeof value !== "string") return false;
@@ -306,6 +478,56 @@ function textState(
  * resolveFont calls do not initiate or await PDF.js dependency loading.
  */
 export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocument {
+  return createGlyphDocumentCore(ownerDocument, false);
+}
+
+/** Separate admission entry: measurements here still require native raster validation. */
+export function createGlyphCandidateDocument(ownerDocument: Document): GlyphCandidateDocument {
+  const core = createGlyphDocumentCore(ownerDocument, true);
+  return {
+    async observeCandidatePage(input: PageInput) {
+      const result = await core.observePage(input);
+      // Two owned sideband references per glyph (core + candidate) are bounded
+      // before allocation: 32 nominal bytes each, at most 2 * GLYPHS * 32.
+      // Slot payload remains the producer's single immutable allocation.
+      if (result.glyphs.length > GLYPHS || result.glyphs.length * 64 > 64 * 2 ** 20) reject();
+      const glyphCandidates = result.glyphs.map((glyph): GlyphCandidate | PaintedGlyphCandidate => {
+        const sourceSlot = (glyph as typeof glyph & { readonly sourceSlot: SourceGlyphSlot })
+          .sourceSlot;
+        if (!sourceSlot) reject();
+        let candidate;
+        if ("paints" in glyph) {
+          const { paints, ...source } = glyph;
+          candidate = {
+            ...source,
+            paints: paints.map(({ bbox, ...paint }) => ({ ...paint, candidateBBox: bbox })),
+          };
+        } else {
+          const { bbox, ...source } = glyph;
+          candidate = { ...source, candidateBBox: bbox };
+        }
+        // Explicit copy: nonenumerable slots deliberately do not survive spread
+        // or JSON equality. Numeric source arithmetic is not admission evidence.
+        Object.defineProperty(candidate, "sourceSlot", { value: sourceSlot });
+        return candidate as GlyphCandidate | PaintedGlyphCandidate;
+      });
+      const guard = (result as typeof result & SourceFontGuard).assertSourceFonts;
+      if (typeof guard !== "function") reject();
+      const output = { layoutCandidates: result.layoutItems, glyphCandidates };
+      Object.defineProperty(output, "assertSourceFonts", { value: guard });
+      return output as typeof output & SourceFontGuard;
+    },
+    dispose() {
+      core.dispose();
+    },
+  } as GlyphCandidateDocument;
+}
+
+// Admission mode is lexical factory state, never a caller-controlled page option.
+function createGlyphDocumentCore(
+  ownerDocument: Document,
+  candidateOnly: boolean,
+): GlyphInkDocument {
   try {
     const fontSet = ownerDocument.fonts;
     const initialFaces = faces(fontSet);
@@ -313,9 +535,14 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
     const capture = captureFontFaces(ownerDocument, fontSet);
     const bindings = new Map<string, Binding>();
     let totalBytes = 0,
+      sourceGuardMetadataBytes = 0,
       disposed = false;
     let active: { cancel(): void } | undefined;
-    const assertDocument = () => {
+    const assertDocument = (accounting?: SourceFontAccounting) => {
+      if (accounting) {
+        for (let i = 0; i < 32; i++) accounting.visit();
+        accounting.reserve(128); // capture.assertStable native descriptor and comparison keys
+      }
       if (disposed || ownerDocument.fonts !== fontSet) reject();
       capture.assertStable();
     };
@@ -323,16 +550,30 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
       reference: string,
       resolve: PageInput["resolveFont"],
       checkBytes = true,
+      accounting?: SourceFontAccounting,
     ): Binding => {
+      for (let i = 0; i < 32; i++) accounting?.visit();
+      accounting?.reserve(256); // intrinsic range record and bounded comparison closure
       const object = resolve(reference);
       if (!object || typeof object !== "object") reject();
       const font = object as Record<string, unknown>;
-      validateFont(font);
+      validateFont(font, accounting);
       const data = font.data as Uint8Array;
       const range = dataRange(data);
-      const name = family(font.loadedName);
-      if (!Array.isArray(font.fontMatrix) && !ArrayBuffer.isView(font.fontMatrix)) reject();
-      const matrix = Array.from(font.fontMatrix as ArrayLike<unknown>, finite);
+      const name = family(font.loadedName, accounting);
+      const currentMatrix = font.fontMatrix;
+      if (
+        !Array.isArray(currentMatrix) &&
+        (!ArrayBuffer.isView(currentMatrix) || currentMatrix instanceof DataView)
+      )
+        reject();
+      if ((currentMatrix as ArrayLike<unknown>).length !== 6) reject();
+      accounting?.reserve(128 + 6 * 8);
+      const matrix: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        accounting?.visit();
+        matrix.push(finite((currentMatrix as ArrayLike<unknown>)[i]));
+      }
       if (
         matrix.length !== 6 ||
         matrix[0] <= 0 ||
@@ -352,10 +593,11 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           binding.range.offset !== range.offset ||
           binding.range.length !== range.length ||
           matrix.some((value, index) => value !== binding!.matrix[index]) ||
-          (checkBytes && !equalBytes(data, binding.bytes))
+          (checkBytes && !equalBytes(data, binding.bytes, accounting))
         )
           reject();
       } else {
+        if (accounting) reject(); // Late guards cannot create a new binding.
         const size = byteLength(data);
         if (
           bindings.size >= 64 ||
@@ -372,10 +614,23 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
       }
       return binding;
     };
-    const loadedFace = (binding: Binding): void => {
-      assertDocument();
+    const loadedFace = (binding: Binding, accounting?: SourceFontAccounting): void => {
+      for (let i = 0; i < 32; i++) accounting?.visit();
+      if (accounting && (!binding.face || !binding.faceDescriptors)) reject();
+      assertDocument(accounting);
       if (initialFamilies.has(binding.name)) reject();
-      const matching = faces(fontSet).filter((face) => faceFamily(face.family) === binding.name);
+      accounting?.reserve(64);
+      const matching: FontFace[] = [];
+      for (const face of faces(fontSet, accounting)) {
+        accounting?.visit();
+        const currentFamily = faceFamily(face.family, accounting);
+        if (accounting) for (let i = 0; i < binding.name.length; i++) accounting.visit();
+        if (currentFamily === binding.name) {
+          accounting?.reserve(8);
+          matching.push(face);
+        }
+      }
+      for (let i = 0; i < initialFaces.length; i++) accounting?.visit();
       if (
         matching.length !== 1 ||
         matching[0].status !== "loaded" ||
@@ -390,12 +645,63 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         (binding.face && binding.face !== face)
       )
         reject();
+      accounting?.reserve(64 + FACE_DESCRIPTORS.length * 8);
+      const descriptors = FACE_DESCRIPTORS.map((key) => {
+        accounting?.visit();
+        const value = (face as unknown as Record<string, unknown>)[key];
+        // Missing optional descriptors remain compatible with finite test realms;
+        // presence and every available value are pinned on first use.
+        if (value !== undefined && (typeof value !== "string" || value.length > 1024)) reject();
+        return value;
+      });
+      if (
+        binding.faceDescriptors &&
+        descriptors.some((value, i) => {
+          accounting?.visit();
+          if (typeof value === "string") for (let j = 0; j < value.length; j++) accounting?.visit();
+          return value !== binding.faceDescriptors![i];
+        })
+      )
+        reject();
       if (!binding.face) capture.assertBinding(face, binding.name, binding.bytes);
+      binding.faceDescriptors ??= Object.freeze(descriptors);
       binding.face = face;
     };
     return {
       async observePage(input: PageInput) {
         let canvas: HTMLCanvasElement | undefined, context: CanvasRenderingContext2D | undefined;
+        let geometryOwner: ReturnType<typeof createNativeGeometryOwner> | undefined;
+        let transformTracker: ReturnType<typeof observeNativeTransforms> | undefined;
+        const lifetime = input.nativeTransformLifetime;
+        let bitmapBytes = 0,
+          handedOff = false,
+          sourceDisposed = false;
+        const disposeSource = () => {
+          if (sourceDisposed) return;
+          sourceDisposed = true;
+          let firstError: unknown,
+            cleanupFailed = false;
+          const attempt = (cleanup: () => void) => {
+            try {
+              cleanup();
+            } catch (error) {
+              if (!cleanupFailed) firstError = error;
+              cleanupFailed = true;
+            }
+          };
+          attempt(() => transformTracker?.dispose());
+          if (canvas)
+            for (const dimension of ["width", "height"] as const)
+              attempt(() => {
+                canvas![dimension] = 0;
+              });
+          if (bitmapBytes) {
+            const bytes = bitmapBytes;
+            bitmapBytes = 0;
+            attempt(() => lifetime!.accounting.releaseBytes(bytes));
+          }
+          if (cleanupFailed) throw firstError;
+        };
         let clipObserver: RectClipObserver | undefined,
           clipRestorationFailed = false;
         let task: RenderTask | undefined,
@@ -404,7 +710,9 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           cancelled = false,
           cancelRequested = false;
         let failed = false,
-          claimed = false;
+          claimed = false,
+          pageOpen = true,
+          cleanupSucceeded = false;
         const descriptors = new Map<string, PropertyDescriptor | undefined>();
         const originals = new Map<string, (...args: unknown[]) => unknown>();
         const wrappers = new Map<string, (...args: unknown[]) => unknown>();
@@ -429,20 +737,45 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
         };
         try {
           assertDocument();
+          const resolvePageFont = input?.resolveFont;
           if (
             active ||
             !input ||
             typeof input.render !== "function" ||
-            typeof input.resolveFont !== "function" ||
+            typeof resolvePageFont !== "function" ||
             typeof input.getTextPaints !== "function" ||
             !input.signal ||
             typeof input.signal.addEventListener !== "function"
           )
             reject();
+          // Own function references once; later caller mutations cannot redirect hooks.
+          const hookInput = input.nativeHooks;
+          if (hookInput !== undefined && (!hookInput || typeof hookInput !== "object")) reject();
+          const snapshotHook = <K extends keyof NativeHooks>(key: K): NativeHooks[K] => {
+            const value = hookInput?.[key];
+            if (value !== undefined && typeof value !== "function") reject();
+            return value;
+          };
+          const beforeOperation = snapshotHook("beforeOperation"),
+            beforeNative = snapshotHook("beforeNative"),
+            afterNative = snapshotHook("afterNative"),
+            afterStateNative = snapshotHook("afterStateNative"),
+            beforeGeometry = snapshotHook("beforeGeometry"),
+            afterGeometry = snapshotHook("afterGeometry");
+          const hooksAlive = () =>
+            !failed && !disposed && !cancelRequested && !input.signal.aborted;
           if (input.supportedPaints !== undefined && input.supportedPaints !== "fill-and-stroke")
             reject();
           if (input.supportedClips !== undefined && input.supportedClips !== "rectangular-end-path")
             reject();
+          if (
+            input.supportedGeometry !== undefined &&
+            (input.supportedGeometry !== "source-paths" ||
+              input.supportedClips !== "rectangular-end-path")
+          )
+            reject();
+          const imageAuthority = input.imageAuthority;
+          if (imageAuthority !== undefined && input.supportedGeometry !== "source-paths") reject();
           const clipPolicy = input.supportedClips === "rectangular-end-path";
           const strokePolicy = input.supportedPaints === "fill-and-stroke";
           const paintLimit = strokePolicy ? 100_000 : GLYPHS;
@@ -467,7 +800,11 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             input.operators.fnArray.length > 200_000
           )
             reject();
-          const source = snapshot(input.operators) as Operators;
+          const sourceInput = input.operators,
+            sourceOPS = input.OPS,
+            sourceViewport = input.viewport,
+            sourceSignal = input.signal;
+          const source = snapshot(sourceInput) as Operators;
           const OPS = snapshot(input.OPS) as Readonly<Record<string, number>>;
           const viewport = { width, height, transform: Array.from(input.viewport.transform) };
           const is = (index: number, name: string) =>
@@ -492,7 +829,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             )
               reject();
             selection = { reference: args[0], size: args[1] as number };
-            bind(selection.reference, input.resolveFont, false);
+            bind(selection.reference, resolvePageFont, false);
           };
           for (let order = 0; order < source.fnArray.length; order++) {
             if (!Number.isInteger(source.fnArray[order])) reject();
@@ -596,12 +933,23 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             }
           }
           if (stack.length) reject();
+          if (lifetime) {
+            lifetime.accounting.retainBytes(Math.ceil(width) * Math.ceil(height) * 4);
+            bitmapBytes = Math.ceil(width) * Math.ceil(height) * 4;
+          }
           canvas = ownerDocument.createElement("canvas");
           canvas.width = Math.ceil(width);
           canvas.height = Math.ceil(height);
           context = canvas.getContext("2d") ?? undefined;
           if (!context || context.canvas !== canvas || canvas.getContext("2d") !== context)
             reject();
+          if (lifetime)
+            transformTracker = observeNativeTransforms({
+              context,
+              limits: lifetime.limits,
+              accounting: lifetime.accounting,
+              delegateState: true,
+            });
           // Normalize only the fresh owned canvas's native defaults, before the
           // render adapter runs. Unsupported or later text states are never repaired.
           if (
@@ -691,9 +1039,12 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             }
             if (failed) reject();
           };
+          if (imageAuthority !== undefined)
+            beginImagePass(imageAuthority, context, input.operators, input.OPS, input.viewport);
           if (clipPolicy)
             clipObserver = createRectClipObserver({
               source,
+              supportedGeometry: input.supportedGeometry,
               viewport,
               OPS,
               ownerDocument,
@@ -702,6 +1053,49 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               restorationFailed() {
                 clipRestorationFailed = true;
               },
+              afterStateNative(event, result) {
+                if (event.kind === "save" || event.kind === "restore")
+                  transformTracker?.afterNativeState(event.kind);
+                if (hooksAlive()) afterStateNative?.(event, result);
+              },
+            });
+          else if (transformTracker) {
+            // With no clip observer, supply the same single native-state
+            // delegation without adding another native save/restore call.
+            for (const method of ["save", "restore"] as const) {
+              descriptors.set(method, Object.getOwnPropertyDescriptor(context, method));
+              const original = context[method];
+              Object.defineProperty(context, method, {
+                configurable: true,
+                writable: true,
+                value: function (this: unknown, ...args: unknown[]) {
+                  const result = Reflect.apply(original, this, args);
+                  try {
+                    if (this !== context) reject();
+                    transformTracker!.afterNativeState(method);
+                  } catch {
+                    latch();
+                  }
+                  return result;
+                },
+              });
+            }
+          }
+          if (input.supportedGeometry === "source-paths")
+            geometryOwner = createNativeGeometryOwner({
+              context,
+              fail: latch,
+              active: hooksAlive,
+              verify: (method, args) => clipObserver!.verifyGeometryCall(method, args),
+              verifyImage:
+                imageAuthority === undefined
+                  ? undefined
+                  : (args) => {
+                      clipObserver!.assertInk(last, null);
+                      return authorizeImageDraw(imageAuthority, context!, args);
+                    },
+              beforeGeometry,
+              afterGeometry,
             });
           const actual: Actual[] = [];
           let last = -1,
@@ -730,8 +1124,12 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               finishShow();
               stableSource(index);
               clipObserver?.beforeOperation(index);
+              geometryOwner?.beforeOperation(index);
+              if (imageAuthority !== undefined) beforeImageOperation(imageAuthority, index);
               last = index;
               perCall = 0;
+              if (hooksAlive())
+                beforeOperation?.(Object.freeze({ operatorOrder: index, context: context! }));
               return true;
             } catch {
               latch();
@@ -788,7 +1186,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               !same(liveArgs[0][row.rawIndex], ownedArgs[0][row.rawIndex])
             )
               reject();
-            const binding = bind(row.fontRef, input.resolveFont, false);
+            const binding = bind(row.fontRef, resolvePageFont, false);
             loadedFace(binding);
             textState(context!, binding, row.fontSize, checkSpacing);
             for (const [name, wrapper] of wrappers)
@@ -858,13 +1256,19 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 y0 = finite(d * (y - ascent - radius) + f);
               const dw = finite(a * finite(w + 2 * radius)),
                 dh = finite(d * finite(h + 2 * radius));
-              if (x0 < 0 || y0 < 0 || x0 + dw > width || y0 + dh > height) reject();
-              clipObserver?.assertInk(last, [x0, y0, dw, dh]);
-              bbox = [x0 / width, y0 / height, dw / width, dh / height];
+              if (candidateOnly) {
+                // Keep source/clip ancestry validation without certifying measured containment.
+                clipObserver?.assertInk(last, null);
+                bbox = [x0, y0, dw, dh];
+              } else {
+                if (x0 < 0 || y0 < 0 || x0 + dw > width || y0 + dh > height) reject();
+                clipObserver?.assertInk(last, [x0, y0, dw, dh]);
+                bbox = [x0 / width, y0 / height, dw / width, dh / height];
+              }
             }
             if (bbox === null) clipObserver?.assertInk(last, null);
             // Measurements must not change the evidence or native text state.
-            bind(row.fontRef, input.resolveFont, false);
+            bind(row.fontRef, resolvePageFont, false);
             loadedFace(binding);
             textState(context!, binding, row.fontSize, checkSpacing);
             if (stroke && !same(stroke, readStroke())) reject();
@@ -890,6 +1294,39 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               baseline,
               bbox,
             });
+            const boundReference = row.fontRef;
+            const assertBoundFont = () => {
+              try {
+                if (!pageOpen || !claimed || !hooksAlive()) reject();
+                alive();
+                const current = bind(boundReference, resolvePageFont);
+                if (current !== binding) reject();
+                loadedFace(binding);
+                if (!pageOpen || !hooksAlive()) reject();
+              } catch {
+                latch();
+                reject();
+              }
+            };
+            return Object.freeze({
+              // Lexically bound source guard: event copies/receiver metadata cannot
+              // select another font. This checks this phase, not unseen mutation history.
+              assertBoundFont,
+              context: context!,
+              args: Object.freeze([...args]),
+              operatorOrder: last,
+              glyphOrdinal: row.ordinal,
+              kind,
+              sourceOrdinal: row.ordinal,
+              callOrdinal: perCall - 1,
+              glyph: Object.freeze({
+                operatorOrder: last,
+                glyphOrdinal: row.ordinal,
+                fontRef: row.fontRef,
+                unicode: row.unicode,
+                fontChar: row.fontChar,
+              }),
+            });
           };
           for (const method of [
             ...METHODS.filter((method) => !clipPolicy || method !== "clip"),
@@ -905,10 +1342,13 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           )) {
             const original = originals.get(method)!;
             const wrapper = function (this: unknown, ...args: unknown[]) {
+              let event: NativeGlyphEvent | undefined;
               try {
-                if (method === "fillText") verifyCall("fill", this, args);
-                else if (method === "strokeText" && strokePolicy) verifyCall("stroke", this, args);
+                if (method === "fillText") event = verifyCall("fill", this, args);
+                else if (method === "strokeText" && strokePolicy)
+                  event = verifyCall("stroke", this, args);
                 else latch();
+                if (event && hooksAlive()) beforeNative?.(event);
               } catch {
                 latch();
               }
@@ -923,6 +1363,13 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               if (method === "fillText" || (method === "strokeText" && strokePolicy)) {
                 try {
                   checkSpacing();
+                } catch {
+                  latch();
+                }
+              }
+              if (event && hooksAlive()) {
+                try {
+                  afterNative?.(event, result);
                 } catch {
                   latch();
                 }
@@ -949,6 +1396,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           }
           alive();
           const paints = input.getTextPaints();
+          geometryOwner?.assertStable();
           clipObserver?.finish();
           checkSpacingDescriptors();
           if (spacingDescriptors.size) checkSpacing();
@@ -964,7 +1412,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           )
             reject();
           for (const [reference, binding] of bindings) {
-            bind(reference, input.resolveFont);
+            bind(reference, resolvePageFont);
             loadedFace(binding);
           }
           const events: (ExpectedGlyph | ExpectedPaintGlyph)[] = [];
@@ -972,7 +1420,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             source,
             viewport,
             OPS,
-            (reference) => bind(reference, input.resolveFont, false).object,
+            (reference) => bind(reference, resolvePageFont, false).object,
             paints,
             strokePolicy
               ? {
@@ -989,6 +1437,13 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           );
           if (events.length !== sourceGlyphs.length) reject();
           const glyphs: (GlyphInk | PaintedGlyphInk)[] = [];
+          // Reserve the fixed sideband-reference envelope before creating rows;
+          // no lookup Map or per-paint slot payload copies are needed.
+          if (candidateOnly && events.length * 64 > 64 * 2 ** 20) reject();
+          const publishGlyph = (glyph: GlyphInk | PaintedGlyphInk, slot: SourceGlyphSlot) => {
+            if (candidateOnly) Object.defineProperty(glyph, "sourceSlot", { value: slot });
+            glyphs.push(glyph);
+          };
           let count = 0;
           for (let i = 0; i < events.length; i++) {
             const event = events[i],
@@ -1005,14 +1460,17 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
             if (event.kind === "no-draw-whitespace") {
               if (event.callOrdinal !== null || event.reason !== "pdfjs-isInFont-false") reject();
               if (strokePolicy)
-                glyphs.push({
-                  operatorOrder: event.operatorOrder,
-                  glyphOrdinal: event.glyphOrdinal,
-                  fontRef: event.fontRef,
-                  unicode: event.unicode,
-                  fontChar: row.fontChar,
-                  paints: [],
-                });
+                publishGlyph(
+                  {
+                    operatorOrder: event.operatorOrder,
+                    glyphOrdinal: event.glyphOrdinal,
+                    fontRef: event.fontRef,
+                    unicode: event.unicode,
+                    fontChar: row.fontChar,
+                    paints: [],
+                  },
+                  event.slot,
+                );
               continue;
             }
             const expectedPaints =
@@ -1055,9 +1513,12 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               unicode: event.unicode,
               fontChar: event.fontChar,
             };
-            if (strokePolicy) glyphs.push({ ...common, paints });
+            if (strokePolicy) publishGlyph({ ...common, paints }, event.slot);
             else
-              glyphs.push({ ...common, callOrdinal: paints[0].callOrdinal, bbox: paints[0].bbox });
+              publishGlyph(
+                { ...common, callOrdinal: paints[0].callOrdinal, bbox: paints[0].bbox },
+                event.slot,
+              );
           }
           if (
             count !== actual.length ||
@@ -1067,18 +1528,137 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
           )
             reject();
           for (const [reference, binding] of bindings) {
-            bind(reference, input.resolveFont);
+            bind(reference, resolvePageFont);
             loadedFace(binding);
           }
           checkSpacingDescriptors();
           if (spacingDescriptors.size) checkSpacing();
+          geometryOwner?.assertStable();
           clipObserver?.finish();
           alive();
-          return { layoutItems, glyphs };
+          if (imageAuthority !== undefined) finishImagePass(imageAuthority);
+          const output = { layoutItems, glyphs };
+          if (candidateOnly) {
+            // Precharge a fixed envelope before allocating <=64 reference/Binding
+            // rows, plus closure/output references. It is cumulative because a
+            // caller may retain every returned guard; this is not RSS accounting.
+            const guardMetadata = 64 * (64 + 200 * 2) + 256;
+            if (guardMetadata > 32 * 2 ** 20 - sourceGuardMetadataBytes) reject();
+            sourceGuardMetadataBytes += guardMetadata;
+            // Reuse the existing bounded source snapshot, never clone it again.
+            const pageBindings: { reference: string; binding: Binding }[] = [];
+            for (const glyph of sourceGlyphs) {
+              if (pageBindings.some((row) => row.reference === glyph.fontRef)) continue;
+              if (pageBindings.length >= 64 || glyph.fontRef.length > 200) reject();
+              const binding = bindings.get(glyph.fontRef);
+              if (!binding) reject();
+              pageBindings.push(Object.freeze({ reference: glyph.fontRef, binding }));
+            }
+            let sourceGuardFailed = false,
+              checkingSourceFonts = false;
+            const assertSourceFonts = (requested?: SourceFontAccounting) => {
+              let callbackFailure: unknown;
+              let accounting: SourceFontAccounting | undefined;
+              try {
+                if (
+                  !cleanupSucceeded ||
+                  sourceGuardFailed ||
+                  checkingSourceFonts ||
+                  sourceSignal.aborted
+                )
+                  reject();
+                checkingSourceFonts = true;
+                if (requested) {
+                  // No callback runs before the reentrancy latch is set.
+                  try {
+                    requested.reserve(256);
+                  } catch (error) {
+                    callbackFailure = error;
+                    throw error;
+                  }
+                  if (sourceGuardFailed || !checkingSourceFonts || sourceSignal.aborted) reject();
+                  const invoke = (bytes?: number) => {
+                    try {
+                      if (bytes === undefined) requested.visit();
+                      else requested.reserve(bytes);
+                    } catch (error) {
+                      callbackFailure = error;
+                      throw error;
+                    }
+                    if (sourceGuardFailed || !checkingSourceFonts || sourceSignal.aborted) reject();
+                  };
+                  accounting = {
+                    visit() {
+                      invoke();
+                    },
+                    reserve(bytes) {
+                      invoke(bytes);
+                    },
+                  };
+                  for (let i = 0; i < 32; i++) accounting.visit();
+                }
+                for (let i = 0; i < 32; i++) accounting?.visit();
+                assertDocument(accounting);
+                if (
+                  input.operators !== sourceInput ||
+                  input.OPS !== sourceOPS ||
+                  input.viewport !== sourceViewport ||
+                  !same(sourceInput, source, accounting) ||
+                  !same(sourceOPS, OPS, accounting) ||
+                  sourceViewport.width !== width ||
+                  sourceViewport.height !== height ||
+                  !same(sourceViewport.transform, viewport.transform, accounting)
+                )
+                  reject();
+                for (const row of pageBindings) {
+                  accounting?.visit();
+                  const current = bind(row.reference, resolvePageFont, true, accounting);
+                  if (current !== row.binding) reject();
+                  loadedFace(row.binding, accounting);
+                }
+                for (let i = 0; i < 32; i++) accounting?.visit();
+                assertDocument(accounting);
+                if (
+                  input.operators !== sourceInput ||
+                  input.OPS !== sourceOPS ||
+                  input.viewport !== sourceViewport ||
+                  !same(sourceInput, source, accounting) ||
+                  !same(sourceOPS, OPS, accounting) ||
+                  sourceViewport.width !== width ||
+                  sourceViewport.height !== height ||
+                  !same(sourceViewport.transform, viewport.transform, accounting)
+                )
+                  reject();
+                if (
+                  !cleanupSucceeded ||
+                  sourceGuardFailed ||
+                  !checkingSourceFonts ||
+                  sourceSignal.aborted
+                )
+                  reject();
+              } catch (error) {
+                sourceGuardFailed = true;
+                if (
+                  error === callbackFailure &&
+                  error instanceof Error &&
+                  error.message === "PDF_INK_GEOMETRY_LIMIT"
+                )
+                  throw error;
+                reject();
+              } finally {
+                checkingSourceFonts = false;
+              }
+            };
+            // Independent of expired event guards' page.failed latch. This checks
+            // source/font state at invocation, not unseen change/restore history.
+            Object.defineProperty(output, "assertSourceFonts", { value: assertSourceFonts });
+          }
+          return output;
         } catch {
           cancel();
           return reject();
         } finally {
+          pageOpen = false;
           if (claimed) {
             // Cancellation must settle before wrappers and the bitmap are released.
             if (task && !taskSettled) {
@@ -1090,6 +1670,11 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               }
             }
             if (clipRestorationFailed) failed = true;
+            try {
+              if (geometryOwner && !geometryOwner.restore()) failed = true;
+            } catch {
+              failed = true;
+            }
             try {
               if (clipObserver && !clipObserver.restore()) failed = true;
             } catch {
@@ -1105,7 +1690,7 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
                 }
               }
             // Release the bitmap after every descriptor restoration attempt, even on failure.
-            if (canvas)
+            if (canvas && !lifetime)
               for (const dimension of ["width", "height"] as const) {
                 try {
                   canvas[dimension] = 0;
@@ -1119,7 +1704,26 @@ export function createGlyphInkDocument(ownerDocument: Document): GlyphInkDocumen
               failed = true;
             }
             active = undefined;
+            if (lifetime && !failed && taskFulfilled) {
+              try {
+                captureNativeTransform(context!);
+                lifetime.accept(
+                  Object.freeze({
+                    check() {
+                      if (sourceDisposed) reject();
+                      captureNativeTransform(context!);
+                    },
+                    dispose: disposeSource,
+                  }),
+                );
+                handedOff = true;
+              } catch {
+                failed = true;
+              }
+            }
+            if (lifetime && !handedOff) disposeSource();
             if (failed) reject();
+            cleanupSucceeded = true;
           }
         }
       },

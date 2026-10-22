@@ -614,8 +614,8 @@ function ExtractionPanel({
     <section role="region" aria-label="학생부 추출 검토" className="trace-card">
       <h3>학생부 추출 검토</h3>
       <p>
-        초안은 이 화면의 메모리에만 유지됩니다. 새로고침·학생 전환·취소 시 사라집니다. 원문 대조를
-        마친 자료만 교사 화면에 반영합니다.
+        초안은 현재 화면에만 유지되며 새로고침·학생 전환·취소 시 사라집니다. 원문 대조를 마친 자료만
+        교사 화면에 반영하세요.
       </p>
       <label className="trace-field">
         교육과정
@@ -649,7 +649,11 @@ function ExtractionPanel({
         추출 취소
       </button>
       {busy && (
-        <p role="status">{cleanupWaiting ? "이전 작업을 마치는 중…" : "PDF 처리 또는 반영 중…"}</p>
+        <p role="status">
+          {cleanupWaiting
+            ? "이전 작업을 정리하는 중입니다. 잠시만 기다려 주세요."
+            : "PDF 읽기 또는 자료 반영 중…"}
+        </p>
       )}
       {error && (
         <p role="alert" className="trace-error">
