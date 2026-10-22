@@ -42,3 +42,10 @@ Sol 구현 후 총괄 unrestricted local Chromium에서 새9건과 기존 witnes
 실제 대표1건 정상 browserRecordSession은 여전히 PDF_TEXT다. 원본/코드hash불변·외부요청0·쓰기0·pageError0였다. 읽기 전용 단계 진단에서는 이번에 alpha ENTER와 DONE을 모두 관측했고, 그 뒤 COMPOSITION 공유 visits가16,000,000 한도에서 거부됐다. alpha 완주를 전체 PDF 추출 성공으로 보고하지 않는다. 일반 API 확대회귀와 실제25건 필드 대조·공식검토·최종CI는 아직 미완료다.
 
 총괄 확대검사: 일반 page-support native86/86 PASS·skip0, 서버3342/3342·타입·학교빌드·학교산출물 PASS. witness77과 일반86은 서로 다른 파일 집합이다. 테스트9개는 witness77에 포함되므로 중복 합산하지 않는다. 원격CI 성공·공식Opus 최종검토와는 구분한다.
+
+
+### 후속 병목의 함수 단위 재확인
+
+compiled 진단 줄번호를 원본 파일의 동일 줄번호로 해석하면 다른 함수로 오인할 수 있어 실제 함수명 stack을 추가 관측했다. 거부 호출은 consumeVisits → visit → replayNativeTransform → copyTransform → replay → witness finish다. alpha DONE 뒤 marker region-group가 새로 실행된다는 추정은 채택하지 않는다. 다음 조사는 witness omission replay의 실제 배치/재현 횟수로 한정한다. 원문/프레임 검증 생략이나 quota 인상은 하지 않는다.
+
+추가 bridge stage/shared/support-bound native19/19 PASS·skip0다. 앞선 witness77·일반86과 별도 파일 집합으로 총182건을 실행했다. 실제25건 필드 대조와 공식Opus·원격CI 조건은 그대로 미완료다.
