@@ -735,9 +735,10 @@ type SupportObservationInput = {
   mode: "reference" | "partition";
   partitionStrategy?: "adaptive" | "bounded-replay";
   limits: { readBytes: number; peakBytes: number };
-  accounting?: { consumeVisits(count: number): void };
+  accounting?: { consumeVisits(count: number): void; consumeReadBytes?(bytes: number): void };
 };
 
+type SupportVisit = ((count?: number) => void) & { read?(bytes: number): void };
 const activeSupportObservations = new WeakMap<PageSupportOwner, { failed: boolean }>();
 export function observePageSupport(input: SupportObservationInput) {
   const owner = resolveOwner(input.owner);
@@ -752,6 +753,7 @@ export function observePageSupport(input: SupportObservationInput) {
     const option = Object.getOwnPropertyDescriptor(input, "accounting");
     let receiver: object | undefined;
     let consume: ((count: number) => void) | undefined;
+    let consumeSupportRead: ((bytes: number) => void) | undefined;
     if (option) {
       if (!("value" in option)) fail();
       if (option.value !== undefined) {
@@ -760,11 +762,16 @@ export function observePageSupport(input: SupportObservationInput) {
         const method = Object.getOwnPropertyDescriptor(receiver, "consumeVisits");
         if (!method || !("value" in method) || typeof method.value !== "function") fail();
         consume = method.value;
+        const readMethod = Object.getOwnPropertyDescriptor(receiver, "consumeReadBytes");
+        if (readMethod) {
+          if (!("value" in readMethod) || typeof readMethod.value !== "function") fail();
+          consumeSupportRead = readMethod.value;
+        }
       }
     }
     const leases = new Map<() => boolean, Capture["closedGuard"]>();
     let closingVisits = 0;
-    const visit = (count = 1) => {
+    const visit: SupportVisit = (count = 1) => {
       if (!consume) return;
       if (state.failed || !Number.isSafeInteger(count) || count < 0) fail();
       // Each pure lease check is charged with the work it precedes; never
@@ -803,6 +810,18 @@ export function observePageSupport(input: SupportObservationInput) {
       for (const guard of leases.values()) guard.descriptors();
       if (state.failed) fail();
     };
+    if (consumeSupportRead)
+      visit.read = (bytes) => {
+        if (state.failed || !Number.isSafeInteger(bytes) || bytes < 0) fail();
+        try {
+          Reflect.apply(consumeSupportRead!, receiver, [bytes]);
+        } catch (error) {
+          state.failed = true;
+          throw error;
+        }
+        if (state.failed) fail();
+        close(); // prepaid source guards; no external callback follows them
+      };
     return observePageSupportCore(input, visit, track, close, owner);
   } catch (error) {
     state.failed = true;
@@ -814,7 +833,7 @@ export function observePageSupport(input: SupportObservationInput) {
 }
 function observePageSupportCore(
   input: SupportObservationInput,
-  visit: (count?: number) => void,
+  visit: SupportVisit,
   track: (capture: Capture) => void,
   close: () => void,
   owner: ReturnType<typeof resolveOwner>,
@@ -974,12 +993,13 @@ function observePageSupportCore(
     visit();
     const size = tile.width * tile.height * 4;
     if (size > readBytes - reads) throw new Error(LIMIT);
-    reads += size;
     reserve(size);
     try {
       visit(tile.height); // outer scan rows
       visit(tile.width * tile.height); // alpha scan admitted before native read
       visit(); // native read boundary
+      visit.read?.(size);
+      reads += size;
       const data = context.getImageData(tile.x, tile.y, tile.width, tile.height).data;
       for (let y = 0; y < tile.height; y++)
         for (let x = 0; x < tile.width; x++) {
@@ -2976,6 +2996,7 @@ export function beginCapturedGroupWitnessObservation(input: {
   }[];
   limits: { readBytes: number; peakBytes: number; visits: number };
   strategy?: "independent" | "same-pass-batched";
+  accounting?: { consumeReadBytes(bytes: number): void; consumeVisits(count: number): void };
 }) {
   const errorCode = "PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED";
   // Capture comparison intrinsics before any readback can forward. A later
@@ -3014,6 +3035,45 @@ export function beginCapturedGroupWitnessObservation(input: {
   const requestedStrategy = data<unknown>(input, "strategy", true);
   const strategy = requestedStrategy === undefined ? "independent" : requestedStrategy;
   if (strategy !== "independent" && strategy !== "same-pass-batched") refuse();
+  const accountingOption = Object.getOwnPropertyDescriptor(input, "accounting");
+  if (
+    (!accountingOption && "accounting" in input) ||
+    (accountingOption && !("value" in accountingOption))
+  )
+    refuse();
+  const sharedAccounting = accountingOption?.value as object | undefined;
+  let sharedReceiver: object | undefined;
+  let sharedRead: ((bytes: number) => void) | undefined;
+  let sharedVisit: ((count: number) => void) | undefined;
+  if (sharedAccounting !== undefined) {
+    if (!sharedAccounting || typeof sharedAccounting !== "object") refuse();
+    sharedRead = data<(bytes: number) => void>(sharedAccounting, "consumeReadBytes");
+    sharedVisit = data<(count: number) => void>(sharedAccounting, "consumeVisits");
+    if (typeof sharedRead !== "function" || typeof sharedVisit !== "function") refuse();
+    sharedReceiver = sharedAccounting;
+  }
+  let sharedFailed = false,
+    sharing = false;
+  let sharedState = () => {
+    if (sharedFailed) refuse();
+  };
+  const consumeShared = (callback: ((amount: number) => void) | undefined, amount: number) => {
+    sharedState();
+    if (!callback) return;
+    if (sharing) {
+      sharedFailed = true;
+      refuse();
+    }
+    sharing = true;
+    try {
+      Reflect.apply(callback, sharedReceiver, [amount]);
+    } catch (error) {
+      sharedFailed = true;
+      throw error;
+    } finally {
+      sharing = false;
+    }
+  };
   const context = data<CanvasRenderingContext2D>(input, "context");
   if (!(context instanceof owner.Context)) refuse();
   const canvas = Reflect.apply(owner.contextCanvas, context, []) as HTMLCanvasElement;
@@ -3050,7 +3110,16 @@ export function beginCapturedGroupWitnessObservation(input: {
   const visit = (amount = 1) => {
     if (!Number.isSafeInteger(amount) || amount < 0 || amount > visitLimit - visits)
       throw new Error(LIMIT);
+    consumeShared(sharedVisit, amount);
     visits += amount;
+    sharedState();
+  };
+  const chargeWitnessRead = (amount: number) => {
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > readLimit - reads)
+      throw new Error(LIMIT);
+    consumeShared(sharedRead, amount);
+    reads += amount;
+    sharedState();
   };
   const addMetadata = (bytes: number) => {
     metadata += bytes;
@@ -3164,16 +3233,23 @@ export function beginCapturedGroupWitnessObservation(input: {
   };
   type Member = { paint: PageCapturedPaint; capture: Capture };
   let members: Member[] | undefined = [];
+  const sourceClosures = new Map<() => boolean, Capture["closedGuard"]>();
+  let sourceClosingCost = 0;
   let before: ImageData | undefined,
     final: ImageData | undefined,
     scratch: CanvasRenderingContext2D | undefined;
   let phase: "open" | "finished" | "failed" | "disposed" = "open",
     busy = false;
+  sharedState = () => {
+    if (sharedFailed || phase === "failed" || phase === "disposed") refuse();
+  };
   retained = metadata;
   const cleanup = () => {
     alphaReceipt?.dispose();
     alphaReceipt = undefined;
     supportRetained = plannerBytes = 0;
+    sourceClosures.clear();
+    sourceClosingCost = 0;
     before = undefined;
     final = undefined;
     members = undefined;
@@ -3313,11 +3389,27 @@ export function beginCapturedGroupWitnessObservation(input: {
     if (currentMember) pureIdentity(currentMember);
     phaseCheck();
   };
+  const closeSharedSources = () => {
+    if (!sharedRead && !sharedVisit) return;
+    visit(32 + sourceClosingCost + (widthAttribute?.length ?? 0) + (heightAttribute?.length ?? 0));
+    const size = owner.imageSize(canvas);
+    if (size[0] !== width || size[1] !== height) refuse();
+    for (const closure of sourceClosures.values()) closure.check();
+    const currentWidth = Reflect.apply(owner.nativeAttribute, canvas, ["width"]);
+    const currentHeight = Reflect.apply(owner.nativeAttribute, canvas, ["height"]);
+    if (currentWidth !== widthAttribute || currentHeight !== heightAttribute) refuse();
+    // No accounting/native calls follow this descriptor-only closing pass.
+    for (const closure of sourceClosures.values()) closure.descriptors();
+    sharedState();
+  };
   const read = (target: CanvasRenderingContext2D, box: readonly number[], deferOpacity = false) => {
     guard();
     const bytes = box[2] * box[3] * 4;
-    if (bytes > readLimit - reads) throw new Error(LIMIT);
-    reads += bytes;
+    chargeWitnessRead(bytes);
+    if (sharedRead) {
+      guard();
+      closeSharedSources();
+    }
     const result = Reflect.apply(owner.readFrame, target, box) as ImageData;
     guard();
     if (
@@ -3399,6 +3491,7 @@ export function beginCapturedGroupWitnessObservation(input: {
       if (busy || phase !== "finished") refuse();
       busy = true;
       guard();
+      closeSharedSources();
       if (phase !== "finished") refuse();
     } catch (error) {
       return failed(error);
@@ -3429,6 +3522,10 @@ export function beginCapturedGroupWitnessObservation(input: {
         // finish's first deep guard still precedes every final read/replay.
         guard(member, false);
         members.push(member);
+        if ((sharedRead || sharedVisit) && !sourceClosures.has(capture.active)) {
+          sourceClosures.set(capture.active, capture.closedGuard);
+          sourceClosingCost += capture.closedGuard.visits;
+        }
         guard(member, false);
       } catch (error) {
         return failed(error);
@@ -3586,13 +3683,15 @@ export function beginCapturedGroupWitnessObservation(input: {
                     if (phase !== "open" || !busy || !members || !groups) refuse();
                     visit(amount);
                   },
+                  consumeReadBytes(amount) {
+                    chargeWitnessRead(amount);
+                  },
                 },
                 limits: { readBytes: alphaReadLimit, peakBytes: alphaPeakLimit },
               });
               const alphaStats = alphaReceipt.stats;
               if (alphaStats.readBytes > alphaReadLimit || alphaStats.peakBytes > alphaPeakLimit)
                 throw new Error(LIMIT);
-              reads += alphaStats.readBytes;
               accountPeak(12 * pixels + metadata + plannerBytes + alphaStats.peakBytes);
               supportRetained = alphaStats.retainedBytes;
               retained += supportRetained;
@@ -3789,6 +3888,7 @@ export function beginCapturedGroupWitnessObservation(input: {
         retained -= 8 * pixels;
         const frozen = Object.freeze(results);
         guard();
+        closeSharedSources();
         phase = "finished";
         return Object.freeze({
           get fullRGBAEqual() {
