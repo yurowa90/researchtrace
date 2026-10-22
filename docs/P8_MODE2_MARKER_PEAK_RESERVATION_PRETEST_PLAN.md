@@ -79,3 +79,38 @@ helper의 borrowed 실제 D를 다시 예약하는 기존 계약은 유지한다
 ## 다음 단계
 
 총괄이 위 shared reservation 방식과 파일 소유를 확정한 뒤 선테스트를 작성한다. 우선 manifest 겹침/비중첩과 reserve-before-sparse·claim 환불의 회귀를 고정하고, 공개 full-form 실패를 동일 입력으로 재실행한다. 제품 구현 전 도달하지 못한 fixture나 아직 입증되지 않은 최소 sparse 요구량은 명시적으로 남긴다. 이 문서는 설계 검토이며 제품 변경 승인이나 실행 성공 보고가 아니다.
+
+## 후속: helper 보호 뒤 core full-page read 여유 (2026-10-22)
+
+허용된 공개 가상 로그 `work/p8-review/helper-reservation-reachability-20261022.log`의 구조화 진단을 직접 확인했다. 이번에는 helper admission 0회이며 `reserve → read → afterGeometry`에서 3,150,000 bytes 요청이 거부됐다. resident 133,848,084, maxPeak 134,217,728, sparsePool 8,390,040이고 sparse 선택 직전 resident는 117,437,648였다. borrowed canvas 정리와 외부 retained 0도 기록됐다. 이는 기존 helper 실패를 해결해 전체 경로가 성공했다는 증거가 아니다. helperHeld 예약은 유지하며, 그 밖의 실제 core 작업 공간도 고려해야 한다.
+
+### D의 코드 근거와 수명
+
+`read(context,x,y,w,h)`는 `bytes=w*h*4`를 read 한도와 resident에 먼저 청구하고 실제 `getImageData`를 호출한다. 실패 시 자체 release, 성공 시 호출자가 반환 배열의 수명 끝에서 release한다. `afterGeometry`의 source-null preamble은 `read(context,0,0,width,height)`로 전체 페이지가 흰색인지 검사하고 finally에서 `release(initial.length)`한다. 따라서 D=`width*height*4`는 추정 상수가 아니라 해당 시점의 실제 scratch 크기다. 이 호출은 helper 시작 전이면서 run(1)의 bitmap/source/capture 예약과 기존 group/backdrop/witness/helperHeld가 생존한 상태에서 실행된다.
+
+다만 모든 core scratch의 최대가 D라는 뜻은 아니다. tile before/after 배열은 동시에 살아 있을 수 있고, 최종 full-page read는 반환 frame을 계속 보유한다. `run` 진입의 `D + imageSnapshotPool + geometryCallPool + rawTextEntries*2048`, text mask 두 개, paint/effect metadata 및 이후 capture 비용도 별개다. D만 고려한 변경을 전체 futureCorePeak 인증으로 부르면 안 된다.
+
+### 가장 작은 후속 후보
+
+helperHeld를 기존 장부에 보호한 뒤 잔여 R=`maxPeak-resident`, 기존 선택값 S0=`min(PEAK_LIMIT/2,floor(R/2))`라 둔다. 우선 검증할 최소 후보는 **S=`max(0,S0-D)`** 이다. 기존 절반 규칙이 남기던 core 여유에 실제 full-page scratch 하나의 크기를 추가한다. 특정 PDF, glyph 수, 실패 차액으로 분기하지 않으며 모든 동일 경로에서 실제 페이지 D를 사용한다. S가 sparse의 최소 manifest/live 상태를 감당하지 못하면 원래 한도 거부를 유지한다. 새 옵션·예산 상향·별도 pool은 필요하지 않다.
+
+이는 **headroom 선택 추정이지 보호 예약이 아니다.** D를 helperHeld에 합치거나 resident에 별도 가산하지 않는다. 실제 read의 `reserve(D)`/`release(D)`와 readBytes 청구는 전부 유지한다. 다른 core 소비가 여유를 먼저 쓰면 read는 여전히 정상적으로 LIMIT를 낼 수 있다. 정당한 resident 한도 검사를 없애거나 이 추정만으로 native read 성공을 가정하지 않는다.
+
+`floor((R-D)/2)`는 기존 선택에서 D/2만 줄이므로 full-page scratch D만큼의 추가 여유를 남기는 식과 다르다. 이번 로그의 R=16,780,080에서 S0=8,390,040, 위 후보 S=5,240,040이다. 다른 생존 비용과 실행 순서가 같다는 조건에서만 당시 resident는 D만큼 낮아져 read 후 133,848,084가 된다. 이 산술은 해당 실패 지점의 가능성 설명이며 이후 sparse 최소량, helper 실행, witness/marker finish와 full-form 성공을 보장하지 않는다. 이전 실패 차액 434,038이나 이번 부족량을 상수로 빼는 수정은 금지한다.
+
+### 더 강한 계획과 비교
+
+- **알려진 future core 항목의 정적 합산:** sparse 이후 두 mask와 paint/effect metadata, run 진입의 고정 bitmap/capture 예약 및 preamble D를 계산해 필요한 순간의 합 F를 구하고 `S<=R-F`로 제한할 수 있다. 이미 resident에 포함된 first-pass 유지분과 helperHeld를 다시 더하지 않아야 한다. 서명/args/geometry 등 추가 예약을 빠뜨리면 F는 하한일 뿐이다. 이는 D 후보보다 정교하지만 실제 생존 구간 분류가 더 필요하다.
+- **first-pass core 최대 관측:** 전체 bridge의 과거 `peak`를 그대로 쓰면 support/planner workspace 등 pass1과 다른 단계가 섞인다. run(0)의 정확한 시작 resident 대비 core reserve/release를 별도 읽기 전용 계측해 동시 최대를 측정하는 방법은 유용하다. 그러나 pass1-only sparse/helper/witness/marker 작업과 source/font metadata 차이가 있어, 관측 최대만으로 pass1 상한을 보증할 수 없다. 같은 immutable trace에서 재현되는 부분과 추가 pass1 비용의 분리가 선행돼야 한다. 이러한 계측/보관 자체를 제품에 넣으면 실제 비용도 청구해야 한다.
+- **core 별도 보호 예약:** 더 강한 보장이 필요하면 core workspace에도 claim/return 수명 설계가 필요하다. 현재 helper 전용 예약의 단순 확장이 아니므로 이번 최소 후보에 포함하지 않는다. D를 미리 reserve하면서 실제 read도 그대로 reserve하면 이중 청구다.
+
+따라서 이번에는 S0-D 후보를 작은 후속 실험으로 제한하고, 부족하면 실제 다음 거부의 생존 비용을 확인한다. 실패가 옮겨갔다는 이유로 상수를 연속 추가하지 않는다. first-pass 최대 관측은 후속 설계 근거이지 성공 권한이 아니다.
+
+### 필요한 선회귀와 남은 gate
+
+1. 기존 공개 full-form fixture와 고정 128MiB/8M/read 한도를 유지한다. 독립 native baseline, sparse 이전 helperHeld 예약, preamble full-page read의 실제 reserve/getImageData/release 도달을 각각 확인한다. read 실패/성공 경계에서 청구 누락·이중 release가 없어야 한다.
+2. 기존 shared-budget 음성은 실제 reserve 거부와 caller lease 보존/최종 cleanup을 그대로 요구한다. S 부족 시 조기 거부는 허용하되 정상 full-form의 성공 assertion을 완화하지 않는다.
+3. helper overlap/비중첩과 held/active claim 수명, marker/witness 결과, 양 pass 전체 RGBA 및 consumer 도달은 계속 별도 필수다. read를 넘겼다는 사실만으로 이 gate들을 대체하지 않는다.
+4. 다른 공개 페이지 크기에서도 D가 실제 frame 크기를 따르는지 확인하고, sparse 최소량 충돌을 별도 분류한다. first-pass 최대 관측으로 확대한다면 같은 native trace의 pass1-only 비용 차이를 먼저 대조한다.
+
+이번 후속은 설계 문서만 변경했다. 제품·테스트·브라우저 실행은 수행하지 않았으며, 실제 자료의 planner 방문 한도 문제는 여전히 별도 범위다.

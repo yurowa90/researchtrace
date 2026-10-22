@@ -2044,7 +2044,14 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         }
         // Separate reserved pool bounds sparse live state while tile buffers and
         // both final frames remain charged to this bridge's working buffers.
-        const sparsePool = Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2));
+        // Optional sparse workspace must leave the existing core allowance plus
+        // one full-page readback scratch. This is headroom, not a new lease:
+        // every actual read still reserves/releases its bytes in this ledger.
+        const sparsePool = Math.max(
+          0,
+          Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2)) -
+            (helperHeld ? pageBytes : 0),
+        );
         reserve(sparsePool);
         sparse = createSparsePixelProvenance({
           width,
