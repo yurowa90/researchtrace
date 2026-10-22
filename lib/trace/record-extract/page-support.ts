@@ -2701,6 +2701,22 @@ export function beginCapturedGroupWitnessObservation(input: {
   limits: { readBytes: number; peakBytes: number; visits: number };
 }) {
   const errorCode = "PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED";
+  // Capture comparison intrinsics before any readback can forward. A later
+  // global constructor replacement must not substitute fabricated pixel words.
+  const WordArray = Uint32Array,
+    wordBytes = WordArray.BYTES_PER_ELEMENT,
+    isView = ArrayBuffer.isView,
+    applySlot = Reflect.apply,
+    safeInteger = Number.isSafeInteger;
+  // Own .buffer/.byteOffset properties must never redirect packed comparison.
+  const typedArrayPrototype = Object.getPrototypeOf(Uint8ClampedArray.prototype);
+  const slotGetter = (key: string) =>
+    Object.getOwnPropertyDescriptor(typedArrayPrototype, key)!.get!;
+  const bufferSlot = slotGetter("buffer"),
+    offsetSlot = slotGetter("byteOffset"),
+    byteLengthSlot = slotGetter("byteLength"),
+    lengthSlot = slotGetter("length"),
+    bufferLengthSlot = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength")!.get!;
   function refuse(): never {
     throw new Error(errorCode);
   }
@@ -2739,6 +2755,8 @@ export function beginCapturedGroupWitnessObservation(input: {
     g = length(rawGroups, 100_000);
   // Logical owned envelopes, not an assertion about JS heap/GC layout. The
   // 20P workspace includes borrowed actual, scratch, B, F and control readback.
+  // The fixed 4096 envelope also reserves two bounded, non-copying Uint32
+  // view descriptors (128 logical bytes each); they own no pixel storage.
   let metadata = 4096 + n * 256 + g * 256;
   const checkPeak = () => {
     if (!Number.isSafeInteger(metadata) || 20 * pixels + metadata > peakLimit)
@@ -3135,9 +3153,47 @@ export function beginCapturedGroupWitnessObservation(input: {
         reset();
         for (const member of members) replay(member);
         let control: ImageData | undefined = read(scratch!, fullBox);
-        visit(pixels * 4);
-        for (let i = 0; i < control.data.length; i++)
-          if (control.data[i] !== final.data[i]) refuse();
+        {
+          const packedRange = (image: ImageData) => {
+            const bytes = image.data;
+            if (!isView(bytes)) refuse();
+            // Read each internal slot once; validation and construction use
+            // these same snapshots without invoking shadowed own getters.
+            const buffer = applySlot(bufferSlot, bytes, []) as ArrayBuffer,
+              offset = applySlot(offsetSlot, bytes, []) as number,
+              byteLength = applySlot(byteLengthSlot, bytes, []) as number,
+              length = applySlot(lengthSlot, bytes, []) as number;
+            let bufferLength: number;
+            try {
+              bufferLength = applySlot(bufferLengthSlot, buffer, []) as number;
+            } catch {
+              return refuse();
+            }
+            if (
+              length !== pixels * 4 ||
+              byteLength !== length ||
+              !safeInteger(offset) ||
+              offset < 0 ||
+              offset % 4 !== 0 ||
+              wordBytes !== 4 ||
+              !safeInteger(bufferLength) ||
+              offset > bufferLength - byteLength
+            )
+              refuse();
+            return { buffer, offset };
+          };
+          const controlRange = packedRange(control),
+            finalRange = packedRange(final);
+          // Precharge both descriptor allocations and every exact pixel-word
+          // comparison before allocating either view or beginning the scan.
+          visit(2);
+          visit(pixels);
+          const controlWords = new WordArray(controlRange.buffer, controlRange.offset, pixels),
+            finalWords = new WordArray(finalRange.buffer, finalRange.offset, pixels);
+          // Equality of all four bytes is endian-independent; bounded views
+          // exclude any backing-buffer prefix/suffix outside the image data.
+          for (let i = 0; i < pixels; i++) if (controlWords[i] !== finalWords[i]) refuse();
+        }
         control = undefined;
         const results = [];
         for (const group of groups) {

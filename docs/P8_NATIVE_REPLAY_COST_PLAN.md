@@ -19,6 +19,16 @@ witness의 B/F/control opacity3P와 full-frame RGBA 비교4P만으로7P가 필�
 
 ## 실행할 보완 순서
 
+### 2026-10-22 word 비교의 로컬 검증
+
+비교 반복을4P에서P로 줄이는 보완을 진행했다. 기존 가상 선 테스트에서 확인한 shadowed buffer 우회는 intrinsic slot snapshot으로 수정했고, 독립 최초 검토가 제시한 전역 word 생성자 교체 우회도 실제 브라우저에서 재현했다. 실패 회귀는 `4c8cfeb`에 고정했으며, 외부 readback 전에 생성자와 비교용 intrinsic을 확보하는 수정 후 관련 native66개가 모두 통과했다(실패0·skip0). 이 결과는 샌드박스 밖 로컬 Chromium 검사이며 공식 Opus나 원격 CI 결과가 아니다. word 범위의 Astra 후속1 검토에서도 최초 P1 해결과 추가 차단 없음 판정을 받았다. 이는 공식 Opus 최종 검토를 대체하지 않는다.
+
+별도 전체 mode2/수명 검사8개는5개 통과·3개 실패다. 정상/covered/수명 mode2는 모두 기존 witness 방문 한도에서 차단되며, 공개 가상 진단에서 support 비용과 witness 잔여 한도가 위 표와 동일했다. 비교 단계 이전의 opacity 읽기에서 이미 거부되므로 이번 word 절약으로 전체 추출이 성공했다고 판단하지 않는다. 실제25건 정상 경로의 성적·출결·세특 대조, reader/marker 통합, 공식 Opus 및 최종 HEAD CI는 여전히 미완료다. 병합·배포·운영 자료 변경은 하지 않았다.
+
+관련 회귀는 `captured-group-witness-word-compare-pretests.test.mjs`와 `captured-group-witness-word-constructor-pretest.test.mjs`다. 방문 선청구·8M 공유 한도·RGBA 전체 동등성·기존 수명 검사는 유지한다.
+
+### 후속 순서
+
 1. 실제 witness API의 페이지 크기 차분과 모든 채널 불일치 거부를 선테스트로 고정한다. 전체 RGBA를 검증된 Uint32 view로 비교하면 실제 비교 반복이4P에서P로 줄어든다. opacity 검사와 기존 guard는 유지한다. 잘못된 길이·정렬·버퍼 범위를 거부하고 view 메모리 및 비교 비용은 작업 전에 청구한다.
 2. 이 변경만으로 하한4P=3,150,000이며 현재 남은 한도보다 크다. 따라서 단독 통과를 전체 해결로 기록하지 않는다.
 3. support의 반복 변환 재생을 실제로 줄일 수 있는지 별도 계약·선테스트를 마련한다. 대상 canvas별 바로 이전에 요청한 CTM과 같은 요청은normal12,928개 중9,207개, covered12,955개 중9,190개였다. mirror 요청도 포함하므로 실제 재사용률이나 절약량은 아직 미검증이다. 기존 save/restore가 target CTM을 되돌리므로 현재 코드에 단순 생략을 넣어서는 안 된다.
