@@ -119,26 +119,24 @@ const observer = {
   transform(source, id) {
     const file = id.split("?")[0];
     if (file === resolve(root, "lib/trace/record-extract/text-composition-plan.ts")) {
-      for (const [a, b] of [
-        ["clipped", "support"],
-        ["opaqueOverwritePixels", "clipped"],
-        ["fullyClearedPixels", "clipped"],
-      ]) {
-        const call = `    subset(p.${a}, p.${b});`;
-        source = replaceOnce(
-          source,
-          call,
-          `    globalThis.__MARKER_LAYER_SUBSET__?.("before",{channel:"${a}/${b}",source:p.source});\n${call}`,
-        );
-      }
-      source = replaceOnce(
-        source,
-        "      if (b[j] !== p) reject();",
-        `      if (b[j] !== p) {
-        globalThis.__MARKER_LAYER_SUBSET__?.("failure",{pixel:p,member:b[j]===p,compared:b[j]??null});
-        reject();
-      }`,
-      );
+      // The three predicates now share one clipped traversal. Observe only
+      // the original failing branch; keep its condition and reject unchanged.
+      source = replaceOnce(source,
+        "  const subsets = (support: number[], clipped: number[], opaque: number[], clear: number[]) => {",
+        "  let publicMarkerSubsetSource;\n  const publicMarkerSubsetFailure = (channel, pixel, compared) => {\n    globalThis.__MARKER_LAYER_SUBSET__?.(\"before\", {channel, source: publicMarkerSubsetSource});\n    globalThis.__MARKER_LAYER_SUBSET__?.(\"failure\", {pixel, member: compared === pixel, compared: compared ?? null});\n  };\n  const subsets = (support: number[], clipped: number[], opaque: number[], clear: number[]) => {");
+      source = replaceOnce(source,
+        "    subsets(p.support, p.clipped, p.opaqueOverwritePixels, p.fullyClearedPixels);",
+        "    publicMarkerSubsetSource = p.source;\n    subsets(p.support, p.clipped, p.opaqueOverwritePixels, p.fullyClearedPixels);");
+      for (const [anchor, replacement] of [
+        ["      if (support[source] !== pixel) reject();",
+         "      if (support[source] !== pixel) { publicMarkerSubsetFailure(\"clipped/support\", pixel, support[source]); reject(); }"],
+        ["        if (nextOpaque < pixel) reject();",
+         "        if (nextOpaque < pixel) { publicMarkerSubsetFailure(\"opaqueOverwritePixels/clipped\", nextOpaque, pixel); reject(); }"],
+        ["        if (nextClear < pixel) reject();",
+         "        if (nextClear < pixel) { publicMarkerSubsetFailure(\"fullyClearedPixels/clipped\", nextClear, pixel); reject(); }"],
+        ["    if (overwrite !== opaque.length || erased !== clear.length) reject();",
+         "    if (overwrite !== opaque.length || erased !== clear.length) {\n      if (overwrite !== opaque.length) publicMarkerSubsetFailure(\"opaqueOverwritePixels/clipped\", nextOpaque, undefined);\n      else publicMarkerSubsetFailure(\"fullyClearedPixels/clipped\", nextClear, undefined);\n      reject();\n    }"],
+      ]) source = replaceOnce(source, anchor, replacement);
       return { code: source, map: null };
     }
     if (file === resolve(root, "lib/trace/record-extract/observed-read.ts")) {
@@ -465,7 +463,7 @@ ${anchor}
       );
       source = replaceOnce(
         source,
-        "        const sparsePool = Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2));",
+        "        reserve(sparsePool);",
         `        {
           // Test-only source coverage census: counts do not authorize boundaries.
           const diagonalCoverage = [];
@@ -510,7 +508,7 @@ ${anchor}
             supportReadBytes:support.stats.readBytes,supportRetainedBytes:support.stats.retainedBytes,
             diagonalCoverage,truncated,diagnosticVisits}));
         }
-        const sparsePool = Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2));`,
+        reserve(sparsePool);`,
       );
       const anchor = "              sparse!.push({";
       return {

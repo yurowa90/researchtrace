@@ -828,6 +828,6 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 
 ### P8 전체 브라우저 회귀와 자원정책 결정 대기 (2026-10-23 ·8cd5abb)
 
-- 전체 브라우저 회귀가 종료됐다.969개 중901 PASS·68 FAIL·skip0이며 제품33파일의 SHA-256 불변을 확인했다. 오래된 관측 hook의 준비 실패와 실제 보호 assertion 실패를 구분한다. 관측 연결7파일과 화면 대기 문구 assertion1곳을 이관 중이며 제품은 변경하지 않았다. 첫 대상 회귀는 sparse lifetime3·mode2 consumer2·pass1 workspace2의7/7 PASS다. 나머지 대상 회귀와 전체 재검증은 미완료다.
+- 전체 브라우저 회귀가 종료됐다.969개 중901 PASS·68 FAIL·skip0이며 제품33파일의 SHA-256 불변을 확인했다. 오래된 관측 hook의 준비 실패와 실제 보호 assertion 실패를 구분한다. 연결 이관 후 sparse lifetime3·mode2 consumer2·pass1 workspace2의7/7 PASS, overhang1·marker21·minimum stroke5·stroke cap15의42/42 PASS를 확인했다. 서로 다른49건의 로컬 재검증이며 제품 판정·한도는 변경하지 않았다. 화면 대기 문구 assertion, 추가 예산 실패 경로와 전체 재검증은 미완료다. legacy API 잔여8건은 삭제하거나 skip하지 않고 현재 source 인증 API로의 요구 대응을 별도 조사한다.
 - 공개 가상 자료에서 공유32M/native 누적16M 후보는 양 pass의 원래 RGBA를 보존했다. 다만 실제 취소 버튼 클릭 대기 약1.8초가 관측되어, 시험판의 지연 수용과 실행 구조 분리 중 사용자 선택을 기다린다. 제품 한도는 공유16M/native 누적8M을 유지하며 이 가상 실험은 실제25건 정상 추출·원문 대조를 대신하지 않는다. 자세한 범위는 [자원정책 후보](P8_RESOURCE_POLICY_CANDIDATE.md)를 따른다.
 - 현재 HEAD의 원격 CI39846617590을 직접 재조회했다. 두 검사 job은 steps0 FAILURE, browser는 SKIPPED다. GitHub annotation은 계정 결제 실패 또는 지출 한도로 job이 시작되지 않았다고 명시한다. 코드 검사 성공으로 취급하지 않으며 결제 설정을 변경하지 않는다. 공식Opus 최종검토·정상25건 필드 대조·최종HEAD CI 성공 전 병합하지 않고 배포/운영자료변경도 하지 않는다.

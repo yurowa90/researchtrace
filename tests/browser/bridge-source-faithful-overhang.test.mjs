@@ -44,8 +44,9 @@ const observe = {
     };
     if (file === resolve(root, "lib/trace/record-extract/page-support.ts")) {
       put(
-        "  const owner = resolveOwner(input.owner);\n  dimensions(input.width, input.height);",
-        "\n  globalThis.__OH__?.('support-start');",
+        "  return observeSupport(input, false) as FullSupportObservation;",
+        "  globalThis.__OH__?.('support-start');\n",
+        true,
       );
       put(
         "    supportReceipts.set(result, {",

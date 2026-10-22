@@ -141,14 +141,14 @@ const observationPlugin = {
       );
       source = replaceOnce(
         source,
-        "            return true;\n          }\n          return false;\n        };\n        const ink = Object.freeze({",
+        "            return true;\n          }\n          return false;\n        };\n        const unsupportedSemanticAnchor = (items: readonly TextItem[]): boolean => {",
         `            globalThis.__PUBLIC_PIXEL_PARSER_TRACE__?.calls.push({kind:"nontext-reject",
               page:number,route:globalThis.__PUBLIC_PIXEL_PARSER_TRACE__.active,paintId:id});
             return true;
           }
           return false;
         };
-        const ink = Object.freeze({`,
+        const unsupportedSemanticAnchor = (items: readonly TextItem[]): boolean => {`,
       );
       source = replaceOnce(
         source,
