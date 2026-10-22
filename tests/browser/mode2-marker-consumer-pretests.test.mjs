@@ -104,10 +104,17 @@ before(async () => {
           source = source
             .split("\n")
             .map((original, index) => {
-              const line = original.replaceAll(
-                "new Error(LIMIT)",
-                `(globalThis.__C3_DIAGNOSTIC__?.("bridge-limit-line-${index + 1}", new Error("C3_LIMIT_SITE")), new Error(LIMIT))`,
-              );
+              const line = original
+                .replace(
+                  /compositionVisits \+= ([^;]+);/g,
+                  (_, value) =>
+                    `(globalThis.__C3_BULK__?.(${index + 1}, ${value}), compositionVisits += ${value});`,
+                )
+                .replaceAll("visitComposition();", `visitComposition(${index + 1});`)
+                .replaceAll(
+                  "new Error(LIMIT)",
+                  `(globalThis.__C3_DIAGNOSTIC__?.("bridge-limit-line-${index + 1}", new Error("C3_LIMIT_SITE")), new Error(LIMIT))`,
+                );
               return line.includes("function reject()")
                 ? line
                 : line.replaceAll(
@@ -116,6 +123,10 @@ before(async () => {
                   );
             })
             .join("\n");
+          source = source.replace(
+            "const visitComposition = () => {",
+            "const visitComposition = (site = 0) => { globalThis.__C3_COMPOSITION__?.(site);",
+          );
           source = once(
             source,
             "        revokeClosedBudget(regionBudget);\n        regionLifetime?.dispose();",
@@ -241,6 +252,14 @@ async function run(mode) {
       const native = document.createElement("canvas");
       const report = { mode };
       report.diagnostics = [];
+      report.compositionVisitSites = {};
+      report.compositionBulkSites = {};
+      globalThis.__C3_BULK__ = (site, amount) => {
+        report.compositionBulkSites[site] = (report.compositionBulkSites[site] ?? 0) + amount;
+      };
+      globalThis.__C3_COMPOSITION__ = (site) => {
+        report.compositionVisitSites[site] = (report.compositionVisitSites[site] ?? 0) + 1;
+      };
       globalThis.__C3_DIAGNOSTIC__ = (where, error) => {
         if (report.diagnostics.length < 20)
           report.diagnostics.push({
@@ -597,6 +616,8 @@ async function run(mode) {
         delete globalThis.__PUBLIC_MODE2_JOIN__;
         delete globalThis.__MODE2_MARKER_GATE__;
         delete globalThis.__C3_DIAGNOSTIC__;
+        delete globalThis.__C3_COMPOSITION__;
+        delete globalThis.__C3_BULK__;
         native.width = native.height = 0;
         await loading.destroy();
         await baselineLoading.destroy();
