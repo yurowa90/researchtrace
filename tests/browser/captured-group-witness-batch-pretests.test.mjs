@@ -102,6 +102,7 @@ async function run(
           alphaDelta = 0,
           alphaEntries = 0,
           alphaScratchAtEnter = 0,
+          omissionScratchAtFault = 0,
           postAlphaReads = 0;
         let sharedRead = 0,
           sharedVisits = 0,
@@ -131,6 +132,7 @@ async function run(
             if (active) {
               calls++;
               if (alphaFinished && variant === "omission-reenter" && !injected) {
+                omissionScratchAtFault = created.reduce((n, c) => n + c.width * c.height * 4, 0);
                 injected = true;
                 try {
                   observation.finish();
@@ -479,6 +481,11 @@ async function run(
                 };
                 peakEvents.push({ type: "release", amount });
                 peakHeld -= amount;
+                if (finishOptions.mode === "release-dispose") observation.dispose();
+                if (finishOptions.mode === "release-reenter")
+                  try {
+                    observation.finish();
+                  } catch {}
                 if (finishOptions.mode === "release-throw") throw Error("PEAK_RELEASE_FAILED");
               },
             };
@@ -640,6 +647,7 @@ async function run(
           alphaDelta,
           alphaStats,
           alphaScratchAtEnter,
+          omissionScratchAtFault,
           alphaReceiptRevoked,
           baseMetadata: witnessBase?.metadata,
           surfacesReleased: created.every((c) => c.width === 0 && c.height === 0),
@@ -912,9 +920,9 @@ test("shared accounting second alpha read throw stops before omission without re
   assert.equal(r.surfacesReleased, true);
 });
 
-async function finishPeakPremise() {
-  const a = await run("independent");
-  const b = await run("same-pass-batched");
+async function finishPeakPremise(variant = "normal") {
+  const a = await run("independent", variant);
+  const b = await run("same-pass-batched", variant);
   assert.equal(a.accepted, true, a.error);
   assert.equal(b.accepted, true, b.error);
   assert.deepEqual(a.decoded, b.decoded);
@@ -1016,7 +1024,7 @@ for (const mode of ["call-poison", "replace-methods"])
     assert.equal(r.peakHeld, 0);
     assert.equal(r.peakEvents.filter((e) => e.type === "release").length, 1);
   });
-test("finish peak lease atomic shared one-short rejects alpha and late omission fault releases once", async () => {
+test("finish peak lease atomic shared one-short rejects alpha and post-alpha fault releases once", async () => {
   const p = await finishPeakPremise();
   const short = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
     mode: "positive",
@@ -1037,4 +1045,37 @@ test("finish peak lease atomic shared one-short rejects alpha and late omission 
     assert.equal(r.peakHeld, 0);
     assert.equal(r.surfacesReleased, true);
   }
+});
+
+for (const mode of ["release-dispose", "release-reenter"])
+  test(`finish peak lease ${mode} rejects publication without releasing twice`, async () => {
+    const p = await finishPeakPremise();
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode,
+      limit: p.ceiling,
+    });
+    assert.equal(r.accepted, false);
+    assert.equal(r.peakEvents.filter((e) => e.type === "release").length, 1);
+    assert.equal(r.peakHeld, 0);
+    assert.equal(r.surfacesReleased, true);
+  });
+test("finish peak lease true omission reentry drops actual live scratch and support before release", async () => {
+  const p = await finishPeakPremise("overlap");
+  const r = await run("same-pass-batched", "omission-reenter", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling,
+  });
+  assert.equal(r.accepted, false);
+  assert.equal(r.alphaEntries, 1);
+  assert.equal(r.injected, true, JSON.stringify({error:r.error,events:r.peakEvents,alpha:r.alphaEntries}));
+  assert.ok(r.omissionScratchAtFault > 0, "fault must occur with actual omission scratch alive");
+  assert.equal(r.peakEvents.filter((e) => e.type === "release").length, 1);
+  assert.deepEqual(r.releaseSnapshot, {
+    plannerBytes: 0,
+    supportRetained: 0,
+    alpha: false,
+    scratch: 0,
+  });
+  assert.equal(r.peakHeld, 0);
+  assert.equal(r.surfacesReleased, true);
 });
