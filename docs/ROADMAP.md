@@ -837,3 +837,11 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 추가 로컬 회귀는 adaptive sparse3·composition3·mode2 peak1의7 PASS다. composition은 원래 양성·pool 1byte 부족과 별도로, A probe가 살아 있는 동안 B helper의 로컬 읽기 한도를168→167로 낮춰 원래 guard의 실제 실패·B claim 반환·A dispose·paint856 원명령1회 전달·미반환 capability·retained0을 검증했다. 판정이나 원문 픽셀을 주입하지 않았고 제품은 변경하지 않았다. Astra 선설계/후보 정적 검토와 총괄의 실제 native 검증을 구분한다.
 - 화면의 실제 정리 대기 문구와 테스트 기대 문구를 맞춘 뒤 disposal barrier 단독1/1 PASS다. 대기 gate·이전 destroy 완료 전 새 읽기 금지·후속 실제 추출 검증은 유지했다.
 - 공개 prefix-background 사례는 정상 control 이후 실제 PDF_RASTER_LIMIT로 거부된다. 준비 hook 오류가 아니며 원래 보호 assertion을 완화하지 않는다. legacy API 잔여8건과 미적용 자원정책 RED3건도 남아 있다. 이 대상 재검증 성공을 전체 E2E 성공이나 실제25건 필드 대조로 기록하지 않는다.
+
+
+### P8 분리 자원 후보와 정확 row mask (2026-10-23 · 로컬 후보)
+
+- 부모495c43a의16M/8M 정책은 유지한다. 분리된 자원 실험의32M/16M 및8px·정확 row mask는 채택·병합·배포된 상태가 아니다. [분리 실험](P8_RESOURCE_CANDIDATE_EXPERIMENT.md)과 [row 계약/검증](P8_ROW_MASK_CONTRACT.md)을 따른다.
+- row 선테스트7개는4 PASS/3 RED를 먼저 확인·커밋했다. 최초 독립 검토의 상속 negative-index P2는 별도 getter4회 RED 후 수정하고 재검토1회 PASS였다. 제품e8896fe 관련 native136/136 PASS·skip0이며 저장소 전체E2E/학교빌드/최종CI와 구분한다.
+- 실제 대표1건 정상 읽기는 여전히 거부됐다. 보완 후 비용 진단도 native 누적16M에서 거부됐고 실제25건 정상 추출·성적/출결/세특 원문 대조는 미완료다. 공개 회귀나 오류 코드 변화를 실제 완료로 간주하지 않는다.
+- PR40은 부모495c43a의draft/open이다. 원격CI39850490461은 결제/지출한도로 job이 시작되지 않았음을 재확인했다. 설정을 변경하지 않았다. 공식Opus 최종검토·최종HEAD CI·실제 원문 대조 전 병합/배포/운영자료변경하지 않는다.
