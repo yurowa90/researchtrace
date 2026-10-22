@@ -103,14 +103,18 @@ before(async () => {
           // Vite adds instrumentation lines. No predicate/result is changed.
           source = source
             .split("\n")
-            .map((line, index) =>
-              line.includes("function reject()")
+            .map((original, index) => {
+              const line = original.replaceAll(
+                "new Error(LIMIT)",
+                `(globalThis.__C3_DIAGNOSTIC__?.("bridge-limit-line-${index + 1}", new Error("C3_LIMIT_SITE")), new Error(LIMIT))`,
+              );
+              return line.includes("function reject()")
                 ? line
                 : line.replaceAll(
                     "reject()",
                     `(globalThis.__C3_DIAGNOSTIC__?.("bridge-reject-line-${index + 1}", new Error("C3_REJECT_SITE")), reject())`,
-                  ),
-            )
+                  );
+            })
             .join("\n");
           source = once(
             source,
@@ -126,6 +130,11 @@ before(async () => {
               glyph:{fontRef:paint.glyph.fontRef,fontChar:paint.glyph.fontChar,unicode:paint.glyph.unicode}
             });
 `,
+          );
+          s = once(
+            s,
+            "                        const stats = witnessObservation.stats();",
+            '                        globalThis.__C3_DIAGNOSTIC__?.("witness-cost-boundary", new Error(JSON.stringify({stats:witnessObservation.stats(),witnessReadLimit,witnessPeakLimit,compositionVisits})));\n',
           );
           s = once(
             s,
