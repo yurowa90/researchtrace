@@ -24,6 +24,7 @@ type Authority = {
   signal: AbortSignal;
   resolveImage(id: string): unknown;
   limits: Limits;
+  readAccounting?: { receiver: object; consumeReadBytes: (bytes: number) => void };
   plans: Map<number, ImagePlan>;
   resources: Map<string, Resource>;
   tickets: Set<ImageResourceTicket>;
@@ -187,8 +188,15 @@ function reserve(a: Authority, amount: number): void {
   a.peakBytes = Math.max(a.peakBytes, a.resident);
 }
 function readCharge(a: Authority, amount: number): void {
-  if (amount > a.limits.readBytes - a.readBytes) throw new Error(LIMIT);
+  check(a);
+  if (!a.busy) reject();
+  if (!integer(amount) || amount > a.limits.readBytes - a.readBytes) throw new Error(LIMIT);
+  if (a.readAccounting)
+    Reflect.apply(a.readAccounting.consumeReadBytes, a.readAccounting.receiver, [amount]);
+  // Successful shared admission remains charged even if the callback disposed
+  // or swallowed a reentrant failure. Check before any peak/native read work.
   a.readBytes += amount;
+  check(a);
 }
 function surface(a: Authority, width: number, height: number): Surface {
   const size = bytes(width, height);
@@ -264,7 +272,20 @@ export function createImageSourceAuthority(input: {
   resolveImage(id: string): unknown;
   signal: AbortSignal;
   limits?: Limits;
+  accounting?: { consumeReadBytes(bytes: number): void };
 }): ImageSourceAuthority {
+  const accountingDescriptor = Object.getOwnPropertyDescriptor(input, "accounting");
+  let readAccounting: Authority["readAccounting"];
+  if (accountingDescriptor) {
+    if (!("value" in accountingDescriptor)) reject();
+    const accounting = accountingDescriptor.value;
+    if (accounting !== undefined) {
+      if (!accounting || typeof accounting !== "object") reject();
+      const consume = Object.getOwnPropertyDescriptor(accounting, "consumeReadBytes");
+      if (!consume || !("value" in consume) || typeof consume.value !== "function") reject();
+      readAccounting = { receiver: accounting, consumeReadBytes: consume.value };
+    }
+  }
   const { ownerDocument, source, OPS, viewport, signal, resolveImage } = input;
   const realm = ownerDocument?.defaultView;
   if (
@@ -450,6 +471,7 @@ export function createImageSourceAuthority(input: {
     signal,
     resolveImage,
     limits,
+    readAccounting,
     plans,
     resources: new Map(),
     tickets: new Set(),

@@ -90,6 +90,89 @@ async function run(kind, mode) {
     const result = await page.evaluate(
       async ({ kind, mode }) => {
         const I = await import("/lib/trace/record-extract/image-source-authority.ts");
+        if (kind === "descriptors") {
+          const getter = () => {
+            getterCalls++;
+            throw Error("ACCOUNTING_ACCESSOR_EXECUTED");
+          };
+          let getterCalls = 0,
+            callbackCalls = 0;
+          const fn = () => {
+            callbackCalls++;
+          };
+          const cases = [
+            [
+              "option-accessor",
+              (input) => Object.defineProperty(input, "accounting", { get: getter }),
+            ],
+            [
+              "method-accessor",
+              (input) => {
+                input.accounting = Object.defineProperty({}, "consumeReadBytes", { get: getter });
+              },
+            ],
+            [
+              "inherited-method",
+              (input) => {
+                input.accounting = Object.create({ consumeReadBytes: fn });
+              },
+            ],
+            [
+              "missing-method",
+              (input) => {
+                input.accounting = {};
+              },
+            ],
+            [
+              "nonfunction-method",
+              (input) => {
+                input.accounting = { consumeReadBytes: 1 };
+              },
+            ],
+            [
+              "null-accounting",
+              (input) => {
+                input.accounting = null;
+              },
+            ],
+            [
+              "primitive-accounting",
+              (input) => {
+                input.accounting = 1;
+              },
+            ],
+          ];
+          const rows = [];
+          for (const [name, mutate] of cases) {
+            const input = {
+              ownerDocument: document,
+              source: {
+                fnArray: [1, 2],
+                argsArray: [
+                  [16, 0, 0, 16, 2.49, 2.51],
+                  ["public-image", 64, 64],
+                ],
+              },
+              OPS: { transform: 1, paintImageXObject: 2, save: 3, restore: 4, setGState: 5 },
+              viewport: { width: 64, height: 64, transform: [1, 0, 0, -1, 0, 64] },
+              resolveImage: () => {
+                throw Error("UNEXPECTED_RESOURCE_LOOKUP");
+              },
+              signal: new AbortController().signal,
+            };
+            mutate(input);
+            let authority, error;
+            try {
+              authority = I.createImageSourceAuthority(input);
+            } catch (e) {
+              error = e.message;
+            } finally {
+              if (authority) I.disposeImageSourceAuthority(authority);
+            }
+            rows.push({ name, accepted: !!authority, error });
+          }
+          return { rows, getterCalls, callbackCalls };
+        }
         const trace = {
           reads: [],
           native: [],
@@ -117,7 +200,11 @@ async function run(kind, mode) {
         globalThis.__IMAGE_INPUT__ = (input) =>
           trace.limits.push(input.limits?.readBytes ?? 512 * 2 ** 20);
         globalThis.__IMAGE_CLEAR__ = (a) =>
-          trace.cleared.push({ resident: a.resident, tickets: a.tickets.size });
+          trace.cleared.push({
+            resident: a.resident,
+            tickets: a.tickets.size,
+            readBytes: a.readBytes,
+          });
         globalThis.__IMAGE_READ__ = (a, size, originalReadCharge) => {
           if (!armed && (mode === "exact" || mode === "short")) {
             armed = true;
@@ -195,6 +282,10 @@ async function run(kind, mode) {
                 }
               }
               if (mode === "dispose") I.disposeImageSourceAuthority(authority);
+              if (mode === "callback-abort") {
+                controller.abort();
+                trace.aborted = controller.signal.aborted;
+              }
             },
           };
           try {
@@ -516,3 +607,36 @@ for (const mode of ["exact", "short"])
     }
     assert.ok(r.shared <= 512 * 2 ** 20);
   });
+
+test("accounting own data descriptor contract rejects accessors/inherited/malformed methods without executing getters", async () => {
+  await standaloneControl();
+  const r = await run("descriptors", "invalid");
+  assert.equal(r.getterCalls, 0);
+  assert.equal(r.callbackCalls, 0);
+  assert.equal(r.rows.length, 7);
+  for (const row of r.rows) {
+    assert.equal(row.accepted, false, row.name);
+    assert.equal(row.error, "PDF_IMAGE_SOURCE_NOT_VERIFIED", row.name);
+  }
+});
+
+test("callback abort preserves accepted read debit while preventing native read and revoking authority", async () => {
+  await standaloneControl();
+  const r = await run("standalone", "callback-abort");
+  clean(r);
+  assert.equal(r.trace.aborted, true);
+  assert.deepEqual(
+    r.trace.calls,
+    [16384],
+    "accepted synchronous debit is not refunded or replayed",
+  );
+  assert.deepEqual(r.trace.native, []);
+  assert.deepEqual(r.trace.done, []);
+  assert.equal(r.error, "PDF_IMAGE_SOURCE_NOT_VERIFIED");
+  assert.equal(r.success, undefined);
+  assert.equal(r.revoked, true);
+  assert.ok(
+    r.trace.cleared.every((row) => row.readBytes === 16384),
+    "local accepted debit survives failure and disposal",
+  );
+});

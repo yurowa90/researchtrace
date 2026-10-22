@@ -277,7 +277,6 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       const imageSnapshotPool = imagesEnabled ? 32 * 2 ** 20 : 0;
       const maxPeak = PEAK_LIMIT + (imagesEnabled ? 128 * 2 ** 20 : 0);
       let imageAuthority: ImageSourceAuthority | undefined;
-      let actualImageReads = 0;
       const leases: CaptureLease[] = [];
       const sourceLeases: { check(): void; dispose(): void }[] = [];
       let resultSession: Session | undefined;
@@ -444,9 +443,15 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         if (!Number.isSafeInteger(pageBytes) || width < 1 || height < 1 || pageBytes > 128_000_000)
           throw new Error(LIMIT);
         if (imagesEnabled) {
-          charge(imageReadPool);
           reserve(imagePeakPool);
           imageAuthority = createImageSourceAuthority({
+            accounting: {
+              consumeReadBytes(bytes) {
+                check();
+                if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error(LIMIT);
+                charge(bytes);
+              },
+            },
             ownerDocument,
             source: operators,
             OPS,
@@ -2204,7 +2209,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           reject();
         for (let i = 0; i < firstFrame.length; i++)
           if (firstFrame[i] !== verification.final[i]) reject();
-        if (imageAuthority) actualImageReads = getImageSourceStats(imageAuthority).readBytes;
+        if (imageAuthority) void getImageSourceStats(imageAuthority);
         let provenance: ReturnType<Sparse["finish"]> | undefined;
         sparseFinishStage = true;
         try {
@@ -2834,7 +2839,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           get stats() {
             checked();
             return Object.freeze({
-              readBytes: reads - imageReadPool + actualImageReads,
+              readBytes: reads,
               peakBytes: peak,
               accounting: "observer-working-buffers-reserved-pool",
               regionRetainedBytes: pageRegion.stats.retainedBytes,
