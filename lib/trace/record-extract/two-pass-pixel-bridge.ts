@@ -1798,6 +1798,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           for (const glyph of first.output.glyphCandidates) {
             visitComposition();
             if (!("paints" in glyph) || glyph.sourceSlot?.state.mode !== 2) continue;
+            // The private candidate observer authenticates source-declared
+            // no-draw whitespace against the actual native call sequence.
+            // Keep its slot/ordinal for pass reconciliation, but mint no group.
+            if (glyph.paints.length === 0 && glyph.unicode.length > 0 && !glyph.unicode.trim())
+              continue;
             if (
               glyph.paints.length !== 2 ||
               glyph.paints[0].kind !== "fill" ||
