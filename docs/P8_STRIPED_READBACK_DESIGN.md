@@ -28,3 +28,9 @@ empty-ink fixture는 retained 결과를 별도로 섞지 않고 full-D surface+�
 현재369a54f 제품에서23개 native 선테스트 중19FAIL·4PASS였다. 양성4개는 legacy oracle와 native 전체 결과가 일치한 뒤 최대 read 높이 조건에서 실패했다. 옵션/peak 절약/후속 read 경계도 아직 없음을 확인했다. 기존 두 번째 callback 거부3개와 첫 read의 visits 거부1개는 이미 통과하므로 신규 RED라고 세지 않는다. Astra 선테스트 검토에 따라 visits의 후속 read 사전거부, 첫 callback에서 옵션 변경, NaN/Infinity와 invalid의 visits0, 실제 LIMIT/검증 오류 구분을 보강했다.
 
 추가 독립 선테스트 검토에 따라 각 native read까지의 누적 선청구 debt를 대조하고, 모든 legacy tile을 기대 stripe 사각형으로 펼쳐 실제 전체 read 목록과 비교한다. witness 내부 옵션/최대 read 높이·독립 omission oracle·실제 공유 debt 연결 회귀도 추가했다.369a54f 불변 모듈을 읽기 전용 Vite 경로로 제공한24개 실행은20RED·4기존PASS였으며, 준비 실패나 WIP를 원본 RED로 오인하지 않았다.
+
+## 제품 검증과 실제 다음 실패
+
+후보에서 총괄 unrestricted local Chromium 신규23개와 witness68개 총91/91 PASS였다. 일반 support/예산/수명/image/realm/video·stage/shared 확대69개도 통과했다. bridge12개는 처음에 read 함수의 옛 size/좌표 문자열을 찾는 테스트 관측 훅 때문에 모듈 변환 전에 실패했다. 실제 chunkBytes/offsetY 원래 native 호출로 읽기 전용 훅만 이관한 후12/12 PASS였다. 총172개 실제 native 성공이며 전체E2E 전부의 수치가 아니다. 최초 Astra 제품 정적PASS, 총괄 순수3342/3342·타입·학교빌드·산출물 검사PASS를 확인했다.
+
+대표1건 정상 읽기는 여전히PDF_TEXT로 거부됐다. 읽기 전용 진단에서 기존 alpha local peak 거부는 사라졌고 alpha ENTER 후 DONE 이전의 원래 공유 visits admission에서 거부됨을 확인했다. bounded-replay 정책 variant도 같은 단계에서 실패했으므로 제품에 채택하지 않는다. stripe 후 최신25건 전체 재실행/원문 필드 대조 성공을 주장하지 않는다. 다음은 [별도 clipped 지원 계약](P8_CLIPPED_SUPPORT_DESIGN.md)의 선테스트다.

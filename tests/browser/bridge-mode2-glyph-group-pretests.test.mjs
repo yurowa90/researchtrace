@@ -98,8 +98,8 @@ before(async () => {
             );
             code = once(
               code,
-              "      const data = context.getImageData(tile.x, tile.y, tile.width, tile.height).data;",
-              "      if(visit.read)globalThis.__PUBLIC_WITNESS_ALPHA_NATIVE__?.(size);\n",
+              "        const data = context.getImageData(tile.x, tile.y + offsetY, tile.width, rows).data;",
+              "        if(visit.read)globalThis.__PUBLIC_WITNESS_ALPHA_NATIVE__?.(chunkBytes);\n",
             );
             return { code, map: null };
           }

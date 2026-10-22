@@ -734,6 +734,7 @@ type SupportObservationInput = {
   paints: readonly PageCapturedPaint[];
   mode: "reference" | "partition";
   partitionStrategy?: "adaptive" | "bounded-replay";
+  readbackRows?: number;
   limits: { readBytes: number; peakBytes: number };
   accounting?: { consumeVisits(count: number): void; consumeReadBytes?(bytes: number): void };
 };
@@ -840,6 +841,18 @@ function observePageSupportCore(
 ) {
   dimensions(input.width, input.height);
   const { width, height } = input;
+  const rowsDescriptor = Object.getOwnPropertyDescriptor(input, "readbackRows");
+  if (
+    (!rowsDescriptor && "readbackRows" in input) ||
+    (rowsDescriptor && !("value" in rowsDescriptor))
+  )
+    fail();
+  const readbackRows = rowsDescriptor?.value as number | undefined;
+  if (
+    readbackRows !== undefined &&
+    (!Number.isSafeInteger(readbackRows) || readbackRows < 1 || readbackRows > height)
+  )
+    fail();
   const rawPaints = input.paints;
   const paintCount = rawPaints?.length;
   const partitionStrategy =
@@ -993,22 +1006,33 @@ function observePageSupportCore(
     visit();
     const size = tile.width * tile.height * 4;
     if (size > readBytes - reads) throw new Error(LIMIT);
-    reserve(size);
-    try {
-      visit(tile.height); // outer scan rows
-      visit(tile.width * tile.height); // alpha scan admitted before native read
-      visit(); // native read boundary
-      visit.read?.(size);
-      reads += size;
-      const data = context.getImageData(tile.x, tile.y, tile.width, tile.height).data;
-      for (let y = 0; y < tile.height; y++)
-        for (let x = 0; x < tile.width; x++) {
-          const alpha = data[(y * tile.width + x) * 4 + 3];
-          if (erased ? alpha < 255 : alpha > 0) onPixel((tile.y + y) * width + tile.x + x, alpha);
-        }
-    } finally {
-      unreserve(size);
-    }
+    const chunk = (offsetY: number, rows: number) => {
+      const chunkBytes = tile.width * rows * 4;
+      reserve(chunkBytes);
+      try {
+        visit(rows); // outer scan rows
+        visit(tile.width * rows); // alpha scan admitted before native read
+        visit(); // native read boundary
+        visit.read?.(chunkBytes);
+        reads += chunkBytes;
+        const data = context.getImageData(tile.x, tile.y + offsetY, tile.width, rows).data;
+        for (let y = 0; y < rows; y++)
+          for (let x = 0; x < tile.width; x++) {
+            const alpha = data[(y * tile.width + x) * 4 + 3];
+            if (erased ? alpha < 255 : alpha > 0)
+              onPixel((tile.y + offsetY + y) * width + tile.x + x, alpha);
+          }
+      } finally {
+        // The chunk's data reference leaves scope before the next chunk starts.
+        unreserve(chunkBytes);
+      }
+    };
+    if (readbackRows === undefined) chunk(0, tile.height);
+    else
+      for (let y = 0; y < tile.height; y += readbackRows) {
+        visit(); // each added chunk loop, without increasing the read quota
+        chunk(y, Math.min(readbackRows, tile.height - y));
+      }
   };
   visit();
   const sortPixels = (pixels: number[]) => {
@@ -3773,6 +3797,7 @@ export function beginCapturedGroupWitnessObservation(input: {
                 paints: alphaTokens,
                 mode: "partition",
                 partitionStrategy: "adaptive",
+                readbackRows: Math.min(16, height),
                 accounting: {
                   consumeVisits(amount) {
                     if (phase !== "open" || !busy || !members || !groups) refuse();

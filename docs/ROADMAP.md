@@ -795,3 +795,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 총괄 로컬 Chromium82/82 PASS·skip0, 순수3342/3342·타입PASS, Astra correction2 정적PASS다. 추가10개 중3FAIL은6b1ef2a bridge 고정 대조에서도 같은 assertion/값으로 재현되고 groupResults·inspection·gate도 동일했다. 전체CI에서는 이 기존 실패도 해소해야 한다. [상세 검증](P8_FINISH_PEAK_LEASE_DESIGN.md).
 - 현재 후보의 승인25건 정상 browserRecordSession 재검증은 accepted0/refused25(PDF_TEXT25)다. 코드/원본hash불변25건·외부요청0·쓰기0. 성적·출결·세특 원문 대조는 여전히 미완료이며 실제 처리 성공으로 보고하지 않는다. 다음은 대표 거부의 원래 한도 위치 확인과 가상 first-fit 순절약 검증이다.
 - PR40 초안에 제품 커밋을 공유했다. 4dc46b5 CI39834924671은 계정 결제/지출한도로 job 미시작 FAILURE다. 결제 변경·강제병합 없이 공식 Opus 최종검토와 최종HEAD CI 성공을 기다린다. 배포/운영자료변경은 하지 않는다.
+
+### P8 alpha 읽기 버퍼 분할 (2026-10-23)
+
+- 실제 거부가 batch 선택 이전 alpha local peak임을 정확히 확인하고, full-D raster/원점/전체 픽셀을 보존하는 stripe readback을 선테스트했다. 일반 API는 무옵션 legacy를 유지하고 witness 내부 alpha만 최대16행으로 읽는다. 각 chunk의 실제 read/visit/peak 선청구와 source guard를 유지한다.
+- 총괄 native172개 PASS(신규/배치91·일반/단계69·bridge12), 순수3342/3342·타입·학교빌드·산출물 PASS와 Astra 최초 제품 정적PASS다. 테스트 관측 훅의 옛 read 좌표/변수명을 실제 chunk 호출로 이관했으며 준비 실패를 제품 실패나 성공으로 세지 않았다. [설계/검증](P8_STRIPED_READBACK_DESIGN.md).
+- 최신 대표1건 정상 읽기는 여전히PDF_TEXT다. 기존 메모리 거부는 해소됐지만 alpha 완료 전 원래 공유 visits 한도에서 거부됐다. first-fit은 이 이후 단계이므로 보류하고, bounded-replay 단독 variant도 실패하여 채택하지 않는다. 다음은 [witness 전용 clipped 관측](P8_CLIPPED_SUPPORT_DESIGN.md)의 별도 선테스트다.
+- 현재 stripe 후보의25건 정상 원문 대조·공식 Opus 최종검토·최종HEAD CI 성공은 미완료다. 최신25건0/25 기록은 이전369a54f 후보의 결과와 구분한다. 병합/배포/운영자료변경은 하지 않는다.
