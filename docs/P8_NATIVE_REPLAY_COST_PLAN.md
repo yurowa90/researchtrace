@@ -29,6 +29,10 @@ witness의 B/F/control opacity3P와 full-frame RGBA 비교4P만으로7P가 필�
 
 ### 후속 순서
 
+2026-10-22 추가 가상 실험은 제품 파일을 변경하지 않고 메모리상 Vite 변환으로 중간 parent probe를 생략한 것이다. 계측만 하는 readonly sideband와 구분하며 제품 검증 결과로 사용하지 않는다. K64에서 support read는 normal207,772,000/covered210,411,872 bytes, peak6,766,504/6,782,888 bytes였다. witness 내부 비교는 진행했지만 종료 후 공유 합산에서 normal5,824,449+4,052,840=9,877,289 visits, covered5,859,159+4,060,936=9,920,095 visits로 거부됐다. 따라서 witness 내부 한도 로그가 사라진 것을 전체 통과로 판단하지 않는다.
+
+K128은 support read372,949,344/378,394,976 bytes, peak는 K64와 동일했다. 공유 합산은9,347,767/9,389,939 visits여서 여전히 실패했다. B의 opacity 검사를 유지하면서 F/control의 opacity와 정확 RGBA 동등성 검사를 실제 단일 pixel 순회로 합치는 추가 후보를 독립 설계 검토했다. 실제2P 순회를 없앨 수 있다면1,575,000 visits가 줄지만, 후속 비용을 제외한 추정일 뿐이며 아직 구현·통과하지 않았다. 같은 비불투명 F/control도 거부해야 하고, 기본 B/omission 검사·source guard·예산 선청구는 유지해야 한다. bounded cutoff 및 opacity 결합 각각의 가상 선회귀를 먼저 준비한다. 변환 recipe 캐시는 외부 실행 경계 사이 상태 보존 근거가 부족해 이번 구현 후보에서 제외한다.
+
 1. 실제 witness API의 페이지 크기 차분과 모든 채널 불일치 거부를 선테스트로 고정한다. 전체 RGBA를 검증된 Uint32 view로 비교하면 실제 비교 반복이4P에서P로 줄어든다. opacity 검사와 기존 guard는 유지한다. 잘못된 길이·정렬·버퍼 범위를 거부하고 view 메모리 및 비교 비용은 작업 전에 청구한다.
 2. 이 변경만으로 하한4P=3,150,000이며 현재 남은 한도보다 크다. 따라서 단독 통과를 전체 해결로 기록하지 않는다.
 3. support의 반복 변환 재생을 실제로 줄일 수 있는지 별도 계약·선테스트를 마련한다. 대상 canvas별 바로 이전에 요청한 CTM과 같은 요청은normal12,928개 중9,207개, covered12,955개 중9,190개였다. mirror 요청도 포함하므로 실제 재사용률이나 절약량은 아직 미검증이다. 기존 save/restore가 target CTM을 되돌리므로 현재 코드에 단순 생략을 넣어서는 안 된다.
