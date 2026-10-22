@@ -1,3 +1,11 @@
+## P8 reader 소비 연결 · 정상 원문 대조 차단 조사 (2026-10-22 · 제품 a7e82d7)
+
+- bounded 선택량을 helper pass별 공유 quota로 제한한 884f817 뒤 native 대상17/17을 통과했다. reader의 두 소비 분기는 6a78102의 실제 RED 뒤 a7e82d7에서 정확한 mode2 member 증거를 소비한다. 정상 공개 추출 양성 및 분기별 원복 mutation 실패로 두 연결의 필요성을 확인했다.
+- covered mode2의 가려진 학년 제목을 parser가 분류에 쓰는 별도 공백이 드러났다. 기존 negative는 실패 상태로 유지하며, 의미 결정 anchor의 private source 결합·가시성 선회귀를 진행 중이다. 정상 양성만으로 전체 안전 검증을 통과했다고 하지 않는다.
+- marker C3의 전체 서식 대조군1개는 PASS, 신규3개는 global gate 전 PDF_RASTER_LIMIT다. 최초 glyph catch를 관찰해 공유 peak 예약에서 거부됨을 확인했다. 전체 실패 사례를 보존하고 최소 native C3 전용 사례를 별도로 준비한다. 제품 예산은 올리지 않는다.
+- 총괄의 비공개 로컬 정상 원문1건은 입력 digest 일치·외부/쓰기/페이지 오류0이며 추출은 거부됐다. mode2 candidate의 paints 배열이 비어 있는 구조에서 bridge의 두 paint 필수 조건에 걸린다. no-draw whitespace 발행 경로와의 계약 불일치 가능성을 가상 선회귀로 확인하기 전 제품 조건을 변경하지 않는다. 원문 필드 대조는 미실시다.
+- 제품 a7e82d7 전체 서버3,227/3,227·학교 Google 빌드·학교 산출물 검사 PASS다. 원격 PR40은 f8ea278 초안이며 CI39782916484는 계정 결제/사용한도 제한으로 steps0 FAILURE·브라우저 SKIPPED다. 결제 설정은 변경하지 않았다. 최종 공식 Opus·최종 HEAD CI·25건 전체 필드 대조는 미완료이며 병합·배포·운영 자료 변경하지 않는다.
+
 ## P8 공개 mode2 전체 경로 통과 · 실제25건 대조는 미완료 (2026-10-22)
 
 - 전체 RGBA 동등성과 불투명성을 실제 한 번의 pixel 순회에서 검사하고, bridge support에만 명시적 bounded-replay 전략을 선택했다. 기본 adaptive는 유지한다. 작은 예산 첫 pass 소진 회귀는 가상 RED 뒤 수정했으며 unknown/null/reference+bounded 거부도 확인했다.
