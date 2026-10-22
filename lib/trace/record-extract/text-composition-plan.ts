@@ -232,6 +232,7 @@ export function planTextCompositions(input: unknown) {
   };
   const paints: Paint[] = [],
     ids = new Set<number>();
+  let seenText = false;
   const kinds = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "image"]);
   const subsets = (support: number[], clipped: number[], opaque: number[], clear: number[]) => {
     let source = 0,
@@ -375,6 +376,11 @@ export function planTextCompositions(input: unknown) {
       }
     }
     if (!safe) invalid[i] = 1;
+    // Prefix nontext cannot be later than any pixel's first text. Its stored
+    // index therefore never satisfies latestNontext > first + 1. Keep every
+    // input validation above, but omit this unused history traversal itself.
+    if (s.kind.startsWith("text-")) seenText = true;
+    if (!seenText) continue;
     for (const pixel of p.support) {
       step();
       if (!s.kind.startsWith("text-")) {

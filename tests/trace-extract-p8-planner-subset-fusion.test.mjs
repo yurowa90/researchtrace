@@ -99,10 +99,10 @@ for (const typed of [false, true]) {
     value.limits.visits = FIXED_VISITS;
     const result = accepted(value, 65_539);
     // A conservative mandatory-work floor, not an exact predicted new cost:
-    // S and C each retain loop+scalar projection charges (4L), and geometry S
-    // is still visited by native-history planning (L). Remaining memberships,
+    // S and C each retain loop+scalar projection charges (4L). Prefix geometry
+    // history writes are now omitted; remaining memberships,
     // text/state/history/closure costs are deliberately not estimated here.
-    assert.ok(result.stats.visits >= 5 * L, "owned projection and history work stays charged");
+    assert.ok(result.stats.visits >= 4 * L, "owned projection work stays charged");
     assert.ok(result.stats.visits <= FIXED_VISITS);
     assert.ok(result.stats.peakBytes <= 128 * 2 ** 20);
   });
