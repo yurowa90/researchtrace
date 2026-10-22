@@ -78,6 +78,11 @@ before(async () => {
               "    const result = Reflect.apply(owner.readFrame, target, box) as ImageData;",
               "    globalThis.__PUBLIC_WITNESS_NATIVE__?.(bytes);\n",
             );
+            code = once(code, '          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);', '          globalThis.__PUBLIC_WITNESS_PEAK_BEFORE__?.(finishExtra);\n');
+            code = code.replace('          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);', '          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);\n          globalThis.__PUBLIC_WITNESS_PEAK_DONE__?.(finishExtra);');
+            code = once(code, '    Reflect.apply(finishRelease!, peakReceiver, [amount]);', '    globalThis.__PUBLIC_WITNESS_PEAK_RELEASE_BEFORE__?.(amount);\n');
+            code = code.replace('    Reflect.apply(finishRelease!, peakReceiver, [amount]);', '    Reflect.apply(finishRelease!, peakReceiver, [amount]);\n    globalThis.__PUBLIC_WITNESS_PEAK_RELEASE_DONE__?.(amount);');
+            code = once(code, '      const data = context.getImageData(tile.x, tile.y, tile.width, tile.height).data;', '      if(visit.read)globalThis.__PUBLIC_WITNESS_ALPHA_NATIVE__?.(size);\n');
             return { code, map: null };
           }
           if (!id.split("?")[0].endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts"))
@@ -114,9 +119,10 @@ before(async () => {
             "                        const stats = witnessObservation.stats();",
             "                        globalThis.__PUBLIC_WITNESS_STATS__?.(witnessObservation.stats());\n",
           );
-          s = once(s, '        type Pair = {', '        globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__?.(visitComposition,()=>compositionVisits);\n');
+          s = once(s, '        type Pair = {', '        globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__?.(visitComposition,()=>compositionVisits,reserve,release,()=>resident,maxPeak);\n');
           s = once(s, '        reads += bytes;', '        globalThis.__PUBLIC_WITNESS_CHARGE__?.(bytes);\n');
           s = once(s, '                      } finally {\n                        closeWitness();', '                        globalThis.__PUBLIC_WITNESS_POST_STATS__?.();\n');
+          s = once(s, '            const data = context.getImageData(x, y, w, h).data;', '            globalThis.__PUBLIC_WITNESS_BRIDGE_NATIVE_READ__?.(bytes);\n');
           return { code: s, map: null };
         },
       },
@@ -211,12 +217,15 @@ async function run(covered, budgetMode = "normal") {
         stats: null,
       };
       report.shared = shared;
+      shared.peakCallbacks=false;shared.extra=0;shared.peakRetains=0;shared.peakReleases=0;shared.peakHeld=0;
+      shared.peakDeltaWrong=0;shared.alphaReads=0;shared.peakAttempt=false;shared.finalReadAfterRelease=false;
+      let pressureHeld=0, peakResidentBefore=0;
       let ledger,
         sharedInput,
         beforeDebt = 0, beforeVisits=0, visitConsumer, statsVisits=0;
       const preCharges=[];
       shared.upfront=0;shared.postStatsVisits=0;shared.visitFault=false;shared.visitAdmitted=0;shared.nativeAtFault=-1;
-      globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__=(consume,visits)=>{visitConsumer=consume;ledger.visits=visits;};
+      globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__=(consume,visits,reserve,release,resident,maxPeak)=>{visitConsumer=consume;Object.assign(ledger,{visits,reserve,release,resident,maxPeak});};
       globalThis.__PUBLIC_WITNESS_CHARGE__=(bytes)=>{if(!shared.input)preCharges.push(bytes);};
       globalThis.__PUBLIC_WITNESS_POST_STATS__=()=>{shared.postStatsVisits=ledger.visits()-statsVisits;};
       globalThis.__PUBLIC_WITNESS_LEDGER__ = (charge, reads, visits) => {
@@ -229,6 +238,9 @@ async function run(covered, budgetMode = "normal") {
           typeof input.accounting?.consumeReadBytes === "function" &&
           typeof input.accounting?.consumeVisits === "function";
         shared.strategy = input.strategy ?? "independent";
+        shared.peakCallbacks=typeof input.finishPeakAccounting?.retainBytes==="function" && typeof input.finishPeakAccounting?.releaseBytes==="function";
+        shared.extra=(input.finishPeakLimit??input.limits.peakBytes)-input.limits.peakBytes;
+        shared.basePeak=input.limits.peakBytes;shared.finishPeak=input.finishPeakLimit;
         const width=input.context.canvas.width,height=input.context.canvas.height;
         let required=12*width*height;
         for(const g of input.groups){let l=width,t=height,r=-1,b=-1;for(const p of g.witnessPixels){const x=p%width,y=Math.floor(p/width);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}required+=4*(r-l+1)*(b-t+1);}
@@ -240,6 +252,29 @@ async function run(covered, budgetMode = "normal") {
           );
         }
       };
+      globalThis.__PUBLIC_WITNESS_PEAK_BEFORE__=(amount)=>{
+        shared.peakAttempt=true;
+        if(["peak-exact","peak-short"].includes(budgetMode)){
+          const pressure=ledger.maxPeak-ledger.resident()-amount+(budgetMode==="peak-short"?1:0);
+          if(pressure<0)throw Error("PEAK_FAULT_PREMISE");
+          ledger.reserve(pressure);pressureHeld=pressure;
+        }
+        peakResidentBefore=ledger.resident();
+      };
+      globalThis.__PUBLIC_WITNESS_PEAK_DONE__=(amount)=>{
+        shared.peakRetains++;shared.peakHeld+=amount;
+        if(ledger.resident()-peakResidentBefore!==amount)shared.peakDeltaWrong++;
+      };
+      globalThis.__PUBLIC_WITNESS_PEAK_RELEASE_BEFORE__=()=>{peakResidentBefore=ledger.resident();};
+      globalThis.__PUBLIC_WITNESS_PEAK_RELEASE_DONE__=(amount)=>{
+        shared.peakReleases++;shared.peakHeld-=amount;
+        if(peakResidentBefore-ledger.resident()!==amount)shared.peakDeltaWrong++;
+      };
+      globalThis.__PUBLIC_WITNESS_ALPHA_NATIVE__=(bytes)=>{
+        shared.alphaReads++;shared.nativeBytes+=bytes;
+        if(shared.read<shared.nativeBytes||shared.peakHeld!==shared.extra)shared.uncharged++;
+      };
+      globalThis.__PUBLIC_WITNESS_BRIDGE_NATIVE_READ__=()=>{if(shared.peakReleases>0)shared.finalReadAfterRelease=shared.peakHeld===0;};
       globalThis.__PUBLIC_WITNESS_CALLBACK_BEFORE__ = (callback,amount) => {
         if (budgetMode.startsWith("visit-") && callback===sharedInput.accounting?.consumeVisits && shared.nativeReads>=1 && !shared.visitFault) {
           shared.visitFault=true;shared.nativeAtFault=shared.nativeReads;
@@ -529,6 +564,7 @@ async function run(covered, budgetMode = "normal") {
         report.error = String(error?.message ?? error);
         report.failedStage = stage;
       } finally {
+        if(pressureHeld){ledger.release(pressureHeld);pressureHeld=0;}
         bridge.dispose();
         report.borrowedReleased =
           borrowed.length === 2 && borrowed.every((c) => c.width === 0 && c.height === 0);
@@ -668,7 +704,7 @@ test("mode2 bridge shares actual witness read and visit debt before native work"
   assert.equal(r.finalFrameVerified, true);
   assert.equal(r.nativeEqual, true);
   assert.equal(r.shared.input, true);
-  assert.equal(r.shared.strategy, "independent");
+  assert.equal(r.shared.strategy, "same-pass-batched");
   assert.equal(r.shared.upfront, 0, "base allowance is not actual read debt");
   assert.equal(r.shared.postStatsVisits, 0, "stats must not be added to global visits again");
   assert.equal(r.shared.callbacks, true, "bridge must pass the real shared ledger callbacks");
@@ -700,3 +736,23 @@ for(const mode of ["visit-exact","visit-short"])
  assert.equal(r.shared.nativeReads,r.shared.nativeAtFault);
  assert.equal(r.shared.stats,null);assert.equal(r.retained,0);
  });
+
+test("mode2 bridge funds batched alpha only at finish and releases extra before final read",async()=>{
+ const r=await run(false);
+ assert.equal(r.error,undefined,`native/source premise: ${r.failedStage}`);
+ assert.equal(r.nativeEqual,true);assert.equal(r.finalFrameVerified,true);
+ assert.equal(r.shared.strategy,"same-pass-batched");assert.equal(r.shared.peakCallbacks,true);
+ assert.ok(r.shared.extra>0&&r.shared.extra<=r.shared.basePeak);
+ assert.ok(r.shared.finishPeak<=128*2**20);assert.equal(r.shared.peakAttempt,true);
+ assert.equal(r.shared.peakRetains,1);assert.equal(r.shared.peakReleases,1);
+ assert.equal(r.shared.peakHeld,0);assert.equal(r.shared.peakDeltaWrong,0);
+ assert.ok(r.shared.alphaReads>0);assert.equal(r.shared.uncharged,0);
+ assert.equal(r.shared.finalReadAfterRelease,true);assert.equal(r.retained,0);
+});
+for(const mode of ["peak-exact","peak-short"])
+ test(`mode2 bridge original finish peak reserve ${mode}`,async()=>{
+ const r=await run(false,mode);assert.equal(r.shared.peakAttempt,true);
+ if(mode==="peak-exact"){assert.equal(r.shared.peakRetains,1);assert.ok(r.shared.alphaReads>0);assert.equal(r.shared.peakReleases,1);}
+ else{assert.notEqual(r.error,undefined);assert.equal(r.shared.peakRetains,0);assert.equal(r.shared.alphaReads,0);assert.equal(r.shared.peakReleases,0);}
+ assert.equal(r.shared.peakHeld,0);assert.equal(r.retained,0);
+});

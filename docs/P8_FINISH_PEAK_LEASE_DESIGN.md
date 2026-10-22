@@ -17,3 +17,11 @@ full control 비교와 실제 scratch 해제 뒤, alpha/planner 할당 전에 ex
 최초 독립 제품 정적 검토PASS. 총괄 unrestricted local Chromium 전체 witness/support182/182 PASS·skip0에는 finish lease14개가 포함된다. planner·support·scratch 정리 후 단일release와 정상 결과 접근·폐기 경계까지 확인했다. 구현 담당 순수3342/3342·타입·lint·format PASS와 총괄 native 결과를 구분한다.
 
 다음 bridge 연결은 추가 힌트를 min(base,128MiB-base,현재 공유 peak 여유)로 제한하고, 실제 finish retain 때 원래 reserve가 다시 검사하도록 한다. 이 힌트는 예약 크레딧이나 충분성 증명이 아니다. constructor에서 추가 pool을 확보하지 않으며 정상 finish의 추가 자원 해제는 다음 final-frame read 전에 확인한다. 같은 pass batching 활성화와 실제25건 정상 추출은 아직 미완료다.
+
+## scope3d bridge 연결 선테스트
+
+bridge는 기존 base를 유지하고 constructor의 추가 힌트를 min(base,128MiB-base,max(0,공유 여유))로 제한한다. finishPeakLimit=base+hint는 credit이 아니다. constructor에서는 extra를 reserve하지 않는다. finish retain에서 원래 bridge reserve(extra)를 호출하고 release는 원래 release로 반환한다. 실제 잔여가 줄었으면 원래 LIMIT로 거부하며 independent fallback으로 숨기지 않는다. 추가 lease를 별도 bridge cleanup에서 이중 반환하지 않는다. next-fit을 사용하고 first-fit은 포함하지 않는다.
+
+공개 mode2 정상·가림 native/source/frame oracle를 보존하며 실제 입력의 배치 전략·ceiling·callbacks,原reserve/release의 resident 차이, 실제 alpha read의 사전청구, 추가 해제 뒤 다음 original final-frame read를 관측한다. 원래 reserve로 finish 직전 여유를 extra exact/1부족으로 만드는 명시적 가상 pressure를 사용하고 시험이 보유한 압박 lease도 원래 release로 정리한다. pressure 소비는 실제 작업량으로 해석하지 않는다.
+
+총괄 기존 independent bridge에서 신규3개가 모두RED였다. 정상 source/native/frame 전제는 통과하고 same-pass 전략 미설정 또는 peak retain 미진입에서 실패했다. 이 결과는 추가 메모리가 실제 자료 실패를 해결했다는 증명이 아니라 아직 없는 bridge 연결의 선테스트다. 실제25건 정상 추출·원문 대조는 이후 별도 확인한다.
