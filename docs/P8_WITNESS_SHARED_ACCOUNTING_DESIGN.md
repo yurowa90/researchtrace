@@ -27,3 +27,11 @@ first-fit 후보는 인증 support 조건을 유지하고 pixel→batch associat
 구현9cc5db0은 첫 B 전에 callback을 고정하고 실제 read/visit을 사전 청구한다. 내부 alpha read의 사후 통계 합산을 제거했다. source closure는 native read와 최종 결과 경계에서 callback 뒤 변조를 검사하며 성공한 비용을 실패·dispose 때 환급하지 않는다.
 
 총괄 unrestricted local Chromium41/41 신규·관련 회귀와 확대 witness/support168/168(skip0), 총괄 타입 검사 PASS. 구현 담당 순수3342/3342·lint·format PASS 보고와 별개로 총괄이 native 결과를 확인했다. 최초 독립 제품 정적 검토는P1/P2 없이 PASS이며 공식 Opus 최종 검토는 아니다. bridge는 여전히 기존 전략이므로 실제25건 추출 완료로 보고하지 않는다.
+
+## scope3b: bridge 실제 장부 연결 선테스트
+
+다음 단계는 independent 전략과 기존20P+metadata peak를 유지한 채 bridge read/visit만 연결한다. 필수 baseRead는 입장 검사량으로 유지하고 upfront charge는 제거한다. witness 시작 시 component read allowance는 현재 공유 잔여 이하로 제한하되 credit으로 간주하지 않는다. 실제 callback에서 원래 charge와 composition 장부를 다시 검사·증가시키고 성공 누적과 종료 stats를 대조한다. 종료 read 정확등식과 visits 사후 합산은 제거한다. native tracker의 기존 공유 청구는 유지한다.
+
+공개 synthetic-native-mode2-small-2022.pdf native·source·frame 양성을 재사용했다. 실제 witness 입력, 원래 charge/reads, 성공 callback 경계, native read 직전, 실제 stats를 읽기 전용 hook으로 관측한다. 정상 결과를 확인한 뒤 bridge accounting 미전달에서 RED가 발생했다. 원래 charge로 첫 B 잔여 exact/1부족을 조작한 가상 한도 시험에서는 exact1 native 진입은 통과하고,1부족에서도1회 읽는 문제가 RED였다(총3개 중1PASS2RED). fault 소비는 작업량으로 해석하지 않는다.
+
+배치 활성화·추가 peak는 이 범위에 포함하지 않는다. 이후3c에서 finish 단계 추가 peak admission API와 lease 실패·해제를 선테스트한 뒤 같은 pass 전략을 연결한다. 기존 원문1건의 pass1 시작 resident 압박을 고려해 큰 추가 pool을 미리 전부 확보하는 방식을 자동 채택하지 않는다.
