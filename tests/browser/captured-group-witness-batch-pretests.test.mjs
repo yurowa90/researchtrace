@@ -53,7 +53,7 @@ after(async () => {
   await server?.close();
   if (cache) await rm(cache, { recursive: true, force: true });
 });
-async function run(strategy, variant = "normal", limitsOverride = {}) {
+async function run(strategy, variant = "normal", limitsOverride = {}, accountingMode = "none") {
   const page = await browser.newPage();
   let external = 0;
   await page.route("**/*", (route) => {
@@ -73,7 +73,7 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
   try {
     await page.goto(origin);
     const report = await page.evaluate(
-      async ({ strategy, variant, limitsOverride }) => {
+      async ({ strategy, variant, limitsOverride, accountingMode }) => {
         const W = 256,
           H = 128,
           G = 32,
@@ -96,6 +96,13 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
           alphaEntries = 0,
           alphaScratchAtEnter = 0,
           postAlphaReads = 0;
+        let sharedRead = 0,
+          sharedVisits = 0,
+          accountingCalls = 0,
+          accountingGetterCalls = 0,
+          unchargedReads = 0,
+          receiverWrong = false,
+          callbackFailed = false;
         let witnessBase,
           alphaBefore = 0,
           alphaStats,
@@ -139,6 +146,8 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
             if (active) {
               reads++;
               const bytes = args[2] * args[3] * 4;
+              if (accountingMode !== "none" && sharedRead < readBytesPhysical + bytes)
+                unchargedReads++;
               readBytesPhysical += bytes;
               if (alphaPhase) alphaReadBytes += bytes;
               if (alphaFinished) {
@@ -317,6 +326,56 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
               ...limitsOverride,
             },
           };
+          if (accountingMode !== "none") {
+            const accounting = {
+              consumeReadBytes(amount) {
+                accountingCalls++;
+                if (this !== accounting) receiverWrong = true;
+                if (
+                  (accountingMode === "first-read-short" && sharedRead + amount > W * H * 4 - 1) ||
+                  (accountingMode === "first-read-exact" && sharedRead + amount > W * H * 4) ||
+                  (accountingMode === "alpha-throw" && alphaPhase)
+                ) {
+                  callbackFailed = true;
+                  throw Error("PDF_PAGE_SUPPORT_LIMIT");
+                }
+                sharedRead += amount;
+              },
+              consumeVisits(amount) {
+                accountingCalls++;
+                if (this !== accounting) receiverWrong = true;
+                if (accountingMode === "alpha-visit-throw" && alphaPhase) {
+                  callbackFailed = true;
+                  throw Error("PDF_PAGE_SUPPORT_LIMIT");
+                }
+                sharedVisits += amount;
+              },
+            };
+            input.accounting = accounting;
+            if (accountingMode === "option-accessor")
+              Object.defineProperty(input, "accounting", {
+                get() {
+                  accountingGetterCalls++;
+                  throw Error("UNEXPECTED_GETTER");
+                },
+              });
+            if (accountingMode === "method-accessor")
+              Object.defineProperty(accounting, "consumeReadBytes", {
+                get() {
+                  accountingGetterCalls++;
+                  throw Error("UNEXPECTED_GETTER");
+                },
+              });
+            if (accountingMode === "null") input.accounting = null;
+            if (accountingMode === "call-poison")
+              for (const method of Object.values(accounting))
+                Object.defineProperty(method, "call", {
+                  get() {
+                    accountingGetterCalls++;
+                    throw Error("UNEXPECTED_CALL");
+                  },
+                });
+          }
           let order = 0;
           if (strategy !== "omitted") input.strategy = strategy;
           if (strategy === "accessor")
@@ -410,6 +469,13 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
           }
         }
         return {
+          sharedRead,
+          sharedVisits,
+          accountingCalls,
+          accountingGetterCalls,
+          unchargedReads,
+          receiverWrong,
+          callbackFailed,
           accepted,
           error,
           decoded,
@@ -431,7 +497,7 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
           surfacesReleased: created.every((c) => c.width === 0 && c.height === 0),
         };
       },
-      { strategy, variant, limitsOverride },
+      { strategy, variant, limitsOverride, accountingMode },
     );
     assert.equal(external, 0);
     return report;
@@ -582,6 +648,64 @@ test("same-pass next-fit follows group input order without sorting paint IDs", a
   assert.deepEqual(shuffled.decoded, oracle.decoded);
   assert.equal(ordered.nativePremise.disjoint, false);
   assert.equal(shuffled.nativePremise.disjoint, false);
-  assert.ok(shuffled.calls < ordered.calls, "A,C,B,D groups need two batches; paint sorting makes three");
+  assert.ok(
+    shuffled.calls < ordered.calls,
+    "A,C,B,D groups need two batches; paint sorting makes three",
+  );
   assert.equal(shuffled.surfacesReleased, true);
+});
+
+// Scope3a: actual callbacks are the shared ledger, not post-hoc statistics.
+for (const strategy of ["independent", "same-pass-batched"])
+  test(`shared accounting charges every native read and visit once: ${strategy}`, async () => {
+    const baseline = await run(strategy);
+    const r = await run(strategy, "normal", {}, "positive");
+    assert.equal(baseline.accepted, true, baseline.error);
+    assert.equal(r.accepted, true, r.error);
+    assert.deepEqual(r.decoded, baseline.decoded);
+    assert.ok(r.accountingCalls > 0);
+    assert.equal(r.sharedRead, r.stats.readBytes);
+    assert.equal(r.sharedRead, r.readBytesPhysical);
+    assert.equal(r.sharedVisits, r.stats.visits);
+    assert.equal(r.unchargedReads, 0);
+    assert.equal(r.receiverWrong, false);
+    assert.equal(r.surfacesReleased, true);
+  });
+for (const mode of ["option-accessor", "method-accessor", "null"])
+  test(`shared accounting rejects malformed ${mode} before first native read`, async () => {
+    const r = await run("same-pass-batched", "normal", {}, mode);
+    assert.equal(r.accepted, false);
+    assert.equal(r.accountingGetterCalls, 0);
+    assert.equal(r.readBytesPhysical, 0);
+    assert.equal(r.surfacesReleased, true);
+  });
+test("shared accounting first B read exact versus one byte short", async () => {
+  const exact = await run("same-pass-batched", "normal", {}, "first-read-exact");
+  const short = await run("same-pass-batched", "normal", {}, "first-read-short");
+  assert.equal(exact.accepted, false);
+  assert.equal(short.accepted, false);
+  assert.equal(exact.sharedRead, 256 * 128 * 4);
+  assert.equal(exact.readBytesPhysical, exact.sharedRead);
+  assert.equal(short.sharedRead, 0);
+  assert.equal(short.readBytesPhysical, 0);
+  assert.equal(exact.surfacesReleased && short.surfacesReleased, true);
+});
+for (const mode of ["alpha-throw", "alpha-visit-throw"])
+  test(`shared accounting ${mode} aborts without partial receipt or refund`, async () => {
+    const r = await run("same-pass-batched", "normal", {}, mode);
+    assert.equal(r.accepted, false);
+    assert.equal(r.callbackFailed, true);
+    assert.equal(r.alphaEntries, 1);
+    assert.ok(r.sharedRead > 0);
+    assert.equal(r.unchargedReads, 0);
+    assert.equal(r.surfacesReleased, true);
+  });
+test("shared accounting captures receiver and ignores own call poison", async () => {
+  const r = await run("same-pass-batched", "normal", {}, "call-poison");
+  assert.equal(r.accepted, true, r.error);
+  assert.ok(r.accountingCalls > 0);
+  assert.equal(r.sharedRead, r.readBytesPhysical);
+  assert.equal(r.sharedVisits, r.stats.visits);
+  assert.equal(r.receiverWrong, false);
+  assert.equal(r.accountingGetterCalls, 0);
 });
