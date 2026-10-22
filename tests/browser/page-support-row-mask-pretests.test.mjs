@@ -144,6 +144,10 @@ async function run(kind = "sparse", strategy = "bounded-replay", limits = {}, fa
           lease,
           result,
           input;
+        const negativeIndexDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, "-1");
+        const poison = { x: 7, y: 1, width: 1, height: 1 };
+        let poisonCalls = 0,
+          poisonInstalled = false;
         const reads = [],
           surfaces = [];
         let accepted = false,
@@ -215,6 +219,17 @@ async function run(kind = "sparse", strategy = "bounded-replay", limits = {}, fa
               },
             },
           };
+          // Install only after independent oracle, module, capture and input setup.
+          if (fault === "negative-index") {
+            Object.defineProperty(Array.prototype, "-1", {
+              configurable: true,
+              get() {
+                poisonCalls++;
+                return poison;
+              },
+            });
+            poisonInstalled = true;
+          }
           active = true;
           result = P.observePageSupport(input);
           values = result.paints.map((p) => ({
@@ -229,6 +244,11 @@ async function run(kind = "sparse", strategy = "bounded-replay", limits = {}, fa
         } catch (e) {
           error = e.message;
         } finally {
+          if (poisonInstalled) {
+            if (negativeIndexDescriptor)
+              Object.defineProperty(Array.prototype, "-1", negativeIndexDescriptor);
+            else delete Array.prototype["-1"];
+          }
           result?.dispose();
           lease?.dispose();
           active = false;
@@ -243,6 +263,8 @@ async function run(kind = "sparse", strategy = "bounded-replay", limits = {}, fa
           }
         }
         return {
+          poisonCalls,
+          poison: { ...poison },
           accepted,
           error,
           values,
@@ -393,3 +415,16 @@ for (const fault of ["throw", "dispose", "reenter"])
     assert.equal(r.released, true);
     if (fault === "throw") assert.equal(r.error, "PDF_PIXEL_INK_NOT_VERIFIED");
   });
+
+test("row canonicalization never reads inherited negative array indices or mutates external rows", async () => {
+  const r = await run("sparse", "bounded-replay", {}, "negative-index");
+  assert.ok(r.reads.length > 0, "actual parent native read was reached");
+  assert.deepEqual([r.reads[0].x, r.reads[0].y, r.reads[0].w, r.reads[0].h], [0, 0, 101, 83]);
+  assert.equal(
+    r.poisonCalls,
+    0,
+    "ROW_PROTOTYPE_RED: empty canonical array must not access inherited -1",
+  );
+  assert.deepEqual(r.poison, { x: 7, y: 1, width: 1, height: 1 });
+  positive(r);
+});
