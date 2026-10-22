@@ -648,7 +648,7 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 
 ### P8 추가 관측 · 2026-10-22
 
-- `7022424`의 고정 500k 부분집합 선 테스트는 16/18 PASS, 중복 prefix 양성 2개가 실제 LIMIT RED였다. `9c49096`에서 clipped 단일 순회로 세 포함관계를 검증하도록 합쳤다. 독립 검토가 발견한 종료 cursor의 inherited getter 읽기는 `24bae52`의 추가 2개 RED 뒤 `ce95d7c`에서 수정했다. 총괄의 관련 순수 검사 55/55 PASS이며 최초 수정 재검토 대기다. 실제 25건 정상 경로 성공을 뜻하지 않는다.
+- `7022424`의 고정 500k 부분집합 선 테스트는 16/18 PASS, 중복 prefix 양성 2개가 실제 LIMIT RED였다. `9c49096`에서 clipped 단일 순회로 세 포함관계를 검증하도록 합쳤다. 독립 검토가 발견한 종료 cursor의 inherited getter 읽기는 `24bae52`의 추가 2개 RED 뒤 `ce95d7c`에서 수정했다. 총괄의 관련 순수 검사 55/55 PASS이며 Astra의 최초 수정 재검토도 이 변경 범위에서 PASS다. 실제 25건 정상 경로 성공을 뜻하지 않는다.
 - `5256b8e`의 공개 native witness 컨테이너 선 테스트는 2/3 PASS다. 첫·마지막 group 조회 직전 resize는 거부·부분 proof 미게시·정리에 성공했고, 정상 사례는 frozen groups getter 7회 대 요구 1회에서 RED다. scalar getter 수명 검사는 유지한 채 컨테이너만 재사용하는 보완을 진행한다.
 - `f977b21`: 정상 native 렌더·등록 전제를 확인한 글꼴 수명 3개 브라우저 선 테스트가 모두 RED다. 정확한 FontFace 제거, 조회 중 descriptor trap 제거, 기존 sourceChecks 잔여 2,000에서 실제 글꼴 검증 비용 청구가 필요하다. 정상 조회는 22 visits이며 선택 글꼴은 74,664 bytes다. 구현 완료로 보지 않는다.
 - 공개 full-form normal의 거부를 bridge 원본 1294줄 witness 통계 검사로 특정했다. readBytes 9,451,620과 peakBytes 15,925,550은 각각 계획 한도와 일치한다. witness visits 2,579,215와 기존 compositionVisits 5,613,168의 합 8,192,383이 고정 공유 8M을 초과한다. 임시 읽기 버퍼 여유 보완만으로 정상 경로가 통과하지 않는다.
