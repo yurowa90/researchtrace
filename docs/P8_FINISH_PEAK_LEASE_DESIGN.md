@@ -25,3 +25,13 @@ bridge는 기존 base를 유지하고 constructor의 추가 힌트를 min(base,1
 공개 mode2 정상·가림 native/source/frame oracle를 보존하며 실제 입력의 배치 전략·ceiling·callbacks,原reserve/release의 resident 차이, 실제 alpha read의 사전청구, 추가 해제 뒤 다음 original final-frame read를 관측한다. 원래 reserve로 finish 직전 여유를 extra exact/1부족으로 만드는 명시적 가상 pressure를 사용하고 시험이 보유한 압박 lease도 원래 release로 정리한다. pressure 소비는 실제 작업량으로 해석하지 않는다.
 
 총괄 기존 independent bridge에서 신규3개가 모두RED였다. 정상 source/native/frame 전제는 통과하고 same-pass 전략 미설정 또는 peak retain 미진입에서 실패했다. 이 결과는 추가 메모리가 실제 자료 실패를 해결했다는 증명이 아니라 아직 없는 bridge 연결의 선테스트다. 실제25건 정상 추출·원문 대조는 이후 별도 확인한다.
+
+## scope3d correction1 · finish 시점 ceiling 선택
+
+큰 constructor 힌트를 그대로 예약한 후보는 기존 public full-form 양성을 거부했다. 6b1ef2a bridge 대조는 PASS이고 배치 후보는 원래 shared reserve에서 LIMIT였다. actual alpha 필요량을 측정하기 전에 큰 예약을 거부한 것이므로 한도 상향이나 frame 증거 생략으로 해결하지 않는다.
+
+Astra 독립 선테스트 제안에 따라 finishPeakAccounting의 선택적 own data 함수 selectPeakLimit을 생성 때 receiver와 함께 고정한다. control 전바이트 비교와 scratch 해제 후, 추가 retain/alpha/planner 전에 한번 호출한다. 반환은 base 이상 constructor ceiling 이하인 안전한 정수여야 한다. clamp나 미확인 credit을 만들지 않는다. 원래 shared reserve는 selected-base를 실제 retain할 때 다시 검사한다. selector가 throw/dispose/재진입하면 추가 예약하지 않고 거부한다. 생략하면 기존3c 계약을 유지한다.
+
+bridge의 선택은 현재 shared 여유와 이미 성공한 native 임시 예약의 최대 단일 요청을 정책 힌트로 사용할 수 있다. 이 힌트는 이후 native 요청의 충분성·실제 동시 보유량을 증명하지 않으며 모든 원래 native/shared admission을 유지한다. full-frame 비교와 원문·font·clip·read·visits 경계는 변경하지 않는다.
+
+총괄의 공개 native 테스트는 큰 ceiling/작은 실제 envelope 양성, shared 1부족, selected local 1부족, selector throw/dispose/재진입, accessor/inherited, 반환 범위 오류를 먼저 실행한다. 원래3c 회귀와 public full-form 양성을 보존하며 실제25건 대조는 별도 미완료다.

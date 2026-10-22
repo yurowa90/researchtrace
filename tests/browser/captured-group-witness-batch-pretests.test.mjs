@@ -489,6 +489,36 @@ async function run(
                 if (finishOptions.mode === "release-throw") throw Error("PEAK_RELEASE_FAILED");
               },
             };
+            if (finishOptions.selection !== undefined) {
+              peakAccounting.selectPeakLimit = function () {
+                if (this !== peakAccounting) peakWrongReceiver = true;
+                peakEvents.push({
+                  type: "select",
+                  alphaEntries,
+                  scratch: created.reduce((n, c) => n + c.width * c.height * 4, 0),
+                });
+                if (finishOptions.mode === "select-throw") throw Error("SELECTION_FAILED");
+                if (finishOptions.mode === "select-dispose") observation.dispose();
+                if (finishOptions.mode === "select-reenter") {
+                  try {
+                    observation.finish();
+                  } catch {}
+                }
+                return finishOptions.selection;
+              };
+              if (finishOptions.mode === "select-accessor")
+                Object.defineProperty(peakAccounting, "selectPeakLimit", {
+                  get() {
+                    peakGetters++;
+                    throw Error("SELECT_GETTER");
+                  },
+                });
+              if (finishOptions.mode === "select-inherited") {
+                const method = peakAccounting.selectPeakLimit;
+                delete peakAccounting.selectPeakLimit;
+                Object.setPrototypeOf(peakAccounting, { selectPeakLimit: method });
+              }
+            }
             if (finishOptions.mode !== "unfunded") input.finishPeakAccounting = peakAccounting;
             if (finishOptions.mode === "accessor")
               Object.defineProperty(input, "finishPeakAccounting", {
@@ -1067,7 +1097,11 @@ test("finish peak lease true omission reentry drops actual live scratch and supp
   });
   assert.equal(r.accepted, false);
   assert.equal(r.alphaEntries, 1);
-  assert.equal(r.injected, true, JSON.stringify({error:r.error,events:r.peakEvents,alpha:r.alphaEntries}));
+  assert.equal(
+    r.injected,
+    true,
+    JSON.stringify({ error: r.error, events: r.peakEvents, alpha: r.alphaEntries }),
+  );
   assert.ok(r.omissionScratchAtFault > 0, "fault must occur with actual omission scratch alive");
   assert.equal(r.peakEvents.filter((e) => e.type === "release").length, 1);
   assert.deepEqual(r.releaseSnapshot, {
@@ -1078,4 +1112,102 @@ test("finish peak lease true omission reentry drops actual live scratch and supp
   });
   assert.equal(r.peakHeld, 0);
   assert.equal(r.surfacesReleased, true);
+});
+
+test("finish-time selection funds a smaller actual envelope after control without reserving stale ceiling", async () => {
+  const p = await finishPeakPremise();
+  const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling + 2 ** 20,
+    selection: p.ceiling,
+    remaining: p.ceiling - p.base,
+  });
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, p.oracle);
+  assert.deepEqual(
+    r.peakEvents.map((e) => [e.type, e.amount]),
+    [
+      ["select", undefined],
+      ["retain", p.ceiling - p.base],
+      ["release", p.ceiling - p.base],
+    ],
+  );
+  assert.equal(r.peakEvents[0].alphaEntries, 0);
+  assert.equal(r.peakEvents[0].scratch, 0);
+  assert.equal(r.peakHeld, 0);
+  assert.equal(r.peakWrongReceiver, false);
+});
+test("finish-time selection keeps actual shared admission atomic and local ceiling binding", async () => {
+  const p = await finishPeakPremise();
+  const short = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling + 2 ** 20,
+    selection: p.ceiling,
+    remaining: p.ceiling - p.base - 1,
+  });
+  assert.equal(short.accepted, false);
+  assert.equal(short.alphaEntries, 0);
+  assert.deepEqual(
+    short.peakEvents.map((e) => e.type),
+    ["select", "retain"],
+  );
+  assert.equal(short.peakHeld, 0);
+  const local = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling + 2 ** 20,
+    selection: p.ceiling - 1,
+  });
+  assert.equal(local.accepted, false);
+  assert.deepEqual(
+    local.peakEvents.map((e) => e.type),
+    ["select", "retain", "release"],
+  );
+  assert.equal(local.peakHeld, 0);
+});
+for (const mode of ["select-throw", "select-dispose", "select-reenter"])
+  test(`finish-time ${mode} refuses before retaining any extra`, async () => {
+    const p = await finishPeakPremise();
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode,
+      limit: p.ceiling + 2 ** 20,
+      selection: p.ceiling,
+    });
+    assert.equal(r.accepted, false);
+    assert.deepEqual(
+      r.peakEvents.map((e) => e.type),
+      ["select"],
+    );
+    assert.equal(r.alphaEntries, 0);
+    assert.equal(r.peakHeld, 0);
+    assert.equal(r.surfacesReleased, true);
+  });
+for (const mode of ["select-accessor", "select-inherited"])
+  test(`finish-time ${mode} is rejected without invoking the selector getter`, async () => {
+    const p = await finishPeakPremise();
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode,
+      limit: p.ceiling + 2 ** 20,
+      selection: p.ceiling,
+    });
+    assert.equal(r.accepted, false);
+    assert.equal(r.peakGetters, 0);
+    assert.equal(r.alphaEntries, 0);
+    assert.deepEqual(r.peakEvents, []);
+  });
+test("finish-time selection rejects values outside its immutable constructor bound", async () => {
+  const p = await finishPeakPremise();
+  for (const selection of [null, p.base - 1, p.ceiling + 1, p.base + 0.5]) {
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode: "positive",
+      limit: p.ceiling,
+      selection,
+    });
+    assert.equal(r.accepted, false);
+    assert.deepEqual(
+      r.peakEvents.map((e) => e.type),
+      ["select"],
+    );
+    assert.equal(r.alphaEntries, 0);
+    assert.equal(r.peakHeld, 0);
+  }
 });
