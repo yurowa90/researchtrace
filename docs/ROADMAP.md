@@ -877,3 +877,11 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - private bounded에서 공통 mask를 다수 leaf에 읽는 cutoff를 제외했다. 선테스트 RED 후 한 조건만 구현했으며, 공개 full-support와128 이하 adaptive는 유지했다. 대상5/5·관련 native 확장331/331 PASS·skip0, 최초 독립 정적 검토 PASS다. 같은 위치 overlap의 비용 악화도 숨기지 않고 [계약/비용](P8_CLIPPED_PRIVATE_STORAGE_CONTRACT.md)에 기록했다.
 - 실제 대표1건은 local 방문 한도 구간을 지나 pass1 마지막 전체 프레임 읽기에서 공유 read가447,024bytes 부족해 거부됐다. 정상 추출·성적/출결/세특 대조 완료는 아니다. 원본 불변·외부요청/쓰기0을 유지했다.
 - 다음은 full-support와 witness에 전달하는 소비 한도에서 알려진 후기 필수 프레임 read 최소량을 제외하는 독립 선검증이다. 전체 read 상한·guard·실제 청구는 유지한다. 원문 snapshot 재사용이나 임의 상한 상향으로 우회하지 않는다.25건 대조·공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 자료 변경하지 않는다.
+
+
+### P8 후속 필수 읽기 한도와 종료 시점 갱신
+
+- `e2ad895`는 support/witness 계획에 알려진 후기 필수2P/P를 남기며 원 charge·상한은 유지한다. 선테스트 RED 후 정상1개·경계4개·관련 native 확장336/336 PASS, skip0을 확인했다.
+- 실제 대표1건은 여전히PDF_TEXT다. 숫자 진단의 pass1 terminal 부족은116,444bytes이며25건 원문 필드 대조는 시작하지 못했다.
+- 다음은 [종료 시점 읽기 한도 계약](P8_WITNESS_FINISH_READ_CONTRACT.md)이다. 정상 native/receipt/debt 전제를 통과한 뒤 optional selector 미호출을 genuine RED로 확인해 `eecf5cb`에 선커밋했다. 공개 코드와 가상 테스트만 서브에 배정하고 제품 구현·독립 검토·총괄 정상 경로 재검증을 진행한다.
+- 부모PR40은 draft/open이며 현재 필수CI는 실패 상태다. 공식 Opus·최종 HEAD CI·실제25건 성적/출결/세특 원문 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
