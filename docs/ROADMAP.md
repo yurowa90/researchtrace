@@ -885,3 +885,11 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 실제 대표1건은 여전히PDF_TEXT다. 숫자 진단의 pass1 terminal 부족은116,444bytes이며25건 원문 필드 대조는 시작하지 못했다.
 - 다음은 [종료 시점 읽기 한도 계약](P8_WITNESS_FINISH_READ_CONTRACT.md)이다. 정상 native/receipt/debt 전제를 통과한 뒤 optional selector 미호출을 genuine RED로 확인해 `eecf5cb`에 선커밋했다. 공개 코드와 가상 테스트만 서브에 배정하고 제품 구현·독립 검토·총괄 정상 경로 재검증을 진행한다.
 - 부모PR40은 draft/open이며 현재 필수CI는 실패 상태다. 공식 Opus·최종 HEAD CI·실제25건 성적/출결/세특 원문 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
+
+
+### P8 witness 종료 한도 검증과 상류 비용 비교
+
+- `dcbed27`·`33d4c19`에서 종료 시점의 실제 공유 잔여량을 planning ceiling에 반영했다. standalone7/7·normal whole-reader1/1 및 관련 native343/343 PASS·skip0, 최초 Astra 정적 검토 PASS다.
+- 실제 대표1건은 여전히PDF_TEXT이며, 별도 숫자 진단은 private alpha2,370,780bytes 소진 후 추가36bytes가 원LIMIT로 거부됨을 확인했다.25건 필드 대조는 미완료다.
+- private pair cutoff 후보는6백여bytes 절감에 그치고 작은 사례에서악화되어 제품미채택이다. 상류 full-support cutoff128→2의 공개 비교6개는 ordered/shuffled에서8,305,856→4,681,568bytes 감소와 overlap376,928→391,520bytes 악화를 함께 확인했다. 아직 feature RED·제품 채택으로 보지 않으며 실제 제한 예산/2·3경계/증가비용 거부 선검증을 보강 중이다.
+- 공식 Opus·최종 HEAD CI·실제25건 원문 필드 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
