@@ -35,3 +35,9 @@ Astra 독립 선테스트 제안에 따라 finishPeakAccounting의 선택적 own
 bridge의 선택은 현재 shared 여유와 이미 성공한 native 임시 예약의 최대 단일 요청을 정책 힌트로 사용할 수 있다. 이 힌트는 이후 native 요청의 충분성·실제 동시 보유량을 증명하지 않으며 모든 원래 native/shared admission을 유지한다. full-frame 비교와 원문·font·clip·read·visits 경계는 변경하지 않는다.
 
 총괄의 공개 native 테스트는 큰 ceiling/작은 실제 envelope 양성, shared 1부족, selected local 1부족, selector throw/dispose/재진입, accessor/inherited, 반환 범위 오류를 먼저 실행한다. 원래3c 회귀와 public full-form 양성을 보존하며 실제25건 대조는 별도 미완료다.
+
+### correction1 검증 기록
+
+総괄 로컬 Chromium에서 초기8개 모두RED → 후보8/8 PASS를 확인했다. selector의 고정 함수/call poison·source descriptor 변조·selected==base 추가4개도1d24285 고정 원본에서4RED, 후보4/4 PASS였다. 기존55개와 신규12개 standalone 합계67개는 통과했으며 구현 담당 순수3342/3342·타입/lint/format과 Astra 독립 정적PASS를 구분한다.
+
+통합 full-form 양성은 아직 실패한다. 읽기 전용 관측에서 base15,925,550·constructor ceiling19,445,194에 선택값이base와 같아 extra0이었다. 과거 tracker의 최대 단일 요청을 임시 workspace 상한처럼 사용하는 정책은 충분성 증명이 아니며, 이 후보는 완주하지 못했다. bridge 후보는 미완료로 유지하고 독립 selector 계약과 구분한다. 실제 기존1건 정상 browserRecordSession도PDF_TEXT로 거부되고 필드 대조는 미완료다. source/original hash불변·외부요청0·쓰기0이었다.

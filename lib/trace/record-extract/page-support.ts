@@ -2998,7 +2998,11 @@ export function beginCapturedGroupWitnessObservation(input: {
   strategy?: "independent" | "same-pass-batched";
   accounting?: { consumeReadBytes(bytes: number): void; consumeVisits(count: number): void };
   finishPeakLimit?: number;
-  finishPeakAccounting?: { retainBytes(bytes: number): void; releaseBytes(bytes: number): void };
+  finishPeakAccounting?: {
+    retainBytes(bytes: number): void;
+    releaseBytes(bytes: number): void;
+    selectPeakLimit?(): number;
+  };
 }) {
   const errorCode = "PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED";
   // Capture comparison intrinsics before any readback can forward. A later
@@ -3097,11 +3101,18 @@ export function beginCapturedGroupWitnessObservation(input: {
   let peakReceiver: object | undefined;
   let finishRetain: ((bytes: number) => void) | undefined;
   let finishRelease: ((bytes: number) => void) | undefined;
+  let selectFinishPeak: (() => number) | undefined;
   if (peakAccounting !== undefined) {
     if (!peakAccounting || typeof peakAccounting !== "object") refuse();
     finishRetain = data<(bytes: number) => void>(peakAccounting, "retainBytes");
     finishRelease = data<(bytes: number) => void>(peakAccounting, "releaseBytes");
     if (typeof finishRetain !== "function" || typeof finishRelease !== "function") refuse();
+    const selection = Object.getOwnPropertyDescriptor(peakAccounting, "selectPeakLimit");
+    if (!selection && "selectPeakLimit" in peakAccounting) refuse();
+    if (selection) {
+      if (!("value" in selection) || typeof selection.value !== "function") refuse();
+      selectFinishPeak = selection.value;
+    }
     peakReceiver = peakAccounting;
   }
   if (finishExtra && (!finishRetain || !finishRelease)) refuse();
@@ -3654,16 +3665,28 @@ export function beginCapturedGroupWitnessObservation(input: {
           }
         }
         control = undefined;
-        if (finishExtra) {
+        let selectedFinishPeak = finishCeiling;
+        if (selectFinishPeak) {
           if (scratch) release(scratch);
           scratch = undefined;
-          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);
-          // Retain may have disposed/reentered and run cleanup before returning.
-          // Record its successful obligation first so a second cleanup returns it.
-          finishHeld = finishExtra;
+          selectedFinishPeak = Reflect.apply(selectFinishPeak, peakReceiver, []);
           sharedState();
           if (phase !== "open" || !busy || !members || !groups) refuse();
-          effectivePeakLimit = finishCeiling;
+          integer(selectedFinishPeak, peakLimit, finishCeiling);
+          guard();
+          closeSharedSources();
+        }
+        const selectedFinishExtra = selectedFinishPeak - peakLimit;
+        if (selectedFinishExtra) {
+          if (scratch) release(scratch);
+          scratch = undefined;
+          Reflect.apply(finishRetain!, peakReceiver, [selectedFinishExtra]);
+          // Retain may have disposed/reentered and run cleanup before returning.
+          // Record its successful obligation first so a second cleanup returns it.
+          finishHeld = selectedFinishExtra;
+          sharedState();
+          if (phase !== "open" || !busy || !members || !groups) refuse();
+          effectivePeakLimit = selectedFinishPeak;
           guard();
           closeSharedSources();
         }
