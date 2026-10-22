@@ -338,6 +338,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let support: SupportResult | undefined, sparse: Sparse | undefined;
       let textSupport: Uint8Array | undefined, earlierTextSupport: Uint8Array | undefined;
       let firstFrame: Uint8ClampedArray | undefined;
+      let closeHelperReservation: (() => void) | undefined;
       type MarkerGroup = {
         paintId: number;
         rect: [number, number, number, number];
@@ -515,18 +516,63 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           probe?: ReturnType<typeof beginSupportBoundContributionProbe>;
           guardA?: () => void;
           peak: number;
+          planned?: {
+            roiArea: number;
+            count: number;
+            readBytes: number;
+            visits: number;
+            peak: number;
+          };
+          planningOpen?: boolean;
           success: boolean;
         };
         const pairs: Pair[] = [];
         const starts = new Map<number, Pair>(),
           ends = new Map<number, Pair>();
+        let helperHeld = 0,
+          helperActive = 0;
+        const helperPeakFor = (roiArea: number, count: number) => {
+          visitComposition();
+          const peak = Math.max(
+            pageBytes + 12 * count + 192 + 512,
+            2 * pageBytes + 16 * roiArea + 4 * count + 192 + 512,
+          );
+          if (!Number.isSafeInteger(peak) || peak > PEAK_LIMIT) throw new Error(LIMIT);
+          return peak;
+        };
         const closeProbe = (pair: Pair) => {
-          pair.probe?.dispose();
+          const probe = pair.probe,
+            claim = pair.peak;
           pair.probe = undefined;
-          if (pair.peak) {
-            release(pair.peak);
-            pair.peak = 0;
+          pair.peak = 0; // detach once before disposal can forward/reenter
+          try {
+            probe?.dispose();
+          } finally {
+            if (claim) {
+              if (claim > helperActive) reject();
+              helperActive -= claim;
+            }
           }
+        };
+        closeHelperReservation = () => {
+          if (!helperHeld && !helperActive) return;
+          let firstError: unknown,
+            failed = false;
+          for (const pair of pairs) {
+            try {
+              closeProbe(pair);
+            } catch (error) {
+              if (!failed) firstError = error;
+              failed = true;
+            }
+          }
+          if (helperActive !== 0) reject();
+          if (helperHeld) {
+            const held = helperHeld;
+            helperHeld = 0;
+            release(held);
+          }
+          if (failed) throw firstError;
         };
         const numericProbe = (pair: Pair, action: () => void) => {
           try {
@@ -546,35 +592,23 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           prior?.guardA?.();
           if (next) {
             next.guardA = event.assertBoundFont;
-            let left = width,
-              top = height,
-              right = 0,
-              bottom = 0;
-            for (const pixel of next.pixels) {
-              visitComposition();
-              const x = pixel % width,
-                y = Math.floor(pixel / width);
-              left = Math.min(left, x);
-              top = Math.min(top, y);
-              right = Math.max(right, x + 1);
-              bottom = Math.max(bottom, y + 1);
-            }
-            const roiArea = (right - left) * (bottom - top),
-              count = next.pixels.length;
-            const readBytes = 7 * roiArea * 4,
-              visits = 4 * count + 3 + 2 * roiArea;
-            const helperPeak = Math.max(
-              pageBytes + 12 * count + 192 + 512,
-              2 * pageBytes + 16 * roiArea + 4 * count + 192 + 512,
-            );
-            if (helperPeak > PEAK_LIMIT || visits > 8_000_000 - compositionVisits)
+            // The immutable manifest's ROI was scanned once before sparse
+            // allocation. Runtime verifies the exact stored cost, not a bbox
+            // supplied by a caller or another glyph's contribution evidence.
+            const planned = next.planned;
+            if (!planned || planned.count !== next.pixels.length || next.peak || next.probe)
+              reject();
+            const { roiArea, count, readBytes, visits } = planned;
+            const helperPeak = helperPeakFor(roiArea, count);
+            if (helperPeak !== planned.peak || visits > 8_000_000 - compositionVisits)
               throw new Error(LIMIT);
             compositionVisits += visits;
             charge(readBytes);
-            reserve(helperPeak);
+            if (helperPeak > helperHeld - helperActive) throw new Error(LIMIT);
+            helperActive += helperPeak;
             next.peak = helperPeak;
-            // Helper's borrowed actual D is conservatively reserved again. Live
-            // A-B/B-C reservations coexist; reads/visits are never refunded.
+            // The shared resident ledger already holds the complete simultaneous
+            // claim envelope, including borrowed actual D. No second reserve.
             numericProbe(next, () => {
               next.probe = beginSupportBoundContributionProbe({
                 owner,
@@ -1289,7 +1323,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               reject();
             return { output, final };
           } finally {
-            for (const pair of pairs) closeProbe(pair);
+            if (pass === 1) closeHelperReservation!();
           }
         };
         const first = await run(0);
@@ -1918,15 +1952,29 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           starts.set(pair.earlierPaintId, pair);
           ends.set(pair.laterPaintId, pair);
         }
-        if (witnessGroups.length) {
-          let futurePairVisits = 0;
+        // Plan every pair, even without mode2 witnesses. The per-pair cost
+        // record is charged before allocation and shares the existing ledger.
+        let futurePairVisits = 0;
+        if (pairs.length) {
+          reserve(128 + pairs.length * 128);
           for (const pair of pairs) {
+            visitComposition();
+            if (
+              !Object.isFrozen(pair.pixels) ||
+              !pair.pixels.length ||
+              pair.earlierPaintId === pair.laterPaintId
+            )
+              reject();
             let l = width,
               t = height,
               r = 0,
-              b = 0;
+              b = 0,
+              previous = -1;
             for (const pixel of pair.pixels) {
               visitComposition();
+              if (!Number.isSafeInteger(pixel) || pixel <= previous || pixel >= width * height)
+                reject();
+              previous = pixel;
               const x = pixel % width,
                 y = Math.floor(pixel / width);
               l = Math.min(l, x);
@@ -1934,8 +1982,55 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               t = Math.min(t, y);
               b = Math.max(b, y + 1);
             }
-            futurePairVisits += 4 * pair.pixels.length + 3 + 2 * (r - l) * (b - t);
+            const roiArea = (r - l) * (b - t),
+              count = pair.pixels.length;
+            const readBytes = 7 * roiArea * 4,
+              visits = 4 * count + 3 + 2 * roiArea;
+            const peak = helperPeakFor(roiArea, count);
+            if (
+              !Number.isSafeInteger(roiArea) ||
+              roiArea <= 0 ||
+              !Number.isSafeInteger(readBytes) ||
+              !Number.isSafeInteger(visits) ||
+              !Number.isSafeInteger(futurePairVisits + visits)
+            )
+              throw new Error(LIMIT);
+            pair.planned = { roiArea, count, readBytes, visits, peak };
+            futurePairVisits += visits;
           }
+          let scheduled = 0,
+            maximum = 0,
+            opened = 0,
+            closed = 0;
+          for (const paint of paints) {
+            visitComposition();
+            const next = starts.get(paint.source.paintId),
+              prior = ends.get(paint.source.paintId);
+            // beforeNative opens the next pair before afterNative closes prior.
+            if (next) {
+              visitComposition();
+              if (next.planningOpen || !next.planned) reject();
+              if (!Number.isSafeInteger(scheduled + next.planned.peak)) throw new Error(LIMIT);
+              scheduled += next.planned.peak;
+              maximum = Math.max(maximum, scheduled);
+              next.planningOpen = true;
+              opened++;
+            }
+            if (prior) {
+              visitComposition();
+              if (!prior.planningOpen || !prior.planned || prior.planned.peak > scheduled) reject();
+              scheduled -= prior.planned.peak;
+              prior.planningOpen = false;
+              closed++;
+            }
+          }
+          if (scheduled !== 0 || opened !== pairs.length || closed !== pairs.length) reject();
+          if (maximum) {
+            reserve(maximum);
+            helperHeld = maximum;
+          }
+        }
+        if (witnessGroups.length) {
           // Existing pair probes consume this fixed future allowance separately.
           // Leave room for the private font/result snapshots surrounding finish.
           witnessVisitLimit =
@@ -2667,6 +2762,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         textSupport = undefined;
         earlierTextSupport = undefined;
         let cleanupFailed = false;
+        try {
+          closeHelperReservation?.();
+        } catch {
+          cleanupFailed = true;
+        }
         try {
           closeWitness();
         } catch {
