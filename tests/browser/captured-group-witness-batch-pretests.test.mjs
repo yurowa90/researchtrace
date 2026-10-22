@@ -1,0 +1,569 @@
+// Public stable native/font fixture. Numeric support is not source/font authority.
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+const root = fileURLToPath(new URL("../../", import.meta.url));
+let server, browser, cache, origin;
+before(async () => {
+  cache = await mkdtemp(resolve(root, "work/witness-batch-"));
+  server = await createServer({
+    plugins: [
+      {
+        name: "readonly-batch-accounting-observation",
+        enforce: "pre",
+        transform(source, id) {
+          if (!id.split("?")[0].endsWith("/lib/trace/record-extract/page-support.ts")) return;
+          const once = (a, b) => {
+            assert.equal(source.split(a).length, 2, "batch observation anchor changed");
+            source = source.replace(a, b);
+          };
+          const call = "    return observePageSupportCore(input, visit, track, close, owner);";
+          once(
+            call,
+            "    globalThis.__BATCH_ALPHA_ENTER__?.();\n    const observed=observePageSupportCore(input, visit, track, close, owner);\n    globalThis.__BATCH_ALPHA_DONE__?.(observed);\n    return observed;",
+          );
+          const consume = "        Reflect.apply(consume, receiver, [amount]);";
+          once(consume, consume + "\n        globalThis.__BATCH_ALPHA_CHARGE__?.(amount);");
+          const member = "  type Member = { paint: PageCapturedPaint; capture: Capture };";
+          once(
+            member,
+            "  globalThis.__BATCH_WITNESS_META__?.(metadata,pixels,()=>visits);\n" + member,
+          );
+          return { code: source, map: null };
+        },
+      },
+    ],
+    configFile: false,
+    root,
+    cacheDir: cache,
+    optimizeDeps: { noDiscovery: true },
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0 },
+  });
+  await server.listen();
+  origin = server.resolvedUrls.local[0];
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (cache) await rm(cache, { recursive: true, force: true });
+});
+async function run(strategy, variant = "normal", limitsOverride = {}) {
+  const page = await browser.newPage();
+  let external = 0;
+  await page.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin !== new URL(origin).origin) {
+      external++;
+      return route.abort();
+    }
+    if (u.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Native witness batch</title>",
+      });
+    if (u.pathname.startsWith("/work/")) return route.abort();
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    const report = await page.evaluate(
+      async ({ strategy, variant, limitsOverride }) => {
+        const W = 256,
+          H = 128,
+          G = 32,
+          proto = CanvasRenderingContext2D.prototype;
+        const fillDescriptor = Object.getOwnPropertyDescriptor(proto, "fillText"),
+          strokeDescriptor = Object.getOwnPropertyDescriptor(proto, "strokeText"),
+          readDescriptor = Object.getOwnPropertyDescriptor(proto, "getImageData");
+        const create = document.createElement;
+        let active = false,
+          calls = 0,
+          reads = 0,
+          getters = 0,
+          injected = false,
+          readBytesPhysical = 0,
+          alphaReadBytes = 0,
+          alphaPhase = false,
+          alphaFinished = false,
+          alphaCharges = 0,
+          alphaDelta = 0,
+          alphaEntries = 0,
+          alphaScratchAtEnter = 0,
+          postAlphaReads = 0;
+        let witnessBase,
+          alphaBefore = 0,
+          alphaStats,
+          observedAlpha;
+        const created = [];
+        let actual, observation;
+        const profiledText = (descriptor) =>
+          function (...args) {
+            if (active) {
+              calls++;
+              if (alphaFinished && variant === "omission-reenter" && !injected) {
+                injected = true;
+                try {
+                  observation.finish();
+                } catch {}
+              }
+              if (calls === 65 && variant === "resize") {
+                injected = true;
+                actual.canvas.width = W - 1;
+              }
+              if (calls === 65 && variant === "reenter") {
+                injected = true;
+                try {
+                  observation.finish();
+                } catch {}
+              }
+            }
+            return Reflect.apply(descriptor.value, this, args);
+          };
+        Object.defineProperty(proto, "fillText", {
+          ...fillDescriptor,
+          value: profiledText(fillDescriptor),
+        });
+        Object.defineProperty(proto, "strokeText", {
+          ...strokeDescriptor,
+          value: profiledText(strokeDescriptor),
+        });
+        Object.defineProperty(proto, "getImageData", {
+          ...readDescriptor,
+          value: function (...args) {
+            if (active) {
+              reads++;
+              const bytes = args[2] * args[3] * 4;
+              readBytesPhysical += bytes;
+              if (alphaPhase) alphaReadBytes += bytes;
+              if (alphaFinished) {
+                postAlphaReads++;
+                if (variant === "last-read-descriptor" && postAlphaReads === G) {
+                  injected = true;
+                  Object.defineProperty(lease.context, "save", {
+                    configurable: true,
+                    writable: true,
+                    value() {},
+                  });
+                }
+              }
+            }
+            return Reflect.apply(readDescriptor.value, this, args);
+          },
+        });
+        document.createElement = function (...args) {
+          const c = Reflect.apply(create, this, args);
+          if (active && args[0] === "canvas") created.push(c);
+          return c;
+        };
+        const P = await import("/lib/trace/record-extract/page-support.ts"),
+          N = await import("/lib/trace/record-extract/native-transform-recipe.ts");
+        const fresh = () => {
+          const c = document.createElement("canvas");
+          c.width = W;
+          c.height = H;
+          return c.getContext("2d", { willReadFrequently: true });
+        };
+        const style = (c) => {
+          c.font = "12px sans-serif";
+          c.direction = "ltr";
+          c.fillStyle = "#000";
+          c.strokeStyle = "#000";
+          c.lineWidth = 0.75;
+        };
+        const points = Array.from({ length: G }, (_, i) => [
+          6 + (i % 8) * 32,
+          16 + Math.floor(i / 8) * 28,
+        ]);
+        if (["overlap", "omission-reenter"].includes(variant)) points[1] = points[0];
+        const probe = fresh();
+        style(probe);
+        const sample = (x, y) => {
+          probe.clearRect(0, 0, W, H);
+          probe.save();
+          if (variant === "clip-time") {
+            const clip = new Path2D();
+            clip.rect(x - 1, y - 13, 6, 15);
+            probe.clip(clip);
+            probe.translate(0.25, 0.5);
+          }
+          Reflect.apply(fillDescriptor.value, probe, [variant === "dense" ? "MMM" : "M", x, y]);
+          probe.restore();
+          const d = Reflect.apply(readDescriptor.value, probe, [0, 0, W, H]).data,
+            pixels = [],
+            opaque = [];
+          for (let i = 0; i < W * H; i++) {
+            if (d[i * 4 + 3] > 0) pixels.push(i);
+            if (d[i * 4 + 3] === 255) opaque.push(i);
+          }
+          return { pixels, opaque };
+        };
+        let edgeOnly = false;
+        if (variant === "edge") {
+          const first = sample(...points[0]),
+            nonzero = new Set(first.pixels),
+            opaque = new Set(first.opaque);
+          for (let step = 1; step <= 128; step++) {
+            const point = [points[0][0] + step / 8, points[0][1]],
+              next = sample(...point);
+            if (
+              first.opaque.length > 0 &&
+              next.opaque.length > 0 &&
+              next.pixels.some((p) => nonzero.has(p)) &&
+              !next.opaque.some((p) => opaque.has(p))
+            ) {
+              points[1] = point;
+              edgeOnly = true;
+              break;
+            }
+          }
+        }
+        const supports = points.map((point) => sample(...point).pixels);
+        probe.canvas.width = probe.canvas.height = 0;
+        const union = new Set();
+        let disjoint = true;
+        for (const s of supports)
+          for (const p of s) {
+            if (union.has(p)) disjoint = false;
+            union.add(p);
+          }
+        const nativePremise = {
+          nonempty: supports.every((s) => s.length > 0),
+          disjoint,
+          ...(variant === "edge" ? { edgeOnly } : {}),
+        };
+        actual = fresh();
+        actual.fillStyle = "#fff";
+        actual.fillRect(0, 0, W, H);
+        style(actual);
+        let tracker,
+          lease,
+          receipt,
+          accepted = false,
+          error,
+          decoded,
+          stats;
+        const n = G * 2 + (variant === "covered" || variant === "nonadditive" ? 1 : 0);
+        const groups = Array.from({ length: G }, (_, i) => ({
+          groupId: i,
+          paintIds: [2 * i, 2 * i + 1],
+          witnessPixels: variant === "outside" && i === 0 ? supports[1] : supports[i],
+        }));
+        globalThis.__BATCH_WITNESS_META__ = (metadata, pixels, getVisits) => {
+          witnessBase = { metadata, pixels, getVisits };
+        };
+        globalThis.__BATCH_ALPHA_CHARGE__ = (amount) => {
+          if (alphaPhase) alphaCharges += amount;
+        };
+        globalThis.__BATCH_ALPHA_ENTER__ = () => {
+          alphaEntries++;
+          alphaPhase = true;
+          alphaBefore = witnessBase.getVisits();
+          alphaScratchAtEnter = created.reduce((n, c) => n + c.width * c.height * 4, 0);
+        };
+        globalThis.__BATCH_ALPHA_DONE__ = (result) => {
+          alphaDelta += witnessBase.getVisits() - alphaBefore;
+          alphaStats = result.stats;
+          observedAlpha = result;
+          alphaPhase = false;
+          alphaFinished = true;
+          if (variant === "alpha-dispose") {
+            injected = true;
+            lease.dispose();
+          }
+          if (variant === "alpha-descriptor") {
+            injected = true;
+            Object.defineProperty(lease.context, "save", {
+              configurable: true,
+              writable: true,
+              value() {},
+            });
+          }
+          if (variant === "alpha-resize") {
+            injected = true;
+            actual.canvas.width = W - 1;
+          }
+          if (variant === "alpha-reenter") {
+            injected = true;
+            try {
+              observation.finish();
+            } catch {}
+          }
+        };
+        try {
+          tracker = N.observeNativeTransforms({
+            context: actual,
+            limits: { nodes: 10000, depth: 1000, bytes: 8 * 2 ** 20, visits: 8_000_000 },
+          });
+          lease = P.createPageCapture({ width: W, height: H, nativeTransforms: true });
+          const input = {
+            context: actual,
+            paintIds: Array.from({ length: n }, (_, i) => i),
+            groups,
+            limits: {
+              readBytes: 256 * 2 ** 20,
+              peakBytes: 16 * 2 ** 20,
+              visits: 8_000_000,
+              ...limitsOverride,
+            },
+          };
+          let order = 0;
+          if (strategy !== "omitted") input.strategy = strategy;
+          if (strategy === "accessor")
+            Object.defineProperty(input, "strategy", {
+              get() {
+                getters++;
+                return "same-pass-batched";
+              },
+            });
+          // Invalid option must fail before the constructor's native baseline read.
+          active = true;
+          observation = P.beginCapturedGroupWitnessObservation(input);
+          active = false;
+          for (let i = 0; i < G; i++)
+            for (let part = 0; part < 2; part++) {
+              const args = [
+                variant === "empty" && i === 0 ? "" : variant === "dense" ? "MMM" : "M",
+                ...points[i],
+              ];
+              if (variant === "clip-time") {
+                actual.save();
+                lease.mirrorState("save", [], actual, order++);
+                const clip = new Path2D();
+                clip.rect(points[i][0] - 1, points[i][1] - 13, 6, 15);
+                actual.clip(clip);
+                lease.mirrorState("clip", [clip], actual, order++);
+                actual.translate(0.25, 0.5);
+              }
+              const method = variant === "stroke" && part === 0 ? "strokeText" : "fillText";
+              const paint = lease.captureFrom({ id: i * 2 + part, method, args }, actual).paint;
+              Reflect.apply(
+                method === "strokeText" ? strokeDescriptor.value : fillDescriptor.value,
+                actual,
+                args,
+              );
+              observation.append(paint);
+              if (variant === "clip-time") {
+                actual.restore();
+                lease.mirrorState("restore", [], actual, order++);
+              }
+            }
+          if (n > G * 2) {
+            actual.fillStyle = variant === "covered" ? "#fff" : "#f00";
+            if (variant === "nonadditive") actual.globalCompositeOperation = "destination-over";
+            const args =
+              variant === "covered" ? [points[0][0] - 2, points[0][1] - 14, 20, 18] : [0, 0, W, H];
+            const paint = lease.captureFrom({ id: G * 2, method: "fillRect", args }, actual).paint;
+            actual.fillRect(...args);
+            observation.append(paint);
+          }
+          active = true;
+          receipt = observation.finish();
+          const actualGroups = receipt.groups;
+          decoded = {
+            fullRGBAEqual: receipt.fullRGBAEqual,
+            groups: actualGroups.map((g) => ({
+              id: g.groupId,
+              status: g.status,
+              different: g.differentWitnessPixels,
+              checked: g.checkedWitnessPixels,
+              outside: g.outsideWitness,
+            })),
+          };
+          stats = observation.stats();
+          accepted = true;
+        } catch (e) {
+          error = e?.message;
+        } finally {
+          try {
+            observation?.dispose();
+          } finally {
+            try {
+              lease?.dispose();
+            } finally {
+              tracker?.dispose();
+              actual.canvas.width = actual.canvas.height = 0;
+            }
+          }
+          active = false;
+          Object.defineProperty(proto, "fillText", fillDescriptor);
+          Object.defineProperty(proto, "strokeText", strokeDescriptor);
+          Object.defineProperty(proto, "getImageData", readDescriptor);
+          document.createElement = create;
+        }
+        let alphaReceiptRevoked = false;
+        if (observedAlpha) {
+          try {
+            void observedAlpha.stats;
+          } catch {
+            alphaReceiptRevoked = true;
+          }
+        }
+        return {
+          accepted,
+          error,
+          decoded,
+          stats,
+          calls,
+          reads,
+          getters,
+          injected,
+          nativePremise,
+          readBytesPhysical,
+          alphaReadBytes,
+          alphaEntries,
+          alphaCharges,
+          alphaDelta,
+          alphaStats,
+          alphaScratchAtEnter,
+          alphaReceiptRevoked,
+          baseMetadata: witnessBase?.metadata,
+          surfacesReleased: created.every((c) => c.width === 0 && c.height === 0),
+        };
+      },
+      { strategy, variant, limitsOverride },
+    );
+    assert.equal(external, 0);
+    return report;
+  } finally {
+    await page.close();
+  }
+}
+test("independent and omitted strategies preserve actual 2048 native paint oracle", async () => {
+  const a = await run("independent"),
+    b = await run("omitted");
+  assert.equal(a.accepted, true, a.error);
+  assert.equal(b.accepted, true, b.error);
+  assert.deepEqual(a.nativePremise, { nonempty: true, disjoint: true });
+  assert.deepEqual(a.decoded, b.decoded);
+  assert.equal(a.calls, 2048);
+  assert.equal(b.calls, 2048);
+  assert.equal(a.decoded.fullRGBAEqual, true);
+  assert.ok(a.decoded.groups.every((g) => g.status === "witnessed" && g.different > 0));
+  assert.equal(a.surfacesReleased, true);
+  assert.equal(b.surfacesReleased, true);
+});
+test("same-pass batching preserves every group field with net native replay reduction", async () => {
+  const oracle = await run("independent"),
+    r = await run("same-pass-batched");
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, oracle.decoded);
+  assert.ok(
+    r.calls < oracle.calls,
+    "count must include control plus all alpha probes plus omissions",
+  );
+  assert.ok(r.stats.readBytes > oracle.stats.readBytes, "actual alpha reads must be charged");
+  assert.ok(r.stats.visits <= 8_000_000);
+  assert.equal(r.surfacesReleased, true);
+});
+for (const variant of ["outside", "overlap", "edge", "covered", "empty", "stroke", "clip-time"])
+  test(`same-pass batching preserves independent ${variant} omission semantics`, async () => {
+    const oracle = await run("independent", variant),
+      r = await run("same-pass-batched", variant);
+    assert.equal(oracle.accepted, true, oracle.error);
+    assert.equal(r.accepted, true, r.error);
+    assert.deepEqual(r.decoded, oracle.decoded);
+    if (["overlap", "edge"].includes(variant)) assert.equal(oracle.nativePremise.disjoint, false);
+    if (variant === "edge")
+      assert.equal(
+        oracle.nativePremise.edgeOnly,
+        true,
+        "nonzero alpha must overlap while both opaque interiors remain disjoint",
+      );
+    if (["stroke", "clip-time"].includes(variant))
+      assert.ok(
+        r.calls < oracle.calls,
+        "supported stroke/clip alpha probes must be included in net replay gain",
+      );
+    if (["outside", "covered", "empty"].includes(variant))
+      assert.equal(r.decoded.groups[0].status, "unknown");
+    assert.equal(r.surfacesReleased, true);
+  });
+test("nonadditive locality fallback preserves oracle without alpha probes", async () => {
+  const oracle = await run("independent", "nonadditive"),
+    r = await run("same-pass-batched", "nonadditive");
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, oracle.decoded);
+  assert.equal(r.calls, oracle.calls);
+  assert.equal(r.stats.readBytes, oracle.stats.readBytes);
+  assert.equal(r.surfacesReleased, true);
+});
+test("malformed strategy refuses before native baseline read and without getters", async () => {
+  for (const strategy of ["unknown", null, "accessor"]) {
+    const r = await run(strategy);
+    assert.equal(r.accepted, false);
+    assert.equal(r.getters, 0);
+    assert.equal(r.reads, 0);
+    assert.equal(r.surfacesReleased, true);
+  }
+});
+test("same-pass total read peak and visits exact and one-short boundaries", async () => {
+  const r = await run("same-pass-batched");
+  assert.equal(r.accepted, true, r.error);
+  for (const [key, value] of [
+    ["readBytes", r.stats.readBytes],
+    ["peakBytes", r.stats.peakBytes],
+    ["visits", r.stats.visits],
+  ]) {
+    const exact = await run("same-pass-batched", "normal", { [key]: value }),
+      short = await run("same-pass-batched", "normal", { [key]: value - 1 });
+    assert.equal(exact.accepted, true, key + ":" + exact.error);
+    assert.deepEqual(exact.decoded, r.decoded);
+    assert.equal(short.accepted, false, key);
+    assert.equal(exact.surfacesReleased, true);
+    assert.equal(short.surfacesReleased, true);
+  }
+});
+for (const variant of ["resize", "reenter"])
+  test(`same-pass ${variant} rejects without partial receipt and releases native surfaces`, async () => {
+    const r = await run("same-pass-batched", variant);
+    assert.equal(r.injected, true);
+    assert.equal(r.accepted, false);
+    assert.equal(r.surfacesReleased, true);
+  });
+
+test("native alpha read bytes and witness visits account for actual additional work", async () => {
+  const r = await run("same-pass-batched", "dense");
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.nativePremise, { nonempty: true, disjoint: true });
+  assert.equal(r.alphaEntries, 1);
+  assert.equal(r.stats.readBytes, r.readBytesPhysical);
+  assert.equal(r.alphaStats.readBytes, r.alphaReadBytes);
+  assert.ok(
+    r.alphaCharges > r.alphaReadBytes / 4,
+    "alpha scan and nonpixel work must be precharged to witness",
+  );
+  assert.equal(r.alphaDelta, r.alphaCharges, "support accounting cannot be omitted or reset");
+  assert.equal(r.alphaScratchAtEnter, 0, "old control scratch must actually be released");
+  assert.ok(
+    r.stats.peakBytes >= 12 * 256 * 128 + r.baseMetadata + r.alphaStats.peakBytes,
+    "B/F/borrowed actual and alpha buffers coexist",
+  );
+  assert.ok(
+    r.stats.peakBytes >= 16 * 256 * 128 + r.baseMetadata + r.alphaStats.retainedBytes,
+    "retained support must coexist with omission scratch",
+  );
+  assert.equal(r.alphaReceiptRevoked, true);
+  assert.equal(r.surfacesReleased, true);
+});
+for (const variant of [
+  "alpha-dispose",
+  "alpha-descriptor",
+  "alpha-resize",
+  "alpha-reenter",
+  "omission-reenter",
+  "last-read-descriptor",
+])
+  test(`same-pass ${variant} rejects after support acquisition and revokes its receipt`, async () => {
+    const r = await run("same-pass-batched", variant);
+    assert.equal(r.alphaEntries, 1);
+    assert.equal(r.injected, true);
+    assert.equal(r.accepted, false);
+    assert.equal(r.alphaReceiptRevoked, true);
+    assert.equal(r.surfacesReleased, true);
+  });
