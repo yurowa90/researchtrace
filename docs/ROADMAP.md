@@ -1,3 +1,11 @@
+## P8 공백·문자 구간 보완 (2026-10-22 · 제품 8b242ba)
+
+- 1d798f5의 실제 pinned PDF.js no-draw 공백 선회귀6개는4PASS/2RED였다. 7c205d4는 source/native가 인증한 비어 있지 않은 whitespace의 empty paints만 witness group 생성에서 제외한다. 원glyph/sourceSlot/ordinal/양pass 검증은 유지한다. b9625f9에 실제 그려지는 공백 양성·한/두 호출 누락·예상외 호출 거부를 추가했고 총괄 native10/10PASS다.
+- 실제 원문1건은 공백 보완 후에도 정상 추출되지 않았다. 고정 코드/digest/외부쓰기0 진단의 최초 제한은 text-composition-plan.ts의 step(원본51행)이며 잔여 visit 한도 소진이다. memory charge 실패와 혼동하지 않는다. 공개 full-form marker의 shared peak 실패와는 별도다. 필드 대조는 미실시다.
+- 4dc33ab의 신규 순수span19개는1PASS/18missingexport RED 뒤8b242ba로 구현했다. 신규19/19·관련Node50/50·타입/lint/format 통과, 최초 독립 정적검토는 범위 한정PASS다. 이 descriptor는 native 권한이 아니다.
+- 8301147의 private query 선회귀에서 mode2 visible 사례의 실제 native RGBA/source/정상추출 전제 뒤 missing capability RED를 총괄 확인했다. reader/parser의 최종 item identity와 source span 결합 구현을 진행한다. 다른 native 위조·수명·budget 사례와 hidden-year 회귀의 최종 성공은 아직 없다.
+- 공식 Opus 최종 검토·최종 HEAD CI·25건 정상 필드 원문 대조 전 병합하지 않으며 배포·운영자료 변경하지 않는다.
+
 ## P8 실제25건 추출 진입 재검사 (2026-10-22 · 제품 6aea19c)
 
 - 총괄 비공개 로컬 browserRecordSession 진단으로 기존25건을 고정 코드에서 재검사했다. 입력 digest25/25·제품 코드 불변·외부 요청0·쓰기0·페이지 오류0·로컬 PDF GET25를 확인했다. 운영 권한 실검증이나 필드 정확성 대조가 아니다.
