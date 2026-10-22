@@ -16,6 +16,31 @@ before(async () => {
     configFile: false,
     cacheDir: cache,
     optimizeDeps: { noDiscovery: true },
+    plugins: [
+      {
+        name: "frontier-readonly-observations",
+        enforce: "pre",
+        transform(source, id) {
+          if (!id.split("?")[0].endsWith("/lib/trace/record-extract/page-support.ts")) return;
+          const anchors = [
+            [
+              "if (start === end || tiles.length === 0) return;",
+              `globalThis.__frontierEvents?.push({ kind: "enter", start, end, pass, clippedOnly, reads, selected, quota: selectionQuota, readLimit: readBytes, area: tiles.reduce((n, t) => n + t.width * t.height, 0) });`,
+            ],
+            [
+              "visit(); // mask construction, before acquiring the parent",
+              `globalThis.__frontierEvents?.push({ kind: "parent", start, end, pass });`,
+            ],
+          ];
+          for (const [anchor, observation] of anchors) {
+            if (source.split(anchor).length !== 2)
+              throw Error("FRONTIER_OBSERVATION_ANCHOR: " + anchor);
+            source = source.replace(anchor, observation + "\n" + anchor);
+          }
+          return { code: source, map: null };
+        },
+      },
+    ],
     logLevel: "error",
     server: { host: "127.0.0.1", port: 0 },
   });
@@ -61,33 +86,50 @@ async function run(kind = "sparse", strategy = "bounded-replay", limits = {}, fa
           c.height = H;
           return c.getContext("2d", { willReadFrequently: true });
         };
+        globalThis.__frontierEvents = [];
         const scenes =
-          kind === "sparse"
-            ? Array.from({ length: 258 }, (_, i) => ({
-                x: i % 2 ? 97 : 7,
-                y: i % 2 ? 80 : 1,
-                w: i % 2 ? 4 : 3,
+          kind === "frontier"
+            ? Array.from({ length: 516 }, (_, i) => ({
+                x: i < 258 ? 1 : 4 * ((i - 258) % 20),
+                y: i < 258 ? 75 : 4 * Math.floor((i - 258) / 20),
+                w: 2,
                 h: 2,
                 method: "fillRect",
               }))
-            : kind === "fragmented"
+            : kind === "sparse"
               ? Array.from({ length: 258 }, (_, i) => ({
-                  x: (i % 25) * 4,
-                  y: Math.floor(i / 25) * 4,
-                  w: 1,
-                  h: 1,
+                  x: i % 2 ? 97 : 7,
+                  y: i % 2 ? 80 : 1,
+                  w: i % 2 ? 4 : 3,
+                  h: 2,
                   method: "fillRect",
                 }))
-              : Array.from(
-                  { length: 258 },
-                  (_, i) =>
-                    [
-                      { x: 7.5, y: 15.5, w: 10, h: 3, method: "fillRect", alpha: 0.5, clip: true },
-                      { x: 95.5, y: 79.5, w: 7, h: 5, method: "fillRect" },
-                      { x: 7.5, y: 7.5, w: 3, h: 10, method: "clearRect", clip: true },
-                      { x: 7.5, y: 7.5, w: 10, h: 10, method: "fillRect", composite: "copy" },
-                    ][i % 4],
-                );
+              : kind === "fragmented"
+                ? Array.from({ length: 258 }, (_, i) => ({
+                    x: (i % 25) * 4,
+                    y: Math.floor(i / 25) * 4,
+                    w: 1,
+                    h: 1,
+                    method: "fillRect",
+                  }))
+                : Array.from(
+                    { length: 258 },
+                    (_, i) =>
+                      [
+                        {
+                          x: 7.5,
+                          y: 15.5,
+                          w: 10,
+                          h: 3,
+                          method: "fillRect",
+                          alpha: 0.5,
+                          clip: true,
+                        },
+                        { x: 95.5, y: 79.5, w: 7, h: 5, method: "fillRect" },
+                        { x: 7.5, y: 7.5, w: 3, h: 10, method: "clearRect", clip: true },
+                        { x: 7.5, y: 7.5, w: 10, h: 10, method: "fillRect", composite: "copy" },
+                      ][i % 4],
+                  );
         const state = (c, s, clipped) => {
           c.fillStyle = "#000000";
           c.globalAlpha = s.alpha ?? 1;
@@ -281,6 +323,7 @@ async function run(kind = "sparse", strategy = "bounded-replay", limits = {}, fa
           }
         }
         return {
+          frontierEvents: globalThis.__frontierEvents,
           nativeFills,
           poisonCalls,
           poison: { ...poison },
@@ -418,4 +461,76 @@ test("frontier peak and actual shared visit insufficiency preserve refusal and c
     assert.equal(failed.released, true);
     if (fault) assert.equal(failed.reads.length, failed.faultAt);
   }
+});
+
+// Reconstruct pending right siblings from observed call nesting and each
+// child's actual inherited mask. Never use the implementation's deferred sum.
+function annotatedFrontier(events) {
+  const stack = [],
+    out = [];
+  for (const e of events) {
+    if (e.kind !== "enter") continue;
+    while (
+      stack.length &&
+      !(
+        stack.at(-1).pass === e.pass &&
+        stack.at(-1).start <= e.start &&
+        stack.at(-1).end >= e.end &&
+        stack.at(-1).end - stack.at(-1).start > e.end - e.start
+      )
+    )
+      stack.pop();
+    const parent = stack.at(-1);
+    const deferred =
+      (parent?.deferred ?? 0) +
+      (parent && e.start === parent.start ? 4 * (parent.end - e.end) * e.area : 0);
+    const row = { ...e, deferred, own: 4 * (e.end - e.start) * e.area };
+    stack.push(row);
+    out.push(row);
+  }
+  return out;
+}
+test("far ancestor pending right work prevents a locally affordable final-pass drain", async () => {
+  const r = await run("frontier", "bounded-replay", { readBytes: 1000000 });
+  positive(r);
+  const nodes = annotatedFrontier(r.frontierEvents);
+  const blocked = nodes.filter(
+    (e) =>
+      e.pass === 1 &&
+      e.end - e.start > 128 &&
+      e.own <= e.readLimit - e.reads &&
+      e.own + e.deferred > e.readLimit - e.reads,
+  );
+  assert.ok(
+    blocked.length > 0,
+    "REACHABILITY_REQUIRED: actual node fits but pending ancestor work does not; failure here is not a product RED",
+  );
+  for (const e of blocked)
+    assert.ok(
+      r.frontierEvents.some(
+        (p) => p.kind === "parent" && p.pass === e.pass && p.start === e.start && p.end === e.end,
+      ),
+      "must retain parent probing when the full pending frontier cannot fit",
+    );
+});
+test("right sibling uses actual spent reads and excludes its already completed left sibling", async () => {
+  const r = await run();
+  positive(r);
+  const nodes = annotatedFrontier(r.frontierEvents);
+  const left = nodes.find((e) => e.pass === 1 && e.start === 0 && e.end === 129);
+  const right = nodes.find((e) => e.pass === 1 && e.start === 129 && e.end === 258);
+  assert.ok(left && right, "both real child invocations must be observed");
+  assert.equal(left.deferred, 129 * 14 * 4);
+  assert.equal(right.deferred, 0);
+  assert.equal(
+    right.reads - left.reads,
+    129 * 14 * 4,
+    "completed left leaf reads remain spent; no refund or old headroom reuse",
+  );
+  assert.ok(
+    !r.frontierEvents.some(
+      (e) => e.kind === "parent" && e.pass === 1 && e.start === 129 && e.end === 258,
+    ),
+    "right child drains without double-counting the completed sibling",
+  );
 });
