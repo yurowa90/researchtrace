@@ -233,16 +233,44 @@ export function planTextCompositions(input: unknown) {
   const paints: Paint[] = [],
     ids = new Set<number>();
   const kinds = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "image"]);
-  const subset = (a: number[], b: number[]) => {
-    let j = 0;
-    for (const p of a) {
+  const subsets = (support: number[], clipped: number[], opaque: number[], clear: number[]) => {
+    let source = 0,
+      overwrite = 0,
+      erased = 0;
+    let nextOpaque: number | undefined, nextClear: number | undefined;
+    if (opaque.length) {
       step();
-      while (j < b.length && b[j] < p) {
-        step();
-        j++;
-      }
-      if (b[j] !== p) reject();
+      nextOpaque = opaque[0];
     }
+    if (clear.length) {
+      step();
+      nextClear = clear[0];
+    }
+    for (const pixel of clipped) {
+      // One prepaid clipped visit supplies the same scalar to all three
+      // membership checks. Neither substream rereads a clipped prefix.
+      step();
+      while (source < support.length && support[source] < pixel) {
+        step();
+        source++;
+      }
+      if (support[source] !== pixel) reject();
+      if (nextOpaque !== undefined) {
+        if (nextOpaque < pixel) reject();
+        if (nextOpaque === pixel) {
+          step();
+          nextOpaque = opaque[++overwrite];
+        }
+      }
+      if (nextClear !== undefined) {
+        if (nextClear < pixel) reject();
+        if (nextClear === pixel) {
+          step();
+          nextClear = clear[++erased];
+        }
+      }
+    }
+    if (overwrite !== opaque.length || erased !== clear.length) reject();
   };
   for (let i = 0; i < n; i++) {
     const p = projectPaint(data(raw, String(i)));
@@ -257,9 +285,7 @@ export function planTextCompositions(input: unknown) {
     if (s.kind.startsWith("text-")) integer(s.glyphOrdinal);
     else if (s.glyphOrdinal !== null) reject();
     if (typeof p.signature !== "string" || typeof p.boundaryContact !== "boolean") reject();
-    subset(p.clipped, p.support);
-    subset(p.opaqueOverwritePixels, p.clipped);
-    subset(p.fullyClearedPixels, p.clipped);
+    subsets(p.support, p.clipped, p.opaqueOverwritePixels, p.fullyClearedPixels);
     const slot = p.sourceSlot;
     if (s.kind.startsWith("text-")) {
       if (!slot) reject();
