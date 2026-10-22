@@ -84,6 +84,10 @@ const ERROR = "PDF_TWO_PASS_PIXELS_NOT_VERIFIED",
   LIMIT = "PDF_RASTER_LIMIT";
 const READ_LIMIT = 512 * 2 ** 20,
   PEAK_LIMIT = 128 * 2 ** 20;
+// Shared page ledger across native passes, support, planner and witness work.
+// Individual native/planner/witness calls retain their existing 8M ceiling.
+const COMPOSITION_VISIT_LIMIT = 16_000_000,
+  COMPOSITION_CALL_VISIT_LIMIT = 8_000_000;
 function reject(): never {
   throw new Error(ERROR);
 }
@@ -508,7 +512,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           `${order}/${glyph}/${call}/${kind}`;
         let compositionVisits = 0;
         const visitComposition = () => {
-          if (++compositionVisits > 8_000_000) throw new Error(LIMIT);
+          if (++compositionVisits > COMPOSITION_VISIT_LIMIT) throw new Error(LIMIT);
         };
         type Pair = {
           earlierPaintId: number;
@@ -601,7 +605,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               reject();
             const { roiArea, count, readBytes, visits } = planned;
             const helperPeak = helperPeakFor(roiArea, count);
-            if (helperPeak !== planned.peak || visits > 8_000_000 - compositionVisits)
+            if (helperPeak !== planned.peak || visits > COMPOSITION_VISIT_LIMIT - compositionVisits)
               throw new Error(LIMIT);
             compositionVisits += visits;
             charge(readBytes);
@@ -1098,14 +1102,14 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   nodes: 8_000_000,
                   depth: 8_000_000,
                   bytes: Math.min(maxPeak, 128 * 2 ** 20),
-                  visits: 8_000_000,
+                  visits: COMPOSITION_CALL_VISIT_LIMIT,
                 },
                 accounting: {
                   consumeVisits(count) {
                     if (
                       !Number.isSafeInteger(count) ||
                       count < 0 ||
-                      count > 8_000_000 - compositionVisits
+                      count > COMPOSITION_VISIT_LIMIT - compositionVisits
                     )
                       throw new Error(LIMIT);
                     compositionVisits += count;
@@ -1288,7 +1292,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                         if (
                           stats.readBytes !== witnessReadLimit ||
                           stats.peakBytes > witnessPeakLimit ||
-                          stats.visits > 8_000_000 - compositionVisits
+                          stats.visits > COMPOSITION_VISIT_LIMIT - compositionVisits
                         )
                           throw new Error(LIMIT);
                         compositionVisits += stats.visits;
@@ -1930,7 +1934,13 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
               width,
               height,
               paints: planInput,
-              limits: { peakBytes: workspace, visits: 8_000_000 - compositionVisits },
+              limits: {
+                peakBytes: workspace,
+                visits: Math.min(
+                  COMPOSITION_CALL_VISIT_LIMIT,
+                  COMPOSITION_VISIT_LIMIT - compositionVisits,
+                ),
+              },
             });
           } finally {
             release(workspace);
@@ -2032,12 +2042,14 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         if (witnessGroups.length) {
           // Existing pair probes consume this fixed future allowance separately.
           // Leave room for the private font/result snapshots surrounding finish.
-          witnessVisitLimit =
-            8_000_000 -
-            compositionVisits -
-            futurePairVisits -
-            paints.length * 2 -
-            witnessGroups.length * 4;
+          witnessVisitLimit = Math.min(
+            COMPOSITION_CALL_VISIT_LIMIT,
+            COMPOSITION_VISIT_LIMIT -
+              compositionVisits -
+              futurePairVisits -
+              paints.length * 2 -
+              witnessGroups.length * 4,
+          );
           if (!Number.isSafeInteger(witnessVisitLimit) || witnessVisitLimit <= 0)
             throw new Error(LIMIT);
         }

@@ -45,6 +45,14 @@ async function run(mode) {
             } else if (path.endsWith("/lib/trace/record-extract/text-composition-plan.ts")) {
               before("  let resident = 0,", "  globalThis.__SHARED_PLANNER__?.(input);\n");
             } else if (path.endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
+              before(
+                "        if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);",
+                "        globalThis.__SHARED_CAUGHT__?.(error);\n",
+              );
+              source = source.replace(/throw new Error\(LIMIT\)/gu, (match, offset) => {
+                const line = source.slice(0, offset).split("\n").length;
+                return `throw (globalThis.__SHARED_LIMIT_SITE__?.(${line}), new Error(LIMIT))`;
+              });
               before("                  consumeVisits(count) {", "");
               source = source.replace(
                 "                  consumeVisits(count) {",
@@ -112,6 +120,13 @@ async function run(mode) {
       const heldBytes = 0;
       const outside = reservePixelRegionRetained(budget, heldBytes);
       const trace = { mode, nativeLimits: [], plans: [], witness: [], snapshots: [] };
+      globalThis.__SHARED_CAUGHT__ = (error) => {
+        trace.caughtStack = typeof error?.stack === "string" ? error.stack : "UNKNOWN";
+      };
+      globalThis.__SHARED_LIMIT_SITE__ = (line) => {
+        trace.limitSites ??= [];
+        trace.limitSites.push(line);
+      };
       const accountingByContext = new Map();
       let originalOperationStarted = false;
       globalThis.__SHARED_NATIVE_CONSUME__ = (count, counter) => {
