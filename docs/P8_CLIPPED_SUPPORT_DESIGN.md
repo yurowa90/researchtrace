@@ -24,3 +24,7 @@ Astra 공개 코드 조사에서 witness가 실제로 사용하는 것은 exact 
 고정 공개 예산에서 기존 full이 alpha 도중 거부하고 전용 producer가 같은 예산에서 완료하는 실제 전제를 먼저 확보한다. alpha 완료만으로 witness 전체나 실제 추출 성공을 선언하지 않는다. genuine full receipt·다른 owner/capture/size·복제 객체 치환을 정확 registry 거부 지점까지 관측한다. callback LIMIT·revoke·resize·삼킨 재진입·read/visit/peak exact와1부족에서 부분 receipt 없음과 cleanup을 검증한다.
 
 기존 일반 API 회귀 및 witness의 모든 독립 omission 결과·순서·권한 검사를 유지한다. 총괄 RED 확인·테스트 커밋 전에는 구현하지 않는다. 현재 문서는 Astra 선제 설계 제안이며 구현/Opus 최종검토/실제25건 원문 대조를 완료한 기록이 아니다. 실제 자료는 총괄 로컬에만 두고 외부 모델·서브에이전트에 제공하지 않는다. 배포/운영 변경/유료 전환은 하지 않는다.
+
+## 최초 native 전제 확인
+
+総괄은 공개 witness fixture에서 완주와 독립 omission 결과를 먼저 확인한 뒤, 같은 정확 capture token으로 일반 full 관측을 따로 실행했다. clipped 배열은 완전히 같았고 공개 full API의 모든 채널도 존재했다. 기존 제품은 전용 채널 필드 제한과 실제 native replay 절약 assertion에서2/2 RED였다. 이 두 개만으로 채널 위조·고정 예산·수명 경계 검증이 완료됐다고 보지 않으며 추가 선테스트를 보강하기 전 구현하지 않는다.

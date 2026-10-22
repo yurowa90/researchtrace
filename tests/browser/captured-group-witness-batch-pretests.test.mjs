@@ -118,6 +118,14 @@ async function run(
           firstAlphaBytes = 0;
         const peakEvents = [],
           alphaReadHeights = [];
+        let alphaInputArgs,
+          alphaRowKeys,
+          alphaClippedRows,
+          fullOracle,
+          referencePhase = false,
+          alphaReplayCalls = 0,
+          fullReplayCalls = 0,
+          fullNativeReads = 0;
         let alphaInputRows, alphaInputHeight;
         let peakHeld = 0,
           peakGetters = 0,
@@ -131,6 +139,8 @@ async function run(
         let actual, observation;
         const profiledText = (descriptor) =>
           function (...args) {
+            if (referencePhase) fullReplayCalls++;
+            if (active && alphaPhase) alphaReplayCalls++;
             if (active) {
               calls++;
               if (alphaFinished && variant === "omission-reenter" && !injected) {
@@ -164,6 +174,7 @@ async function run(
         Object.defineProperty(proto, "getImageData", {
           ...readDescriptor,
           value: function (...args) {
+            if (referencePhase) fullNativeReads++;
             if (active) {
               reads++;
               const bytes = args[2] * args[3] * 4;
@@ -299,6 +310,8 @@ async function run(
           if (alphaPhase) alphaCharges += amount;
         };
         globalThis.__BATCH_ALPHA_ENTER__ = (input) => {
+          if (referencePhase) return;
+          alphaInputArgs = input;
           alphaInputRows = input.readbackRows;
           alphaInputHeight = input.height;
           alphaEntries++;
@@ -307,6 +320,12 @@ async function run(
           alphaScratchAtEnter = created.reduce((n, c) => n + c.width * c.height * 4, 0);
         };
         globalThis.__BATCH_ALPHA_DONE__ = (result) => {
+          if (referencePhase) return;
+          alphaRowKeys = result.paints.map((row) => Object.keys(row).sort());
+          alphaClippedRows = result.paints.map((row) => ({
+            id: row.id,
+            clipped: [...row.clipped],
+          }));
           alphaDelta += witnessBase.getVisits() - alphaBefore;
           alphaStats = result.stats;
           observedAlpha = result;
@@ -634,6 +653,33 @@ async function run(
             })),
           };
           stats = observation.stats();
+          if (variant === "clipped-channel") {
+            active = false;
+            referencePhase = true;
+            let fullVisits = 0;
+            let full;
+            try {
+              full = P.observePageSupport({
+                ...alphaInputArgs,
+                accounting: {
+                  consumeVisits(n) {
+                    fullVisits += n;
+                  },
+                },
+                limits: { readBytes: 512 * 2 ** 20, peakBytes: 128 * 2 ** 20 },
+              });
+              fullOracle = {
+                stats: full.stats,
+                visits: fullVisits,
+                rows: full.paints.map((row) => ({ id: row.id, clipped: [...row.clipped] })),
+                keys: full.paints.map((row) => Object.keys(row).sort()),
+              };
+            } finally {
+              full?.dispose();
+              referencePhase = false;
+              active = true;
+            }
+          }
           accepted = true;
         } catch (e) {
           error = e?.message;
@@ -669,6 +715,12 @@ async function run(
           peakWrongReceiver,
           releaseSnapshot,
           alphaReadCalls,
+          alphaRowKeys,
+          alphaClippedRows,
+          fullOracle,
+          alphaReplayCalls,
+          fullReplayCalls,
+          fullNativeReads,
           alphaReadHeights,
           alphaInputRows,
           alphaInputHeight,
@@ -1294,5 +1346,35 @@ test("witness alpha opts into striped reads with unchanged independent contribut
   assert.equal(r.alphaStats.readBytes, r.alphaReadBytes);
   assert.equal(r.sharedRead, r.readBytesPhysical);
   assert.equal(r.unchargedReads, 0);
+  assert.equal(r.surfacesReleased, true);
+});
+
+test("witness private alpha exposes only genuinely observed clipped channel and matches full native oracle", async () => {
+  const oracle = await run("independent", "normal"),
+    r = await run("same-pass-batched", "clipped-channel");
+  assert.equal(oracle.accepted, true, oracle.error);
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, oracle.decoded);
+  assert.deepEqual(r.alphaClippedRows, r.fullOracle.rows);
+  assert.ok(
+    r.fullOracle.keys.every(
+      (keys) => keys.includes("support") && keys.includes("opaqueOverwritePixels"),
+    ),
+    "public full API remains complete",
+  );
+  assert.ok(
+    r.alphaRowKeys.every((keys) => JSON.stringify(keys) === JSON.stringify(["clipped", "id"])),
+    "unobserved support/clipLoss/opaque/clear/boundary must not be invented",
+  );
+});
+test("witness private clipped alpha removes actual unneeded raster read and storage work", async () => {
+  const r = await run("same-pass-batched", "clipped-channel");
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.alphaClippedRows, r.fullOracle.rows);
+  assert.ok(r.alphaReplayCalls < r.fullReplayCalls, "actual native text replay decreases");
+  assert.ok(r.alphaReadHeights.length < r.fullNativeReads, "actual native read calls decrease");
+  assert.ok(r.alphaStats.readBytes < r.fullOracle.stats.readBytes);
+  assert.ok(r.alphaStats.retainedBytes < r.fullOracle.stats.retainedBytes);
+  assert.ok(r.alphaCharges < r.fullOracle.visits);
   assert.equal(r.surfacesReleased, true);
 });
