@@ -388,6 +388,19 @@ for (const mode of ["natural-image-enabled", "one-byte-pressure"])
       r.trace.pool.sparsePool <= p.expectedMaximum,
       "GENUINE_PLAN_RED: reserve F/T/H headroom before sparse selection",
     );
+    const observedPreambleBytes = r.trace.preambles[0].resident - r.trace.fixed[0].resident - p.F;
+    assert.ok(
+      Number.isSafeInteger(observedPreambleBytes) && observedPreambleBytes >= p.H,
+      "native observer retains its actual bitmap and preamble records in addition to F",
+    );
+    const completeInitialMaximum = Math.max(
+      0,
+      Math.min(p.oldPool, p.available - p.F - p.T - p.H - observedPreambleBytes),
+    );
+    assert.ok(
+      r.trace.pool.sparsePool <= completeInitialMaximum,
+      "NATIVE_PREAMBLE_PLAN_RED: leave observed native preamble plus original full-frame read",
+    );
     assert.equal(
       r.trace.preambles.length,
       2,
