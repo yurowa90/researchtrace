@@ -648,6 +648,8 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 
 ### P8 추가 관측 · 2026-10-22
 
+- `dfdc307` 이후 총괄 native 6사례 중 5 PASS다. source-font 제거·query 중 제거·같은 source 방문 예산 부족은 3/3 PASS, 첫·마지막 witness scalar 직전 resize는 2/2 PASS다. 정상 witness는 groups getter 1회를 확인했지만 전체 검증 거부가 남았다. 독립 최초 검토에서 신규 keycount metadata의 문서64MiB 청구가 생성 뒤 query로 늦어지는 P2가 발견되어 구현 완료·검토 PASS를 보류한다.
+- 같은 동결 코드의 기존 로컬 원문 대표1건은 전체 추출 소스 해시 유지, PDF 해시1건 일치, 외부 요청0·쓰기0·page error0에서 정상 읽기 `PDF_RASTER_LIMIT` 거부다. 별도 읽기 전용 위치 진단은 이전 subset 방문 지점에서 벗어나 `text-composition-plan.ts`의 support history 순회(379행)에 도달한 뒤 잔여 881,799 visits를 소진함을 확인했다. 성적·출결·활동 반환0이며 원문 필드 대조 완료로 보지 않는다.
 - `7022424`의 고정 500k 부분집합 선 테스트는 16/18 PASS, 중복 prefix 양성 2개가 실제 LIMIT RED였다. `9c49096`에서 clipped 단일 순회로 세 포함관계를 검증하도록 합쳤다. 독립 검토가 발견한 종료 cursor의 inherited getter 읽기는 `24bae52`의 추가 2개 RED 뒤 `ce95d7c`에서 수정했다. 총괄의 관련 순수 검사 55/55 PASS이며 Astra의 최초 수정 재검토도 이 변경 범위에서 PASS다. 실제 25건 정상 경로 성공을 뜻하지 않는다.
 - `5256b8e`의 공개 native witness 컨테이너 선 테스트는 2/3 PASS다. 첫·마지막 group 조회 직전 resize는 거부·부분 proof 미게시·정리에 성공했고, 정상 사례는 frozen groups getter 7회 대 요구 1회에서 RED다. scalar getter 수명 검사는 유지한 채 컨테이너만 재사용하는 보완을 진행한다.
 - `f977b21`: 정상 native 렌더·등록 전제를 확인한 글꼴 수명 3개 브라우저 선 테스트가 모두 RED다. 정확한 FontFace 제거, 조회 중 descriptor trap 제거, 기존 sourceChecks 잔여 2,000에서 실제 글꼴 검증 비용 청구가 필요하다. 정상 조회는 22 visits이며 선택 글꼴은 74,664 bytes다. 구현 완료로 보지 않는다.
