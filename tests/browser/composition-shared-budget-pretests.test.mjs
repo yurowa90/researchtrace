@@ -51,6 +51,10 @@ async function run(mode) {
               before("  let resident = 0,", "  globalThis.__SHARED_PLANNER__?.(input);\n");
             } else if (path.endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
               before(
+                "                            return witnessPeakLimit + selectedFinishExtra;",
+                "                            globalThis.__SHARED_FINISH_SELECTION__?.({extra:selectedFinishExtra,available,ceiling:finishExtraHint});\n",
+              );
+              before(
                 "        if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);",
                 "        globalThis.__SHARED_CAUGHT__?.(error);\n",
               );
@@ -135,6 +139,7 @@ async function run(mode) {
         trace.limitSites ??= [];
         trace.limitSites.push(line);
       };
+      globalThis.__SHARED_FINISH_SELECTION__ = (row) => (trace.finishSelection = row);
       const accountingByContext = new Map();
       let originalOperationStarted = false;
       globalThis.__SHARED_NATIVE_CONSUME__ = (count, counter) => {
@@ -418,6 +423,12 @@ test("full-form native integration retains individual planner/witness clamp and 
       Math.min(8_000_000, 16_000_000 - w.counter - w.future),
       "future pair/consumer work excluded before witness individual clamp",
     );
+  assert.ok(r.trace.finishSelection, "FINISH_SELECTION_REACHABILITY");
+  assert.equal(
+    r.trace.finishSelection.extra,
+    Math.min(r.trace.finishSelection.ceiling, Math.floor(r.trace.finishSelection.available / 2)),
+    "selection splits actual current headroom without treating past image retention as future workspace",
+  );
   assert.equal(r.error, undefined);
   assert.equal(r.success, true);
   assert.deepEqual(r.frames, [true, true]);

@@ -41,3 +41,9 @@ bridge의 선택은 현재 shared 여유와 이미 성공한 native 임시 예�
 総괄 로컬 Chromium에서 초기8개 모두RED → 후보8/8 PASS를 확인했다. selector의 고정 함수/call poison·source descriptor 변조·selected==base 추가4개도1d24285 고정 원본에서4RED, 후보4/4 PASS였다. 기존55개와 신규12개 standalone 합계67개는 통과했으며 구현 담당 순수3342/3342·타입/lint/format과 Astra 독립 정적PASS를 구분한다.
 
 통합 full-form 양성은 아직 실패한다. 읽기 전용 관측에서 base15,925,550·constructor ceiling19,445,194에 선택값이base와 같아 extra0이었다. 과거 tracker의 최대 단일 요청을 임시 workspace 상한처럼 사용하는 정책은 충분성 증명이 아니며, 이 후보는 완주하지 못했다. bridge 후보는 미완료로 유지하고 독립 selector 계약과 구분한다. 실제 기존1건 정상 browserRecordSession도PDF_TEXT로 거부되고 필드 대조는 미완료다. source/original hash불변·외부요청0·쓰기0이었다.
+
+### scope3d correction2 선테스트
+
+공개 full-form 읽기 전용 관측에서 available2,064,922에 과거 이미지 보관 요청3,150,000을 빼 extra0이 선택됐다. tracker의 모든 retain 요청은 임시 workspace가 아니므로 과거 최대값을 미래 필수여유로 취급하지 않는다. Astra 제안에 따라 min(constructorExtraHint,floor(currentAvailable/2))를 제한된 배분 정책으로 시험한다. 절반 여유는 충분성 증명이 아니며 실제 retain과 후속native/local/shared admission을 전부 유지한다. 가상 source variant만 full-form 완주를 보였고 실제 제품 성공과 구분한다.
+
+기존 정상 full-form oracle·640평가·12기여·full-frame2회·cleanup0 조건을 유지하고 실제 선택값이 위 현재여유 식과 같은지 읽기 전용 관측을 추가했다. 총괄 native RED를 먼저 확인하고 테스트를 보관한다. 독립 모듈의 shared exact/1부족·local1부족·선택함수 수명12개 및 기존3c 거부 회귀는 유지한다. 이 correction2 뒤에도 미해결이면 반복검토 제한에 따라 보고하며 자동으로 새 범위라고 재명명하지 않는다.
