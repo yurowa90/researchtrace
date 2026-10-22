@@ -197,7 +197,7 @@ test("latest-nontext index charges exactly four additional bytes per page pixel"
   assert.equal(large.stats.peakBytes - small.stats.peakBytes, 13 * (8 * 8 - 8 * 4));
 });
 
-test("dense 13WH plus paint envelope is reserved before reading any paint tuple", () => {
+test("validation paint envelope is reserved before reading any paint tuple", () => {
   accepted(pair());
   let reads = 0;
   const paints = pair();
@@ -207,11 +207,37 @@ test("dense 13WH plus paint envelope is reserved before reading any paint tuple"
       return Reflect.getOwnPropertyDescriptor(target, key);
     },
   });
+  assert.throws(() => plan(paints, { peakBytes: 128 * 2 - 1 }, 128), /PDF_RASTER_LIMIT/);
+  assert.equal(reads, 0);
+});
+
+test("candidate dense history is reserved after complete tuple projection, before allocation", () => {
+  const observed = () => {
+    const trace = [];
+    const paints = pair().map(
+      (paint, index) =>
+        new Proxy(paint, {
+          getOwnPropertyDescriptor(target, key) {
+            trace.push(`${index}:${String(key)}`);
+            return Reflect.getOwnPropertyDescriptor(target, key);
+          },
+        }),
+    );
+    return { paints, trace };
+  };
+  const normal = observed();
+  assert.deepEqual(plan(normal.paints, {}, 128).pairs, expectedPairs);
+  const bounded = observed();
   assert.throws(
-    () => plan(paints, { peakBytes: 13 * 8 * 128 + 128 * 2 - 1 }, 128),
+    () => plan(bounded.paints, { peakBytes: 13 * 8 * 128 - 1 }, 128),
     /PDF_RASTER_LIMIT/,
   );
-  assert.equal(reads, 0);
+  assert.ok(normal.trace.some((key) => key.startsWith("1:")));
+  assert.deepEqual(
+    bounded.trace,
+    normal.trace,
+    "both complete input projections precede dense admission",
+  );
 });
 
 test("reported visit and peak boundaries remain exact and fail closed independently", () => {

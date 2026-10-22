@@ -89,14 +89,10 @@ export function planTextCompositions(input: unknown) {
   const raw = data(input, "paints");
   if (!Array.isArray(raw) || Object.getPrototypeOf(raw) !== Array.prototype) reject();
   const n = integer(data(raw, "length"), 100_000);
-  // Dense native-history index plus endpoint/queue/private-count envelopes.
-  charge(area * 13 + n * 128);
-  const counts = new Uint8Array(area),
-    first = new Int32Array(area),
-    second = new Int32Array(area),
-    latestNontext = new Uint32Array(area);
-  const invalid = new Uint8Array(n),
-    privateCount = new Uint32Array(n);
+  // Preserve the validation/endpoint envelope before projecting any input.
+  // Dense history and private counts are needed only for a possible pair.
+  charge(n * 128);
+  const invalid = new Uint8Array(n);
   const object = (v: unknown, fields: number) => {
     plain(v);
     charge(32 + fields * 32);
@@ -232,7 +228,8 @@ export function planTextCompositions(input: unknown) {
   };
   const paints: Paint[] = [],
     ids = new Set<number>();
-  let seenText = false;
+  let hasCandidate = false,
+    previousMode0Fill = false;
   const kinds = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "image"]);
   const subsets = (support: number[], clipped: number[], opaque: number[], clear: number[]) => {
     let source = 0,
@@ -376,6 +373,32 @@ export function planTextCompositions(input: unknown) {
       }
     }
     if (!safe) invalid[i] = 1;
+    // Necessary condition only: keep original adjacency, including intervening
+    // geometry/strokes. Even unsafe mode0 fills conservatively remain candidates.
+    step();
+    const mode0Fill = s.kind === "text-fill" && slot?.state.mode === 0;
+    if (previousMode0Fill && mode0Fill) hasCandidate = true;
+    previousMode0Fill = mode0Fill;
+  }
+  if (!hasCandidate) {
+    charge(64); // result, stats and both empty arrays, before allocation
+    return Object.freeze({
+      pairs: Object.freeze([]),
+      eligiblePaintIds: Object.freeze([]),
+      stats: Object.freeze({ peakBytes: peak, visits }),
+    });
+  }
+  charge(area * 13);
+  const counts = new Uint8Array(area),
+    first = new Int32Array(area),
+    second = new Int32Array(area),
+    latestNontext = new Uint32Array(area),
+    privateCount = new Uint32Array(n);
+  let seenText = false;
+  for (let i = 0; i < n; i++) {
+    step(); // Newly separate traversal consumes only the owned projection.
+    const p = paints[i],
+      s = p.source;
     // Prefix nontext cannot be later than any pixel's first text. Its stored
     // index therefore never satisfies latestNontext > first + 1. Keep every
     // input validation above, but omit this unused history traversal itself.
