@@ -53,3 +53,9 @@ Sol은 bounded-replay의 occupied mask만8px로 바꾸고 default adaptive16px�
 승인된 대표1건을 진단 변형 없는 정상 경로로 다시 읽었지만 accepted0/refused1(PDF_TEXT)이었다. 원본hash일치·실행중코드불변·외부요청0·쓰기0·pageError0이다. 별도 내용 없는 진단에서는 native16M 소진이 계속 관측됐고, 내부 최종 오류는 PDF_GLYPH_INK_NOT_VERIFIED였다. 오류 코드 변화만으로 정상 추출이 개선됐다고 판단하지 않는다.
 
 8px 관측 집계의 parent replay25,252 / leaf4,552이며 마지막 support 내부 읽기481,430,512bytes였다.16px 이전 집계와 실행 단위가 같더라도 정상 완료가 없으므로 문서 전체 성능·정확성 결론은 보류한다.25건 필드 대조·최종 Opus·최종HEAD CI는 계속 미완료다.
+
+## 보완 후 확장 회귀와 다음 선검증
+
+총괄이 같은8px 제품에서 page-support 및 native-transform 전체 대상128/128 native 검사 PASS·skip0을 확인했다. 이는 앞선15개를 포함한 대상 회귀이며 저장소 전체 E2E/학교 빌드/최종CI가 아니다. 공식 Claude Code는 claude.ai/Max 로그인, API key 미설정 상태만 확인했고 최종 모델 검토는 실행하지 않았다.
+
+독립 후속 설계 감사는 고정격자를1px까지 반복 축소하는 대신 실제 parent alpha의 occupied row 구간을 보존하는 후보를 제안했다. 현재는 공개 가상 선테스트 단계이며 제품 구현은 하지 않았다. 구간 생성·정렬·병합의 선청구, 재귀 조상/임시 메모리, fragmentation 한도와 실패 정리가 새 설계의 필수 조건이다. 원래 full-D raster·native CTM·clip·leaf 네 채널은 유지한다. 실제25건 대조 완료나 정책 채택을 뜻하지 않는다.
