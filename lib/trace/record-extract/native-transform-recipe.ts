@@ -137,9 +137,10 @@ export function observeNativeTransforms(input: {
     if (tuple.some((v) => !Number.isFinite(v))) reject();
     return tuple;
   };
-  // One unit per descriptor row, native boundary and CTM component.
-  if (prototypes.size + 7 > visitLimit) throw new Error(LIMIT);
-  visits += prototypes.size + 7;
+  // Descriptor rows, the native boundary, six CTM validations and six exact
+  // identity comparisons are reserved before the initial native snapshot.
+  if (prototypes.size + 1 + 6 + 6 > visitLimit) throw new Error(LIMIT);
+  visits += prototypes.size + 1 + 6 + 6;
   const initial = matrix();
   if (!same(initial, [1, 0, 0, 1, 0, 0])) reject();
   const latch = (error: unknown) => {
@@ -251,6 +252,9 @@ export function observeNativeTransforms(input: {
     // Fixed call frames and wrapper/descriptor envelopes precede owned allocation.
     t.charge(2048);
     registered.set(context, t);
+    // Reserve the before/installed source descriptor rows for every wrapper
+    // before inspecting or installing the first source method.
+    t.visit(2 * (TRANSFORMS.length + (delegate ? 0 : STATES.length)));
     for (const key of [...TRANSFORMS, ...(delegate ? [] : STATES)]) {
       const original = natives.get(key)!;
       const before = Object.getOwnPropertyDescriptor(context, key);
