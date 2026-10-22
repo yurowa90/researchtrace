@@ -2997,6 +2997,8 @@ export function beginCapturedGroupWitnessObservation(input: {
   limits: { readBytes: number; peakBytes: number; visits: number };
   strategy?: "independent" | "same-pass-batched";
   accounting?: { consumeReadBytes(bytes: number): void; consumeVisits(count: number): void };
+  finishPeakLimit?: number;
+  finishPeakAccounting?: { retainBytes(bytes: number): void; releaseBytes(bytes: number): void };
 }) {
   const errorCode = "PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED";
   // Capture comparison intrinsics before any readback can forward. A later
@@ -3085,6 +3087,34 @@ export function beginCapturedGroupWitnessObservation(input: {
   const readLimit = integer(data<number>(limits, "readBytes"), 0, 512 * 2 ** 20);
   const peakLimit = integer(data<number>(limits, "peakBytes"), 0, 128 * 2 ** 20);
   const visitLimit = integer(data<number>(limits, "visits"), 0, 8_000_000);
+  const requestedFinishPeak = data<number | undefined>(input, "finishPeakLimit", true);
+  const finishCeiling =
+    requestedFinishPeak === undefined
+      ? peakLimit
+      : integer(requestedFinishPeak, peakLimit, 128 * 2 ** 20);
+  const finishExtra = finishCeiling - peakLimit;
+  const peakAccounting = data<object | undefined>(input, "finishPeakAccounting", true);
+  let peakReceiver: object | undefined;
+  let finishRetain: ((bytes: number) => void) | undefined;
+  let finishRelease: ((bytes: number) => void) | undefined;
+  if (peakAccounting !== undefined) {
+    if (!peakAccounting || typeof peakAccounting !== "object") refuse();
+    finishRetain = data<(bytes: number) => void>(peakAccounting, "retainBytes");
+    finishRelease = data<(bytes: number) => void>(peakAccounting, "releaseBytes");
+    if (typeof finishRetain !== "function" || typeof finishRelease !== "function") refuse();
+    peakReceiver = peakAccounting;
+  }
+  if (finishExtra && (!finishRetain || !finishRelease)) refuse();
+  let finishHeld = 0,
+    effectivePeakLimit = peakLimit;
+  const releaseFinishLease = () => {
+    if (!finishHeld) return;
+    const amount = finishHeld;
+    finishHeld = 0; // consume the obligation before external release/reentry
+    effectivePeakLimit = peakLimit;
+    Reflect.apply(finishRelease!, peakReceiver, [amount]);
+  };
+
   const rawIds = data<readonly number[]>(input, "paintIds"),
     rawGroups = data<readonly unknown[]>(input, "groups");
   const length = (value: unknown, max: number) => {
@@ -3227,9 +3257,33 @@ export function beginCapturedGroupWitnessObservation(input: {
   let supportRetained = 0,
     plannerBytes = 0;
   const accountPeak = (liveBytes: number) => {
-    if (!Number.isSafeInteger(liveBytes) || liveBytes < 0 || liveBytes > peakLimit)
+    if (!Number.isSafeInteger(liveBytes) || liveBytes < 0 || liveBytes > effectivePeakLimit)
       throw new Error(LIMIT);
     peakBytes = Math.max(peakBytes, liveBytes);
+  };
+  // Container headers already include their cleanup-reference slot. The base
+  // fixed envelope owns the small registry header; no independent pool is added.
+  let plannerReferences: ({ clear(): void } | unknown[])[] | undefined;
+  const trackPlanner = <T extends { clear(): void } | unknown[]>(value: T): T => {
+    if (!finishExtra) return value;
+    if (!plannerReferences) {
+      visit();
+      plannerReferences = [];
+    }
+    visit(2); // registry insertion and prepaid mandatory cleanup
+    plannerReferences.push(value);
+    return value;
+  };
+  const dropPlanner = () => {
+    if (plannerReferences) {
+      for (const value of plannerReferences) {
+        if (Array.isArray(value)) value.length = 0;
+        else value.clear();
+      }
+      plannerReferences.length = 0;
+      plannerReferences = undefined;
+    }
+    plannerBytes = 0;
   };
   type Member = { paint: PageCapturedPaint; capture: Capture };
   let members: Member[] | undefined = [];
@@ -3247,7 +3301,8 @@ export function beginCapturedGroupWitnessObservation(input: {
   const cleanup = () => {
     alphaReceipt?.dispose();
     alphaReceipt = undefined;
-    supportRetained = plannerBytes = 0;
+    supportRetained = 0;
+    dropPlanner();
     sourceClosures.clear();
     sourceClosingCost = 0;
     before = undefined;
@@ -3259,6 +3314,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     } finally {
       scratch = undefined;
       retained = 0;
+      releaseFinishLease();
     }
   };
   const failed = (error: unknown): never => {
@@ -3390,7 +3446,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     phaseCheck();
   };
   const closeSharedSources = () => {
-    if (!sharedRead && !sharedVisit) return;
+    if (!sharedRead && !sharedVisit && !finishRetain && !finishRelease) return;
     visit(32 + sourceClosingCost + (widthAttribute?.length ?? 0) + (heightAttribute?.length ?? 0));
     const size = owner.imageSize(canvas);
     if (size[0] !== width || size[1] !== height) refuse();
@@ -3522,7 +3578,10 @@ export function beginCapturedGroupWitnessObservation(input: {
         // finish's first deep guard still precedes every final read/replay.
         guard(member, false);
         members.push(member);
-        if ((sharedRead || sharedVisit) && !sourceClosures.has(capture.active)) {
+        if (
+          (sharedRead || sharedVisit || finishRetain || finishRelease) &&
+          !sourceClosures.has(capture.active)
+        ) {
           sourceClosures.set(capture.active, capture.closedGuard);
           sourceClosingCost += capture.closedGuard.visits;
         }
@@ -3595,6 +3654,19 @@ export function beginCapturedGroupWitnessObservation(input: {
           }
         }
         control = undefined;
+        if (finishExtra) {
+          if (scratch) release(scratch);
+          scratch = undefined;
+          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);
+          // Retain may have disposed/reentered and run cleanup before returning.
+          // Record its successful obligation first so a second cleanup returns it.
+          finishHeld = finishExtra;
+          sharedState();
+          if (phase !== "open" || !busy || !members || !groups) refuse();
+          effectivePeakLimit = finishCeiling;
+          guard();
+          closeSharedSources();
+        }
         type Batch = { indices: number[]; omitted: Set<number> };
         let batches: Batch[] | undefined;
         if (strategy === "same-pass-batched") {
@@ -3634,7 +3706,7 @@ export function beginCapturedGroupWitnessObservation(input: {
             };
             visit();
             planReserve(128);
-            const wanted = new Set<number>();
+            const wanted = trackPlanner(new Set<number>());
             for (const group of groups) {
               visit();
               for (const id of group.members) {
@@ -3648,7 +3720,7 @@ export function beginCapturedGroupWitnessObservation(input: {
             }
             visit();
             planReserve(64);
-            const alphaTokens: PageCapturedPaint[] = [];
+            const alphaTokens = trackPlanner([] as PageCapturedPaint[]);
             let textOnly = true;
             for (const member of members) {
               visit();
@@ -3662,7 +3734,7 @@ export function beginCapturedGroupWitnessObservation(input: {
             }
             if (textOnly) {
               const alphaReadLimit = readLimit - reads - roiBytes;
-              const alphaPeakLimit = peakLimit - 12 * pixels - metadata - plannerBytes;
+              const alphaPeakLimit = effectivePeakLimit - 12 * pixels - metadata - plannerBytes;
               if (
                 !Number.isSafeInteger(alphaReadLimit) ||
                 alphaReadLimit < 0 ||
@@ -3707,7 +3779,7 @@ export function beginCapturedGroupWitnessObservation(input: {
               receipt.check();
               visit();
               planReserve(64);
-              const supportById = new Map<number, readonly number[]>();
+              const supportById = trackPlanner(new Map<number, readonly number[]>());
               const rows = alphaReceipt.paints;
               if (rows.length !== alphaTokens.length) refuse();
               for (let i = 0; i < alphaTokens.length; i++) {
@@ -3722,12 +3794,12 @@ export function beginCapturedGroupWitnessObservation(input: {
               }
               visit();
               planReserve(128 + groups.length * 16);
-              const supports: Set<number>[] = [],
-                eligible: boolean[] = [];
+              const supports = trackPlanner([] as Set<number>[]),
+                eligible = trackPlanner([] as boolean[]);
               for (const group of groups) {
                 visit();
                 planReserve(64);
-                const union = new Set<number>();
+                const union = trackPlanner(new Set<number>());
                 for (const id of group.members) {
                   visit();
                   const support = supportById.get(id);
@@ -3752,13 +3824,15 @@ export function beginCapturedGroupWitnessObservation(input: {
               }
               visit();
               planReserve(64 + groups.length * 8);
-              const order = groups.map((_, i) => {
-                visit();
-                return i;
-              });
+              const order = trackPlanner(
+                groups.map((_, i) => {
+                  visit();
+                  return i;
+                }),
+              );
               visit();
               planReserve(64);
-              batches = [];
+              batches = trackPlanner([] as Batch[]);
               let current: Batch | undefined;
               let occupied: Set<number> | undefined;
               for (const index of order) {
@@ -3772,9 +3846,12 @@ export function beginCapturedGroupWitnessObservation(input: {
                 if (!current || collision) {
                   visit();
                   planReserve(264);
-                  current = { indices: [], omitted: new Set<number>() };
+                  current = {
+                    indices: trackPlanner([] as number[]),
+                    omitted: trackPlanner(new Set<number>()),
+                  };
                   batches.push(current);
-                  occupied = new Set<number>();
+                  occupied = trackPlanner(new Set<number>());
                 }
                 visit();
                 planReserve(8);
@@ -3881,11 +3958,13 @@ export function beginCapturedGroupWitnessObservation(input: {
         alphaReceipt = undefined;
         retained -= supportRetained;
         supportRetained = 0;
+        dropPlanner();
         if (scratch) release(scratch);
         scratch = undefined;
         before = undefined;
         final = undefined;
         retained -= 8 * pixels;
+        if (retained <= peakLimit) releaseFinishLease();
         const frozen = Object.freeze(results);
         guard();
         closeSharedSources();
