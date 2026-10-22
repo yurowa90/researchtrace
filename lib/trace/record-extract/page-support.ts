@@ -4049,7 +4049,7 @@ export function beginCapturedGroupWitnessObservation(input: {
                 height,
                 paints: alphaTokens,
                 mode: "partition",
-                partitionStrategy: "bounded-replay",
+                partitionStrategy: alphaTokens.length > 128 ? "bounded-replay" : "adaptive",
                 readbackRows: Math.min(16, height),
                 accounting: {
                   consumeVisits(amount) {

@@ -41,8 +41,18 @@ before(async () => {
               "globalThis.__alphaEnter?.(input,clippedOnly); const observed=observePageSupportCore(input,visit,track,close,owner,clippedOnly); globalThis.__alphaDone?.(observed,clippedOnly); return observed;",
             );
             const policy =
-              /alphaReceipt = observeClippedTextSupport\(\{([\s\S]*?)partitionStrategy: "(?:adaptive|bounded-replay)",/g;
-            assert.equal([...source.matchAll(policy)].length, 1, "private policy anchor");
+              /alphaReceipt = observeClippedTextSupport\(\{([\s\S]*?)partitionStrategy:\s*([^,]+),/g;
+            const policyMatches = [...source.matchAll(policy)];
+            assert.equal(policyMatches.length, 1, "private policy anchor");
+            const expression = policyMatches[0][2].replace(/\s+/g, "");
+            assert.ok(
+              [
+                '"adaptive"',
+                '"bounded-replay"',
+                'alphaTokens.length>128?"bounded-replay":"adaptive"',
+              ].includes(expression),
+              "unrecognized private alpha policy: " + expression,
+            );
             if (control)
               source = source.replace(
                 policy,
@@ -73,7 +83,7 @@ after(async () => {
   for (const s of servers) await s.close();
   for (const c of caches) await rm(c, { recursive: true, force: true });
 });
-async function run(control = false, fault = "", strategy = "same-pass-batched") {
+async function run(control = false, fault = "", strategy = "same-pass-batched", tokenCount = 162) {
   const page = await browser.newPage(),
     origin = origins[Number(control)];
   let external = 0;
@@ -94,11 +104,12 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
   try {
     await page.goto(origin);
     const result = await page.evaluate(
-      async ({ fault, strategy }) => {
+      async ({ fault, strategy, tokenCount }) => {
         const W = 128,
           H = 64,
-          G = 81,
+          G = Math.ceil(tokenCount / 2),
           proto = CanvasRenderingContext2D.prototype;
+        const fillDescriptor = Object.getOwnPropertyDescriptor(proto, "fillText");
         const read = Object.getOwnPropertyDescriptor(proto, "getImageData"),
           fill = proto.fillText,
           create = document.createElement;
@@ -154,6 +165,7 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
           alphaDebt = 0,
           alphaPhysical = 0,
           alphaAttempts = 0,
+          alphaFills = 0,
           stopReads,
           stopPhysical;
         let tracker,
@@ -193,6 +205,13 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
           }
         };
         globalThis.__registry = (...values) => registry.push(values);
+        Object.defineProperty(proto, "fillText", {
+          ...fillDescriptor,
+          value: function (...args) {
+            if (active && alpha) alphaFills++;
+            return Reflect.apply(fillDescriptor.value, this, args);
+          },
+        });
         Object.defineProperty(proto, "getImageData", {
           ...read,
           value: function (...args) {
@@ -201,7 +220,15 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
               physical += bytes;
               if (alpha) {
                 alphaPhysical += bytes;
-                boxes.push({ x: args[0], y: args[1], w: args[2], h: args[3], debt, physical });
+                boxes.push({
+                  x: args[0],
+                  y: args[1],
+                  w: args[2],
+                  h: args[3],
+                  debt,
+                  physical,
+                  alphaFills,
+                });
               }
             }
             return Reflect.apply(read.value, this, args);
@@ -225,10 +252,10 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
           obs = P.beginCapturedGroupWitnessObservation({
             context: actual,
             strategy,
-            paintIds: Array.from({ length: G * 2 }, (_, i) => i),
+            paintIds: Array.from({ length: tokenCount }, (_, i) => i),
             groups: Array.from({ length: G }, (_, i) => ({
               groupId: i,
-              paintIds: [2 * i, 2 * i + 1],
+              paintIds: [2 * i, 2 * i + 1].filter((id) => id < tokenCount),
               witnessPixels: oracle[i % 3].clipped,
             })),
             limits: { readBytes: 256 * 2 ** 20, peakBytes: 16 * 2 ** 20, visits: 8000000 },
@@ -254,7 +281,7 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
           active = false;
           let order = 0;
           for (let i = 0; i < G; i++)
-            for (let part = 0; part < 2; part++) {
+            for (let part = 0; part < 2 && 2 * i + part < tokenCount; part++) {
               const [x, y] = points[i % 3];
               actual.save();
               lease.mirrorState("save", [], actual, order++);
@@ -292,6 +319,7 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
           actual.canvas.width = actual.canvas.height = 0;
           active = false;
           Object.defineProperty(proto, "getImageData", read);
+          Object.defineProperty(proto, "fillText", fillDescriptor);
           document.createElement = create;
         }
         let revoked = false;
@@ -322,7 +350,7 @@ async function run(control = false, fault = "", strategy = "same-pass-batched") 
           released: surfaces.length > 0 && surfaces.every((c) => c.width === 0 && c.height === 0),
         };
       },
-      { fault, strategy },
+      { fault, strategy, tokenCount },
     );
     assert.equal(external, 0);
     return result;
@@ -378,4 +406,42 @@ for (const fault of ["throw", "source-dispose"])
     assert.equal(r.physical, r.stopPhysical);
     assert.ok(r.debt >= r.physical);
     assert.equal(r.released, true);
+  });
+
+for (const tokenCount of [128, 129])
+  test(`private alpha exact ${tokenCount} native tokens preserve threshold policy and authenticated clipped oracle`, async () => {
+    const control = await run(true, "", "same-pass-batched", tokenCount);
+    const r = await run(false, "", "same-pass-batched", tokenCount);
+    positive(control);
+    positive(r);
+    assert.equal(r.alphaInput.count, tokenCount);
+    assert.equal(r.alphaInput.strategy, tokenCount === 128 ? "adaptive" : "bounded-replay");
+    assert.equal(r.decoded.groups.length, Math.ceil(tokenCount / 2));
+    assert.deepEqual(r.decoded, control.decoded);
+    assert.equal(r.alphaRows.length, tokenCount);
+    for (const row of r.alphaRows) {
+      assert.deepEqual(row.keys, ["clipped", "id"]);
+      assert.deepEqual(row.clipped, r.oracle[Math.floor(row.id / 2) % 3].clipped);
+    }
+    assert.deepEqual(r.registry, [[true, "clipped-nonzero", true, true, true]]);
+    assert.equal(r.alphaDebt, r.alphaPhysical);
+    assert.equal(r.alphaStats.readBytes, r.alphaPhysical);
+    assert.ok(r.boxes.every((b) => b.debt >= b.physical));
+    assert.equal(r.revoked, true);
+    if (tokenCount === 128) {
+      assert.equal(r.alphaPhysical, control.alphaPhysical);
+      assert.deepEqual(
+        r.boxes,
+        control.boxes,
+        "128 keeps the original actual adaptive read/replay sequence",
+      );
+    } else {
+      assert.deepEqual(
+        r.boxes.slice(0, 4).map((b) => [b.x, b.y, b.w, b.h, b.alphaFills]),
+        [0, 16, 32, 48].map((y) => [0, y, 128, 16, 129]),
+        "129 actual native text commands precede the full-D striped root read",
+      );
+      assert.ok(r.boxes.slice(4).some((b) => b.h === 1 && b.w < 128));
+      assert.ok(r.alphaPhysical < control.alphaPhysical);
+    }
   });
