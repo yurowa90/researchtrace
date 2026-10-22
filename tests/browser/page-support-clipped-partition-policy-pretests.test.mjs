@@ -1,5 +1,8 @@
 // Direct real private producer; own accounting records actual work without
 // replacing any source guard. Old-cutoff control removes only !clippedOnly.
+// Successful direct-helper comparisons intentionally have no local visit cap:
+// old policy can exceed 8M (observed ~41M). They do not prove the real witness
+// component's 8M admission. The explicit 100k fault below is a separate budget.
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -66,7 +69,16 @@ after(async () => {
   for (const s of servers) await s.close();
   for (const c of caches) await rm(c, { recursive: true, force: true });
 });
-async function run(control = false, { full = false, fault = "", readBytes = 512 * 2 ** 20 } = {}) {
+async function run(
+  control = false,
+  {
+    full = false,
+    fault = "",
+    readBytes = 512 * 2 ** 20,
+    scene = "ordered",
+    visitLimit = null,
+  } = {},
+) {
   const page = await browser.newPage(),
     origin = origins[Number(control)];
   let external = 0;
@@ -87,7 +99,7 @@ async function run(control = false, { full = false, fault = "", readBytes = 512 
   try {
     await page.goto(origin);
     const report = await page.evaluate(
-      async ({ full, fault, readBytes }) => {
+      async ({ full, fault, readBytes, scene, visitLimit }) => {
         const W = 256,
           H = 160,
           N = 162,
@@ -106,10 +118,12 @@ async function run(control = false, { full = false, fault = "", readBytes = 512 
           c.direction = "ltr";
           c.fillStyle = "#000";
         };
-        const points = Array.from({ length: N }, (_, i) => [
-          3 + (i % 18) * 14,
-          12 + Math.floor(i / 18) * 16,
-        ]);
+        const order = Array.from({ length: N }, (_, i) =>
+          scene === "shuffled" ? (i * 61) % N : i,
+        );
+        const points = order.map((i) =>
+          scene === "overlap" ? [3, 12] : [3 + (i % 18) * 14, 12 + Math.floor(i / 18) * 16],
+        );
         const expected = [],
           seen = new Set();
         let disjoint = true;
@@ -136,6 +150,7 @@ async function run(control = false, { full = false, fault = "", readBytes = 512 
           fillCalls = 0,
           attempts = 0,
           stopReads,
+          visitFault,
           lease,
           result;
         const surfaces = [];
@@ -184,6 +199,10 @@ async function run(control = false, { full = false, fault = "", readBytes = 512 
             limits: { readBytes, peakBytes: 128 * 2 ** 20 },
             accounting: {
               consumeVisits(n) {
+                if (visitLimit !== null && n > visitLimit - visits) {
+                  visitFault = { before: visits, requested: n, readCalls, fillCalls };
+                  throw Error("PDF_RASTER_LIMIT");
+                }
                 visits += n;
               },
               consumeReadBytes(n) {
@@ -218,6 +237,9 @@ async function run(control = false, { full = false, fault = "", readBytes = 512 
             revoked = true;
           }
         return {
+          scene,
+          order,
+          visitFault,
           accepted,
           error,
           rows,
@@ -234,7 +256,7 @@ async function run(control = false, { full = false, fault = "", readBytes = 512 
           released: surfaces.length > 0 && surfaces.every((c) => c.width === 0 && c.height === 0),
         };
       },
-      { full, fault, readBytes },
+      { full, fault, readBytes, scene, visitLimit },
     );
     assert.equal(external, 0);
     return report;
@@ -246,7 +268,11 @@ function positive(r) {
   assert.equal(r.accepted, true, r.error);
   assert.equal(r.expected.length, 162);
   assert.ok(r.expected.every((p) => p.length > 0));
-  assert.equal(r.disjoint, true, "independent native grid support is pairwise disjoint");
+  assert.equal(
+    r.disjoint,
+    r.scene !== "overlap",
+    "independent native support establishes scene overlap/disjoint premise",
+  );
   assert.deepEqual(r.rows, r.expected);
   assert.equal(r.debt, r.physical);
   assert.equal(r.stats.readBytes, r.physical);
@@ -313,4 +339,77 @@ test("private subdivision preserves whole-tile read admission and late callback 
   assert.equal(late.rows, undefined);
   assert.equal(late.debt, late.physical);
   assert.equal(late.released, true);
+});
+
+function sceneMetric(r) {
+  return {
+    reads: r.readCalls,
+    bytes: r.physical,
+    visits: r.visits,
+    nativeFills: r.fillCalls,
+    peak: r.stats?.peakBytes,
+    error: r.error,
+    visitFault: r.visitFault,
+  };
+}
+test("overlap preserves exact support and honestly charges additional parent replay without claiming savings", async () => {
+  const control = await run(true, { scene: "overlap" });
+  const production = await run(false, { scene: "overlap" });
+  positive(control);
+  positive(production);
+  assert.ok(
+    production.expected.every((p) => JSON.stringify(p) === JSON.stringify(production.expected[0])),
+  );
+  assert.deepEqual(production.rows, control.rows);
+  assert.ok(
+    production.fillCalls > control.fillCalls,
+    "overlap still pays for the new parent replays",
+  );
+  console.log(
+    JSON.stringify({
+      clippedOverlapPublicLedger: {
+        production: sceneMetric(production),
+        oldCutoff: sceneMetric(control),
+      },
+    }),
+  );
+});
+test("deterministically shuffled native grid preserves order and rejects fixed insufficient own visit budget", async () => {
+  const control = await run(true, { scene: "shuffled" });
+  const production = await run(false, { scene: "shuffled" });
+  positive(control);
+  positive(production);
+  assert.equal(
+    new Set(production.order).size,
+    162,
+    "61 is coprime to 162: exact permutation, no dropped paints",
+  );
+  assert.ok(production.order.some((id, i) => id !== i));
+  assert.deepEqual(production.rows, control.rows);
+  const visitLimit = 100000;
+  assert.ok(
+    production.visits > visitLimit,
+    "native positive actually exceeds the separate fixed fault budget",
+  );
+  const short = await run(false, { scene: "shuffled", visitLimit });
+  assert.equal(short.accepted, false);
+  assert.equal(short.error, "PDF_RASTER_LIMIT");
+  assert.equal(short.rows, undefined);
+  assert.ok(short.visitFault);
+  assert.equal(short.visits, short.visitFault.before);
+  assert.ok(short.visitFault.requested > visitLimit - short.visits);
+  assert.equal(short.readCalls, short.visitFault.readCalls);
+  assert.equal(short.fillCalls, short.visitFault.fillCalls);
+  assert.equal(short.debt, short.physical);
+  assert.equal(short.released, true);
+  console.log(
+    JSON.stringify({
+      clippedShuffledPublicLedger: {
+        production: sceneMetric(production),
+        oldCutoff: sceneMetric(control),
+        fixedVisitLimit: visitLimit,
+        refused: sceneMetric(short),
+      },
+    }),
+  );
 });
