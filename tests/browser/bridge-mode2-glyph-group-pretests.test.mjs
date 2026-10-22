@@ -80,12 +80,12 @@ before(async () => {
             );
             code = once(
               code,
-              "          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);",
-              "          globalThis.__PUBLIC_WITNESS_PEAK_BEFORE__?.(finishExtra);\n",
+              "          Reflect.apply(finishRetain!, peakReceiver, [selectedFinishExtra]);",
+              "          globalThis.__PUBLIC_WITNESS_PEAK_BEFORE__?.(selectedFinishExtra);\n",
             );
             code = code.replace(
-              "          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);",
-              "          Reflect.apply(finishRetain!, peakReceiver, [finishExtra]);\n          globalThis.__PUBLIC_WITNESS_PEAK_DONE__?.(finishExtra);",
+              "          Reflect.apply(finishRetain!, peakReceiver, [selectedFinishExtra]);",
+              "          Reflect.apply(finishRetain!, peakReceiver, [selectedFinishExtra]);\n          globalThis.__PUBLIC_WITNESS_PEAK_DONE__?.(selectedFinishExtra);",
             );
             code = once(
               code,
@@ -383,6 +383,7 @@ async function run(covered, budgetMode = "normal") {
         }
       };
       globalThis.__PUBLIC_WITNESS_PEAK_BEFORE__ = (amount) => {
+        shared.extra = amount; // Actual selected lease, not its immutable constructor ceiling.
         shared.peakAttempt = true;
         if (
           ["peak-exact", "peak-short"].includes(budgetMode) ||

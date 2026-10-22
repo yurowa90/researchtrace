@@ -47,3 +47,11 @@ bridge의 선택은 현재 shared 여유와 이미 성공한 native 임시 예�
 공개 full-form 읽기 전용 관측에서 available2,064,922에 과거 이미지 보관 요청3,150,000을 빼 extra0이 선택됐다. tracker의 모든 retain 요청은 임시 workspace가 아니므로 과거 최대값을 미래 필수여유로 취급하지 않는다. Astra 제안에 따라 min(constructorExtraHint,floor(currentAvailable/2))를 제한된 배분 정책으로 시험한다. 절반 여유는 충분성 증명이 아니며 실제 retain과 후속native/local/shared admission을 전부 유지한다. 가상 source variant만 full-form 완주를 보였고 실제 제품 성공과 구분한다.
 
 기존 정상 full-form oracle·640평가·12기여·full-frame2회·cleanup0 조건을 유지하고 실제 선택값이 위 현재여유 식과 같은지 읽기 전용 관측을 추가했다. 총괄 native RED를 먼저 확인하고 테스트를 보관한다. 독립 모듈의 shared exact/1부족·local1부족·선택함수 수명12개 및 기존3c 거부 회귀는 유지한다. 이 correction2 뒤에도 미해결이면 반복검토 제한에 따라 보고하며 자동으로 새 범위라고 재명명하지 않는다.
+
+### correction2 총괄 검증
+
+가상 source variant와 구분해 실제 제품 후보를 로컬 Chromium에서82/82 PASS·skip0로 검증했다. standalone67개·bridge12개·shared/full-form3개이며, 정상 full-form640평가·12기여·두 frame 일치·cleanup0과 선택량 대조를 포함한다. scope3c 테스트의 읽기 전용 훅을 실제 selectedFinishExtra 인자명으로 이관하고 alpha의 보유량 대조도 constructor ceiling이 아닌 실제 선택 예약량을 사용했다. 원래 reserve exact/1부족 fault는 selector 이후 retain 직전에 적용하므로 atomic 재검사가 그대로 검증된다. Astra correction2 정적PASS를 받았으며 공식 Opus 최종검토가 아니다.
+
+추가 stage/container/consumer10개 중7PASS·3FAIL이었다. 같은3개를6b1ef2a bridge 고정 대조에서도 확인했다. normal/covered는 동일한 gate.textOverlap 미제공(undefined vs false) assertion, blank-target은 동일한 후속marker 거부 사유 assertion이다. 실제 groupResults·inspection·gate 출력이 모두 같고 바뀐 항목은 진단 stack/비용/visit 관측뿐이었다. 실패 개수만으로 기존 실패라고 판단하지 않았으며 이 파일의 오류를 이번 lease 변경에서 대량 수정하지 않는다. 최종 전체CI 성공 조건은 유지된다.
+
+실제1건은 여전히PDF_TEXT로 거부됐다. 현재 후보의25건 전체 정상 읽기는 별도로 재실행 중이며 결과나 필드 정확성을 선행 주장하지 않는다. 원문 대조·공식 Opus·최종HEAD CI는 여전히 미완료다.

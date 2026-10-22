@@ -290,7 +290,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let witnessPool = 0;
       let witnessReadLimit = 0,
         witnessPeakLimit = 0,
-        witnessVisitLimit = 0;
+        witnessVisitLimit = 0,
+        witnessFinishPeakLimit = 0;
       let witnessReadDebt = 0,
         witnessVisitDebt = 0;
       const witnessAttributes: { width: string | null; height: string | null } = {
@@ -1242,7 +1243,63 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                       if (wa !== witnessAttributes.width || ha !== witnessAttributes.height)
                         reject();
                       first.output.assertSourceFonts();
+                      const finishExtraHint = Math.min(
+                        witnessPeakLimit,
+                        PEAK_LIMIT - witnessPeakLimit,
+                        Math.max(0, maxPeak - resident),
+                      );
+                      witnessFinishPeakLimit = witnessPeakLimit + finishExtraHint;
+                      if (
+                        !Number.isSafeInteger(finishExtraHint) ||
+                        finishExtraHint < 0 ||
+                        !Number.isSafeInteger(witnessFinishPeakLimit) ||
+                        witnessFinishPeakLimit > PEAK_LIMIT
+                      )
+                        throw new Error(LIMIT);
+                      let finishHeld = 0,
+                        selectedFinishExtra = finishExtraHint;
                       witnessObservation = beginCapturedGroupWitnessObservation({
+                        strategy: "same-pass-batched",
+                        finishPeakLimit: witnessFinishPeakLimit,
+                        finishPeakAccounting: {
+                          selectPeakLimit() {
+                            check();
+                            const available = maxPeak - resident;
+                            if (!Number.isSafeInteger(available) || available < 0)
+                              throw new Error(LIMIT);
+                            // Leave half of current headroom for later work.
+                            // This scheduling hint cannot prove future admission.
+                            selectedFinishExtra = Math.min(
+                              finishExtraHint,
+                              Math.floor(available / 2),
+                            );
+                            return witnessPeakLimit + selectedFinishExtra;
+                          },
+                          retainBytes(amount) {
+                            check();
+                            if (
+                              !Number.isSafeInteger(amount) ||
+                              amount <= 0 ||
+                              amount !== selectedFinishExtra ||
+                              finishHeld !== 0
+                            )
+                              throw new Error(LIMIT);
+                            // The hint is not credit: recheck actual shared headroom now.
+                            reserve(amount);
+                            finishHeld = amount;
+                          },
+                          releaseBytes(amount) {
+                            if (
+                              !Number.isSafeInteger(amount) ||
+                              amount <= 0 ||
+                              amount !== finishHeld
+                            )
+                              reject();
+                            finishHeld = 0;
+                            // Cleanup must return its lease even after abort/dispose.
+                            release(amount);
+                          },
+                        },
                         accounting: {
                           consumeReadBytes(amount) {
                             check();
@@ -1338,7 +1395,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                         if (
                           stats.readBytes !== witnessReadDebt ||
                           stats.visits !== witnessVisitDebt ||
-                          stats.peakBytes > witnessPeakLimit
+                          stats.peakBytes > witnessFinishPeakLimit
                         )
                           throw new Error(LIMIT);
                         first.output.assertSourceFonts();
