@@ -112,20 +112,22 @@ export type PaintedGlyphCandidate = Omit<PaintedGlyphInk, "paints"> & {
   readonly sourceSlot: SourceGlyphSlot;
   paints: { kind: "fill" | "stroke"; callOrdinal: number; candidateBBox: GlyphInk["bbox"] }[];
 };
-type SourceFontGuard = { readonly assertSourceFonts: () => void };
+/** Internal semantic-query accounting; never exposed by VerifiedPageInk. */
+export type SourceFontAccounting = { visit(): void; reserve(bytes: number): void };
+type SourceFontGuard = { readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void };
 export type GlyphCandidateDocument = {
   observeCandidatePage(input: PageInput & { supportedPaints: "fill-and-stroke" }): Promise<{
-    readonly assertSourceFonts: () => void;
+    readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void;
     layoutCandidates: TextLayoutItem[];
     glyphCandidates: PaintedGlyphCandidate[];
   }>;
   observeCandidatePage(input: PageInput & { supportedPaints?: undefined }): Promise<{
-    readonly assertSourceFonts: () => void;
+    readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void;
     layoutCandidates: TextLayoutItem[];
     glyphCandidates: GlyphCandidate[];
   }>;
   observeCandidatePage(input: PageInput): Promise<{
-    readonly assertSourceFonts: () => void;
+    readonly assertSourceFonts: (accounting?: SourceFontAccounting) => void;
     layoutCandidates: TextLayoutItem[];
     glyphCandidates: (GlyphCandidate | PaintedGlyphCandidate)[];
   }>;
@@ -205,15 +207,25 @@ function finite(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) reject();
   return value as number;
 }
-function family(value: unknown): string {
+function family(value: unknown, accounting?: SourceFontAccounting): string {
+  accounting?.visit();
   if (typeof value !== "string") reject();
+  if (accounting) {
+    accounting.reserve(128 + (value as string).length * 4);
+    for (let i = 0; i < (value as string).length; i++) accounting.visit();
+  }
   const text = (value as string).trim().replace(/^(["'])(.*)\1$/, "$2");
   if (!/^[A-Za-z_][A-Za-z0-9_-]{0,199}$/.test(text)) reject();
   return text;
 }
 // Unrelated document faces may have ordinary CSS names containing spaces.
-function faceFamily(value: unknown): string {
+function faceFamily(value: unknown, accounting?: SourceFontAccounting): string {
+  accounting?.visit();
   if (typeof value !== "string" || value.length > 1024) reject();
+  if (accounting) {
+    accounting.reserve(128 + value.length * 4);
+    for (let i = 0; i < value.length; i++) accounting.visit();
+  }
   return value.trim().replace(/^(["'])(.*)\1$/, "$2");
 }
 function byteLength(bytes: Uint8Array): number {
@@ -249,14 +261,19 @@ function strokeNumberMatches(actual: number, expected: number): boolean {
     (actual === expected || actual === Math.fround(expected))
   );
 }
-function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+function equalBytes(a: Uint8Array, b: Uint8Array, accounting?: SourceFontAccounting): boolean {
+  accounting?.visit();
   if (byteLength(a) !== b.length) return false;
-  for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+  for (let i = 0; i < b.length; i++) {
+    accounting?.visit();
+    if (a[i] !== b[i]) return false;
+  }
   return true;
 }
 
 /** Bounded owned evidence; no source getter is used again by the collector. */
-function snapshot(value: unknown): unknown {
+const SNAPSHOT_KEY_COUNT = Symbol("private-source-key-count");
+function snapshot(value: unknown, retainKeyCount?: (bytes: number) => void): unknown {
   let entries = 0,
     bytes = 0;
   const copy = (input: unknown, depth: number): unknown => {
@@ -285,21 +302,70 @@ function snapshot(value: unknown): unknown {
     if (!input || typeof input !== "object") reject();
     const keys = Object.keys(input);
     if (keys.length > 2048) reject();
+    // Private, nonenumerable metadata is captured from the original bounded
+    // snapshot operation, never from a later mutable/current source scan.
+    retainKeyCount?.(96);
     const result: Record<string, unknown> = Object.create(null);
+    if (retainKeyCount) Object.defineProperty(result, SNAPSHOT_KEY_COUNT, { value: keys.length });
     for (const key of keys) result[key] = copy((input as Record<string, unknown>)[key], depth + 1);
     return result;
   };
   return copy(value, 0);
 }
-function same(source: unknown, owned: unknown): boolean {
+function same(source: unknown, owned: unknown, accounting?: SourceFontAccounting): boolean {
+  accounting?.visit();
+  if (accounting && typeof source === "string" && typeof owned === "string") {
+    if (source.length !== owned.length) return false;
+    // Conservative character work bound before the engine compares values.
+    for (let i = 0; i < owned.length; i++) accounting.visit();
+    return source === owned;
+  }
   if (source === owned) return true;
   if (typeof source === "number" && typeof owned === "number") return Object.is(source, owned);
   if (Array.isArray(owned)) {
     if (!Array.isArray(source) && !ArrayBuffer.isView(source)) return false;
     const array = source as ArrayLike<unknown>;
-    return array.length === owned.length && owned.every((v, i) => same(array[i], v));
+    if (array.length !== owned.length) return false;
+    for (let i = 0; i < owned.length; i++) {
+      accounting?.visit();
+      if (!same(array[i], owned[i], accounting)) return false;
+    }
+    return true;
   }
   if (!source || !owned || typeof source !== "object" || typeof owned !== "object") return false;
+  if (accounting) {
+    // Only the private pinned snapshot supplies a key array. Current source is
+    // the bridge's recursively owned frozen graph, not the mutable PDF cache.
+    const pinnedCount = (owned as { [SNAPSHOT_KEY_COUNT]?: number })[SNAPSHOT_KEY_COUNT];
+    if (!Number.isSafeInteger(pinnedCount) || pinnedCount! < 0 || pinnedCount! > 2048) reject();
+    accounting.reserve(64 + pinnedCount! * 8);
+    const keys = Object.keys(owned);
+    let ownCount = 0,
+      enumerated = 0;
+    for (const key in source) {
+      accounting.visit();
+      if (++enumerated > 4096) reject();
+      accounting.reserve(64);
+      const descriptor = Object.getOwnPropertyDescriptor(source, key);
+      if (!descriptor) continue;
+      if (!descriptor.enumerable) continue;
+      if (++ownCount > keys.length || !Object.hasOwn(owned, key) || !("value" in descriptor))
+        return false;
+    }
+    if (ownCount !== keys.length) return false;
+    for (const key of keys) {
+      accounting.visit();
+      accounting.reserve(64);
+      const descriptor = Object.getOwnPropertyDescriptor(source, key);
+      if (
+        !descriptor?.enumerable ||
+        !("value" in descriptor) ||
+        !same(descriptor.value, (owned as Record<string, unknown>)[key], accounting)
+      )
+        return false;
+    }
+    return true;
+  }
   const keys = Object.keys(owned),
     actual = Object.keys(source);
   return (
@@ -311,15 +377,27 @@ function same(source: unknown, owned: unknown): boolean {
     )
   );
 }
-function faces(set: FontFaceSet): FontFace[] {
+function faces(set: FontFaceSet, accounting?: SourceFontAccounting): FontFace[] {
+  accounting?.reserve(64);
+  accounting?.visit();
   const result: FontFace[] = [];
-  for (const face of set) {
+  const iterator = set[Symbol.iterator]();
+  for (;;) {
+    accounting?.visit();
+    accounting?.reserve(32); // iterator result, before advancing
+    const next = iterator.next();
+    if (next.done) break;
     if (result.length >= 2048) reject();
-    result.push(face);
+    accounting?.visit();
+    accounting?.reserve(8);
+    result.push(next.value);
   }
   return result;
 }
-function validateFont(object: Record<string, unknown>): void {
+function validateFont(object: Record<string, unknown>, accounting?: SourceFontAccounting): void {
+  // Fixed scalar/flag accesses and bounded loadedName normalization.
+  for (let i = 0; i < 32; i++) accounting?.visit();
+  accounting?.reserve(1024);
   if (object.vertical !== false || object.isType3Font !== false) reject();
   for (const key of [
     "remeasure",
@@ -334,7 +412,7 @@ function validateFont(object: Record<string, unknown>): void {
   for (const key of ["systemFontInfo", "cssFontInfo"])
     if (object[key] !== null && object[key] !== undefined) reject();
   if (!(object.data instanceof Uint8Array)) reject();
-  family(object.loadedName);
+  family(object.loadedName, accounting);
 }
 function opaqueColor(value: unknown): boolean {
   if (typeof value !== "string") return false;
@@ -460,7 +538,11 @@ function createGlyphDocumentCore(
       sourceGuardMetadataBytes = 0,
       disposed = false;
     let active: { cancel(): void } | undefined;
-    const assertDocument = () => {
+    const assertDocument = (accounting?: SourceFontAccounting) => {
+      if (accounting) {
+        for (let i = 0; i < 32; i++) accounting.visit();
+        accounting.reserve(128); // capture.assertStable native descriptor and comparison keys
+      }
       if (disposed || ownerDocument.fonts !== fontSet) reject();
       capture.assertStable();
     };
@@ -468,16 +550,30 @@ function createGlyphDocumentCore(
       reference: string,
       resolve: PageInput["resolveFont"],
       checkBytes = true,
+      accounting?: SourceFontAccounting,
     ): Binding => {
+      for (let i = 0; i < 32; i++) accounting?.visit();
+      accounting?.reserve(256); // intrinsic range record and bounded comparison closure
       const object = resolve(reference);
       if (!object || typeof object !== "object") reject();
       const font = object as Record<string, unknown>;
-      validateFont(font);
+      validateFont(font, accounting);
       const data = font.data as Uint8Array;
       const range = dataRange(data);
-      const name = family(font.loadedName);
-      if (!Array.isArray(font.fontMatrix) && !ArrayBuffer.isView(font.fontMatrix)) reject();
-      const matrix = Array.from(font.fontMatrix as ArrayLike<unknown>, finite);
+      const name = family(font.loadedName, accounting);
+      const currentMatrix = font.fontMatrix;
+      if (
+        !Array.isArray(currentMatrix) &&
+        (!ArrayBuffer.isView(currentMatrix) || currentMatrix instanceof DataView)
+      )
+        reject();
+      if ((currentMatrix as ArrayLike<unknown>).length !== 6) reject();
+      accounting?.reserve(128 + 6 * 8);
+      const matrix: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        accounting?.visit();
+        matrix.push(finite((currentMatrix as ArrayLike<unknown>)[i]));
+      }
       if (
         matrix.length !== 6 ||
         matrix[0] <= 0 ||
@@ -497,10 +593,11 @@ function createGlyphDocumentCore(
           binding.range.offset !== range.offset ||
           binding.range.length !== range.length ||
           matrix.some((value, index) => value !== binding!.matrix[index]) ||
-          (checkBytes && !equalBytes(data, binding.bytes))
+          (checkBytes && !equalBytes(data, binding.bytes, accounting))
         )
           reject();
       } else {
+        if (accounting) reject(); // Late guards cannot create a new binding.
         const size = byteLength(data);
         if (
           bindings.size >= 64 ||
@@ -517,10 +614,23 @@ function createGlyphDocumentCore(
       }
       return binding;
     };
-    const loadedFace = (binding: Binding): void => {
-      assertDocument();
+    const loadedFace = (binding: Binding, accounting?: SourceFontAccounting): void => {
+      for (let i = 0; i < 32; i++) accounting?.visit();
+      if (accounting && (!binding.face || !binding.faceDescriptors)) reject();
+      assertDocument(accounting);
       if (initialFamilies.has(binding.name)) reject();
-      const matching = faces(fontSet).filter((face) => faceFamily(face.family) === binding.name);
+      accounting?.reserve(64);
+      const matching: FontFace[] = [];
+      for (const face of faces(fontSet, accounting)) {
+        accounting?.visit();
+        const currentFamily = faceFamily(face.family, accounting);
+        if (accounting) for (let i = 0; i < binding.name.length; i++) accounting.visit();
+        if (currentFamily === binding.name) {
+          accounting?.reserve(8);
+          matching.push(face);
+        }
+      }
+      for (let i = 0; i < initialFaces.length; i++) accounting?.visit();
       if (
         matching.length !== 1 ||
         matching[0].status !== "loaded" ||
@@ -535,7 +645,9 @@ function createGlyphDocumentCore(
         (binding.face && binding.face !== face)
       )
         reject();
+      accounting?.reserve(64 + FACE_DESCRIPTORS.length * 8);
       const descriptors = FACE_DESCRIPTORS.map((key) => {
+        accounting?.visit();
         const value = (face as unknown as Record<string, unknown>)[key];
         // Missing optional descriptors remain compatible with finite test realms;
         // presence and every available value are pinned on first use.
@@ -544,7 +656,11 @@ function createGlyphDocumentCore(
       });
       if (
         binding.faceDescriptors &&
-        descriptors.some((value, i) => value !== binding.faceDescriptors![i])
+        descriptors.some((value, i) => {
+          accounting?.visit();
+          if (typeof value === "string") for (let j = 0; j < value.length; j++) accounting?.visit();
+          return value !== binding.faceDescriptors![i];
+        })
       )
         reject();
       if (!binding.face) capture.assertBinding(face, binding.name, binding.bytes);
@@ -688,8 +804,16 @@ function createGlyphDocumentCore(
             sourceOPS = input.OPS,
             sourceViewport = input.viewport,
             sourceSignal = input.signal;
-          const source = snapshot(sourceInput) as Operators;
-          const OPS = snapshot(input.OPS) as Readonly<Record<string, number>>;
+          let keyCountMetadataBytes = 0;
+          const retainKeyCount = candidateOnly
+            ? (bytes: number) => {
+                if (bytes > 32 * 2 ** 20 - sourceGuardMetadataBytes) reject();
+                sourceGuardMetadataBytes += bytes;
+                keyCountMetadataBytes += bytes;
+              }
+            : undefined;
+          const source = snapshot(sourceInput, retainKeyCount) as Operators;
+          const OPS = snapshot(input.OPS, retainKeyCount) as Readonly<Record<string, number>>;
           const viewport = { width, height, transform: Array.from(input.viewport.transform) };
           const is = (index: number, name: string) =>
             typeof OPS[name] === "number" && source.fnArray[index] === OPS[name];
@@ -1440,7 +1564,9 @@ function createGlyphDocumentCore(
             }
             let sourceGuardFailed = false,
               checkingSourceFonts = false;
-            const assertSourceFonts = () => {
+            const assertSourceFonts = (requested?: SourceFontAccounting) => {
+              let callbackFailure: unknown;
+              let accounting: SourceFontAccounting | undefined;
               try {
                 if (
                   !cleanupSucceeded ||
@@ -1450,33 +1576,65 @@ function createGlyphDocumentCore(
                 )
                   reject();
                 checkingSourceFonts = true;
-                assertDocument();
+                if (requested) {
+                  // No callback runs before the reentrancy latch is set.
+                  try {
+                    requested.reserve(256 + keyCountMetadataBytes);
+                  } catch (error) {
+                    callbackFailure = error;
+                    throw error;
+                  }
+                  if (sourceGuardFailed || !checkingSourceFonts || sourceSignal.aborted) reject();
+                  const invoke = (bytes?: number) => {
+                    try {
+                      if (bytes === undefined) requested.visit();
+                      else requested.reserve(bytes);
+                    } catch (error) {
+                      callbackFailure = error;
+                      throw error;
+                    }
+                    if (sourceGuardFailed || !checkingSourceFonts || sourceSignal.aborted) reject();
+                  };
+                  accounting = {
+                    visit() {
+                      invoke();
+                    },
+                    reserve(bytes) {
+                      invoke(bytes);
+                    },
+                  };
+                  for (let i = 0; i < 32; i++) accounting.visit();
+                }
+                for (let i = 0; i < 32; i++) accounting?.visit();
+                assertDocument(accounting);
                 if (
                   input.operators !== sourceInput ||
                   input.OPS !== sourceOPS ||
                   input.viewport !== sourceViewport ||
-                  !same(sourceInput, source) ||
-                  !same(sourceOPS, OPS) ||
+                  !same(sourceInput, source, accounting) ||
+                  !same(sourceOPS, OPS, accounting) ||
                   sourceViewport.width !== width ||
                   sourceViewport.height !== height ||
-                  !same(sourceViewport.transform, viewport.transform)
+                  !same(sourceViewport.transform, viewport.transform, accounting)
                 )
                   reject();
                 for (const row of pageBindings) {
-                  const current = bind(row.reference, resolvePageFont);
+                  accounting?.visit();
+                  const current = bind(row.reference, resolvePageFont, true, accounting);
                   if (current !== row.binding) reject();
-                  loadedFace(row.binding);
+                  loadedFace(row.binding, accounting);
                 }
-                assertDocument();
+                for (let i = 0; i < 32; i++) accounting?.visit();
+                assertDocument(accounting);
                 if (
                   input.operators !== sourceInput ||
                   input.OPS !== sourceOPS ||
                   input.viewport !== sourceViewport ||
-                  !same(sourceInput, source) ||
-                  !same(sourceOPS, OPS) ||
+                  !same(sourceInput, source, accounting) ||
+                  !same(sourceOPS, OPS, accounting) ||
                   sourceViewport.width !== width ||
                   sourceViewport.height !== height ||
-                  !same(sourceViewport.transform, viewport.transform)
+                  !same(sourceViewport.transform, viewport.transform, accounting)
                 )
                   reject();
                 if (
@@ -1486,8 +1644,14 @@ function createGlyphDocumentCore(
                   sourceSignal.aborted
                 )
                   reject();
-              } catch {
+              } catch (error) {
                 sourceGuardFailed = true;
+                if (
+                  error === callbackFailure &&
+                  error instanceof Error &&
+                  error.message === "PDF_INK_GEOMETRY_LIMIT"
+                )
+                  throw error;
                 reject();
               } finally {
                 checkingSourceFonts = false;

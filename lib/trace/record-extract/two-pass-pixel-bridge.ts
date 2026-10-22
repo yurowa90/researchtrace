@@ -12,6 +12,7 @@ import {
   createGlyphCandidateDocument,
   type GlyphCandidateDocument,
   type NativeGlyphEvent,
+  type SourceFontAccounting,
 } from "./glyph-ink-observer";
 import type { StrokeGeometry } from "./rect-clip-observer";
 import type { NativeGeometryEvent } from "./native-geometry-owner";
@@ -1262,15 +1263,13 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                           visitComposition();
                           guard();
                         }
-                        if (
-                          !receipt.fullRGBAEqual ||
-                          receipt.groups.length !== witnessGroups.length
-                        )
-                          reject();
+                        if (!receipt.fullRGBAEqual) reject();
+                        const actualGroups = receipt.groups;
+                        if (actualGroups.length !== witnessGroups.length) reject();
                         for (let i = 0; i < witnessGroups.length; i++) {
                           visitComposition();
                           const expected = witnessGroups[i],
-                            actual = receipt.groups[i];
+                            actual = actualGroups[i];
                           if (
                             actual.groupId !== expected.groupId ||
                             actual.checkedWitnessPixels !== expected.witnessPixels.length ||
@@ -2403,7 +2402,25 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         let visiting = false,
           strokeQueries = 0,
           strokeVisits = 0;
+        let checkingSourceFonts = false;
         const pixels = Object.freeze({
+          assertCurrentSourceFonts(accounting: SourceFontAccounting) {
+            try {
+              checked();
+              if (checkingSourceFonts) reject();
+              checkingSourceFonts = true;
+              first.output.assertSourceFonts(accounting);
+              verification.output.assertSourceFonts(accounting);
+              checked();
+              if (!checkingSourceFonts) reject();
+            } catch (error) {
+              revokeClosedBudget(regionBudget);
+              session.revoke();
+              throw error;
+            } finally {
+              checkingSourceFonts = false;
+            }
+          },
           inspectMarker(paintId: number, sourceCellTiles: readonly (readonly number[])[]) {
             try {
               checked();

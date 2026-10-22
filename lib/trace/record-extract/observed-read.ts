@@ -682,6 +682,8 @@ export function createObservedRecordReader(
         const step = () => {
           if (++sourceChecks > 8_000_000) throw new Error("PDF_INK_GEOMETRY_LIMIT");
         };
+        reserveSource(128);
+        const sourceFontAccounting = Object.freeze({ visit: step, reserve: reserveSource });
         // Fix expected owners from source layout before consulting actual glyph
         // pixels. A source operator spanning owners needs a finer upstream glyph
         // contract; measured bboxes must never choose that expected owner.
@@ -1699,7 +1701,12 @@ export function createObservedRecordReader(
             return guarded(() => pixels);
           },
           hasUnsupportedSemanticAnchor(items: readonly TextItem[]): boolean {
-            return guarded(() => unsupportedSemanticAnchor(items));
+            return guarded(() => {
+              output.pixels.assertCurrentSourceFonts(sourceFontAccounting);
+              const result = unsupportedSemanticAnchor(items);
+              output.pixels.assertCurrentSourceFonts(sourceFontAccounting);
+              return result;
+            });
           },
           hasUnsupportedSourceHazard(hazard: PageStructure["hazards"][number]): boolean {
             return guarded(() => {
