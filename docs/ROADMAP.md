@@ -750,3 +750,9 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 총괄이 신규 native6건 genuine RED를 f234a68에 먼저 커밋한 뒤 shared image read를 구현했다. callback own descriptor/AbortSignal 회귀2건을 추가한 Chromium8/8PASS이며, 기존 image-source/two-pass27/27도 총괄 직접 PASS다. standalone 기본·bridge local·global cap과 원본/scaled/actual 비교를 유지한다. 지정 두파일 독립 정적 검토는 추가 차단 없음 PASS이며 공식 Opus는 아니다. 선예약128MiB/최종통계후보정을 제거하고 실제 image read마다 native 작업 전에 같은 장부에 청구한다.
 
 대표1건 정상 재검사는 여전히 PDF_TEXT로 거부됐다. 내부 원래 예외 관측에서는 읽기 한도를 지난 뒤 composition15,999,654에479를 추가하려다16M 한도를 넘었다. 실제 source/input 불변·외부/쓰기0이며 필드 원문 대조는 미실시다. phase 관측상 모든 paint 수집 뒤 비용이 증가하므로 본문 append만이 아니라 finish/replay 반복을 조사한다. 한도를 더 올리는 것으로 해결하지 않으며 caller witnessPixels를 fullsupport 증거로 취급하지 않는다. 알고리즘 비용 검토를 요청했고 실제25건 대조·공식Opus·최종HEAD CI 전 병합/배포하지 않는다.
+
+### P8 witness 반복 재생의 다음 설계 범위 (2026-10-23)
+
+- `60f7e44` 전체 서버3,342/3,342·타입·lint를 총괄이 재실행해 통과했다. 최신 이미지 읽기 공유 청구 변경을 포함한 검사이며 최종 브라우저/빌드/CI 증거는 아니다.
+- 독립 분석에서 기존 first-pass support를 second-pass paint에 이전하는 capability가 없음을 확인했다. caller ROI 분리·최종 frame 동등만으로 batch omission을 허용하지 않는다. 현재 정상 대표 입력은 witness finish 공유16M 한도에서 거부되며 실제25건 정상 필드 대조는 미완료다.
+- 다음은 불변 native recipe path 구성과 필수 native 경계 비용을 구분하는 좁은 설계 조사다. [재생 감소 설계](P8_WITNESS_REPLAY_REDUCTION_DESIGN.md)를 따른다. 최종 Opus·최종 HEAD CI 전 병합하지 않고 배포하지 않는다.
