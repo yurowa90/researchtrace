@@ -27,7 +27,7 @@ after(async () => {
   await server?.close();
   if (cache) await rm(cache, { recursive: true, force: true });
 });
-async function run(kind, mode = "reference", strategy) {
+async function run(kind, mode = "reference", strategy, allowance) {
   const page = await browser.newPage();
   let external = 0;
   await page.route("**/*", (route) => {
@@ -47,7 +47,7 @@ async function run(kind, mode = "reference", strategy) {
   try {
     await page.goto(origin);
     const result = await page.evaluate(
-      async ({ kind, mode, strategy }) => {
+      async ({ kind, mode, strategy, allowance }) => {
         const W = 32,
           H = 24,
           proto = CanvasRenderingContext2D.prototype;
@@ -58,13 +58,21 @@ async function run(kind, mode = "reference", strategy) {
           getters = 0,
           callbacks = 0,
           total = 0,
-          scans = 0,
+          firstReadDebt,
+          firstReadLargestCharge = 0,
+          largestCharge = 0,
           reentered = false;
         const created = [];
         Object.defineProperty(proto, "getImageData", {
           ...readDescriptor,
           value: function (...args) {
-            if (active) reads++;
+            if (active) {
+              reads++;
+              if (firstReadDebt === undefined) {
+                firstReadDebt = total;
+                firstReadLargestCharge = largestCharge;
+              }
+            }
             return Reflect.apply(readDescriptor.value, this, args);
           },
         });
@@ -76,6 +84,25 @@ async function run(kind, mode = "reference", strategy) {
         const P = await import("/lib/trace/record-extract/page-support.ts");
         const lease = P.createPageCapture({ width: W, height: H });
         const paints = [lease.capture({ id: 1, method: "fillRect", args: [2, 3, 2, 2] })];
+        const previousLease =
+          kind === "past-dispose" ? P.createPageCapture({ width: W, height: H }) : undefined;
+        if (previousLease)
+          paints.unshift(
+            previousLease.capture({ id: 0, method: "fillRect", args: [12, 10, 2, 2] }),
+          );
+        if (mode === "partition")
+          for (let i = 0; i < 16; i++) {
+            lease.context.globalAlpha = i % 2 ? 0.5 : 1;
+            if (kind === "nonadditive" && i === 5) lease.context.globalCompositeOperation = "copy";
+            paints.push(
+              lease.capture({
+                id: i + 2,
+                method: "fillRect",
+                args: [(i % 8) * 3 + 0.25, Math.floor(i / 8) * 8 + 0.5, 2.5, 3],
+              }),
+            );
+            lease.context.globalCompositeOperation = "source-over";
+          }
         const input = {
           width: W,
           height: H,
@@ -104,17 +131,17 @@ async function run(kind, mode = "reference", strategy) {
             if (!Number.isSafeInteger(n) || n < 0) throw Error("INVALID_COUNTER");
             if (kind === "zero") throw Error("PDF_RASTER_LIMIT");
             if (kind === "dispose") lease.dispose();
-            if (kind === "reenter" && !reentered) {
+            if (kind === "past-dispose" && reads > 1) previousLease.dispose();
+            if (kind === "late-fail" && reads > 0) throw Error("PDF_RASTER_LIMIT");
+            if ((kind === "reenter" || (kind === "late-reenter" && reads > 0)) && !reentered) {
               reentered = true;
               try {
                 const nested = P.observePageSupport({ ...input, accounting: undefined });
                 nested.dispose();
               } catch {}
             }
-            if ((kind === "exact-scan" || kind === "short-scan") && n === W * H) {
-              scans++;
-              if (kind === "short-scan" || scans > 1) throw Error("PDF_RASTER_LIMIT");
-            }
+            if (allowance !== undefined && n > allowance - total) throw Error("PDF_RASTER_LIMIT");
+            largestCharge = Math.max(largestCharge, n);
             total += n;
             if (kind === "fixed")
               accounting.consumeVisits = () => {
@@ -135,6 +162,13 @@ async function run(kind, mode = "reference", strategy) {
           });
         if (kind === "inherited") input.accounting = Object.create(accounting);
         if (kind === "malformed") input.accounting = { consumeVisits: 3 };
+        if (kind === "method-accessor")
+          input.accounting = Object.defineProperty({}, "consumeVisits", {
+            get() {
+              getters++;
+              return accounting.consumeVisits;
+            },
+          });
         try {
           active = true;
           receipt = P.observePageSupport(input);
@@ -147,6 +181,7 @@ async function run(kind, mode = "reference", strategy) {
           receipt?.dispose();
           active = false;
           lease.dispose();
+          previousLease?.dispose();
           Object.defineProperty(proto, "getImageData", readDescriptor);
           document.createElement = originalCreate;
         }
@@ -160,13 +195,14 @@ async function run(kind, mode = "reference", strategy) {
           getters,
           callbacks,
           total,
-          scans,
+          firstReadDebt,
+          firstReadLargestCharge,
           reentered,
           surfacesReleased: created.every((c) => c.width === 0 && c.height === 0),
           created: created.length,
         };
       },
-      { kind, mode, strategy },
+      { kind, mode, strategy, allowance },
     );
     assert.equal(external, 0);
     return result;
@@ -214,21 +250,29 @@ test("atomic zero allowance refuses before native read and releases surfaces", a
   assert.equal(r.surfacesReleased, true);
 });
 test("alpha scan exact allowance reaches one read; one short reaches none", async () => {
-  const exact = await run("exact-scan"),
-    short = await run("short-scan");
+  const calibration = await run("calibrate");
+  assert.equal(calibration.accepted, true);
+  assert.ok(calibration.firstReadDebt >= 32 * 24);
+  assert.ok(
+    calibration.firstReadLargestCharge >= 32 * 24,
+    "alpha scan must be precharged before first native read",
+  );
+  const exact = await run("budget", "reference", undefined, calibration.firstReadDebt);
+  const short = await run("budget", "reference", undefined, calibration.firstReadDebt - 1);
   assert.equal(exact.accepted, false);
   assert.equal(exact.error, "PDF_RASTER_LIMIT");
   assert.equal(exact.reads, 1);
-  assert.equal(exact.scans, 2);
   assert.equal(short.accepted, false);
   assert.equal(short.error, "PDF_RASTER_LIMIT");
   assert.equal(short.reads, 0);
-  assert.equal(short.scans, 1);
+  assert.equal(exact.total, calibration.firstReadDebt);
+  assert.ok(short.total < calibration.firstReadDebt);
   assert.equal(exact.surfacesReleased, true);
   assert.equal(short.surfacesReleased, true);
+  assert.ok(exact.created > 0);
 });
 test("accounting accessor/inherited/malformed inputs refuse without getter or native read", async () => {
-  for (const kind of ["accessor", "inherited", "malformed"]) {
+  for (const kind of ["accessor", "method-accessor", "inherited", "malformed"]) {
     const r = await run(kind);
     assert.equal(r.accepted, false, kind);
     assert.equal(r.getters, 0);
@@ -249,4 +293,29 @@ test("accounting source lease disposal prevents native read and receipt", async 
   assert.equal(r.accepted, false);
   assert.equal(r.reads, 0);
   assert.equal(r.surfacesReleased, true);
+});
+
+test("multiple-paint native partition and cutoff actually execute distinct parent paths", async () => {
+  const adaptive = await run("none", "partition"),
+    bounded = await run("none", "partition", "bounded-replay");
+  assert.equal(adaptive.accepted, true);
+  assert.equal(bounded.accepted, true);
+  assert.equal(adaptive.actual.length, 17);
+  assert.deepEqual(adaptive.actual, bounded.actual);
+  assert.notEqual(
+    adaptive.stats.drawCalls,
+    bounded.stats.drawCalls,
+    "fixture must reach parent versus bounded cutoff paths",
+  );
+});
+test("late failure, swallowed reentry and another lease disposal clean actual surfaces", async () => {
+  for (const kind of ["late-fail", "late-reenter", "past-dispose"]) {
+    const r = await run(kind);
+    assert.equal(r.accepted, false, kind);
+    assert.ok(r.callbacks > 0);
+    assert.ok(r.reads > 0);
+    assert.ok(r.created > 0);
+    assert.equal(r.surfacesReleased, true);
+    if (kind === "late-reenter") assert.equal(r.reentered, true);
+  }
 });
