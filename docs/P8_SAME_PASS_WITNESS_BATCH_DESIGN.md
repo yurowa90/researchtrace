@@ -41,3 +41,11 @@ standalone 후보의 실제 Chromium 선테스트21개가21개 통과했다. alp
 총괄만 기존 동결 원문1건의 첫 pass support를 읽기 전용 진단했다.81그룹 모두 W subset이며 빈 support는 없었다. 첫 pass 지원 집합으로 계산한 next-fit은9묶음, first-fit은2묶음이었다. 이 집합은 두 번째 pass의 authority가 아니며 진단·비용 추정에만 사용한다. 정상 추출은 기존 composition16M 한도에서 PDF_TEXT로 거부됐으며 성적·출결·활동 결과는 생성되지 않았다. 원문·후보 소스 hash 불변, 외부 요청0·쓰기0·브라우저 오류0을 확인했다.
 
 따라서 다음 통합 범위는 실제 read/visit 공유 예산과 추가 peak 선입장을 먼저 연결하고, bounded first-fit의 비용·실패 경로를 가상 선테스트로 검증한다. 단순 next-fit21개 성공을 실제 자료 성능 개선으로 치환하지 않는다. 한도 인상·실패 삼키기·첫 pass support 재사용은 하지 않는다.
+
+### scope2 제품 검토와 수정
+
+최초 독립 제품 검토는 group 첫 member-ID 정렬이 입력 순서 next-fit 계약을 바꾸는 P2를 발견했다. 총괄은 paint순서 A,B,C,D와 group순서 A,C,B,D, A/B·C/D 각각 실제 native support가 겹치는 가상 사례를 추가했다. 원문 replay와 independent scalar 대조를 통과한 뒤 기대 배치 절약 assertion만 실패함을 확인하고 a845a47로 커밋했다.
+
+수정은 group 정렬과 그 정렬만의 비용 청구를 제거했다. 총괄 native22/22 통과, 독립 correction1 정적 재검토 PASS를 확인한 제품은9191561이다. 이는 공식 Opus 최종 검토가 아니며 bridge는 아직 independent 경로다.
+
+원격7d92846 CI39821261692는 completed/failure다. 두 검사 작업 모두 steps0이며 GitHub annotation은 계정 결제 실패 또는 spending limit 증가 필요로 작업을 시작하지 못했다고 명시한다. 로컬 성공을 원격 성공으로 간주하지 않으며 결제 설정은 변경하지 않았다.
