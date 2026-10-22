@@ -1,0 +1,40 @@
+# P8 원문 재생 비용 진단과 다음 구현
+
+기준은 a32f0ee다. 실제 학생 자료가 아닌 공개 가상 mode2 PDF의 총괄 로컬 Chromium 관측이다. 현재 정상 추출 성공이나 성능 개선을 입증한 문서가 아니다.
+
+## 확인한 비용
+
+| 구간 | normal 누적 composition visits | covered 누적 composition visits |
+| --- | ---: | ---: |
+| pass0 렌더 종료 | 407,996 | 409,372 |
+| support 종료 | 5,849,044 | 5,858,468 |
+| pass1 시작 직전 | 6,315,217 | 6,351,210 |
+| witness에 남긴 한도 | 1,683,186 | 1,647,191 |
+
+normal support의 실제 drawCalls는12,184다. witness는 방문1,201,739에서787,500을 추가 요청해 한도를 초과했다. covered는1,203,025에서 같은 양을 추가 요청해 초과했다. 이는 뒤의 검증까지 포함한 총 부족량이 아니다.
+
+Vite 변환 뒤 stack 줄을 원 TypeScript 줄로 대응해 처음 추정한 captured-group helper는 실패 위치가 아니었다. 함수 범위별 관측으로 `beginCapturedGroupWitnessObservation`의 거부임을 확인했다.
+
+witness의 B/F/control opacity3P와 full-frame RGBA 비교4P만으로7P가 필요하다. P=787,500이면5,512,500이다. 이후 guard·재생·omission 비용이 더해진다. pair ROI 미래 예약의 기존 누락 쟁점과 이 문제를 혼동하지 않는다.
+
+## 실행할 보완 순서
+
+1. 실제 witness API의 페이지 크기 차분과 모든 채널 불일치 거부를 선테스트로 고정한다. 전체 RGBA를 검증된 Uint32 view로 비교하면 실제 비교 반복이4P에서P로 줄어든다. opacity 검사와 기존 guard는 유지한다. 잘못된 길이·정렬·버퍼 범위를 거부하고 view 메모리 및 비교 비용은 작업 전에 청구한다.
+2. 이 변경만으로 하한4P=3,150,000이며 현재 남은 한도보다 크다. 따라서 단독 통과를 전체 해결로 기록하지 않는다.
+3. support의 반복 변환 재생을 실제로 줄일 수 있는지 별도 계약·선테스트를 마련한다. 대상 canvas별 바로 이전에 요청한 CTM과 같은 요청은normal12,928개 중9,207개, covered12,955개 중9,190개였다. mirror 요청도 포함하므로 실제 재사용률이나 절약량은 아직 미검증이다. 기존 save/restore가 target CTM을 되돌리므로 현재 코드에 단순 생략을 넣어서는 안 된다.
+4. 실제 target 상태·source 수명·descriptor·변조 거부를 유지하는 opt-in 재사용 경로를 검토한다. source CTM 숫자를 다시 설정하거나 tuple 동등성만으로 권한을 부여하지 않는다. 기본 API 동작은 유지하고 재사용 실패 시 기존 정확 재생으로 진행한다.
+5. 관련 native 회귀와 mode2 normal/covered를 다시 실행한다. 한도를 올리거나 별도 독립 장부로 비용을 숨기지 않는다. 성공 후 reader/marker 및 실제25건 정상 필드 대조로 이어 간다.
+
+```mermaid
+flowchart TD
+  A[공개 native 실패 재현] --> B[RGBA 비교 선회귀]
+  B --> C[정확한 word 비교 · 실제 반복 감소]
+  C --> D[변환 재사용 계약과 거부 선회귀]
+  D --> E[원문·clip·수명 검사 유지한 재생 감소]
+  E --> F[고정 한도에서 mode2 전체 검증]
+  F --> G[reader·marker 및 실제25건 대조]
+  G --> H[공식 Opus · 최종 HEAD CI]
+  H --> I[PR 병합 · 배포 보류]
+```
+
+중간 성공을 근거로 전체 페이지·가림·기여 검증을 축소하지 않는다. 실제 학생 자료를 테스트·서브에이전트·외부 모델에 제공하지 않는다. 최종 Opus와 CI 성공 전에는 병합하지 않고 배포·운영 자료 변경도 하지 않는다.
