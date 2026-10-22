@@ -38,3 +38,9 @@ P8_RESOURCE_WORKLOAD_AUDIT.md의 공개 측정에서 depth16/20은 기존정책�
 선테스트독립검토의P2세건은도달전제·실제native누적counter·bridge자체정리검사로보완했다. 총괄재실행에서기존공유16M exact/잔여/full-form3건PASS,새정책3건genuine RED를확인했다. nativecounter는원래closure를읽기전용으로관측하며counter대입은하지않는다. 실제정책구현이없으므로양성의새상한하위assertion은아직PASS하지않았다.
 
 가상fixture재생성기도추적했다. 현재기존Python/reportlab/font로54,461bytes를완전히동일하게재생성했고두번째실행은덮어쓰기를거부했다. 생성manifest에는운영경로·계정·실자료를넣지않는다. 원본렌더검증과파일생성검증은분리한다. 선테스트correction1 독립정적재검토는PASS이며사용자응답전제품적용보류를유지한다.
+
+## 기존 prefix/suffix 회귀의 공개 진단
+
+원래 제품 정책의 공개 prefix-background 회귀는 control을 통과한 뒤 첫 native render 이후 거부됐다. 내부 catch 직전의 읽기 전용 관측에서 native tracker의 `visit → replayNativeTransform → copyTransform → replayAdditive → walk` 한도 예외를 확인했다. 메모리 관측은 resident16,881,074·peak16,883,106 bytes, reads6,300,000 bytes였으며 메모리 한도 부족으로 분류하지 않는다.
+
+같은 공개 회귀를 source 파일 변경 없이 Vite 메모리 변환의 shared32M/native 누적16M 후보로 재실행하자 control·prefix·suffix 전체 assertion1/1 PASS였다. 두 pass native RGBA, prefix의 실제 composed witness와 suffix의 가려진 기여 미승인, 원문/명령 동등성·정리 조건을 유지했다. 단일 재현·planner/witness 등 다른 한도는 변경하지 않았다. 이 결과는 공개 가상 진단이며 정상 제품 정책의 통과나 실제25건 추출 성공이 아니다. 제품 정책은 사용자 응답 전까지 그대로 유지한다.
