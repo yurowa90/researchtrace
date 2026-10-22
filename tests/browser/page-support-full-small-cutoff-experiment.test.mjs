@@ -1,6 +1,7 @@
 // Three isolated graphs: historical legacy128, explicit candidate2, and production
 // with zero threshold substitutions. Historical comparisons never label legacy as
-// current production. Only production ordered/shuffled gates require candidate reads.
+// current production. Candidate2 adoption was withdrawn; prior cost RED evidence
+// is historical, not a requirement on the restored production128 policy.
 // Both passes/frontier/quota/read/peak/guards remain original; direct visit counters
 // do not establish witness 8M admission or whole-document completion.
 import assert from "node:assert/strict";
@@ -384,7 +385,7 @@ test("full-support experiment preserves original read admission and late-failure
 });
 
 for (const scene of ["ordered", "shuffled"]) {
-  test(`production ${scene} retains native oracle and matches candidate2 physical read cost`, async () => {
+  test(`production ${scene} native oracle and cost comparison evidence for withdrawn candidate2`, async () => {
     const candidate = await run("candidate", { scene });
     const production = await run("production", { scene });
     positive(candidate);
@@ -394,21 +395,22 @@ for (const scene of ["ordered", "shuffled"]) {
     assert.deepEqual(production.rows, candidate.rows);
     console.log(
       JSON.stringify({
-        productionSmallCutoffGate: {
+        productionSmallCutoffEvidence: {
           scene,
           threshold: thresholds[2],
           substitutions: candidateChanges[2],
           production: metrics(production),
           candidate2: metrics(candidate),
+          candidateMinusProduction: Object.fromEntries(
+            Object.keys(metrics(production)).map((key) => [
+              key,
+              metrics(candidate)[key] - metrics(production)[key],
+            ]),
+          ),
+          adoptionClaim: false,
         },
       }),
     );
-    assert.equal(
-      production.physical,
-      candidate.physical,
-      "FULL_SMALL_CUTOFF_RED: unchanged production must match candidate2 physical bytes",
-    );
-    assert.equal(production.debt, candidate.debt);
   });
 }
 

@@ -1,5 +1,6 @@
 // Direct real private producer; own accounting records actual work without
-// replacing any source guard. Old-cutoff control removes only !clippedOnly.
+// replacing any source guard. Explicit legacy control restores private cutoff128
+// while preserving the source full-support threshold (128 or 2).
 // Successful direct-helper comparisons intentionally have no local visit cap:
 // old policy can exceed 8M (observed ~41M). They do not prove the real witness
 // component's 8M admission. The explicit 100k fault below is a separate budget.
@@ -39,7 +40,7 @@ before(async () => {
             assert.ok(start >= 0 && end > start, "exact support core boundary");
             let core = source.slice(start, end);
             const predicate =
-              /if\s*\(\s*(?:!clippedOnly\s*&&\s*)?partitionStrategy === "bounded-replay"\s*&&\s*(?:!clippedOnly\s*&&\s*)?count <= 128\s*&&/g;
+              /if\s*\(\s*(?:!clippedOnly\s*&&\s*)?partitionStrategy === "bounded-replay"\s*&&\s*(?:!clippedOnly\s*&&\s*)?count <= (128|2)\s*&&/g;
             const matches = [...core.matchAll(predicate)];
             assert.equal(matches.length, 1, "unique bounded direct-leaf predicate");
             const old = matches[0][0],
@@ -47,7 +48,12 @@ before(async () => {
             assert.ok(conjuncts.length <= 1);
             if (control) {
               lowerings[1] = conjuncts.length;
-              core = core.replace(old, old.replace(/!clippedOnly\s*&&\s*/, ""));
+              // Historical private128 comparison; full-support keeps the current policy.
+              const threshold = Number(matches[0][1]);
+              const legacy = old
+                .replace(/!clippedOnly\s*&&\s*/, "")
+                .replace(`count <= ${threshold}`, `count <= (clippedOnly ? 128 : ${threshold})`);
+              core = core.replace(old, legacy);
               source = source.slice(0, start) + core + source.slice(end);
             }
             return {

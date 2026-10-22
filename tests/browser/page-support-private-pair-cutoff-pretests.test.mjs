@@ -38,7 +38,7 @@ before(async () => {
             assert.ok(start >= 0 && end > start, "exact support core boundary");
             let core = source.slice(start, end);
             const predicate =
-              /if\s*\(\s*!clippedOnly\s*&&\s*partitionStrategy === "bounded-replay"\s*&&\s*count <= 128\s*&&/g;
+              /if\s*\(\s*!clippedOnly\s*&&\s*partitionStrategy === "bounded-replay"\s*&&\s*count <= (?:128|2)\s*&&/g;
             const matches = [...core.matchAll(predicate)];
             assert.equal(matches.length, 1, "unique current count-one private policy");
             if (candidate) {
