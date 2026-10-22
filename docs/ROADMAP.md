@@ -1,3 +1,10 @@
+## P8 실제25건 추출 진입 재검사 (2026-10-22 · 제품 6aea19c)
+
+- 총괄 비공개 로컬 browserRecordSession 진단으로 기존25건을 고정 코드에서 재검사했다. 입력 digest25/25·제품 코드 불변·외부 요청0·쓰기0·페이지 오류0·로컬 PDF GET25를 확인했다. 운영 권한 실검증이나 필드 정확성 대조가 아니다.
+- 정상 추출0/25, 거부25/25다. 고정 오류 집계는 PDF_TEXT24·PDF_RASTER_LIMIT1이며 빈 paints mode2 candidate 검증 거부 위치를 확인했다. 추출된 성적·출결·활동은0이므로 원문 값/sourceRef/귀속 대조는 미실시다. 공백 처리를 고친 뒤 전체25건을 다시 검사한다. 원문·학생별 정보는 소스/테스트/로그에 기록하지 않았다.
+- marker 기존 전체 실행은20PASS/1FAIL이었다. 해당 final-reference 실패는 C3 분기 원복 baseline에서도 동일했으며, lifetime 해제 경로의 관측 누락을0f19e12에서 보완했다. 동일 캔버스의 실제 width/height0과 검증 뒤 해제 순서를 native 재검사1/1로 확인했다. 서로 다른 버전의 결과를 최신 전체21/21로 합산하지 않는다.
+- C3 독립 최초 정적검토는 범위 한정 PASS다. 공식 Opus 최종 검토·최종 HEAD CI·실제25건 정상 필드 대조는 남아 있다. 병합·배포·운영 자료 변경하지 않는다.
+
 ## P8 marker 기여 연결 검증 (2026-10-22 · 제품 6aea19c)
 
 - 전체 서식 예산 실패를 그대로 보존한 채 최소 native C3 회귀를 추가했다(6602425). control/covered/target-text 3PASS와 정상1RED를 먼저 확인했다. 정상은 전체 native RGBA·정확 source/member·두 paint omission·기여 true·기존 hard flag 없음·실제 global glyph gate 도달 전제를 충족했다.
