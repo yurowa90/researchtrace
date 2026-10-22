@@ -29,6 +29,10 @@ witness의 B/F/control opacity3P와 full-frame RGBA 비교4P만으로7P가 필�
 
 ### 후속 순서
 
+최신 로컬 결과: 명시적 `partitionStrategy` 적용 후 기본30k 예산 성공, unknown/null/reference+bounded 거부, 공개 mode2 normal/covered/수명 경로를 포함한 native42/42와 기존 witness49/49가 통과했다(skip0). 서버3,227/3,227·타입·대상 lint/format·학교 Google 빌드·학교 산출물 검사가 통과했다. opacity fusion의 독립 최초 검토와 cutoff의 P2 수정 후 후속1도 범위 제한 PASS다. 실제25건 정상 필드 대조·reader/marker 근거 소비 연결·공식 Opus·최종 HEAD CI는 미완료이며 병합·배포하지 않는다.
+
+2026-10-22 선회귀 이후의 미커밋 구현에서 cutoff7개와 opacity/기존 witness를 합친 native82개가 통과했고, 별도 공개 mode2/수명8개도 모두 통과했다. 이는 실제25문서의 정상 추출 검증이 아니다. cutoff 최초 독립 검토에서는 작은 예산을 첫 pass가 소진하는 P2가 나왔고, 48×32의4 paint/read30,000 가상 fixture로 기존 adaptive 성공24,576 bytes 대비 새 경로 거부를 재현했다. 따라서 이 구현을 그대로 채택하지 않는다. 기본 API는 기존 adaptive를 유지하고, bridge의 partition support에만 명시적 bounded-replay 전략을 선택하는 최소 보완을 선회귀 `d1737d3` 뒤 진행한다. 기본 성공 보존과 opt-in의 전체 mode2 통과를 각각 다시 검증하며, 부분 통과를 최종 병합 조건으로 대신하지 않는다.
+
 2026-10-22 추가 가상 실험은 제품 파일을 변경하지 않고 메모리상 Vite 변환으로 중간 parent probe를 생략한 것이다. 계측만 하는 readonly sideband와 구분하며 제품 검증 결과로 사용하지 않는다. K64에서 support read는 normal207,772,000/covered210,411,872 bytes, peak6,766,504/6,782,888 bytes였다. witness 내부 비교는 진행했지만 종료 후 공유 합산에서 normal5,824,449+4,052,840=9,877,289 visits, covered5,859,159+4,060,936=9,920,095 visits로 거부됐다. 따라서 witness 내부 한도 로그가 사라진 것을 전체 통과로 판단하지 않는다.
 
 K128은 support read372,949,344/378,394,976 bytes, peak는 K64와 동일했다. 공유 합산은9,347,767/9,389,939 visits여서 여전히 실패했다. B의 opacity 검사를 유지하면서 F/control의 opacity와 정확 RGBA 동등성 검사를 실제 단일 pixel 순회로 합치는 추가 후보를 독립 설계 검토했다. 실제2P 순회를 없앨 수 있다면1,575,000 visits가 줄지만, 후속 비용을 제외한 추정일 뿐이며 아직 구현·통과하지 않았다. 같은 비불투명 F/control도 거부해야 하고, 기본 B/omission 검사·source guard·예산 선청구는 유지해야 한다. bounded cutoff 및 opacity 결합 각각의 가상 선회귀를 먼저 준비한다. 변환 recipe 캐시는 외부 실행 경계 사이 상태 보존 근거가 부족해 이번 구현 후보에서 제외한다.

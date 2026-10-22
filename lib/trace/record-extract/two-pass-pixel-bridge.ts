@@ -1328,6 +1328,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           owner,
           paints: paints.map((paint) => paint.token),
           mode: "partition",
+          partitionStrategy: "bounded-replay",
           limits: { readBytes: READ_LIMIT - reads, peakBytes: maxPeak - resident },
         });
         first.output.assertSourceFonts();

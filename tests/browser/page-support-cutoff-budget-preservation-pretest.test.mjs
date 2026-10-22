@@ -159,7 +159,13 @@ test("default preserves adaptive budget success and bounded replay requires expl
           defaultTight: run(30_000),
           optAmple: run(100_000, { partitionStrategy: "bounded-replay" }),
           optTight: run(30_000, { partitionStrategy: "bounded-replay" }),
+          adaptive: run(30_000, { partitionStrategy: "adaptive" }),
           unknown: run(100_000, { partitionStrategy: "not-a-strategy" }),
+          nullStrategy: run(100_000, { partitionStrategy: null }),
+          referenceBounded: run(100_000, {
+            mode: "reference",
+            partitionStrategy: "bounded-replay",
+          }),
         };
       } finally {
         meter = undefined;
@@ -190,6 +196,7 @@ test("default preserves adaptive budget success and bounded replay requires expl
       reference: r.reference,
       defaultAmple: r.defaultAmple,
       defaultTight: r.defaultTight,
+      adaptive: r.adaptive,
       optAmple: r.optAmple,
     })) {
       assert.equal(row.error, undefined, `${label} must succeed`);
@@ -198,7 +205,7 @@ test("default preserves adaptive budget success and bounded replay requires expl
       assert.equal(row.disposed, true);
       assert.ok(row.scratchCount > 0);
     }
-    for (const row of [r.defaultAmple, r.defaultTight]) {
+    for (const row of [r.defaultAmple, r.defaultTight, r.adaptive]) {
       assert.equal(
         row.readBytes,
         24_576,
@@ -219,14 +226,20 @@ test("default preserves adaptive budget success and bounded replay requires expl
       24_576,
       "current bounded policy refuses after first pass, before the next read",
     );
-    assert.equal(
-      r.unknown.error,
-      "PDF_PIXEL_INK_NOT_VERIFIED",
-      "unknown strategy must not silently select a policy",
-    );
-    assert.equal(r.unknown.data, undefined);
-    assert.equal(r.unknown.draws, 0, "reject unknown strategy before native paint");
-    assert.equal(r.unknown.readBytes, 0, "reject unknown strategy before native read");
+    for (const [label, row] of Object.entries({
+      unknown: r.unknown,
+      nullStrategy: r.nullStrategy,
+      referenceBounded: r.referenceBounded,
+    })) {
+      assert.equal(
+        row.error,
+        "PDF_PIXEL_INK_NOT_VERIFIED",
+        `${label} must not silently select a policy`,
+      );
+      assert.equal(row.data, undefined);
+      assert.equal(row.draws, 0, `${label} refused before native paint`);
+      assert.equal(row.readBytes, 0, `${label} refused before native read`);
+    }
     for (const row of [
       r.reference,
       r.defaultAmple,
@@ -234,6 +247,9 @@ test("default preserves adaptive budget success and bounded replay requires expl
       r.optAmple,
       r.optTight,
       r.unknown,
+      r.adaptive,
+      r.nullStrategy,
+      r.referenceBounded,
     ]) {
       assert.equal(row.clean, true, "all scratch native bitmap areas released even after refusal");
       assert.equal(row.captureClean, true);

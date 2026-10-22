@@ -688,15 +688,20 @@ export function observePageSupport(input: {
   height: number;
   paints: readonly PageCapturedPaint[];
   mode: "reference" | "partition";
+  partitionStrategy?: "adaptive" | "bounded-replay";
   limits: { readBytes: number; peakBytes: number };
 }) {
   const owner = resolveOwner(input.owner);
   dimensions(input.width, input.height);
   const { width, height } = input;
+  const partitionStrategy =
+    input.partitionStrategy === undefined ? "adaptive" : input.partitionStrategy;
   if (
     !Array.isArray(input.paints) ||
     input.paints.length > 100_000 ||
-    (input.mode !== "reference" && input.mode !== "partition")
+    (input.mode !== "reference" && input.mode !== "partition") ||
+    (partitionStrategy !== "adaptive" && partitionStrategy !== "bounded-replay") ||
+    (input.mode === "reference" && partitionStrategy === "bounded-replay")
   )
     fail();
   if (
@@ -881,6 +886,33 @@ export function observePageSupport(input: {
               results[3][start].sort((a, b) => a - b);
             }
             return;
+          }
+          const count = end - start;
+          if (
+            partitionStrategy === "bounded-replay" &&
+            count <= 128 &&
+            nonAdditivePrefix[start] === nonAdditivePrefix[end]
+          ) {
+            let area = 0;
+            for (const tile of tiles) {
+              const tileArea = tile.width * tile.height;
+              if (!Number.isSafeInteger(tileArea) || !Number.isSafeInteger(area + tileArea)) {
+                area = -1;
+                break;
+              }
+              area += tileArea;
+            }
+            const leafReadBytes = 4 * count * area;
+            // Skip intermediate probes only when every independent leaf read
+            // fits the remaining shared ledger. Otherwise keep adaptive probes.
+            if (
+              area >= 0 &&
+              Number.isSafeInteger(leafReadBytes) &&
+              leafReadBytes <= readBytes - reads
+            ) {
+              for (let i = start; i < end; i++) walk(i, i + 1, tiles);
+              return;
+            }
           }
           const parent = allocate();
           const occupied = new Set<number>();
@@ -3022,7 +3054,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     if (currentMember) pureIdentity(currentMember);
     phaseCheck();
   };
-  const read = (target: CanvasRenderingContext2D, box: readonly number[]) => {
+  const read = (target: CanvasRenderingContext2D, box: readonly number[], deferOpacity = false) => {
     guard();
     const bytes = box[2] * box[3] * 4;
     if (bytes > readLimit - reads) throw new Error(LIMIT);
@@ -3037,8 +3069,10 @@ export function beginCapturedGroupWitnessObservation(input: {
       result.data.length !== bytes
     )
       refuse();
-    visit(bytes / 4);
-    for (let i = 3; i < bytes; i += 4) if (result.data[i] !== 255) refuse();
+    if (!deferOpacity) {
+      visit(bytes / 4);
+      for (let i = 3; i < bytes; i += 4) if (result.data[i] !== 255) refuse();
+    }
     return result;
   };
   const fullBox = [0, 0, width, height] as const;
@@ -3148,11 +3182,11 @@ export function beginCapturedGroupWitnessObservation(input: {
         if (busy || phase !== "open" || !members || members.length !== n || !groups) refuse();
         busy = true;
         guard();
-        final = read(context, fullBox);
+        final = read(context, fullBox, true);
         retained += 4 * pixels;
         reset();
         for (const member of members) replay(member);
-        let control: ImageData | undefined = read(scratch!, fullBox);
+        let control: ImageData | undefined = read(scratch!, fullBox, true);
         {
           const packedRange = (image: ImageData) => {
             const bytes = image.data;
@@ -3180,19 +3214,29 @@ export function beginCapturedGroupWitnessObservation(input: {
               offset > bufferLength - byteLength
             )
               refuse();
-            return { buffer, offset };
+            return { buffer, offset, bytes };
           };
           const controlRange = packedRange(control),
             finalRange = packedRange(final);
           // Precharge both descriptor allocations and every exact pixel-word
-          // comparison before allocating either view or beginning the scan.
+          // comparison/opacity pixel visit before either view or the scan.
           visit(2);
           visit(pixels);
           const controlWords = new WordArray(controlRange.buffer, controlRange.offset, pixels),
             finalWords = new WordArray(finalRange.buffer, finalRange.offset, pixels);
           // Equality of all four bytes is endian-independent; bounded views
           // exclude any backing-buffer prefix/suffix outside the image data.
-          for (let i = 0; i < pixels; i++) if (controlWords[i] !== finalWords[i]) refuse();
+          // Inspect the original RGBA alpha positions, independent of native
+          // word byte order. Equal nonopaque frames must still be refused.
+          for (let i = 0; i < pixels; i++) {
+            const alpha = i * 4 + 3;
+            if (
+              controlWords[i] !== finalWords[i] ||
+              controlRange.bytes[alpha] !== 255 ||
+              finalRange.bytes[alpha] !== 255
+            )
+              refuse();
+          }
         }
         control = undefined;
         const results = [];

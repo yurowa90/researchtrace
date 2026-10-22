@@ -1,3 +1,9 @@
+## P8 공개 mode2 전체 경로 통과 · 실제25건 대조는 미완료 (2026-10-22)
+
+- 전체 RGBA 동등성과 불투명성을 실제 한 번의 pixel 순회에서 검사하고, bridge support에만 명시적 bounded-replay 전략을 선택했다. 기본 adaptive는 유지한다. 작은 예산 첫 pass 소진 회귀는 가상 RED 뒤 수정했으며 unknown/null/reference+bounded 거부도 확인했다.
+- 총괄 샌드박스 밖 로컬 Chromium 통합42/42·기존 witness49/49(총91, skip0), 서버3,227/3,227, 타입·대상 lint/format·학교 Google 빌드·학교 산출물 검사 통과다. 공개 mode2 normal/covered 및 실제 공개 PDF 수명8/8도 포함한다. opacity 독립 최초 및 cutoff 후속1 검토는 범위 제한 PASS다. 공식 Opus 최종 검토가 아니다.
+- 실제25건 정상 성적·출결·세특 대조는 아직 완료하지 않았다. 다음은 reader의 두 근거 소비 판정과 marker의 global glyph 판정에 guarded mode2 group 증거를 연결하는 선회귀다. 최종 Opus·정확한 최종 HEAD CI 성공 전 병합하지 않고 배포·운영 자료 변경도 하지 않는다. [계산량 보완과 증거](P8_NATIVE_REPLAY_COST_PLAN.md)를 따른다.
+
 ## P8 RGBA 비교 보완 · 전체 추출은 미완료 (2026-10-22 · 64bca24)
 
 - 전체 RGBA의 실제 word 비교와 비용 선청구를 구현했다. shadowed buffer 및 전역 생성자 교체 우회를 가상 브라우저 RED로 먼저 확인했고, intrinsic snapshot 보완 뒤 관련 native66/66·서버3,227/3,227·타입·대상 lint/format이 통과했다. Astra word 범위 후속1은 P1 해결·추가 차단 없음이다. 공식 Opus 검토는 아니다.
