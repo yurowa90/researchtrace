@@ -1,3 +1,10 @@
+## P8 공유 예산 연결 모듈 검증 (2026-10-22)
+
+- 선테스트 dd38b70에서 기존 동작 대조1개 PASS·공유 장부 미호출7개 genuine RED를 확인한 뒤 optional accounting을 구현했다. 함수 참조를 data descriptor로 고정하고 초기·후속 방문 및 메모리 예약/반환을 공유 장부에 연결했다.
+- 총괄 샌드박스 밖 로컬 Chromium 기존21개+공유 예산8개=29/29 PASS, 실패·skip0. 거부 시 native 작업 차단, 재진입, callback 중 폐기와 예약 단일 반환을 검사했다. Astra의 이번 범위 최초 독립 검토는 PASS다. 실패한 consume/retain의 원자성 및 release의 순수·비예외·비재진입은 호출자 계약이다.
+- 전체 서버3,227/3,227·타입·대상 lint·diff 검사는 PASS다. 제품 PDF bridge에는 아직 연결하지 않았다. pass0 bitmap/tracker 수명 및 기존 bridge 예산 통합, clip 시점별 재생, reader/marker 연결과 실제25건 정상 필드 대조가 남는다.
+- 공식 Opus와 정확한 최종 HEAD CI는 미완료다. 병합·배포·운영 자료 변경·유료 호출은 하지 않았다.
+
 ## P8 초기 비용 보완 완료 · 화면 문구 분담 (2026-10-22)
 
 - 사용자의 추가1회 승인 후 초기 native snapshot 비용을22로 선예약하고 source 설치 descriptor행 own16/delegate12를 반복 전에 예약했다(450a5df). cap21에서 native 조회가 실행되는 문제와 정상 등록 하한 미달을 선회귀2c900bf에서4genuine RED로 재현했다.

@@ -50,6 +50,7 @@ type Tracker = {
   busy: boolean;
 };
 const registered = new WeakMap<CanvasRenderingContext2D, Tracker>();
+const initializing = new WeakSet<CanvasRenderingContext2D>();
 const recipes = new WeakMap<NativeTransformToken, Recipe>();
 function reject(): never {
   throw new Error(ERROR);
@@ -80,14 +81,43 @@ function descriptorSame(a: PropertyDescriptor | undefined, b: PropertyDescriptor
   );
 }
 
-export function observeNativeTransforms(input: {
+type ObservationInput = {
   context: CanvasRenderingContext2D;
   limits: { nodes: number; depth: number; bytes: number; visits: number };
   delegateState?: boolean;
-}) {
+  /** Trusted synchronous counter closures. Failed consume/retain is atomic;
+   * release is pure, nonthrowing and nonreentrant. */
+  accounting?: {
+    consumeVisits(count: number): void;
+    retainBytes(bytes: number): void;
+    releaseBytes(bytes: number): void;
+  };
+};
+export function observeNativeTransforms(input: ObservationInput) {
+  const context = data<CanvasRenderingContext2D>(input, "context");
+  if (!context || typeof context !== "object" || initializing.has(context)) reject();
+  initializing.add(context);
+  try {
+    return initializeNativeTransforms(input);
+  } finally {
+    initializing.delete(context);
+  }
+}
+function initializeNativeTransforms(input: ObservationInput) {
   const context = data<CanvasRenderingContext2D>(input, "context");
   const realm = globalThis.window;
   if (!realm || !(context instanceof realm.CanvasRenderingContext2D) || registered.has(context))
+    reject();
+  const accounting = data<ObservationInput["accounting"]>(input, "accounting", true);
+  const consumeVisits = accounting && data<(count: number) => void>(accounting, "consumeVisits");
+  const retainBytes = accounting && data<(bytes: number) => void>(accounting, "retainBytes");
+  const releaseBytes = accounting && data<(bytes: number) => void>(accounting, "releaseBytes");
+  if (
+    accounting !== undefined &&
+    (typeof consumeVisits !== "function" ||
+      typeof retainBytes !== "function" ||
+      typeof releaseBytes !== "function")
+  )
     reject();
   const Context = realm.CanvasRenderingContext2D,
     proto = Context.prototype;
@@ -140,6 +170,7 @@ export function observeNativeTransforms(input: {
   // Descriptor rows, the native boundary, six CTM validations and six exact
   // identity comparisons are reserved before the initial native snapshot.
   if (prototypes.size + 1 + 6 + 6 > visitLimit) throw new Error(LIMIT);
+  consumeVisits?.(prototypes.size + 1 + 6 + 6);
   visits += prototypes.size + 1 + 6 + 6;
   const initial = matrix();
   if (!same(initial, [1, 0, 0, 1, 0, 0])) reject();
@@ -161,16 +192,30 @@ export function observeNativeTransforms(input: {
     charge(bytes) {
       if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > byteLimit - retained)
         throw new Error(LIMIT);
+      retainBytes?.(bytes);
+      // A successful retain may synchronously dispose or invalidate this
+      // tracker. Its pending credit is not part of dispose's retained total.
+      if (!t.live || failure !== undefined) {
+        releaseBytes?.(bytes);
+        if (failure !== undefined) throw failure;
+        reject();
+      }
       retained += bytes;
       peak = Math.max(peak, retained);
     },
     refund(bytes) {
-      if (t.live) retained -= bytes;
+      if (t.live) {
+        retained -= bytes;
+        releaseBytes?.(bytes);
+      }
     },
     visit(count) {
       if (!Number.isSafeInteger(count) || count < 0 || count > visitLimit - visits)
         throw new Error(LIMIT);
+      consumeVisits?.(count);
       visits += count;
+      if (failure !== undefined) throw failure;
+      if (!t.live) reject();
     },
     fail(error): never {
       latch(error);
@@ -246,7 +291,9 @@ export function observeNativeTransforms(input: {
       else Reflect.deleteProperty(context, record.key);
     }
     records.length = 0;
+    const owned = retained;
     retained = 0;
+    if (owned) releaseBytes?.(owned);
   };
   try {
     // Fixed call frames and wrapper/descriptor envelopes precede owned allocation.
