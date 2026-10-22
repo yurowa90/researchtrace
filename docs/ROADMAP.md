@@ -708,3 +708,10 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 - font lifetime·키 예약·witness container 기존 native8/8PASS다. 직접 실행 환경은 샌드박스 밖 로컬이며 순차 node --test로 Chromium을 실행했다.
 - 실제 대표1건 최초 실패의 원래 read 호출은 pass1 preamble afterGeometry의 full-page initial read(당시source1200)로 확정했다. pageBytes=request2,003,960, pass1 시작resident226,820,515, 실패resident266,506,195/max268,435,456이다. source/input 불변·외부/쓰기0의 읽기 전용 관측이며 필드 원문은 저장·전송하지 않았다.
 - 2142f3b 설계에 따라 pass1 fixedstart/sideband/초기 fullpage scratch를 sparsePool 선택 전에 고려하는 명시 pressure 회귀를 작성한다. 자연 heavy fixture로같은실패를재현한것은아니다. 실제25건0accepted 상태는 여전하며 최종검토·CI·대조 전 병합/배포하지 않는다.
+
+
+### P8 최신 정적 검사와25건 내부 위치 진단 (2026-10-23)
+
+finish 후보 fe71837 제품 코드에 대해 총괄이 전체 서버3,342/3,342·typecheck PASS를 확인했다. 전체 lint는 기존 테스트의 미사용 activePage 때문에1 warning이었으며,84fcd03에서 변수와 대입만 제거한 뒤 재실행 PASS다. 독립 수정 검토는 mutable call 문제 해소·지정 범위 추가 finding 없음으로 PASS이며 공식 Opus와 구분한다.
+
+총괄 비공개 로컬25건 내부 위치 진단은 source/input digest25/25 불변·외부/쓰기/page error0, 정상 추출0,24 PDF_TEXT/1 PDF_RASTER_LIMIT다.18문서에서 bridge peak 부족을 직접 관측했다. 나머지를 peak 외 문제로 단정하지 않는다.19문서에 pass1 preamble read 위치가 포함되지만 모든 거부 원인이 같다고 증명한 것은 아니다. 실제 필드 대조는 미실시다. 다음은 기존 상한 안에서 pass1 headroom을 고려하는 공개 pressure 선회귀다. 수정·원문 대조·공식 최종 검토·최종 HEAD CI 전 병합/배포하지 않는다.
