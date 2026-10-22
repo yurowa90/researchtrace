@@ -151,7 +151,8 @@ for (const mode of [0, 2]) for (const scenario of cases) {
           const a = await run();
           // Missing export is reported only AFTER the independent native premises.
           if (!a.report.capability) return { reports };
-          const call = (items) => a.ink.hasUnsupportedSemanticAnchor(items);
+          let target = a;
+          const call = (items) => target.ink.hasUnsupportedSemanticAnchor(items);
           const outcome = { getterCalls: 0 };
           let input = a.title;
           if (scenario === "clone") input = a.title.map((i) => ({ ...i }));
@@ -163,10 +164,20 @@ for (const mode of [0, 2]) for (const scenario of cases) {
           if (scenario === "empty") input = [];
           if (scenario === "cross-page") input = [a.finalPages[0].items.find((i) => i.text.trim())];
           if (scenario === "cross-session") {
-            const b = await run(); input = b.title;
-            outcome.distinct = a.title[0] !== b.title[0];
-            outcome.sameText = a.title[0].text === b.title[0].text;
-            outcome.originalStillLive = call(a.title);
+            // FontFace capture permits one reader per realm. Two simultaneous
+            // live sessions are not a supported premise. Retain genuine A items,
+            // release A, then query the live B authority with that foreign identity.
+            outcome.firstOwn = call(a.title);
+            const foreign = a.title;
+            await a.reader.destroy();
+            const b = await run();
+            if (!b.report.registered || b.report.readError || !b.title)
+              return { stage: "SECOND_SESSION_NATIVE_PREMISE", reports };
+            target = b;
+            input = foreign;
+            outcome.distinct = foreign[0] !== b.title[0];
+            outcome.sameText = foreign[0].text === b.title[0].text;
+            outcome.originalStillLive = call(b.title);
           }
           if (scenario === "reverse") {
             const items = a.finalPages[1].items;
@@ -179,7 +190,7 @@ for (const mode of [0, 2]) for (const scenario of cases) {
           if (scenario === "abort") a.controller.abort();
           try { outcome.value = call(input); } catch (e) { outcome.error = e.message; }
           if (!["visible"].includes(scenario)) {
-            try { void a.ink.pixels.stats; outcome.revoked = false; } catch { outcome.revoked = true; }
+            try { void target.ink.pixels.stats; outcome.revoked = false; } catch { outcome.revoked = true; }
           }
           return { reports, outcome };
         } finally {
@@ -189,7 +200,7 @@ for (const mode of [0, 2]) for (const scenario of cases) {
       }, { context: ruledRecordFixture().context, mode, scenario });
       assert.deepEqual(external, []); assert.deepEqual(errors, []);
       for (const row of r.reports) {
-        assert.equal(row.readError, undefined, "NATIVE_PREMISE: closed reader completed");
+        assert.equal(row.readError, undefined, `NATIVE_PREMISE: closed reader completed; stage=${r.stage ?? "query"}; error=${row.readError ?? "none"}; registered=${row.registered}`);
         assert.equal(row.pages, 3);
         assert.deepEqual(row.renders, [1, 1, 2, 2, 3, 3]);
         assert.equal(row.nativeEqual, true, "NATIVE_PREMISE: both complete passes match independent original RGBA");
@@ -215,7 +226,7 @@ for (const mode of [0, 2]) for (const scenario of cases) {
       if (scenario === "visible") assert.equal(r.outcome.value, false, "live query remains usable after read");
       else {
         if (scenario === "reverse") assert.equal(r.outcome.ordered, false, "BINDING_PREMISE: actual ordered pair first accepted");
-        if (scenario === "cross-session") { assert.equal(r.outcome.distinct, true); assert.equal(r.outcome.sameText, true); assert.equal(r.outcome.originalStillLive, false); }
+        if (scenario === "cross-session") { assert.equal(r.outcome.firstOwn, false); assert.equal(r.outcome.distinct, true); assert.equal(r.outcome.sameText, true); assert.equal(r.outcome.originalStillLive, false); }
         assert.equal(r.outcome.getterCalls, 0, "unregistered/accessor input rejected without running getter");
         assert.equal(typeof r.outcome.error, "string", "forgery/lifetime must throw, not content false/true");
         assert.equal(r.outcome.revoked, true, "guard failure revokes current session");
