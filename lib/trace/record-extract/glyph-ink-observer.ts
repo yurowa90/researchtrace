@@ -7,6 +7,7 @@ import {
 } from "./image-source-authority";
 import { createNativeGeometryOwner, type NativeGeometryEvent } from "./native-geometry-owner";
 import { captureFontFaces } from "./fontface-capture";
+import { observeNativeTransforms, captureNativeTransform } from "./native-transform-recipe";
 import {
   createRectClipObserver,
   type RectClipObserver,
@@ -68,6 +69,11 @@ type NativeHooks = {
   afterStateNative?(event: NativeStateEvent, nativeResult?: unknown): unknown;
 };
 type PageInput = {
+  nativeTransformLifetime?: {
+    limits: Parameters<typeof observeNativeTransforms>[0]["limits"];
+    accounting: NonNullable<Parameters<typeof observeNativeTransforms>[0]["accounting"]>;
+    accept(lease: { check(): void; dispose(): void }): void;
+  };
   imageAuthority?: ImageSourceAuthority;
   nativeHooks?: NativeHooks;
   supportedClips?: "rectangular-end-path";
@@ -549,6 +555,37 @@ function createGlyphDocumentCore(
       async observePage(input: PageInput) {
         let canvas: HTMLCanvasElement | undefined, context: CanvasRenderingContext2D | undefined;
         let geometryOwner: ReturnType<typeof createNativeGeometryOwner> | undefined;
+        let transformTracker: ReturnType<typeof observeNativeTransforms> | undefined;
+        const lifetime = input.nativeTransformLifetime;
+        let bitmapBytes = 0,
+          handedOff = false,
+          sourceDisposed = false;
+        const disposeSource = () => {
+          if (sourceDisposed) return;
+          sourceDisposed = true;
+          let firstError: unknown,
+            cleanupFailed = false;
+          const attempt = (cleanup: () => void) => {
+            try {
+              cleanup();
+            } catch (error) {
+              if (!cleanupFailed) firstError = error;
+              cleanupFailed = true;
+            }
+          };
+          attempt(() => transformTracker?.dispose());
+          if (canvas)
+            for (const dimension of ["width", "height"] as const)
+              attempt(() => {
+                canvas![dimension] = 0;
+              });
+          if (bitmapBytes) {
+            const bytes = bitmapBytes;
+            bitmapBytes = 0;
+            attempt(() => lifetime!.accounting.releaseBytes(bytes));
+          }
+          if (cleanupFailed) throw firstError;
+        };
         let clipObserver: RectClipObserver | undefined,
           clipRestorationFailed = false;
         let task: RenderTask | undefined,
@@ -780,12 +817,23 @@ function createGlyphDocumentCore(
             }
           }
           if (stack.length) reject();
+          if (lifetime) {
+            lifetime.accounting.retainBytes(Math.ceil(width) * Math.ceil(height) * 4);
+            bitmapBytes = Math.ceil(width) * Math.ceil(height) * 4;
+          }
           canvas = ownerDocument.createElement("canvas");
           canvas.width = Math.ceil(width);
           canvas.height = Math.ceil(height);
           context = canvas.getContext("2d") ?? undefined;
           if (!context || context.canvas !== canvas || canvas.getContext("2d") !== context)
             reject();
+          if (lifetime)
+            transformTracker = observeNativeTransforms({
+              context,
+              limits: lifetime.limits,
+              accounting: lifetime.accounting,
+              delegateState: true,
+            });
           // Normalize only the fresh owned canvas's native defaults, before the
           // render adapter runs. Unsupported or later text states are never repaired.
           if (
@@ -890,9 +938,33 @@ function createGlyphDocumentCore(
                 clipRestorationFailed = true;
               },
               afterStateNative(event, result) {
+                if (event.kind === "save" || event.kind === "restore")
+                  transformTracker?.afterNativeState(event.kind);
                 if (hooksAlive()) afterStateNative?.(event, result);
               },
             });
+          else if (transformTracker) {
+            // With no clip observer, supply the same single native-state
+            // delegation without adding another native save/restore call.
+            for (const method of ["save", "restore"] as const) {
+              descriptors.set(method, Object.getOwnPropertyDescriptor(context, method));
+              const original = context[method];
+              Object.defineProperty(context, method, {
+                configurable: true,
+                writable: true,
+                value: function (this: unknown, ...args: unknown[]) {
+                  const result = Reflect.apply(original, this, args);
+                  try {
+                    if (this !== context) reject();
+                    transformTracker!.afterNativeState(method);
+                  } catch {
+                    latch();
+                  }
+                  return result;
+                },
+              });
+            }
+          }
           if (input.supportedGeometry === "source-paths")
             geometryOwner = createNativeGeometryOwner({
               context,
@@ -1462,7 +1534,7 @@ function createGlyphDocumentCore(
                 }
               }
             // Release the bitmap after every descriptor restoration attempt, even on failure.
-            if (canvas)
+            if (canvas && !lifetime)
               for (const dimension of ["width", "height"] as const) {
                 try {
                   canvas[dimension] = 0;
@@ -1476,6 +1548,24 @@ function createGlyphDocumentCore(
               failed = true;
             }
             active = undefined;
+            if (lifetime && !failed && taskFulfilled) {
+              try {
+                captureNativeTransform(context!);
+                lifetime.accept(
+                  Object.freeze({
+                    check() {
+                      if (sourceDisposed) reject();
+                      captureNativeTransform(context!);
+                    },
+                    dispose: disposeSource,
+                  }),
+                );
+                handedOff = true;
+              } catch {
+                failed = true;
+              }
+            }
+            if (lifetime && !handedOff) disposeSource();
             if (failed) reject();
             cleanupSucceeded = true;
           }

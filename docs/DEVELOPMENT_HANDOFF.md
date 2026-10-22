@@ -1,9 +1,18 @@
+## P8 PDF 수명 연결 중간 검증 · 미완료 (2026-10-22)
+
+- 원문 source bitmap·native tracker를 support 소비 종료까지 유지하고, paint-time/clip-time recipe를 mirror·공통 support·backdrop·group·witness 재생에 연결했다. 공유 방문/메모리 장부를 유지하며 원문 canvas를 source cleanup과 함께 해제한다. 기본 glyph 관측의 즉시 정리 정책은 유지한다.
+- 최초 독립 검토의 cleanup P1은 ab0c72c의 실제 공개 PDF height-setter 실패 선회귀 뒤 수정했다. native height 예외에서도 width 초기화·bitmap 반환·token 폐기를 확인했다. 기존 default 중복 reset 두 서버 회귀도 해결했다. Astra 후속1은 이 P1 해결·새 차단 없음이며 전체 통합 PASS 판정은 아니다.
+- 총괄 샌드박스 밖 로컬 Chromium 관련49개=46PASS/3FAIL, skip0. 실패는 기존 mode2 normal/covered와 새 mode2 수명 사례이며 모두 전체페이지 witness 예산 초과가 남는다. CTM·clip·abort/settle·cleanup 관련 통과를 전체 PDF 추출 성공으로 확대하지 않는다. 전체 서버3,227/3,227·타입·대상 lint/format PASS다.
+- 승인된 원본25건의 해시는25/25 일치했다. 실제25건 성적·출결·세특 정상 경로 대조, reader/marker 연결, 공식 Opus 및 정확한 최종 HEAD CI는 미완료다. 병합·배포·운영 자료 변경은 하지 않았다. 다음은 고정8M 한도 내 실제 중복 계산을 줄이는 설계와 가상 회귀다.
+
 ## P8 실제 PDF 수명 연결 선회귀 (2026-10-22 · cefac9a)
 
 - 실제 공개 가상 PDF를 원 native baseline과 대조하는 선테스트5개를 추가했다. 총괄 샌드박스 밖 로컬 Chromium 실행은 기존 default cleanup1PASS·새 lifetime 기능부재4RED이며, native 렌더 및 clip/paint 시점 차이 전제를 먼저 확인했다. RED 확인 후 테스트를 커밋했다.
 - 제품3파일의 bridge 전용 원문 canvas/tracker 수명·공유 장부·clip/paint 각각의 private recipe 연결을 구현·동결했다. 총괄 native 첫19개는15PASS/4FAIL이며 기존glyph12개는통과다. 테스트의 성공output·bitmap별장부·clip path/rule·할당전거부 검사를 강화한 뒤 수명5개는4PASS/1FAIL이다. 기존mode2 두건과 새mode2 수명사례는 여전히실패다.
 - 공개가상진단에서 CTM mismatch0·pass0 support12,271·양pass mirror594회를 관측했으나 witness helper가 visits1,201,739/limit1,683,186 상태에서787,500을추가요청하여PDF_RASTER_LIMIT로중단됐다. 전체페이지검증성공이아니다. Vite변환후stack줄만으로처음추정했던group helper가아니라함수별계측으로witness helper임을확인했다. 고정상한을늘리지않고계산량·예약을진단중이며제품최초독립검토도진행중이다. 실제25건 정상 필드 대조는 미완료다.
 - 최신 원격 de7731c CI39771987791은 결제/사용한도 제한으로 실행 steps0 FAILURE, 브라우저 SKIPPED다. 결제 설정을 변경하지 않았다. 로컬 검사 성공으로 이를 대체하지 않는다. 공식 Opus와 최종 HEAD CI 전 병합하지 않으며 배포·운영 자료 변경은 하지 않는다.
+
+- 제품 최초 Astra 독립 검토에서 source canvas.height 초기화 예외가 width 초기화와 bitmap 예약 반환을 중단하는 P1을 발견했다. 실제 공개 clip PDF의 성공한 source lease에만 own setter 오류를 주입해 width750·height1050·예약3,150,000 잔류를 총괄 native에서 재현하고 선회귀 ab0c72c로 커밋했다. 수정·후속 검토 중이며 PASS가 아니다. 전체 서버 첫 검사는3,225PASS/2FAIL로 default cleanup의 중복 dimension 초기화도 기존 회귀에서 확인했다. 타입 검사는 통과다.
 
 ## P8 공유 예산 연결 모듈 검증 (2026-10-22)
 

@@ -44,7 +44,7 @@ import { createSparsePixelProvenance } from "./sparse-pixel-provenance";
  */
 type PageInput = Omit<
   Parameters<GlyphCandidateDocument["observeCandidatePage"]>[0],
-  "imageAuthority"
+  "imageAuthority" | "nativeTransformLifetime"
 > & {
   regionBudget?: PixelRegionBudget;
   supportedImages?: "bitmap-xobject";
@@ -274,6 +274,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let imageAuthority: ImageSourceAuthority | undefined;
       let actualImageReads = 0;
       const leases: CaptureLease[] = [];
+      const sourceLeases: { check(): void; dispose(): void }[] = [];
       let resultSession: Session | undefined;
       let regionLifetime: ReturnType<typeof reservePixelRegionRetained> | undefined;
       let region: ReturnType<typeof createPixelRegionIndex> | undefined;
@@ -642,6 +643,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           }
           reserve(pageBytes + imageSnapshotPool + geometryCallPool + rawTextEntries * 2048);
           const lease = createPageCapture({
+            nativeTransforms: true,
             width,
             height,
             owner,
@@ -1054,10 +1056,32 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             pending = undefined;
             paintAt++;
           };
-          // The real render bitmap is owned/released by the existing glyph observer.
-          reserve(pageBytes);
           try {
             const output = await observer.observeCandidatePage({
+              nativeTransformLifetime: {
+                limits: {
+                  nodes: 8_000_000,
+                  depth: 8_000_000,
+                  bytes: Math.min(maxPeak, 128 * 2 ** 20),
+                  visits: 8_000_000,
+                },
+                accounting: {
+                  consumeVisits(count) {
+                    if (
+                      !Number.isSafeInteger(count) ||
+                      count < 0 ||
+                      count > 8_000_000 - compositionVisits
+                    )
+                      throw new Error(LIMIT);
+                    compositionVisits += count;
+                  },
+                  retainBytes: reserve,
+                  releaseBytes: release,
+                },
+                accept(lease) {
+                  sourceLeases.push(lease);
+                },
+              },
               supportedPaints: "fill-and-stroke",
               supportedClips: "rectangular-end-path",
               supportedGeometry: "source-paths",
@@ -1266,7 +1290,6 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             return { output, final };
           } finally {
             for (const pair of pairs) closeProbe(pair);
-            release(pageBytes);
           }
         };
         const first = await run(0);
@@ -2671,6 +2694,13 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           cleanupFailed = true;
         }
         for (const lease of leases) {
+          try {
+            lease.dispose();
+          } catch {
+            cleanupFailed = true;
+          }
+        }
+        for (const lease of sourceLeases) {
           try {
             lease.dispose();
           } catch {

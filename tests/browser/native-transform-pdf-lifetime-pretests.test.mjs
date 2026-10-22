@@ -63,11 +63,11 @@ before(async () => {
               '"bitmap-retain-end", { input, bytes: Math.ceil(width) * Math.ceil(height) * 4 }',
             );
             observe(
-              "            lifetime!.accounting.releaseBytes(bytes);",
+              "            attempt(() => lifetime!.accounting.releaseBytes(bytes));",
               '"bitmap-release-begin", { input, bytes, canvas }',
             );
             observeAfter(
-              "            lifetime!.accounting.releaseBytes(bytes);",
+              "            attempt(() => lifetime!.accounting.releaseBytes(bytes));",
               '"bitmap-release-end", { input, bytes, canvas }',
             );
             observe(

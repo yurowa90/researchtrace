@@ -1,4 +1,9 @@
 /** Finite physical-page support. Nothing here certifies pixels outside the page. */
+import {
+  captureNativeTransform,
+  replayNativeTransform,
+  type NativeTransformToken,
+} from "./native-transform-recipe";
 const ERROR = "PDF_PIXEL_INK_NOT_VERIFIED";
 const LIMIT = "PDF_RASTER_LIMIT";
 type Method =
@@ -11,8 +16,15 @@ type Method =
   | "strokeText"
   | "drawImage";
 type Matrix = [number, number, number, number, number, number];
-type Clip = { path: Path2D; rule: CanvasFillRule; matrix: Matrix; operatorOrder?: number };
+type Clip = {
+  path: Path2D;
+  rule: CanvasFillRule;
+  matrix: Matrix;
+  operatorOrder?: number;
+  nativeTransform?: NativeTransformToken;
+};
 type State = {
+  nativeTransform?: NativeTransformToken;
   matrix: Matrix;
   properties: Record<string, string | number>;
   dash: number[];
@@ -256,6 +268,7 @@ export function createPageCapture(input: {
   height: number;
   owner?: PageSupportOwner;
   limits?: { imageBytes: number };
+  nativeTransforms?: boolean;
 }) {
   const owner = resolveOwner(input.owner);
   const Path = owner.value.Path;
@@ -268,6 +281,7 @@ export function createPageCapture(input: {
   // One pure revocation stamp per lease; each private capture borrows a pointer.
   const active = () => live && !failed;
   let clips: Clip[] = [];
+  let synchronizedTransform: NativeTransformToken | undefined;
   const stack: Clip[][] = [];
   const tokens = new Set<PageCapturedPaint>();
   const imageCopies = new Set<HTMLCanvasElement>();
@@ -380,7 +394,12 @@ export function createPageCapture(input: {
       const rule = args[1] === undefined ? "nonzero" : args[1];
       if (rule !== "nonzero" && rule !== "evenodd") fail();
       if (clips.length >= 4096) throw new Error(LIMIT);
-      clips.push({ path: new Path(args[0]), rule, matrix: matrix(context) });
+      clips.push({
+        path: new Path(args[0]),
+        rule,
+        matrix: matrix(context),
+        nativeTransform: synchronizedTransform,
+      });
     } catch {
       failed = true;
     }
@@ -401,7 +420,8 @@ export function createPageCapture(input: {
       (context as unknown as Record<string, unknown>)[key] = value;
     }
     context.setLineDash(actual.getLineDash());
-    context.setTransform(...matrix(actual));
+    synchronizedTransform = input.nativeTransforms ? captureNativeTransform(actual) : undefined;
+    copyTransform(context, matrix(actual), synchronizedTransform);
   };
   const signature = (state: State) =>
     JSON.stringify({
@@ -424,6 +444,7 @@ export function createPageCapture(input: {
       syncFrom(actual);
       const paint = lease.capture(call);
       const captured = captures.get(paint)!;
+      captured.state.nativeTransform = synchronizedTransform;
       captured.nativeContext = actual;
       return Object.freeze({ paint, signature: signature(captured.state) });
     },
@@ -606,6 +627,15 @@ export function createPageCapture(input: {
 /** One replay primitive for both whole-page support and contribution isolation.
  * Fresh isolated surfaces start transparent; clearRect support alone uses an
  * opaque sentinel supplied by its caller. */
+function copyTransform(
+  context: CanvasRenderingContext2D,
+  expected: Matrix,
+  token?: NativeTransformToken,
+) {
+  if (token) replayNativeTransform(token, context, { visits: 8_000_000 });
+  else context.setTransform(...expected);
+  if (matrix(context).some((value, index) => value !== expected[index])) fail();
+}
 function replayCapturedPaint(
   owner: Owner,
   context: CanvasRenderingContext2D,
@@ -615,14 +645,14 @@ function replayCapturedPaint(
   if (!capture.live()) fail();
   if (clipped)
     for (const clip of capture.state.clips) {
-      context.setTransform(...clip.matrix);
+      copyTransform(context, clip.matrix, clip.nativeTransform);
       context.clip(clip.path, clip.rule);
     }
   for (const [key, value] of Object.entries(capture.state.properties))
     (context as unknown as Record<string, unknown>)[key] =
       key === "imageSmoothingEnabled" ? !!value : value;
   context.setLineDash(capture.state.dash);
-  context.setTransform(...capture.state.matrix);
+  copyTransform(context, capture.state.matrix, capture.state.nativeTransform);
   Reflect.apply(
     capture.method === "fillText" ? owner.fillText : context[capture.method],
     context,
@@ -1624,7 +1654,7 @@ export function beginActualBackdropObservation(input: {
         Reflect.apply(owner.backdrop.save, target, []);
       if (applyClip)
         for (const clip of state.clips) {
-          Reflect.apply(owner.backdrop.setTransform, target, clip.matrix);
+          copyTransform(target, clip.matrix, clip.nativeTransform);
           Reflect.apply(owner.backdrop.clip, target, [clip.path, clip.rule]);
         }
       for (const [key, value] of Object.entries(state.properties)) {
@@ -1647,7 +1677,7 @@ export function beginActualBackdropObservation(input: {
         if ((typeof actual === "boolean" ? Number(actual) : actual) !== value) fail();
       }
       Reflect.apply(owner.backdrop.setLineDash, target, [state.dash]);
-      Reflect.apply(owner.backdrop.setTransform, target, state.matrix);
+      copyTransform(target, state.matrix, state.nativeTransform);
       Reflect.apply(owner.backdrop.stroke, target, capture!.args);
       return read(target);
     } finally {
@@ -2436,7 +2466,7 @@ export function beginCapturedGroupObservation(input: {
       const state = member.state;
       for (const clip of state.clips) {
         visit();
-        Reflect.apply(owner.backdrop.setTransform, target, clip.matrix);
+        copyTransform(target, clip.matrix, clip.nativeTransform);
         Reflect.apply(owner.backdrop.clip, target, [clip.path, clip.rule]);
       }
       for (const [key, value] of Object.entries(state.properties)) {
@@ -2460,7 +2490,7 @@ export function beginCapturedGroupObservation(input: {
       }
       visit(state.dash.length + 7);
       Reflect.apply(owner.backdrop.setLineDash, target, [state.dash]);
-      Reflect.apply(owner.backdrop.setTransform, target, state.matrix);
+      copyTransform(target, state.matrix, state.nativeTransform);
       Reflect.apply(owner.backdrop.stroke, target, member.args);
       guard(members![members!.length - 1].capture);
     } finally {
@@ -3009,7 +3039,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     try {
       for (const clip of capture.state.clips) {
         visit();
-        apply(owner.backdrop.setTransform, clip.matrix);
+        copyTransform(target, clip.matrix, clip.nativeTransform);
         apply(owner.backdrop.clip, [clip.path, clip.rule]);
         light(member);
       }
@@ -3034,7 +3064,7 @@ export function beginCapturedGroupWitnessObservation(input: {
       }
       visit(capture.state.dash.length + capture.args.length + 7);
       apply(owner.backdrop.setLineDash, [capture.state.dash]);
-      apply(owner.backdrop.setTransform, capture.state.matrix);
+      copyTransform(target, capture.state.matrix, capture.state.nativeTransform);
       const method = owner.witnessMethods.get(capture.method);
       if (!method) refuse();
       apply(method, capture.args);
