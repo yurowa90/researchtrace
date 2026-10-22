@@ -344,6 +344,60 @@ function plannedPeak(plan) {
 }
 test("full-form native helper reservation precedes sparse and succeeds within unchanged shared cap", async () => {
   const r = await run(false);
+  // Emit before every premise assertion: an earlier failure must remain visible
+  // without relabeling it as helper admission or weakening the success gate.
+  const compact = (row) =>
+    row && {
+      stage: row.stage,
+      bytes: row.bytes,
+      resident: row.resident,
+      maxPeak: row.maxPeak,
+      peak: row.peak,
+      exceeds: row.exceeds,
+      sparsePool: row.sparsePool,
+      sparseLive: row.sparseLive,
+      witnessPool: row.witnessPool,
+      backdropPool: row.backdropPool,
+      groupPool: row.groupPool,
+      livePairs: row.pairs?.liveCount,
+      livePairBytes: row.pairs?.livePeak,
+      helperPeak: row.helperPeak,
+      earlierPaintId: row.earlierPaintId,
+      laterPaintId: row.laterPaintId,
+      count: row.count,
+      roiArea: row.roiArea,
+      stack: row.stack?.slice(0, 1600),
+    };
+  const sparseRows = r.rows.filter((row) => row.stage === "sparse-before");
+  console.log(
+    "PUBLIC_HELPER_BEFORE_PREMISES=" +
+      JSON.stringify({
+        error: r.error,
+        success: r.success,
+        nativePremise: r.nativePremise,
+        operators: r.operators,
+        frames: r.frames,
+        borrowedReleased: r.borrowedReleased,
+        retainedAfterBridge: r.retainedAfterBridge,
+        retainedAfterOutside: r.retainedAfterOutside,
+        rowCount: r.rows.length,
+        helperCount: r.helpers.length,
+        failure: compact(r.failure),
+        recentReserves: r.rows
+          .filter((row) => row.stage === "reserve")
+          .slice(-64)
+          .map(compact),
+        recentBoundaries: r.rows.slice(-32).map(compact),
+        helpers: r.helpers.slice(0, 8).map(compact),
+        sparse: sparseRows
+          .slice(0, 2)
+          .map((row) => ({
+            ...compact(row),
+            pairCount: row.plan?.length,
+            planSample: row.plan?.slice(0, 16),
+          })),
+      }),
+  );
   common(r);
   const index = r.rows.findIndex((row) => row.stage === "sparse-before");
   assert.ok(index >= 0, "REACHABILITY: fixed manifest and sparse admission required");
