@@ -631,9 +631,14 @@ function copyTransform(
   context: CanvasRenderingContext2D,
   expected: Matrix,
   token?: NativeTransformToken,
+  visit?: (count?: number) => void,
 ) {
+  visit?.(14); // support's matrix read/finite/equality checks, not recipe replay
   if (token) replayNativeTransform(token, context, { visits: 8_000_000 });
-  else context.setTransform(...expected);
+  else {
+    visit?.();
+    context.setTransform(...expected);
+  }
   if (matrix(context).some((value, index) => value !== expected[index])) fail();
 }
 function replayCapturedPaint(
@@ -641,23 +646,33 @@ function replayCapturedPaint(
   context: CanvasRenderingContext2D,
   capture: Capture,
   clipped: boolean,
+  visit?: (count?: number) => void,
 ): void {
+  visit?.();
   if (!capture.live()) fail();
   if (clipped)
     for (const clip of capture.state.clips) {
-      copyTransform(context, clip.matrix, clip.nativeTransform);
+      visit?.();
+      copyTransform(context, clip.matrix, clip.nativeTransform, visit);
+      visit?.();
       context.clip(clip.path, clip.rule);
     }
-  for (const [key, value] of Object.entries(capture.state.properties))
+  visit?.(); // property entry projection
+  for (const [key, value] of Object.entries(capture.state.properties)) {
+    visit?.();
     (context as unknown as Record<string, unknown>)[key] =
       key === "imageSmoothingEnabled" ? !!value : value;
+  }
+  visit?.(1 + capture.state.dash.length);
   context.setLineDash(capture.state.dash);
-  copyTransform(context, capture.state.matrix, capture.state.nativeTransform);
+  copyTransform(context, capture.state.matrix, capture.state.nativeTransform, visit);
+  visit?.();
   Reflect.apply(
     capture.method === "fillText" ? owner.fillText : context[capture.method],
     context,
     capture.args,
   );
+  visit?.();
   if (!capture.live()) fail();
 }
 
@@ -682,7 +697,7 @@ type Support = {
 };
 /** Reference probes read all D. Partition probes read only parent-occupied tiles.
  * Every raster remains full-size at the original origin, including every leaf. */
-export function observePageSupport(input: {
+type SupportObservationInput = {
   owner?: PageSupportOwner;
   width: number;
   height: number;
@@ -690,8 +705,78 @@ export function observePageSupport(input: {
   mode: "reference" | "partition";
   partitionStrategy?: "adaptive" | "bounded-replay";
   limits: { readBytes: number; peakBytes: number };
-}) {
+  accounting?: { consumeVisits(count: number): void };
+};
+
+const activeSupportObservations = new WeakMap<PageSupportOwner, { failed: boolean }>();
+export function observePageSupport(input: SupportObservationInput) {
   const owner = resolveOwner(input.owner);
+  const previous = activeSupportObservations.get(owner.token);
+  if (previous) {
+    previous.failed = true;
+    fail();
+  }
+  const state = { failed: false };
+  activeSupportObservations.set(owner.token, state);
+  try {
+    const option = Object.getOwnPropertyDescriptor(input, "accounting");
+    let receiver: object | undefined;
+    let consume: ((count: number) => void) | undefined;
+    if (option) {
+      if (!("value" in option)) fail();
+      if (option.value !== undefined) {
+        receiver = option.value;
+        if (!receiver || typeof receiver !== "object") fail();
+        const method = Object.getOwnPropertyDescriptor(receiver, "consumeVisits");
+        if (!method || !("value" in method) || typeof method.value !== "function") fail();
+        consume = method.value;
+      }
+    }
+    const leases = new Set<() => boolean>();
+    const visit = (count = 1) => {
+      if (!consume) return;
+      if (state.failed || !Number.isSafeInteger(count) || count < 0) fail();
+      // Each pure lease check is charged with the work it precedes; never
+      // recursively invoke accounting while checking the leases themselves.
+      const amount = count + leases.size;
+      if (!Number.isSafeInteger(amount)) fail();
+      try {
+        Reflect.apply(consume, receiver, [amount]);
+      } catch (error) {
+        state.failed = true;
+        throw error;
+      }
+      if (state.failed) fail();
+      for (const active of leases)
+        if (!active()) {
+          state.failed = true;
+          fail();
+        }
+    };
+    const track = (capture: Capture) => {
+      if (!consume) return;
+      visit();
+      if (!leases.has(capture.active)) {
+        visit(2);
+        if (!capture.active()) fail();
+        leases.add(capture.active);
+      }
+    };
+    return observePageSupportCore(input, visit, track, owner);
+  } catch (error) {
+    state.failed = true;
+    if (error instanceof Error && error.message === LIMIT) throw error;
+    return fail();
+  } finally {
+    activeSupportObservations.delete(owner.token);
+  }
+}
+function observePageSupportCore(
+  input: SupportObservationInput,
+  visit: (count?: number) => void,
+  track: (capture: Capture) => void,
+  owner: ReturnType<typeof resolveOwner>,
+) {
   dimensions(input.width, input.height);
   const { width, height } = input;
   const partitionStrategy =
@@ -704,15 +789,26 @@ export function observePageSupport(input: {
     (input.mode === "reference" && partitionStrategy === "bounded-replay")
   )
     fail();
+  visit();
   if (
     !input.limits ||
     typeof input.limits !== "object" ||
     Array.isArray(input.limits) ||
-    Reflect.ownKeys(input.limits).some((key) => key !== "readBytes" && key !== "peakBytes")
+    Reflect.ownKeys(input.limits).some((key) => {
+      visit();
+      return key !== "readBytes" && key !== "peakBytes";
+    })
   )
     fail();
   const { readBytes, peakBytes } = input.limits;
-  if (![readBytes, peakBytes].every((v) => Number.isSafeInteger(v) && v >= 0)) fail();
+  visit();
+  if (
+    ![readBytes, peakBytes].every((v) => {
+      visit();
+      return Number.isSafeInteger(v) && v >= 0;
+    })
+  )
+    fail();
   const selectionQuota = Math.floor(readBytes / 5) * 2;
   let reads = 0,
     peak = 0,
@@ -727,9 +823,11 @@ export function observePageSupport(input: {
     resident -= bytes;
   };
   const bytes = width * height * 4;
+  visit(2);
   const all: Capture[] = [],
     ids = new Set<number>();
   for (const token of input.paints) {
+    visit();
     const captured = captures.get(token);
     if (
       !captured ||
@@ -740,32 +838,43 @@ export function observePageSupport(input: {
       ids.has(token.id)
     )
       fail();
+    track(captured);
+    visit(2);
     ids.add(token.id);
     all.push(captured);
   }
+  const surfaces = new Set<CanvasRenderingContext2D>();
   const allocate = () => {
+    visit(10); // surface/header and native canvas creation/size/context boundaries
     reserve(bytes);
     try {
-      return surface(owner.value, width, height);
+      const context = surface(owner.value, width, height);
+      surfaces.add(context);
+      return context;
     } catch (error) {
       unreserve(bytes);
       throw error;
     }
   };
   const free = (context: CanvasRenderingContext2D) => {
-    release(context);
-    unreserve(bytes);
+    if (!surfaces.delete(context)) return;
+    try {
+      release(context);
+    } finally {
+      unreserve(bytes);
+    }
   };
   const raster = (capture: Capture, clipped: boolean) => {
     const context = allocate();
     try {
       if (capture.method === "clearRect") {
+        visit(2);
         context.fillStyle = "#000";
         drawCalls++;
         context.fillRect(0, 0, width, height);
       }
       drawCalls++;
-      replayCapturedPaint(owner.value, context, capture, clipped);
+      replayCapturedPaint(owner.value, context, capture, clipped, visit);
       return context;
     } catch (error) {
       free(context);
@@ -774,8 +883,10 @@ export function observePageSupport(input: {
   };
   // This optimization only builds a conservative occupied-tile parent. Leaves
   // retain the independent full-D raster above, as does reference mode.
+  visit();
   const nonAdditivePrefix = [0];
   for (const capture of all) {
+    visit(2);
     const state = capture.state.properties;
     const additive =
       capture.method !== "clearRect" &&
@@ -792,10 +903,11 @@ export function observePageSupport(input: {
     capture: Capture,
     clipped: boolean,
   ) => {
+    visit(2); // save and mandatory restore; cleanup never calls accounting
     context.save();
     try {
       drawCalls++;
-      replayCapturedPaint(owner.value, context, capture, clipped);
+      replayCapturedPaint(owner.value, context, capture, clipped, visit);
     } finally {
       context.restore();
     }
@@ -804,34 +916,55 @@ export function observePageSupport(input: {
     context: CanvasRenderingContext2D,
     tile: Tile,
     erased: boolean,
-    visit: (index: number, alpha: number) => void,
+    onPixel: (index: number, alpha: number) => void,
   ) => {
+    visit();
     const size = tile.width * tile.height * 4;
     if (size > readBytes - reads) throw new Error(LIMIT);
     reads += size;
     reserve(size);
     try {
+      visit(tile.height); // outer scan rows
+      visit(tile.width * tile.height); // alpha scan admitted before native read
+      visit(); // native read boundary
       const data = context.getImageData(tile.x, tile.y, tile.width, tile.height).data;
       for (let y = 0; y < tile.height; y++)
         for (let x = 0; x < tile.width; x++) {
           const alpha = data[(y * tile.width + x) * 4 + 3];
-          if (erased ? alpha < 255 : alpha > 0) visit((tile.y + y) * width + tile.x + x, alpha);
+          if (erased ? alpha < 255 : alpha > 0) onPixel((tile.y + y) * width + tile.x + x, alpha);
         }
     } finally {
       unreserve(size);
     }
   };
+  visit();
+  const sortPixels = (pixels: number[]) => {
+    visit(1 + pixels.length * 2);
+    return pixels.sort((a, b) => {
+      visit();
+      return a - b;
+    });
+  };
   const full: Tile[] = [{ x: 0, y: 0, width, height }];
   // Extra owned sidebands come only from the independent clipped leaf raster.
   // Numeric DTO ownership is not authenticated glyph/source identity.
-  const results = Array.from({ length: 4 }, () => all.map(() => [] as number[]));
+  visit();
+  const results = Array.from({ length: 4 }, () => {
+    visit(2);
+    return all.map(() => {
+      visit();
+      return [] as number[];
+    });
+  });
   let retained = 0;
   const store = (out: number[], index: number) => {
+    visit();
     reserve(8);
     retained += 8;
     out.push(index);
   };
   const recordLeaf = (pass: number, index: number, pixel: number, alpha: number) => {
+    visit();
     store(results[pass][index], pixel);
     if (pass !== 1) return;
     const capture = all[index];
@@ -853,13 +986,19 @@ export function observePageSupport(input: {
   try {
     reserve(receiptBytes);
     retained += receiptBytes;
+    visit();
     receiptCaptures = new Map();
-    for (let i = 0; i < input.paints.length; i++) receiptCaptures.set(input.paints[i], all[i]);
+    for (let i = 0; i < input.paints.length; i++) {
+      visit();
+      receiptCaptures.set(input.paints[i], all[i]);
+    }
     for (let pass = 0; pass < 2; pass++) {
+      visit();
       let selected = 0;
       const clipped = pass === 1;
       if (input.mode === "reference") {
         for (let i = 0; i < all.length; i++) {
+          visit();
           const canvas = raster(all[i], clipped);
           try {
             read(canvas, full[0], all[i].method === "clearRect", (p, alpha) =>
@@ -871,6 +1010,7 @@ export function observePageSupport(input: {
         }
       } else {
         const walk = (start: number, end: number, tiles: Tile[]) => {
+          visit();
           if (start === end || tiles.length === 0) return;
           if (end - start === 1) {
             const canvas = raster(all[start], clipped);
@@ -882,10 +1022,10 @@ export function observePageSupport(input: {
             } finally {
               free(canvas);
             }
-            results[pass][start].sort((a, b) => a - b);
+            sortPixels(results[pass][start]);
             if (clipped) {
-              results[2][start].sort((a, b) => a - b);
-              results[3][start].sort((a, b) => a - b);
+              sortPixels(results[2][start]);
+              sortPixels(results[3][start]);
             }
             return;
           }
@@ -897,6 +1037,7 @@ export function observePageSupport(input: {
           ) {
             let area = 0;
             for (const tile of tiles) {
+              visit();
               const tileArea = tile.width * tile.height;
               if (!Number.isSafeInteger(tileArea) || !Number.isSafeInteger(area + tileArea)) {
                 area = -1;
@@ -916,19 +1057,27 @@ export function observePageSupport(input: {
               // Selection quota is shared by sibling cutoffs for this pass;
               // actual reads/peak still charge the existing observer ledger.
               selected += leafReadBytes;
-              for (let i = start; i < end; i++) walk(i, i + 1, tiles);
+              for (let i = start; i < end; i++) {
+                visit();
+                walk(i, i + 1, tiles);
+              }
               return;
             }
           }
+          visit(); // occupied-set construction, before acquiring the parent
           const parent = allocate();
           const occupied = new Set<number>();
           try {
             if (nonAdditivePrefix[start] === nonAdditivePrefix[end]) {
               // Source-over cannot erase prior alpha. All captures use the same
               // full-page origin; save/restore isolates per-paint clip and state.
-              for (let i = start; i < end; i++) replayAdditive(parent, all[i], clipped);
+              for (let i = start; i < end; i++) {
+                visit();
+                replayAdditive(parent, all[i], clipped);
+              }
             } else
               for (let i = start; i < end; i++) {
+                visit();
                 // Nonadditive nodes keep independent raster-union probes unchanged.
                 const child = raster(all[i], clipped);
                 try {
@@ -936,17 +1085,22 @@ export function observePageSupport(input: {
                     // Convert the opaque-sentinel deficit to positive support by native compositing.
                     const mask = allocate();
                     try {
+                      visit();
                       drawCalls++;
                       mask.fillRect(0, 0, width, height);
+                      visit();
                       mask.globalCompositeOperation = "destination-out";
+                      visit();
                       drawCalls++;
                       mask.drawImage(child.canvas, 0, 0);
+                      visit();
                       drawCalls++;
                       parent.drawImage(mask.canvas, 0, 0);
                     } finally {
                       free(mask);
                     }
                   } else {
+                    visit();
                     drawCalls++;
                     parent.drawImage(child.canvas, 0, 0);
                   }
@@ -960,14 +1114,21 @@ export function observePageSupport(input: {
                 const key =
                   Math.floor(Math.floor(p / width) / 16) * columns + Math.floor((p % width) / 16);
                 // Account both the occupied-key entry and its surviving tile record.
+                visit();
                 if (!occupied.has(key)) {
+                  visit();
                   reserve(64);
                   occupied.add(key);
                 }
               });
+            visit(1 + occupied.size * 3); // owned key copy before allocation
             const next = [...occupied]
-              .sort((a, b) => a - b)
+              .sort((a, b) => {
+                visit();
+                return a - b;
+              })
               .map((key) => {
+                visit(2);
                 const x = (key % columns) * 16,
                   y = Math.floor(key / columns) * 16;
                 return { x, y, width: Math.min(16, width - x), height: Math.min(16, height - y) };
@@ -982,7 +1143,7 @@ export function observePageSupport(input: {
               unreserve(occupied.size * 64);
             }
           } catch (error) {
-            if (parent.canvas.width) free(parent);
+            if (surfaces.has(parent)) free(parent);
             throw error;
           }
         };
@@ -993,23 +1154,33 @@ export function observePageSupport(input: {
     const check = () => {
       if (!live) fail();
     };
+    visit(2);
     let paints: readonly Support[] = Object.freeze(
       input.paints.map((token, i) => {
+        visit(2);
         const support = results[0][i],
           clipped = results[1][i];
         let kept = 0,
           clipLoss = 0;
         for (const pixel of support) {
-          while (kept < clipped.length && clipped[kept] < pixel) kept++;
+          visit();
+          while (kept < clipped.length) {
+            visit();
+            if (clipped[kept] >= pixel) break;
+            visit();
+            kept++;
+          }
           if (clipped[kept] !== pixel) clipLoss++;
         }
-        const pageBoundaryContact = support.some(
-          (pixel) =>
+        const pageBoundaryContact = support.some((pixel) => {
+          visit();
+          return (
             pixel < width ||
             pixel >= width * (height - 1) ||
             pixel % width === 0 ||
-            pixel % width === width - 1,
-        );
+            pixel % width === width - 1
+          );
+        });
         return Object.freeze({
           id: token.id,
           get support() {
@@ -1039,8 +1210,16 @@ export function observePageSupport(input: {
         });
       }),
     );
+    visit(2);
     const domain = Object.freeze({ width, height, outside: "unknown" as const });
-    for (const rows of results) for (const row of rows) Object.freeze(row);
+    for (const rows of results) {
+      visit();
+      for (const row of rows) {
+        visit();
+        Object.freeze(row);
+      }
+    }
+    visit(2);
     const result = Object.freeze({
       get domain() {
         check();
@@ -1074,6 +1253,7 @@ export function observePageSupport(input: {
         unreserve(retained);
       },
     });
+    visit(2);
     supportReceipts.set(result, {
       owner: owner.token,
       width,
@@ -1083,6 +1263,13 @@ export function observePageSupport(input: {
     });
     return result;
   } catch (error) {
+    for (const context of surfaces) {
+      try {
+        free(context);
+      } catch {
+        /* Finish every release, preserve the failure. */
+      }
+    }
     receiptCaptures?.clear();
     all.length = 0;
     results.length = 0;
