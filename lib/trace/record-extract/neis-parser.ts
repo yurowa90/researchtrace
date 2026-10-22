@@ -895,8 +895,12 @@ export function parseNativeRecord(
     line.items.forEach((item) => consumed.add(item));
     return [{ page: line.page, y: line.y, grade: Number(key[1]), items: line.items }];
   });
-  const yearAt = (position: Position) =>
-    [...years].reverse().find((marker) => before(marker, position))?.grade ?? 0;
+  const usedYears = new Set<(typeof years)[number]>();
+  const yearAt = (position: Position) => {
+    const selected = [...years].reverse().find((marker) => before(marker, position));
+    if (selected) usedYears.add(selected);
+    return selected?.grade ?? 0;
+  };
   const captions = gradeLines.flatMap((line) => {
     const key = publicLine(line, [
       "<체육예술>",
@@ -1805,6 +1809,13 @@ export function parseNativeRecord(
     [9, result.data.activities.filter((row) => row.kind === "behavior").length],
   ])
     if (!count) issue("SECTION_NOT_FOUND", "blocking", `sections/${n}`);
+  for (const marker of usedYears) {
+    const sourcePage = pages.find((page) => page.page === marker.page);
+    if (!sourcePage) return fail("UNSUPPORTED_CONTENT");
+    const pageInk = observedByPage.get(sourcePage);
+    if (observed.some((ink) => ink !== undefined) && !pageInk) return fail("UNSUPPORTED_CONTENT");
+    if (pageInk?.hasUnsupportedSemanticAnchor(marker.items)) return fail("UNSUPPORTED_CONTENT");
+  }
   for (const page of pages) {
     const permitted = [...protectedCells].filter((cell) => cell.page === page.page).map(cellBox);
     const structure = page.structure!;

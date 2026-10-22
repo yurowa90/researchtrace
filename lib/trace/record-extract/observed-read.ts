@@ -20,7 +20,8 @@ import {
   snapshotPdfOperators,
   selectExtractionContext,
   paintedTextItems,
-  reconcileCellTextItems,
+  reconcileCellTextItemsWithSpans,
+  type ReconciledTextSpan,
 } from "./read-adapter";
 import { closedCells } from "./ruled-layout";
 import type { TextItem } from "./layout";
@@ -54,6 +55,7 @@ export type VerifiedPageInk = {
   readonly opaque: InkOcclusionIndex;
   readonly visibleText: InkOcclusionIndex;
   readonly budget: InkGeometryBudget;
+  hasUnsupportedSemanticAnchor(items: readonly TextItem[]): boolean;
   hasUnsupportedSourceHazard(hazard: PageStructure["hazards"][number]): boolean;
   hasUnsupportedBlankPaint(boxes: readonly (readonly number[])[]): boolean;
   hasUnsupportedProtectedPaint(protectedBoxes: readonly (readonly number[])[]): boolean;
@@ -379,6 +381,11 @@ export function createObservedRecordReader(
   let pending: Promise<ObservedReadResult> | undefined, closing: Promise<void> | undefined;
   let controller: AbortController | undefined, session: Session | undefined;
   let detachAbort: (() => void) | undefined;
+  const bindingDisposers: (() => void)[] = [];
+  const disposeBindings = () => {
+    for (const dispose of bindingDisposers) dispose();
+    bindingDisposers.length = 0;
+  };
   const run = async (
     document: PDFDocumentProxy,
     input: ParseContext,
@@ -403,10 +410,16 @@ export function createObservedRecordReader(
       layoutPages: TextItem[][] = [];
     const registrations: Omit<Registration, "session" | "generation" | "document">[] = [];
     const bindFinalHazards: ((page: TextPage) => void)[] = [];
+    const bindFinalItems: ((page: TextPage) => void)[] = [];
+    const reconcileNativeItems: ((
+      items: readonly TextItem[],
+      cells: NonNullable<ReturnType<typeof closedCells>>,
+    ) => TextItem[])[] = [];
     const budget = createInkGeometryBudget();
     let sourceMetadataBytes = 0;
     const reserveSource = (bytes: number) => {
-      if (bytes > 64 * 2 ** 20 - sourceMetadataBytes) throw new Error("PDF_INK_GEOMETRY_LIMIT");
+      if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > 64 * 2 ** 20 - sourceMetadataBytes)
+        throw new Error("PDF_INK_GEOMETRY_LIMIT");
       sourceMetadataBytes += bytes;
     };
     let queries = 0,
@@ -588,6 +601,7 @@ export function createObservedRecordReader(
           } catch (error) {
             pageSession.active = false;
             controller?.abort();
+            disposeBindings();
             try {
               bridge?.dispose();
             } catch {
@@ -1016,6 +1030,210 @@ export function createObservedRecordReader(
           }
           finalHazards = hazards;
         });
+        // These identities exist only in this page closure. Numeric adapter
+        // spans are not capabilities; only the private final clone is bound.
+        type AnchorGlyph = {
+          start: number;
+          end: number;
+          order: number;
+          box: readonly number[];
+          paints: readonly {
+            callOrdinal: number;
+            kind: "fill" | "stroke";
+            bbox: readonly number[] | null;
+          }[];
+          ordinal: number;
+        };
+        type ItemBinding = {
+          index: number;
+          start: number;
+          end: number;
+          first: number;
+          last: number;
+        };
+        let finalItemBindings: Map<TextItem, ItemBinding> | undefined;
+        let boundFinalPage: TextPage | undefined;
+        let pendingItems: TextItem[] | undefined, pendingSpans: ReconciledTextSpan[] | undefined;
+        const anchorGlyphs: AnchorGlyph[] = [];
+        const clearAnchorBindings = () => {
+          finalItemBindings?.clear();
+          finalItemBindings = undefined;
+          boundFinalPage = undefined;
+          pendingItems = undefined;
+          pendingSpans = undefined;
+          anchorGlyphs.length = 0;
+        };
+        reserveSource(256);
+        bindingDisposers.push(clearAnchorBindings);
+        reconcileNativeItems.push((original, cells) => {
+          if (pendingItems || finalItemBindings) reject();
+          const reconciled = reconcileCellTextItemsWithSpans(original, output.layoutItems, cells, {
+            visit: step,
+            reserve: reserveSource,
+          });
+          pendingItems = reconciled.items;
+          pendingSpans = reconciled.spans;
+          return reconciled.items;
+        });
+        bindFinalItems.push((finalPage) => {
+          if (
+            boundFinalPage ||
+            !pendingItems ||
+            !pendingSpans ||
+            finalPage.items.length !== pendingItems.length ||
+            pendingSpans.length !== pendingItems.length ||
+            finalPage.page !== number ||
+            !Object.isFrozen(finalPage) ||
+            !Object.isFrozen(finalPage.items)
+          )
+            reject();
+          const layouts = output.layoutItems,
+            glyphs = output.glyphs;
+          // Logical envelopes: layout/box 128B, per-glyph index+reference 192B,
+          // raw references 16B, item binding 128B. Paint arrays are borrowed from
+          // this same guarded immutable output, not copied into an authority DTO.
+          reserveSource(
+            256 + layouts.length * 128 + glyphs.length * 192 + finalPage.items.length * 128,
+          );
+          const byOrder = new Map<number, (typeof glyphs)[number][]>();
+          for (const glyph of glyphs) {
+            step();
+            const bucket = byOrder.get(glyph.operatorOrder);
+            if (bucket) bucket.push(glyph);
+            else byOrder.set(glyph.operatorOrder, [glyph]);
+          }
+          let streamEnd = 0,
+            previousOrder = -1,
+            meaningfulGlyphs = 0;
+          for (const layout of layouts) {
+            step();
+            if (
+              !Number.isSafeInteger(layout.operatorOrder) ||
+              layout.operatorOrder <= previousOrder ||
+              captured.fnArray[layout.operatorOrder] !== OPS.showText
+            )
+              reject();
+            previousOrder = layout.operatorOrder;
+            const args = captured.argsArray[layout.operatorOrder] as unknown[];
+            if (!Array.isArray(args) || !Array.isArray(args[0])) reject();
+            const rawGlyphs = args[0] as unknown[],
+              observedGlyphs = byOrder.get(layout.operatorOrder);
+            if (!observedGlyphs) reject();
+            reserveSource(64 + layout.text.length * 4 + rawGlyphs.length * 16);
+            let ordinal = 0,
+              textOffset = 0;
+            const box = [layout.x, layout.y, layout.width, layout.height];
+            for (const raw of rawGlyphs) {
+              step();
+              if (typeof raw === "number") continue; // TJ indices are not glyph ordinals.
+              if (!raw || typeof raw !== "object") reject();
+              const sourceGlyph = raw as { unicode?: unknown; fontChar?: unknown };
+              const glyph = observedGlyphs[ordinal];
+              if (
+                typeof sourceGlyph.unicode !== "string" ||
+                !glyph ||
+                glyph.glyphOrdinal !== ordinal ||
+                glyph.unicode !== sourceGlyph.unicode ||
+                (glyph.paints.length > 0 && glyph.fontChar !== sourceGlyph.fontChar) ||
+                layout.text.slice(textOffset, textOffset + sourceGlyph.unicode.length) !==
+                  sourceGlyph.unicode
+              )
+                reject();
+              ordinal++;
+              textOffset += sourceGlyph.unicode.length;
+              const start = streamEnd;
+              for (const char of sourceGlyph.unicode) {
+                step();
+                if (!/^\s$/u.test(char)) streamEnd++;
+              }
+              if (streamEnd > start) {
+                meaningfulGlyphs++;
+                anchorGlyphs.push({
+                  start,
+                  end: streamEnd,
+                  order: layout.operatorOrder,
+                  box,
+                  paints: glyph.paints,
+                  ordinal: glyph.glyphOrdinal,
+                });
+              }
+            }
+            if (ordinal !== observedGlyphs.length || textOffset !== layout.text.length) reject();
+            byOrder.delete(layout.operatorOrder);
+          }
+          // Layout omits whitespace-only operators. No meaningful glyph may
+          // disappear from the source stream or be borrowed from another order.
+          for (const rest of byOrder.values())
+            for (const glyph of rest) {
+              step();
+              for (const char of glyph.unicode) {
+                step();
+                if (!/^\s$/u.test(char)) reject();
+              }
+            }
+          if (meaningfulGlyphs > 50_000) reject();
+          byOrder.clear();
+          const bindings = new Map<TextItem, ItemBinding>();
+          let cursor = 0,
+            covered = 0;
+          for (let i = 0; i < finalPage.items.length; i++) {
+            step();
+            const item = finalPage.items[i],
+              original = pendingItems[i],
+              span = pendingSpans[i];
+            if (
+              !Object.isFrozen(item) ||
+              span.outputIndex !== i ||
+              span.start !== covered ||
+              span.end < span.start ||
+              span.end > streamEnd
+            )
+              reject();
+            // Both sides are this reader's own copies; caller objects never enter
+            // this comparison or the map. Preserve all enumerable scalar fields.
+            const keys = Object.keys(original);
+            step();
+            if (keys.length !== Object.keys(item).length) reject();
+            for (const key of keys) {
+              step();
+              if (
+                (item as unknown as Record<string, unknown>)[key] !==
+                (original as unknown as Record<string, unknown>)[key]
+              )
+                reject();
+            }
+            let linked = span.start;
+            for (const link of span.links) {
+              step();
+              if (
+                link.start !== linked ||
+                link.end <= link.start ||
+                link.end > span.end ||
+                !layouts[link.paintedIndex]
+              )
+                reject();
+              linked = link.end;
+            }
+            if (linked !== span.end) reject();
+            while (cursor < anchorGlyphs.length && anchorGlyphs[cursor].end <= span.start) {
+              step();
+              cursor++;
+            }
+            const first = cursor;
+            let last = first;
+            while (last < anchorGlyphs.length && anchorGlyphs[last].start < span.end) {
+              step();
+              last++;
+            }
+            bindings.set(item, { index: i, start: span.start, end: span.end, first, last });
+            covered = span.end;
+          }
+          if (covered !== streamEnd) reject();
+          finalItemBindings = bindings;
+          boundFinalPage = finalPage;
+          pendingItems = undefined;
+          pendingSpans = undefined;
+        });
         const allowedHazards = new WeakSet<object>();
         const registeredMarkers = new Set<number>(),
           registeredBoundaries = new Set<number>();
@@ -1358,6 +1576,109 @@ export function createObservedRecordReader(
           }
           return false;
         };
+        const unsupportedSemanticAnchor = (items: readonly TextItem[]): boolean => {
+          if (
+            !boundFinalPage ||
+            !finalItemBindings ||
+            !finalHazards ||
+            pageSession.pages[number - 1] !== boundFinalPage ||
+            registry.get(boundFinalPage)?.session !== pageSession
+          )
+            reject();
+          if (!Array.isArray(items)) reject();
+          const lengthDescriptor = Object.getOwnPropertyDescriptor(items, "length");
+          const length = lengthDescriptor?.value;
+          if (
+            !lengthDescriptor ||
+            !Object.hasOwn(lengthDescriptor, "value") ||
+            !Number.isSafeInteger(length) ||
+            length < 1 ||
+            length > 50_000
+          )
+            reject();
+          if (++queries > 100_000) throw new Error("PDF_INK_GEOMETRY_LIMIT");
+          reserveSource(128 + length * 32);
+          const selected: ItemBinding[] = [];
+          let previous = -1;
+          for (let i = 0; i < length; i++) {
+            step();
+            const descriptor = Object.getOwnPropertyDescriptor(items, String(i));
+            if (!descriptor || !Object.hasOwn(descriptor, "value")) reject();
+            // Do not read text/geometry/getters of an unregistered object.
+            const binding = finalItemBindings.get(descriptor.value);
+            if (!binding || binding.index <= previous) reject();
+            previous = binding.index;
+            selected.push(binding);
+          }
+          const evidence = prepare();
+          let current = -1,
+            covered = -1,
+            meaningful = false;
+          const checkGlyph = (glyph: AnchorGlyph): boolean => {
+            step();
+            if (!glyph.paints.length) return true;
+            for (const paint of glyph.paints) {
+              step();
+              reserveSource(128); // bounded temporary tuple key, before interpolation
+              const row = evidence.keys.get(
+                `${glyph.order}/${glyph.ordinal}/${paint.callOrdinal}/text-${paint.kind}`,
+              );
+              if (
+                !row ||
+                row.source.operatorOrder !== glyph.order ||
+                row.source.glyphOrdinal !== glyph.ordinal ||
+                row.source.callOrdinal !== paint.callOrdinal ||
+                row.source.kind !== `text-${paint.kind}` ||
+                row.paintId !== row.source.paintId ||
+                !paint.bbox
+              )
+                return true;
+              const contributes =
+                (row.source.kind === "text-fill" &&
+                  output.pixels.composedText(row.source.paintId) === true) ||
+                ((!row.verified || row.disturbedAt !== null) &&
+                  output.pixels.glyphGroupContribution(row.source.paintId) === true);
+              if (
+                (!row.verified && !contributes) ||
+                (row.disturbedAt !== null && !contributes) ||
+                row.clipLoss ||
+                row.occludedSameColor ||
+                row.boundaryContact
+              )
+                return true;
+            }
+            for (const hazard of finalHazards!) {
+              step();
+              if (hazard.order === glyph.order || overlaps(hazard.bbox, glyph.box)) {
+                prepareMarkers();
+                if (!allowedHazards.has(hazard)) return true;
+              }
+            }
+            return false;
+          };
+          for (const binding of selected) {
+            step();
+            for (let i = binding.first; i < binding.last; i++) {
+              step();
+              const glyph = anchorGlyphs[i];
+              const left = Math.max(binding.start, glyph.start),
+                right = Math.min(binding.end, glyph.end);
+              if (left >= right) continue;
+              meaningful = true;
+              if (current !== i) {
+                if (current >= 0 && covered !== anchorGlyphs[current].end) reject();
+                if (i <= current || left !== glyph.start) reject();
+                current = i;
+                covered = left;
+              }
+              if (left !== covered) reject();
+              covered = right;
+              if (covered === glyph.end && checkGlyph(glyph)) return true;
+            }
+          }
+          if (!meaningful || current < 0 || covered !== anchorGlyphs[current].end) reject();
+          return false;
+        };
         const ink = Object.freeze({
           get glyphs() {
             return guarded(() => numeric.glyphs);
@@ -1376,6 +1697,9 @@ export function createObservedRecordReader(
           },
           get pixels() {
             return guarded(() => pixels);
+          },
+          hasUnsupportedSemanticAnchor(items: readonly TextItem[]): boolean {
+            return guarded(() => unsupportedSemanticAnchor(items));
           },
           hasUnsupportedSourceHazard(hazard: PageStructure["hazards"][number]): boolean {
             return guarded(() => {
@@ -1481,15 +1805,17 @@ export function createObservedRecordReader(
         const page = pages[i];
         const cells = closedCells(page.page, page.structure!.rules, page.items);
         if (!cells) reject();
-        page.items = reconcileCellTextItems(page.items, layoutPages[i], cells);
+        if (!reconcileNativeItems[i]) reject();
+        page.items = reconcileNativeItems[i](page.items, cells);
       }
     const finalPages = owned(pages);
     session.pages = finalPages;
     if (native) {
       if (registrations.length !== count) reject();
-      if (bindFinalHazards.length !== count) reject();
+      if (bindFinalHazards.length !== count || bindFinalItems.length !== count) reject();
       for (let i = 0; i < count; i++) {
         bindFinalHazards[i](finalPages[i]);
+        bindFinalItems[i](finalPages[i]);
         registry.set(finalPages[i], {
           ...registrations[i],
           session,
@@ -1528,6 +1854,7 @@ export function createObservedRecordReader(
       try {
         if (!signal || typeof signal.addEventListener !== "function") reject();
         controller = new AbortController();
+        controller.signal.addEventListener("abort", disposeBindings, { once: true });
         signal.addEventListener("abort", abort, { once: true });
         detachAbort = () => signal.removeEventListener("abort", abort);
         if (signal.aborted) controller.abort();
@@ -1559,6 +1886,7 @@ export function createObservedRecordReader(
     destroy() {
       if (closing) return closing;
       disposed = true;
+      disposeBindings();
       if (session) session.active = false;
       controller?.abort();
       detachAbort?.();
