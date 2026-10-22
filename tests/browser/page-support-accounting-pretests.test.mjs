@@ -27,7 +27,7 @@ after(async () => {
   await server?.close();
   if (cache) await rm(cache, { recursive: true, force: true });
 });
-async function run(kind, mode = "reference", strategy, allowance) {
+async function run(kind, mode = "reference", strategy, allowance, fixture) {
   const page = await browser.newPage();
   let external = 0;
   await page.route("**/*", (route) => {
@@ -47,7 +47,7 @@ async function run(kind, mode = "reference", strategy, allowance) {
   try {
     await page.goto(origin);
     const result = await page.evaluate(
-      async ({ kind, mode, strategy, allowance }) => {
+      async ({ kind, mode, strategy, allowance, fixture }) => {
         const W = 32,
           H = 24,
           proto = CanvasRenderingContext2D.prototype;
@@ -93,11 +93,12 @@ async function run(kind, mode = "reference", strategy, allowance) {
         if (mode === "partition")
           for (let i = 0; i < 16; i++) {
             lease.context.globalAlpha = i % 2 ? 0.5 : 1;
-            if (kind === "nonadditive" && i === 5) lease.context.globalCompositeOperation = "copy";
+            if (fixture === "nonadditive" && i === 5)
+              lease.context.globalCompositeOperation = "copy";
             paints.push(
               lease.capture({
                 id: i + 2,
-                method: "fillRect",
+                method: fixture === "nonadditive" && i === 7 ? "clearRect" : "fillRect",
                 args: [(i % 8) * 3 + 0.25, Math.floor(i / 8) * 8 + 0.5, 2.5, 3],
               }),
             );
@@ -203,7 +204,7 @@ async function run(kind, mode = "reference", strategy, allowance) {
           created: created.length,
         };
       },
-      { kind, mode, strategy, allowance },
+      { kind, mode, strategy, allowance, fixture },
     );
     assert.equal(external, 0);
     return result;
@@ -327,5 +328,24 @@ test("partition allocation followed by accounting rejection releases the parent 
   assert.equal(r.error, "PDF_RASTER_LIMIT");
   assert.ok(r.created > 0);
   assert.equal(r.reads, 0);
+  assert.equal(r.surfacesReleased, true);
+});
+
+test("nonadditive partition keeps native independent oracle and charges union work", async () => {
+  const oracle = await run("none", "partition", undefined, undefined, "nonadditive");
+  const r = await run("fixed", "partition", undefined, undefined, "nonadditive");
+  const additive = await run("none", "partition");
+  assert.equal(oracle.accepted, true);
+  assert.equal(r.accepted, true);
+  assert.deepEqual(r.actual, oracle.actual);
+  assert.ok(
+    oracle.stats.drawCalls > additive.stats.drawCalls,
+    "fixture must reach nonadditive union",
+  );
+  assert.ok(
+    r.actual.some((p) => p.cleared.length > 0),
+    "fixture must include actual native clear support",
+  );
+  assert.ok(r.callbacks > 1);
   assert.equal(r.surfacesReleased, true);
 });
