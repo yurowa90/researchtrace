@@ -70,9 +70,7 @@ async function run(mode) {
               "          globalThis.__WORK_FIXED__?.({pass, fixed:pageBytes+imageSnapshotPool+geometryCallPool+rawTextEntries*2048,pageBytes,resident,maxPeak});\n",
             );
             before(
-              source.includes("        const available = maxPeak - resident;")
-                ? "        const available = maxPeak - resident;"
-                : "        const sparsePool = Math.max(",
+              "        const available = maxPeak - resident;\n        const textSidebandBytes = 2 * Math.ceil((width * height) / 8) + paints.length * 40;",
               "        globalThis.__WORK_PRESSURE__?.({resident,maxPeak,pageBytes,paintCount:paints.length,helper:!!helperHeld},reserve,release);\n",
             );
             before(

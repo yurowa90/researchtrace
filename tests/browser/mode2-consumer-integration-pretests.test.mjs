@@ -18,7 +18,7 @@ const consumerObservationPlugin = {
   transform(source, id) {
     if (id.split("?")[0] !== resolve(root, "lib/trace/record-extract/observed-read.ts")) return;
     const anchors = [
-      ["glyph", "              if (\n                !row ||"],
+      ["glyph", "              if (\n                !row ||\n                (!row.verified && glyph.unicode.trim() && !composed) ||"],
       ["pixels", "              if (\n                blank ||"],
     ];
     for (const [stage, anchor] of anchors) {

@@ -40,14 +40,15 @@ const lifetimeObserver = {
     );
     s = once(
       s,
-      "      const reserve = (bytes: number) => {\n        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)\n          throw new Error(LIMIT);\n        resident += bytes;\n        peak = Math.max(peak, resident);\n      };",
+      "      const reserve = (bytes: number) => {\n        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)\n          throw new Error(LIMIT);\n        resident += bytes;\n        peak = Math.max(peak, resident);\n        if (measuringPrelude) preludePeak = Math.max(preludePeak, resident);\n      };",
       `      const reserve = (bytes: number) => {
         if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak-resident) {
           globalThis.__SPARSE_LIFE_EVENT__?.({type:'reserve-denied',phase:publicLifePhase,bytes,resident,maxPeak,peak,reads,code:LIMIT});
           throw new Error(LIMIT);
         }
         resident += bytes;
-        peak=Math.max(peak,resident);
+        peak = Math.max(peak, resident);
+        if (measuringPrelude) preludePeak = Math.max(preludePeak, resident);
         if(publicLifePhase!=='render')globalThis.__SPARSE_LIFE_EVENT__?.({type:'reserve',phase:publicLifePhase,bytes,resident,maxPeak,peak,reads});
       };`,
     );
