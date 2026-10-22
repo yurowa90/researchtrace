@@ -1067,13 +1067,23 @@ function observePageSupportCore(
   // Extra owned sidebands come only from the independent clipped leaf raster.
   // Numeric DTO ownership is not authenticated glyph/source identity.
   visit();
-  const results = Array.from({ length: clippedOnly ? 1 : 4 }, () => {
-    visit(2);
-    return all.map(() => {
-      visit();
-      return [] as number[];
-    });
-  });
+  const results = clippedOnly
+    ? undefined
+    : Array.from({ length: 4 }, () => {
+        visit(2);
+        return all.map(() => {
+          visit();
+          return [] as number[];
+        });
+      });
+  let clippedRows: Record<number, number[]> | undefined;
+  let clippedTableBytes = 0;
+  const dropClippedTable = () => {
+    clippedRows = undefined;
+    const temporary = clippedTableBytes;
+    clippedTableBytes = 0;
+    if (temporary) unreserve(temporary);
+  };
   const store = (out: number[], index: number) => {
     visit();
     reserve(8);
@@ -1081,25 +1091,47 @@ function observePageSupportCore(
     out.push(index);
   };
   const recordLeaf = (pass: number, index: number, pixel: number, alpha: number) => {
+    if (clippedOnly) {
+      // Only this private, completely initialized null-prototype lookup is pure.
+      visit(2);
+      const out = clippedRows![index];
+      reserve(8);
+      retained += 8;
+      out.push(pixel);
+      return;
+    }
     visit();
-    store(results[pass][index], pixel);
-    if (clippedOnly || pass !== 1) return;
+    store(results![pass][index], pixel);
+    if (pass !== 1) return;
     const capture = all[index];
     if (capture.method === "clearRect") {
       // The leaf starts opaque: alpha zero proves complete native clearing.
-      if (alpha === 0) store(results[3][index], pixel);
+      if (alpha === 0) store(results![3][index], pixel);
     } else if (
       capture.state.properties.globalCompositeOperation === "source-over" &&
       alpha === 255
     ) {
       // Transparent-background source alpha, never the final page alpha.
-      store(results[2][index], pixel);
+      store(results![2][index], pixel);
     }
   };
   // Charge the private identity receipt and its token/capture associations before
   // retaining them. It shares the observer's existing working-buffer budget.
   let receiptCaptures: Map<PageCapturedPaint, Capture> | undefined;
   try {
+    if (clippedOnly) {
+      visit(2);
+      const temporary = 64 + paintCount * 8;
+      reserve(temporary);
+      clippedTableBytes = temporary;
+      clippedRows = { __proto__: null } as Record<number, number[]>;
+      for (let i = 0; i < paintCount; i++) {
+        visit(3); // loop, output array header, and private own data slot
+        reserve(64);
+        retained += 64;
+        clippedRows[i] = [];
+      }
+    }
     visit();
     receiptCaptures = new Map();
     for (let i = 0; i < paintTokens.length; i++) {
@@ -1146,10 +1178,10 @@ function observePageSupportCore(
             // Bounded inputs are a full root or ordered, disjoint height-one
             // masks, so every channel is already in increasing pixel order.
             if (partitionStrategy !== "bounded-replay") {
-              sortPixels(results[pass][start]);
+              sortPixels(clippedOnly ? clippedRows![start] : results![pass][start]);
               if (clipped && !clippedOnly) {
-                sortPixels(results[2][start]);
-                sortPixels(results[3][start]);
+                sortPixels(results![2][start]);
+                sortPixels(results![3][start]);
               }
             }
             return;
@@ -1407,7 +1439,7 @@ function observePageSupportCore(
       let paints = Object.freeze(
         paintTokens.map((token, i) => {
           visit(2);
-          const clipped = results[0][i];
+          const clipped = clippedRows![i];
           visit();
           Object.freeze(clipped);
           return Object.freeze({
@@ -1419,6 +1451,8 @@ function observePageSupportCore(
           });
         }),
       );
+      // The paints getters now own the output rows; the table is temporary.
+      dropClippedTable();
       visit(2);
       const result = Object.freeze({
         get paints() {
@@ -1444,8 +1478,9 @@ function observePageSupportCore(
           all.length = 0;
           paintTokens.length = 0;
           paints = [];
-          results.length = 0;
+          dropClippedTable();
           unreserve(retained);
+          retained = 0;
         },
       });
       close();
@@ -1463,8 +1498,8 @@ function observePageSupportCore(
     let paints: readonly Support[] = Object.freeze(
       paintTokens.map((token, i) => {
         visit(2);
-        const support = results[0][i],
-          clipped = results[1][i];
+        const support = results![0][i],
+          clipped = results![1][i];
         let kept = 0,
           clipLoss = 0;
         for (const pixel of support) {
@@ -1506,18 +1541,18 @@ function observePageSupportCore(
           },
           get opaqueOverwritePixels() {
             check();
-            return results[2][i];
+            return results![2][i];
           },
           get fullyClearedPixels() {
             check();
-            return results[3][i];
+            return results![3][i];
           },
         });
       }),
     );
     visit(2);
     const domain = Object.freeze({ width, height, outside: "unknown" as const });
-    for (const rows of results) {
+    for (const rows of results!) {
       visit();
       for (const row of rows) {
         visit();
@@ -1555,7 +1590,7 @@ function observePageSupportCore(
         paintTokens.length = 0;
         // Drop all module-owned references; previously returned numeric snapshots are inert.
         paints = [];
-        results.length = 0;
+        results!.length = 0;
         unreserve(retained);
       },
     });
@@ -1579,7 +1614,14 @@ function observePageSupportCore(
     receiptCaptures?.clear();
     all.length = 0;
     paintTokens.length = 0;
-    results.length = 0;
+    if (results) results.length = 0;
+    if (clippedOnly) {
+      dropClippedTable();
+      // All private rows and scratch references are gone. Include a reservation
+      // whose Math.max boundary threw before retained could be incremented.
+      unreserve(resident);
+      retained = 0;
+    }
     if (error instanceof Error && error.message === LIMIT) throw error;
     return fail();
   }
