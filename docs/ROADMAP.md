@@ -700,3 +700,11 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 - 독립 검토 P2는 snapshot 함수의 mutable own `.call` 조회다. 총괄이 retain/release own call poison2건의 genuine RED를 49b1091에 먼저 커밋했다. 고정 함수 직접 호출 보완 후 재검증하며 미해결 PASS로 취급하지 않는다.
 - 동일 후보를 동결한 총괄 비공개 로컬 정상 browserRecordSession 25건 재검사를 완료했다. source/input digest25/25 불변·외부0·쓰기0·page error0·로컬 mock API GET25, 정상 추출0/25, 거부24 PDF_TEXT·1 PDF_RASTER_LIMIT다. 성적/출결/활동 반환0이므로 원문 필드 대조는 미실시다. 공개 정상1건 통과로 실제25건 성공을 대신하지 않는다.
 - 실제 대표1건의 최초 peak 실패는 bridge read의 임시 버퍼 reserve(당시source489)이며, pass1 고정·임시 작업 공간을 sparsePool 선택 전에 충분히 남기는 계약을 조사한다. 최종 Opus·최종HEAD CI·25건 대조 전 병합·배포하지 않는다.
+
+
+### P8 finish 예약 native 경계와 pass1 원인 확정 (2026-10-23 · fe71837)
+
+- 총괄 Chromium에서 신규 finish 경계3/3PASS를 확인했다. 실제 공유 장부에 명시 pressure fault를 예약해 정확 부족분191,132 허용/1 byte 부족 거부를 검사하고, 원래 최종 frame 비교의 실제 byte 불일치 시 예약을1회 반환·결과 미발행·retained0을 확인했다. fault 경계 검증이며 원문 처리 비용 측정은 아니다.
+- font lifetime·키 예약·witness container 기존 native8/8PASS다. 직접 실행 환경은 샌드박스 밖 로컬이며 순차 node --test로 Chromium을 실행했다.
+- 실제 대표1건 최초 실패의 원래 read 호출은 pass1 preamble afterGeometry의 full-page initial read(당시source1200)로 확정했다. pageBytes=request2,003,960, pass1 시작resident226,820,515, 실패resident266,506,195/max268,435,456이다. source/input 불변·외부/쓰기0의 읽기 전용 관측이며 필드 원문은 저장·전송하지 않았다.
+- 2142f3b 설계에 따라 pass1 fixedstart/sideband/초기 fullpage scratch를 sparsePool 선택 전에 고려하는 명시 pressure 회귀를 작성한다. 자연 heavy fixture로같은실패를재현한것은아니다. 실제25건0accepted 상태는 여전하며 최종검토·CI·대조 전 병합/배포하지 않는다.
