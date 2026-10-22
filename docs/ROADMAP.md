@@ -871,3 +871,9 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 공개 대표의 읽기·픽셀 결과는 같고 callback은366→244로 줄었다. 명시 비용을 반영한 peak/retained는 늘었으며 [저장 계약과 수치](P8_CLIPPED_PRIVATE_STORAGE_CONTRACT.md)에 구분했다.
 - 실제 대표 PDF는 여전히 정상 추출 실패·필드 대조 미완료다. 추가 metadata 진단은 private alpha의작은 read30,726회와 매번 수행하는 closing 비용160을 확인했다. 실제lease는1이며 paint162와 다르다. 다음은 private bounded의 공통 mask 직접 leaf cutoff를 줄이는 독립 선검증이다. 검증 생략·한도 상향·무청구 재시도는 하지 않는다.
 - PR40 설명에 분리 후보9405283까지의 결과와 실제 미완료·최종 Opus/CI 조건을 추가했다. 부모HEAD는 그대로이며 병합·배포·운영 자료 변경은 하지 않았다.
+
+### P8 private 분할의 read 비용 보완 (2026-10-23 ·8679da6)
+
+- private bounded에서 공통 mask를 다수 leaf에 읽는 cutoff를 제외했다. 선테스트 RED 후 한 조건만 구현했으며, 공개 full-support와128 이하 adaptive는 유지했다. 대상5/5·관련 native 확장331/331 PASS·skip0, 최초 독립 정적 검토 PASS다. 같은 위치 overlap의 비용 악화도 숨기지 않고 [계약/비용](P8_CLIPPED_PRIVATE_STORAGE_CONTRACT.md)에 기록했다.
+- 실제 대표1건은 local 방문 한도 구간을 지나 pass1 마지막 전체 프레임 읽기에서 공유 read가447,024bytes 부족해 거부됐다. 정상 추출·성적/출결/세특 대조 완료는 아니다. 원본 불변·외부요청/쓰기0을 유지했다.
+- 다음은 full-support와 witness에 전달하는 소비 한도에서 알려진 후기 필수 프레임 read 최소량을 제외하는 독립 선검증이다. 전체 read 상한·guard·실제 청구는 유지한다. 원문 snapshot 재사용이나 임의 상한 상향으로 우회하지 않는다.25건 대조·공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 자료 변경하지 않는다.

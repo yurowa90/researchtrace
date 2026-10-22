@@ -39,3 +39,15 @@
 - 다음 독립 후보는 private >128 bounded 관측에서 공통 mask의 직접 leaf cutoff를 쓰지 않고 더 좁게 분할하는 정책이다. 매 read의 원본 검증은 유지한다. 같은 위치·섞인 위치에서는 오히려 비용이 늘 수 있어 별도 native 대조와 한도 거부를 확인해야 한다. scalar run 보완은 설계만 검토했으며 아직 구현하지 않았다.
 
 이 구현은 분리 후보에만 있다. 부모/main 병합·운영 적용·배포는 하지 않았다.
+
+## Private 분할 정책 보완 (2026-10-23 ·8679da6)
+
+직접 leaf cutoff에 `!clippedOnly` 한 조건을 추가했다. 실제 producer의128 이하 adaptive와 공개 full-support cutoff/frontier는 그대로이며,128 초과 private bounded만 더 좁게 분할한다. native·read·visit·peak와 원본 guard는 모두 원래대로 청구한다. 같은 위치의 반복 paint에서는 오히려 비쌀 수 있으며 실패 후 이전 전략으로 재시도하지 않는다.
+
+- 별도 old-cutoff control은 정확히 해당 조건 하나만 복원하고 production graph의 정책은 변형하지 않는다. 공개 ordered grid162개는2 PASS/1 genuine RED 확인·6b43960 선커밋 뒤 구현했다. 이후 overlap/shuffled를 포함한5/5 및 최종 관련 native 확장331/331 PASS·skip0이다. 최초 정적 Astra 검토도 범위 한정 PASS다.
+- 공개 ordered grid의 actual read236,206→21,646회·bytes4,152,928→529,248·visits41,765,640→4,297,668인 대신 native fill324→1,364회·peak328,716→424,204bytes였다. direct private helper의 무상한 계수 대조이며 실제 witness의8M 한도 통과 근거로 쓰지 않는다.
+- overlap에서는 read1,468→2,908회·bytes188,464→212,784·visits367,871→794,067로 악화됐지만 결과·장부·폐기는 일치했다. shuffled는 정확한 oracle를 유지하며 고정100k 방문 한도에서99,999 사용 후 다음54 청구를 거부하고 후속 native 작업 없이 정리했다. 모든 배치의 개선을 주장하지 않는다.
+- 실제 대표1건 정상 경로는 여전히PDF_TEXT로 거부돼 필드 대조가 없다. 별도 metadata 진단으로 이번에는 private local 방문 한도가 아니라 pass1 terminal full-frame 읽기의 공유 read 한도를 확인했다. 이미535,313,976bytes를 쓴 뒤2,003,960bytes를 요청해536,870,912 상한에서447,024bytes가 부족했다. marker는 성공 읽기 뒤 reset하며 오류가 terminal pass1에서 발생했음을 구분했다. 원본hash일치·코드불변·외부요청0·쓰기0·pageError0을 유지했다.
+- 다음은 앞선 하위 작업에 전달하는 read 계획 한도에서 뒤의 필수 전체 프레임 읽기 최소량을 남기는 선검증이다. floor를 실제 소비로 미리 청구하거나 환급·credit으로 만들지 않고 원 global charge를 유지한다. 다른 후기 소비까지 완료를 보장하는 예약이라고 표현하지 않는다. 아직 구현하지 않았다.
+
+실제25건 원문 필드 대조·공식 Opus 최종 검토·최종 HEAD CI는 미완료이며 병합·배포하지 않는다.
