@@ -692,3 +692,11 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 ### P8 finish 선회귀 RED와 최초 peak 부족 (2026-10-23 · b5c5057)
 
 총괄이 신규 sparse finish 선회귀를 직접 실행해15건4PASS/11FAIL을 확인하고 먼저 커밋했다. 정확 부족분·반환·재진입·callback 고정·standalone/push 한도 보존의 회귀이며 현재 구현 중이다. 작성자의16사례 보고 대신 실제 node 결과15건을 기준으로 한다. 실제 대표1건의 읽기 전용 오류 위치 관측에서는 native geometry hook의 bridge peak 예약에서 최초 LIMIT가 발생했다. 요청2,003,960·resident266,506,195·기존 imagesEnabled maxPeak268,435,456으로74,699 부족했고, 이후 glyph latch를 거쳐 PDF_TEXT로 보였다. 원문 내용/필드는 기록하지 않았다. 기본128MiB와 기존 image 추가128MiB 계약은 유지하며 더 큰 한도로 바꾸지 않는다. 아직 정상 추출·필드 대조는 미완료다.
+
+
+### P8 finish 후보 직접 검증과25건 재검사 (2026-10-23)
+
+- finish 예약 보완 후보(아직 미커밋 제품 diff)를 총괄 검증했다. sparse 단위46/46·전체 서버3,340/3,340·공유 native3/3PASS이며, 공개 정상 full-form이 양 pass frame 동등·640 assessments·기여12·retained0으로 처음 통과했다. 이 검사는 이후 callback 수정의 최종 결과가 아니다.
+- 독립 검토 P2는 snapshot 함수의 mutable own `.call` 조회다. 총괄이 retain/release own call poison2건의 genuine RED를 49b1091에 먼저 커밋했다. 고정 함수 직접 호출 보완 후 재검증하며 미해결 PASS로 취급하지 않는다.
+- 동일 후보를 동결한 총괄 비공개 로컬 정상 browserRecordSession 25건 재검사를 완료했다. source/input digest25/25 불변·외부0·쓰기0·page error0·로컬 mock API GET25, 정상 추출0/25, 거부24 PDF_TEXT·1 PDF_RASTER_LIMIT다. 성적/출결/활동 반환0이므로 원문 필드 대조는 미실시다. 공개 정상1건 통과로 실제25건 성공을 대신하지 않는다.
+- 실제 대표1건의 최초 peak 실패는 bridge read의 임시 버퍼 reserve(당시source489)이며, pass1 고정·임시 작업 공간을 sparsePool 선택 전에 충분히 남기는 계약을 조사한다. 최종 Opus·최종HEAD CI·25건 대조 전 병합·배포하지 않는다.

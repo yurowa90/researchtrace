@@ -306,7 +306,12 @@ for (const method of ["retainBytes", "releaseBytes"]) {
     const l = ledger();
     const s = createSparsePixelProvenance({ ...options(), finishAccounting: l.api });
     let poisoned = 0;
-    Object.defineProperty(l.api[method], "call", { get() { poisoned++; throw Error("POISONED_CALL"); } });
+    Object.defineProperty(l.api[method], "call", {
+      get() {
+        poisoned++;
+        throw Error("POISONED_CALL");
+      },
+    });
     try {
       const result = s.finish({ finalRGBA: frame() });
       assert.equal(result.finalFrameVerified, true);
@@ -314,6 +319,8 @@ for (const method of ["retainBytes", "releaseBytes"]) {
       assert.deepEqual(l.log.releases, [12]);
       assert.equal(l.log.held, 0);
       assert.equal(poisoned, 0);
-    } finally { s.dispose(); }
+    } finally {
+      s.dispose();
+    }
   });
 }
