@@ -743,3 +743,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 이미지 actual read를 기존 공유512MiB 장부에 사전 청구하고 bridge local128MiB 및 peak 한도를 유지하는 설계를91fad41에 동결했다. 마지막 stats 보정·이중 집계를 제거하되 원본/scaled/actual 비교와 source 수명 검사를 유지한다. 독립 선테스트 작성 중이며 제품 구현 전이다.
 
 총괄 대표1건의 읽기 전용 계수에서 거부 시점까지 이미지 모듈의 수락된 read 청구 합계1,235,616 bytes를 확인했다. 기존 bridge는128MiB를 선청구한다. 이후 읽기까지 동일 사용량이라고 추정하거나 미래 비용을 무료로 처리하지 않는다. source/input 불변·외부/쓰기0이며 원문·이미지 데이터는 기록하지 않았다. PR40 설명도 현재 검증 범위/남은 조건에 맞춰 갱신했고 draft 유지다. 실제25건 대조·공식Opus·최종HEAD CI 전 병합/배포하지 않는다.
+
+
+### P8 실제 이미지 읽기 공유 청구 통과 (2026-10-23 ·3c7cb10)
+
+총괄이 신규 native6건 genuine RED를 f234a68에 먼저 커밋한 뒤 shared image read를 구현했다. callback own descriptor/AbortSignal 회귀2건을 추가한 Chromium8/8PASS이며, 기존 image-source/two-pass27/27도 총괄 직접 PASS다. standalone 기본·bridge local·global cap과 원본/scaled/actual 비교를 유지한다. 지정 두파일 독립 정적 검토는 추가 차단 없음 PASS이며 공식 Opus는 아니다. 선예약128MiB/최종통계후보정을 제거하고 실제 image read마다 native 작업 전에 같은 장부에 청구한다.
+
+대표1건 정상 재검사는 여전히 PDF_TEXT로 거부됐다. 내부 원래 예외 관측에서는 읽기 한도를 지난 뒤 composition15,999,654에479를 추가하려다16M 한도를 넘었다. 실제 source/input 불변·외부/쓰기0이며 필드 원문 대조는 미실시다. phase 관측상 모든 paint 수집 뒤 비용이 증가하므로 본문 append만이 아니라 finish/replay 반복을 조사한다. 한도를 더 올리는 것으로 해결하지 않으며 caller witnessPixels를 fullsupport 증거로 취급하지 않는다. 알고리즘 비용 검토를 요청했고 실제25건 대조·공식Opus·최종HEAD CI 전 병합/배포하지 않는다.
