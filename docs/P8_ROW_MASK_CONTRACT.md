@@ -65,3 +65,11 @@ Astra 최소 공개5개를 총괄 native Chromium에서4 PASS/1 genuine RED로 �
 - 다음 선검증은 bounded 경로의 순서 불변식을 이용한 canonical row streaming이다. 단일 full root의 row scan과 이후 정렬·비중복 height1 mask가 순서를 보존한다는 공개 코드 독립 검토를 받았다. 실제 없애는 정렬·복사·두 번째 배열의 비용만 줄이며 남은 callback·native·수명 검사를 생략하지 않는다. adaptive와 clipped raster 독립 관측은 유지한다. 아직 구현하지 않았다.
 
 공식 Opus 최종 검토와 최종 HEAD CI 전 병합하지 않으며 배포·운영 자료 변경은 하지 않는다.
+
+## Canonical streaming 검증 (2026-10-23 ·fd1be46)
+
+- 신규 공개 native4개는2 PASS/2 genuine RED를 확인하고015f911로 먼저 커밋했다. 실제 원 Array 메서드에 그대로 전달하는 관측으로 bounded 복사2회·행 정렬2회·숫자 정렬387회를 확인했다. 문자열 key 정렬은 해당 계측에서 제외하며 adaptive의 실제 숫자 정렬로 관측 유효성을 확인했다.
+- bounded 입력은 private 단일 full root 또는 그 관측에서 나온 정렬·비중복 height1 mask다. row 순서를 보존하는 scan에서 마지막 run을 타일 경계 너머 유지하고 같은 행의 바로 다음 x만 연장한다. raw 복사·정렬·두 번째 canonical 배열 및 bounded leaf 정렬을 제거했다. adaptive·full-D 독립 clipped 관측·남은 callback/수명 검사·선예약·실패 정리는 유지한다. 앞 절의 raw/sort 계약은 이전 구현 기록이며 현재 bounded 구현은 이 순서 귀납에 의존한다.
+- 제품 최초 독립 Astra 정적 검토는 범위 한정 PASS였다. 총괄의 샌드박스 밖 로컬 native4/4, 확장315/315 PASS·skip0이다. 대표 가상 sparse의 read81,512bytes/1,034회·draw516회·read 사각형 hash·peak82,984bytes·retained30,032bytes는 전후 동일하며 visits305,324→290,696으로14,628 감소했다. adaptive 수치도 전후 동일하다. peak 감소나 모든 입력의 개선을 주장하지 않는다.
+- 실제 대표1건 정상 읽기는 accepted0/refused1(PDF_TEXT), 성적·출결·활동0으로 실패했다. 별도 metadata 진단은 local witness visits7,999,852에서 다음163 청구가8M를 넘음을 확인했다. 당시 shared read535,674,356bytes다. 원본hash일치·검사중코드불변·외부요청0·쓰기0·pageError0을 유지했다. 새 가상 검사 성공이 실제 정상 추출이나25건 원문 대조를 증명하지 않는다.
+- 다음은 alpha support 생산의 실제 작업과 외부 callback/lease 검사 경계를 독립 분석한다. guard 누락·한도 상향·unclipped support 추정으로 우회하지 않는다. 공식 Opus·최종 HEAD CI·25건 대조는 여전히 미완료다.

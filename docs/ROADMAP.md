@@ -858,3 +858,9 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 작은 입력의 기존 비용 경계를 보존하도록 private alpha는128 paint 이하 adaptive, 초과 bounded로 제한했다. 독립 선테스트 RED와 첫 구현의 기존 회귀를 확인한 뒤 보완했으며 witness 계열168/168 PASS·skip0이다. 전체 서버·E2E·빌드·최종 CI 성공으로 확대 해석하지 않는다.
 - 대표1건 정상 읽기는 accepted0/refused1(PDF_TEXT)이며 성적·출결·세특 대조는 시작하지 못했다. 별도 metadata 진단은 local witness 방문8M 소진을 확인했다. 원본hash일치·코드불변·외부요청0·쓰기0을 유지했다. 자세한 수치·범위는 [row 계약](P8_ROW_MASK_CONTRACT.md)을 따른다.
 - 분리 후보 브랜치는 원격에 보관했으나 부모/main에 병합하지 않았다. 다음은 bounded canonical 순서 기반 정렬·복사 제거의 독립 선테스트다. 남은 실제25건 정상 경로 대조·공식 Opus 최종 검토·최종 HEAD CI 조건과 배포 금지는 그대로다.
+
+### P8 canonical streaming 보완 (2026-10-23 ·fd1be46)
+
+- 선테스트4개에서2 PASS/2 RED 확인·선커밋 후 bounded의 실제 복사·정렬을 제거했다. 최초 Astra 정적 검토 PASS, 총괄 로컬 native 확장315/315 PASS·skip0이다. 가상 대표의 읽기·그리기·peak는 같고 visits14,628 감소했다. [계약·수치](P8_ROW_MASK_CONTRACT.md)를 따른다.
+- 실제 대표1건은 여전히PDF_TEXT로 거부됐고 local witness 방문8M 한도에 걸린다.25건의 성적·출결·세특 대조는 미완료다. 다음은 callback/lease 경계의 중복 실제 작업 분석이며 guard나 한도를 완화하지 않는다.
+- 부모PR40은draft/open/495c43a다. CI39850490461 annotation에서 결제/지출한도로 job 미시작을 재확인했다. 분리 후보에는 원격CI 실행이 관측되지 않았다. 공식Opus·정확한 최종HEAD CI 전 병합하지 않으며 배포·운영 자료 변경·결제 설정 변경은 하지 않는다.
