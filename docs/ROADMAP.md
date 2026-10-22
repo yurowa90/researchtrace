@@ -781,3 +781,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 확대회귀14PASS 외 stage3개는 오래된계측anchor문제를 제품sourcebaseline과대조한뒤 이관3b8d535했다. 판정·cap·native oracle유지, 총괄3/3 PASS·실행중소스hash불변.
 - scope3c finish 추가 peaklease: [계약](P8_FINISH_PEAK_LEASE_DESIGN.md)과 가상native11개 RED를4feecf3으로먼저보관했고 구현중이다. 원래20P base·component128MiB/global128/256MiB를유지하고 추가공간을 alpha/planner 전에실제로확보해야한다. 이단계아직bridge배치활성화나실자료성공이아니다.
 - 다음은lease검증→bridge boundedextra·nextfit연결→대표1건/전체25건정상추출→성적·출결·세특원문대조다. 공식Opus·최종HEAD CI 전병합하지않고배포·운영자료변경도하지않는다.
+
+### P8 finish 예약의 통합 회귀와 correction1 (2026-10-23)
+
+- scope3c standalone lease는1d24285 구현 후 총괄 native182/182 PASS·skip0와 독립 정적PASS를 확인했다. 기존3a 학교빌드 성공을 최신 통합 빌드 성공으로 대신하지 않는다.
+- scope3d 배치 연결 후보는 작은 공개PDF12/12를 통과했지만 기존 full-form 정상 양성을 거부했다. 같은 fixture에6b1ef2a bridge를 대조하면 PASS다. 큰 constructor 힌트의 실제 finish 예약이 원래 공유 한도에서 실패하므로 통합 완료가 아니다.
+- Astra 선테스트 제안을 반영한 finish-time 선택8개는 총괄 unrestricted local Chromium에서0/8 RED였고5abecc3으로 먼저 커밋했다. Sol이page-support/bridge만 correction1을 수행하고 총괄이 가상회귀·실제 정상읽기를 검증한다. 작은 예약 선택도 원래 local/shared 검사를 유지한다.
+- 실제25건 최신 정상경로 대조·필드 정확성·공식 Opus 최종검토는 미완료다. 원격PR40의7d92846 CI39821261692는 계정 결제/지출한도 때문에 job이 시작되지 않았음을 재확인했다. 결제 설정을 변경하지 않으며 최종HEAD CI 성공 전 병합하지 않는다. 배포와 운영 자료 변경은 하지 않는다.
