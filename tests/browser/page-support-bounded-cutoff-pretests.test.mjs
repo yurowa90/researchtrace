@@ -209,6 +209,7 @@ async function run(kind) {
               height: H,
               paints,
               mode,
+              ...(mode === "partition" ? { partitionStrategy: "bounded-replay" } : {}),
               limits: { ...limits, ...overrides },
             });
             data = snapshot(r);
