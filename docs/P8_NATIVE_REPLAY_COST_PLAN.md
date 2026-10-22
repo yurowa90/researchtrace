@@ -29,6 +29,10 @@ witness의 B/F/control opacity3P와 full-frame RGBA 비교4P만으로7P가 필�
 
 ### 후속 순서
 
+reader의 두 소비 판정에는 현재 output의 정확한 paintId로 guarded group query를 연결했다. blank/owner/clipLoss/same-color/boundary 거부는 유지하고 실제 대체 근거가 필요한 row에서만 조회한다. normal mode2 문서1/1 및 기존 observed-read9/9가 통과했으며 최초 독립 코드 검토는 범위 제한 PASS다. 첫 수정만 되돌린 가상 mutation은 glyphHits1/pixelHits0/성적0, 둘째만 되돌린 mutation은 glyphHits1/pixelHits1/성적0으로 각각 실패해 두 소비 분기 모두의 필요성을 확인했다. marker global gate는 아직 수정하지 않았다.
+
+covered 음성은 계속 유지한다. 제목만 덮인 fixture에서 visible 학기 문자를 허용한 뒤, 가려진 학년 제목을 raw publicLine으로 읽어 분류하는 별도 의미 anchor 검증 공백이 드러났다. 새 group query가 가려진 제목을 true로 승인한 것으로 판단하지 않는다. covered 음성1건은 아직 실패이며 semantic anchor 보호를 별도 선회귀로 보완한다. 승인된 원문1건 일반 browser 경로는 `[PDF_TEXT]`로 거부됐고 외부 요청/쓰기/pageerror는0이었다. 실제25건 정상 대조는 여전히 미완료다.
+
 전체 문서 추가 검사에서 page1의 support 내부 읽기 한도 거부를 확인했다. 특정 페이지의 bridge 성공을 전체 문서 성공으로 확대하지 않는다. 명시적 bounded 전략의 각 helper 패스에서 선택하는 leaf 읽기 합계를 `floor(R/5)*2` 이하로 제한하고 형제들이 같은 선택 quota를 공유하도록 보완했다. 이 수치는 선택 상한이며 후속 bridge 비용의 확정 예약이나 모든 입력의 성공 보장이 아니다. 모든 실제 read/peak/native visits는 기존 장부에 계속 청구한다. half 및 quarter 가상 실험은 각각 읽기 또는 후속8M에서 실패했고,40% 선택 후보만 공개3페이지 분석기까지 도달했다.
 
 선회귀 `336e619`의30k 양성과 `4c43c38`의 형제 누적/패스 초기화/정수 경계/정리 검증을 RED 뒤 구현했다. 총괄 native17/17 및 기존 전체 문서 `synthetic-native-2022.pdf`1/1 통과, quota 독립 코드 검토는 범위 제한 PASS다. 소비자용 새 normal/covered2개 중 covered는 통과했으나 normal은 정확 member의 group=true·fill-only=false 및 clipLoss/sameColor/boundary 없음 전제가 성립한 뒤 성적0행으로 실패했다. 이는 quota 제품 반영 이후의 실제 reader 소비 누락 RED이며, 아직 수정하지 않았다. 승인된 원문1건의 일반 browser 읽기는 거부됐고 외부 요청/쓰기/pageerror는0이었다. 실제25건 대조 성공이 아니다.

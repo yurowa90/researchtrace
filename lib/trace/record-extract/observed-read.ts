@@ -1272,8 +1272,11 @@ export function createObservedRecordReader(
               );
               const composed =
                 !blank &&
-                row?.source.kind === "text-fill" &&
-                output.pixels.composedText(row.source.paintId) === true;
+                row !== undefined &&
+                ((row.source.kind === "text-fill" &&
+                  output.pixels.composedText(row.source.paintId) === true) ||
+                  ((!row.verified || row.disturbedAt !== null) &&
+                    output.pixels.glyphGroupContribution(row.source.paintId) === true));
               if (
                 !row ||
                 (!row.verified && glyph.unicode.trim() && !composed) ||
@@ -1293,8 +1296,10 @@ export function createObservedRecordReader(
             if (row.source.kind === "text-fill" || row.source.kind === "text-stroke") {
               const composed =
                 !blank &&
-                row.source.kind === "text-fill" &&
-                output.pixels.composedText(row.source.paintId) === true;
+                ((row.source.kind === "text-fill" &&
+                  output.pixels.composedText(row.source.paintId) === true) ||
+                  ((!row.verified || row.disturbedAt !== null) &&
+                    output.pixels.glyphGroupContribution(row.source.paintId) === true));
               if (
                 blank ||
                 (!row.verified && !composed) ||
