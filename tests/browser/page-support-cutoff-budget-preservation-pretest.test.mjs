@@ -198,6 +198,7 @@ test("default preserves adaptive budget success and bounded replay requires expl
       defaultTight: r.defaultTight,
       adaptive: r.adaptive,
       optAmple: r.optAmple,
+      optTight: r.optTight,
     })) {
       assert.equal(row.error, undefined, `${label} must succeed`);
       assert.deepEqual(row.data, expected, `${label} exact original-native pixels`);
@@ -215,16 +216,13 @@ test("default preserves adaptive budget success and bounded replay requires expl
     }
     assert.equal(r.optAmple.draws, 8, "explicit opt-in removes parent native draws");
     assert.equal(r.optAmple.readBytes, 49_152, "opt-in trades larger reads for fewer replays");
-    assert.equal(
-      r.optTight.error,
-      "PDF_RASTER_LIMIT",
-      "opt-in may exhaust this budget; default must still succeed",
+    assert.ok(
+      r.optTight.readBytes <= 30_000,
+      "bounded selection must leave enough actual reads for both passes",
     );
-    assert.equal(r.optTight.data, undefined);
-    assert.equal(
-      r.optTight.readBytes,
-      24_576,
-      "current bounded policy refuses after first pass, before the next read",
+    assert.ok(
+      r.optTight.draws <= r.defaultTight.draws,
+      "bounded small-budget selection must not add native paint work",
     );
     for (const [label, row] of Object.entries({
       unknown: r.unknown,
