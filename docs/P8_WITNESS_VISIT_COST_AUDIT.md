@@ -43,3 +43,30 @@ N=manifest member 수, G=group 수라 하면 기존 groups getter G+1회가 1회
 5. 최종 gate는 동일 공개 full-form의 `witness.stats.visits + compositionVisits <= 8_000_000`, 고정 read/peak, 전체 결과 및 기존 marker/mode2 회귀다. 192,383 초과만 없애면 끝이라는 주장을 하지 않는다. 이후 남은 작업의 청구나 소비자 거부가 있으면 별도 기록한다.
 
 우선 구현 분담은 bridge의 immutable groups 컨테이너 재사용 하나로 제한하는 것이 가장 작다. 실제 비용 계측으로 절약량과 경계 보존을 확인한 뒤, 부족한 경우 순수 숫자 membership 중복 제거를 별도 선회귀로 진행한다. 현재 감사는 안전한 후보와 증명 조건이며 실행 성공 보고가 아니다.
+
+
+## 재사용 구현 후 공개 native 결과와 membership 선테스트 (2026-10-22)
+
+허용된 `work/p8-review/font-and-container-first-fixed-20261022.log`의 container 세 사례만 읽었다. normal은 독립 native baseline과 양 pass frame equality, 실제 finish receipt, groups getter 1회 및 모든 scalar 소비에 도달했지만 FULLFORM_GATE에서 `PDF_TWO_PASS_PIXELS_NOT_VERIFIED`로 실패했다. 첫/마지막 group resize는 실제 750→751 변경 후 다음 scalar가 반환되기 전에 거부됐고 borrowed 해제/retained 0이 기록됐다. font 사례는 이번 분석 범위에서 제외했다.
+
+이번 실제 receipt의 N은 **640**, G는 **6**이다. native text call 353을 manifest member N으로 대입하면 안 된다. group당 두 member이며 witness counts는 46, 33, 91, 89, 36, 24다. finish 직후 visits=2,530,195, 마지막 scalar 뒤 visits=2,571,475로 소비 단계가 41,280을 썼다. 이는 fullRGBAEqual 1 + groups 1 + scalar 5×6 = **32회 access × 1,290**과 정확히 같다. 각 정상 scalar는 실제 identity 640회와 pureIdentity 640회를 유지했다.
+
+앞서 기록한 witness 2,579,215와 비교하면 **7,740=6×1,290** visits 감소다. 따라서 동일 컨테이너 재조회 여섯 번의 제거가 실제 순회 감소로 관측됐다. 다만 새 로그에는 최종 compositionVisits가 없다. 이를 과거 5,613,168과 그대로 더한 8,184,643 및 초과 184,643은 **composition 비용이 같다는 조건부 계산**이지 새 실측 합계가 아니다. 새 실패가 다시 같은 최종 stats 경계라는 것도 외부 오류 코드만으로 단정할 수 없다. 다음 진단에는 finish 직후/마지막 scalar 뒤/witness 최종 stats 경계의 두 장부 값을 함께 남겨야 한다. visits나 반환값은 변경하지 않는다.
+
+### 숫자 membership만으로 해결할 수 있는 크기의 한계
+
+현재 6개 group 각각 2개 member를 생성 시 manifest에서 선형 검색한다. 이 부분의 기존 비교는 최대 `6×2×640=7,680`회이므로 모든 비교를 공짜로 없애도 7,680 이상 절약할 수 없다. 실제 새 검색도 비용을 청구하므로 절약은 그보다 작다. manifest rank를 로그에서 제공하지 않아 정확한 기존 검색 비용은 확정하지 않는다.
+
+omission의 기존 제외 판정은 group당 manifest의 한 첫 member만 1회, 나머지는 2회 비교하므로 `6×(2×640−1)=7,674`회다. sorted cursor는 매 실제 검사/advance를 청구한다는 전제에서 약 `6×(640+2)=3,852` 수준의 후보이며, 정확한 차이는 작성한 루프의 종료/범위 검사 비용까지 정해야 한다. **두 membership 순회 전체의 기존 비용 합 자체가 15,354 이하**다. 따라서 이 두 최적화가 조건부 남은 184,643을 해결한다고 주장할 근거는 없다. 이는 안전하고 작은 작업 감소 후보이며 전체 목표를 대신할 수 없다.
+
+### 최소 독립 선테스트안
+
+새 제품 API 없이 기존 public native witness 하네스를 사용한다. 처음에는 생성 시 membership보다 **omission 제외 판정의 sorted cursor 한 곳만** 바꾸도록 범위를 좁히는 안을 권한다. 실제 replay count/order와 증거를 보존한 채 숫자 검색 횟수만 줄이는지 분리하기 쉽다.
+
+1. 동일 페이지/paint sequence/그룹 witness 영역으로 실제 native control과 omission을 만든다. manifest는 증가하지만 비연속 ID, group members는 앞·중간·끝에서 떨어진 두 ID를 사용한다. 모두 원래 capture token이 있는 합법 양성이고 exact whole RGBA/각 omission witness 결과를 먼저 확인한다. 그룹이 모두 unknown인 경우와 실제 difference가 있는 경우를 분리한다.
+2. readonly 계측은 omission member선택 구간 시작/끝 visits와 **실제 숫자 equality/advance 실행 수**를 기록한다. 원래 nested 검색 비용 `Σ(2N−1)`가 관측된 뒤, 새 단일 cursor의 명시 비용 상한을 요구하여 genuine performance RED로 만든다. 최종 stats만 낮아졌다고 통과시키지 않는다. 입력 길이를 키울 때 pixel/read/paint 상태를 고정해 다른 반복비용과 분리한다.
+3. 각 group의 native replay는 원래 manifest에서 정확히 두 ID만 제외한 순서와 같아야 한다. 특히 첫/마지막 member, 인접/비인접 member, 서로 다른 group의 cursor 초기화를 검사한다. subset 검색을 생략해 없는 ID가 묵인되거나 group 간 cursor가 이어지는 mutation은 실패해야 한다.
+4. 생성 단계의 기존 음성(중복/내림차순 member, manifest에 없는 ID, 빈 witness/범위 밖 pixel, accessor/typed-brand 위반)을 유지한다. native paint/clip/save/restore/resize/revoke 경계에서의 guard도 기존대로 실행되는지 관측한다. cursor가 줄이는 것은 private ID 비교뿐이다.
+5. 생성 시 membership 검색까지 후속 최적화하면 별도 생성 구간 비용 회귀를 추가한다. binary search라면 각 중간값 비교를 청구하고, monotone cursor라면 group별 초기화와 모든 advance를 청구한다. bytes/copy/정렬/manifest authenticity 검사는 그대로다.
+
+고정 8M/read/peak와 공개 full-form 최종 성공 gate는 계속 유지한다. 숫자 membership 테스트가 통과해도 normal FULLFORM_GATE 실패는 미해결로 남긴다. 더 큰 비용 범위를 선택하기 전 새 최종 두 장부 및 실제 지배적인 반복 구간을 먼저 계측해야 한다. 이 절은 선테스트 제안이며 제품·기존 테스트·브라우저 변경이나 실행 결과를 추가로 만들지 않았다.
