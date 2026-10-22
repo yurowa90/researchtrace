@@ -1231,7 +1231,7 @@ function observePageSupportCore(
           if (
             !clippedOnly &&
             partitionStrategy === "bounded-replay" &&
-            count <= 128 &&
+            count <= 2 &&
             nonAdditivePrefix[start] === nonAdditivePrefix[end]
           ) {
             let area = 0;
