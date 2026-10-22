@@ -27,4 +27,10 @@ Astra 공개 코드 조사에서 witness가 실제로 사용하는 것은 exact 
 
 ## 최초 native 전제 확인
 
-総괄은 공개 witness fixture에서 완주와 독립 omission 결과를 먼저 확인한 뒤, 같은 정확 capture token으로 일반 full 관측을 따로 실행했다. clipped 배열은 완전히 같았고 공개 full API의 모든 채널도 존재했다. 기존 제품은 전용 채널 필드 제한과 실제 native replay 절약 assertion에서2/2 RED였다. 이 두 개만으로 채널 위조·고정 예산·수명 경계 검증이 완료됐다고 보지 않으며 추가 선테스트를 보강하기 전 구현하지 않는다.
+총괄은 공개 witness fixture에서 완주와 독립 omission 결과를 먼저 확인한 뒤, 같은 정확 capture token으로 일반 full 관측을 따로 실행했다. clipped 배열은 완전히 같았고 공개 full API의 모든 채널도 존재했다. 기존 제품은 전용 채널 필드 제한과 실제 native replay 절약 assertion에서2/2 RED였다. 이 두 개만으로 채널 위조·고정 예산·수명 경계 검증이 완료됐다고 보지 않으며 추가 선테스트를 보강하기 전 구현하지 않는다.
+
+## 구현 전 고정 경계 확인 · 2026-10-23
+
+총괄의 샌드박스 밖 로컬 native 브라우저 검사에서 새 계약9건은 기존 구현 기준5 RED·4 PASS였다. RED는 미관측 필드 노출, 실제 replay 비용 미절감, 일반 full receipt 수용, 고정 alpha600,000 visits 초과, 실제 clip 손실 사례의 미관측 필드 노출이다. 일반 full 독립 관측은718,427 visits여서 고정 예산의 배제 전제를 확인했다. 복제·다른 owner·크기·capture의 genuine receipt 거부4건은 기존 보호를 확인했다.
+
+clip 사례는 independent와 batched 결과 일치 및 실제 unclipped/clipped 차이를 먼저 통과하고 전용 채널 필드 assertion에서 실패했다. 독립 전략에는 alpha 입력이 없으므로 full oracle은 batched 전략에서만 실행하도록 선테스트 준비 오류를 고쳤다. 이 수정 뒤의 RED만 구현 전 근거로 사용한다. 실제 학생 자료는 사용하지 않았다.

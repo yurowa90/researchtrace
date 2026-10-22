@@ -13,7 +13,7 @@ before(async () => {
   server = await createServer({
     plugins: [
       {
-        name: "readonly-batch-accounting-observation",
+        name: "batch-accounting-observation-and-explicit-receipt-fault",
         enforce: "pre",
         transform(source, id) {
           if (!id.split("?")[0].endsWith("/lib/trace/record-extract/page-support.ts")) return;
@@ -33,6 +33,29 @@ before(async () => {
             member,
             "  globalThis.__BATCH_WITNESS_META__?.(metadata,pixels,()=>visits,()=>({plannerBytes,supportRetained,alpha:!!alphaReceipt}));\n" +
               member,
+          );
+          const factory = /alphaReceipt = (observePageSupport|observeClippedTextSupport)\(\{/g;
+          assert.equal(
+            [...source.matchAll(factory)].length,
+            1,
+            "alpha factory fault anchor changed",
+          );
+          source = source.replace(
+            factory,
+            (_, name) =>
+              `alphaReceipt = (input => globalThis.__BATCH_ALPHA_FACTORY__ ? globalThis.__BATCH_ALPHA_FACTORY__(${name},input) : ${name}(input))({`,
+          );
+          const lookup = /const receipt = (\w+)\.get\(alphaReceipt\);/g;
+          assert.equal(
+            [...source.matchAll(lookup)].length,
+            1,
+            "alpha registry observation anchor changed",
+          );
+          source = source.replace(
+            lookup,
+            (match) =>
+              match +
+              "\n              globalThis.__BATCH_ALPHA_REGISTRY__?.(!!receipt,receipt?.channel,receipt?.owner===ownerToken,receipt?.width===width&&receipt?.height===height,receipt?.captures.get(alphaTokens[0])===captures.get(alphaTokens[0]));",
           );
           return { code: source, map: null };
         },
@@ -126,6 +149,12 @@ async function run(
           alphaReplayCalls = 0,
           fullReplayCalls = 0,
           fullNativeReads = 0;
+        let alphaUnsupportedFieldsAbsent = false;
+        let receiptFactoryFault = false,
+          alphaBudgetConsumed = 0,
+          alphaBudgetFault = false;
+        const registryLookups = [],
+          factoryLeases = [];
         let alphaInputRows, alphaInputHeight;
         let peakHeld = 0,
           peakGetters = 0,
@@ -309,6 +338,43 @@ async function run(
         globalThis.__BATCH_ALPHA_CHARGE__ = (amount) => {
           if (alphaPhase) alphaCharges += amount;
         };
+        globalThis.__BATCH_ALPHA_REGISTRY__ = (
+          exists,
+          channel,
+          ownerMatches,
+          sizeMatches,
+          captureMatches,
+        ) => registryLookups.push({ exists, channel, ownerMatches, sizeMatches, captureMatches });
+        if (
+          [
+            "full-receipt",
+            "clone-receipt",
+            "foreign-owner-receipt",
+            "foreign-size-receipt",
+            "foreign-capture-receipt",
+          ].includes(variant)
+        )
+          globalThis.__BATCH_ALPHA_FACTORY__ = (producer, input) => {
+            let provided = input;
+            if (variant.startsWith("foreign-")) {
+              const owner =
+                variant === "foreign-owner-receipt"
+                  ? P.createPageSupportOwner(document)
+                  : input.owner;
+              const fw = variant === "foreign-size-receipt" ? input.width + 1 : input.width;
+              const extra = P.createPageCapture({ owner, width: fw, height: input.height });
+              factoryLeases.push(extra);
+              extra.context.font = "16px monospace";
+              const tokens = input.paints.map((token) =>
+                extra.capture({ id: token.id, method: "fillText", args: ["M", 10, 20] }),
+              );
+              provided = { ...input, owner, width: fw, paints: tokens };
+            }
+            const genuine =
+              variant === "full-receipt" ? P.observePageSupport(provided) : producer(provided);
+            receiptFactoryFault = true;
+            return variant === "clone-receipt" ? Object.freeze({ ...genuine }) : genuine;
+          };
         globalThis.__BATCH_ALPHA_ENTER__ = (input) => {
           if (referencePhase) return;
           alphaInputArgs = input;
@@ -321,7 +387,16 @@ async function run(
         };
         globalThis.__BATCH_ALPHA_DONE__ = (result) => {
           if (referencePhase) return;
-          alphaRowKeys = result.paints.map((row) => Object.keys(row).sort());
+          alphaRowKeys = result.paints.map((row) => Reflect.ownKeys(row).sort());
+          alphaUnsupportedFieldsAbsent = result.paints.every((row) =>
+            [
+              "support",
+              "clipLoss",
+              "opaqueOverwritePixels",
+              "fullyClearedPixels",
+              "pageBoundaryContact",
+            ].every((key) => !(key in row)),
+          );
           alphaClippedRows = result.paints.map((row) => ({
             id: row.id,
             clipped: [...row.clipped],
@@ -413,6 +488,16 @@ async function run(
                 sharedRead += amount;
               },
               consumeVisits(amount) {
+                if (accountingMode === "private-alpha-600k" && alphaPhase) {
+                  if (amount > 600_000 - alphaBudgetConsumed) {
+                    alphaBudgetFault = true;
+                    callbackFailed = true;
+                    callbackStopReads = reads;
+                    callbackStopCalls = calls;
+                    throw Error("PDF_RASTER_LIMIT");
+                  }
+                  alphaBudgetConsumed += amount;
+                }
                 accountingCalls++;
                 if (this !== accounting) receiverWrong = true;
                 if (
@@ -653,7 +738,7 @@ async function run(
             })),
           };
           stats = observation.stats();
-          if (variant === "clipped-channel") {
+          if (strategy === "same-pass-batched" && ["clipped-channel", "clip-time"].includes(variant)) {
             active = false;
             referencePhase = true;
             let fullVisits = 0;
@@ -672,6 +757,10 @@ async function run(
                 stats: full.stats,
                 visits: fullVisits,
                 rows: full.paints.map((row) => ({ id: row.id, clipped: [...row.clipped] })),
+                unclippedRows: full.paints.map((row) => ({
+                  id: row.id,
+                  support: [...row.support],
+                })),
                 keys: full.paints.map((row) => Object.keys(row).sort()),
               };
             } finally {
@@ -689,6 +778,7 @@ async function run(
           } finally {
             try {
               lease?.dispose();
+              for (const extra of factoryLeases) extra.dispose();
             } finally {
               tracker?.dispose();
               actual.canvas.width = actual.canvas.height = 0;
@@ -714,6 +804,11 @@ async function run(
           peakGetters,
           peakWrongReceiver,
           releaseSnapshot,
+          alphaUnsupportedFieldsAbsent,
+          registryLookups,
+          receiptFactoryFault,
+          alphaBudgetConsumed,
+          alphaBudgetFault,
           alphaReadCalls,
           alphaRowKeys,
           alphaClippedRows,
@@ -1366,6 +1461,8 @@ test("witness private alpha exposes only genuinely observed clipped channel and 
     r.alphaRowKeys.every((keys) => JSON.stringify(keys) === JSON.stringify(["clipped", "id"])),
     "unobserved support/clipLoss/opaque/clear/boundary must not be invented",
   );
+  assert.equal(r.alphaUnsupportedFieldsAbsent, true);
+  assert.equal(r.registryLookups[0].channel, "clipped-nonzero");
 });
 test("witness private clipped alpha removes actual unneeded raster read and storage work", async () => {
   const r = await run("same-pass-batched", "clipped-channel");
@@ -1376,5 +1473,76 @@ test("witness private clipped alpha removes actual unneeded raster read and stor
   assert.ok(r.alphaStats.readBytes < r.fullOracle.stats.readBytes);
   assert.ok(r.alphaStats.retainedBytes < r.fullOracle.stats.retainedBytes);
   assert.ok(r.alphaCharges < r.fullOracle.visits);
+  assert.equal(r.surfacesReleased, true);
+});
+
+for (const variant of ["full-receipt", "clone-receipt"])
+  test(`witness private alpha refuses actual ${variant} at its registry lookup`, async () => {
+    const r = await run("same-pass-batched", variant);
+    assert.equal(
+      r.receiptFactoryFault,
+      true,
+      "fault must return a completed genuine producer result",
+    );
+    assert.equal(r.alphaEntries, 1);
+    assert.equal(r.registryLookups.length, 1);
+    assert.equal(r.registryLookups[0].exists, false);
+    assert.equal(r.accepted, false);
+    assert.equal(r.decoded, undefined);
+    assert.equal(r.surfacesReleased, true);
+    assert.equal(r.alphaReceiptRevoked, true);
+  });
+test("witness clipped alpha completes under fixed 600k phase budget that excludes full observation", async () => {
+  const r = await run("same-pass-batched", "clipped-channel", {}, "private-alpha-600k");
+  assert.equal(r.accepted, true, r.error);
+  assert.ok(
+    r.fullOracle.visits > 600_000,
+    "independent full native observer must exceed the fixed phase budget",
+  );
+  assert.ok(r.alphaBudgetConsumed > 0 && r.alphaBudgetConsumed <= 600_000);
+  assert.equal(r.alphaBudgetFault, false);
+  assert.equal(r.unchargedReads, 0);
+  assert.equal(r.surfacesReleased, true);
+  const independent = await run("independent", "normal");
+  assert.equal(independent.accepted, true, independent.error);
+  assert.deepEqual(r.decoded, independent.decoded);
+});
+
+for (const variant of ["foreign-owner-receipt", "foreign-size-receipt", "foreign-capture-receipt"])
+  test(`witness private alpha rejects genuine ${variant} with exact binding mismatch`, async () => {
+    const r = await run("same-pass-batched", variant);
+    assert.equal(r.receiptFactoryFault, true);
+    assert.equal(r.registryLookups.length, 1);
+    const lookup = r.registryLookups[0];
+    assert.equal(lookup.exists, true, "genuine producer receipt must reach lookup");
+    if (variant === "foreign-owner-receipt") assert.equal(lookup.ownerMatches, false);
+    else if (variant === "foreign-size-receipt") {
+      assert.equal(lookup.ownerMatches, true);
+      assert.equal(lookup.sizeMatches, false);
+    } else {
+      assert.equal(lookup.ownerMatches, true);
+      assert.equal(lookup.sizeMatches, true);
+      assert.equal(lookup.captureMatches, false);
+    }
+    assert.equal(r.accepted, false);
+    assert.equal(r.decoded, undefined);
+    assert.equal(r.surfacesReleased, true);
+    assert.equal(r.alphaReceiptRevoked, true);
+  });
+
+test("witness clipped-only alpha preserves genuine clip loss without inventing unobserved channels", async () => {
+  const oracle = await run("independent", "clip-time"),
+    r = await run("same-pass-batched", "clip-time");
+  assert.equal(oracle.accepted, true, oracle.error);
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, oracle.decoded);
+  assert.ok(
+    r.fullOracle.unclippedRows.some(
+      (row, i) => JSON.stringify(row.support) !== JSON.stringify(r.fullOracle.rows[i].clipped),
+    ),
+    "native fixture must actually clip ink",
+  );
+  assert.deepEqual(r.alphaClippedRows, r.fullOracle.rows);
+  assert.equal(r.alphaUnsupportedFieldsAbsent, true);
   assert.equal(r.surfacesReleased, true);
 });
