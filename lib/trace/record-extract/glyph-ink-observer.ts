@@ -272,8 +272,7 @@ function equalBytes(a: Uint8Array, b: Uint8Array, accounting?: SourceFontAccount
 }
 
 /** Bounded owned evidence; no source getter is used again by the collector. */
-const SNAPSHOT_KEY_COUNT = Symbol("private-source-key-count");
-function snapshot(value: unknown, retainKeyCount?: (bytes: number) => void): unknown {
+function snapshot(value: unknown): unknown {
   let entries = 0,
     bytes = 0;
   const copy = (input: unknown, depth: number): unknown => {
@@ -302,11 +301,7 @@ function snapshot(value: unknown, retainKeyCount?: (bytes: number) => void): unk
     if (!input || typeof input !== "object") reject();
     const keys = Object.keys(input);
     if (keys.length > 2048) reject();
-    // Private, nonenumerable metadata is captured from the original bounded
-    // snapshot operation, never from a later mutable/current source scan.
-    retainKeyCount?.(96);
     const result: Record<string, unknown> = Object.create(null);
-    if (retainKeyCount) Object.defineProperty(result, SNAPSHOT_KEY_COUNT, { value: keys.length });
     for (const key of keys) result[key] = copy((input as Record<string, unknown>)[key], depth + 1);
     return result;
   };
@@ -336,9 +331,14 @@ function same(source: unknown, owned: unknown, accounting?: SourceFontAccounting
   if (accounting) {
     // Only the private pinned snapshot supplies a key array. Current source is
     // the bridge's recursively owned frozen graph, not the mutable PDF cache.
-    const pinnedCount = (owned as { [SNAPSHOT_KEY_COUNT]?: number })[SNAPSHOT_KEY_COUNT];
-    if (!Number.isSafeInteger(pinnedCount) || pinnedCount! < 0 || pinnedCount! > 2048) reject();
-    accounting.reserve(64 + pinnedCount! * 8);
+    // Count only the private null-prototype snapshot, without retaining any
+    // per-object metadata or allocating a key array before its reservation.
+    let pinnedCount = 0;
+    for (const key in owned) {
+      accounting.visit();
+      if (!Object.hasOwn(owned, key) || ++pinnedCount > 2048) reject();
+    }
+    accounting.reserve(64 + pinnedCount * 8);
     const keys = Object.keys(owned);
     let ownCount = 0,
       enumerated = 0;
@@ -804,16 +804,8 @@ function createGlyphDocumentCore(
             sourceOPS = input.OPS,
             sourceViewport = input.viewport,
             sourceSignal = input.signal;
-          let keyCountMetadataBytes = 0;
-          const retainKeyCount = candidateOnly
-            ? (bytes: number) => {
-                if (bytes > 32 * 2 ** 20 - sourceGuardMetadataBytes) reject();
-                sourceGuardMetadataBytes += bytes;
-                keyCountMetadataBytes += bytes;
-              }
-            : undefined;
-          const source = snapshot(sourceInput, retainKeyCount) as Operators;
-          const OPS = snapshot(input.OPS, retainKeyCount) as Readonly<Record<string, number>>;
+          const source = snapshot(sourceInput) as Operators;
+          const OPS = snapshot(input.OPS) as Readonly<Record<string, number>>;
           const viewport = { width, height, transform: Array.from(input.viewport.transform) };
           const is = (index: number, name: string) =>
             typeof OPS[name] === "number" && source.fnArray[index] === OPS[name];
@@ -1579,7 +1571,7 @@ function createGlyphDocumentCore(
                 if (requested) {
                   // No callback runs before the reentrancy latch is set.
                   try {
-                    requested.reserve(256 + keyCountMetadataBytes);
+                    requested.reserve(256);
                   } catch (error) {
                     callbackFailure = error;
                     throw error;
