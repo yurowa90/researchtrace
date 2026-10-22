@@ -845,3 +845,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - row 선테스트7개는4 PASS/3 RED를 먼저 확인·커밋했다. 최초 독립 검토의 상속 negative-index P2는 별도 getter4회 RED 후 수정하고 재검토1회 PASS였다. 제품e8896fe 관련 native136/136 PASS·skip0이며 저장소 전체E2E/학교빌드/최종CI와 구분한다.
 - 실제 대표1건 정상 읽기는 여전히 거부됐다. 보완 후 비용 진단도 native 누적16M에서 거부됐고 실제25건 정상 추출·성적/출결/세특 원문 대조는 미완료다. 공개 회귀나 오류 코드 변화를 실제 완료로 간주하지 않는다.
 - PR40은 부모495c43a의draft/open이다. 원격CI39850490461은 결제/지출한도로 job이 시작되지 않았음을 재확인했다. 설정을 변경하지 않았다. 공식Opus 최종검토·최종HEAD CI·실제 원문 대조 전 병합/배포/운영자료변경하지 않는다.
+
+
+### P8 마지막 full-support frontier 후보 (2026-10-23 ·37aeff6 로컬)
+
+- 남은 모든 조상 sibling의 leaf 읽기 상한까지 실제 잔여 예산에 들어갈 때만 중간 재생을 줄이는 후보를 구현했다. 새 drain은 실제 parent 관측 mask 이후만 적용한다. 첫pass/adaptive/clippedOnly는 보존한다.
+- 최소7 native PASS 뒤 확장139/143에서 root 과다 읽기를 발견해 수정했고, 수정 후143/143 PASS·skip0을 확인했다. 독립 최초/수정 정적 검토와 공식 Opus 최종 검토는 구분한다.
+- 대표1건 정상 추출은 여전히PDF_TEXT로 거부됐다. 최신 비용 진단은 native 방문 한도 대신 witness clipped-only의 shared READ512MiB 소진을 확인했다.25건 필드 대조는 미완료이며 private alpha bounded-row 선검증을 다음으로 진행한다. 부모/main 병합·배포·운영자료변경하지 않았다.

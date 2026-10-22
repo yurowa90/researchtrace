@@ -46,3 +46,13 @@
 별도 heap pending 목록 대신 재귀 scalar `deferredUpper`/`deferredAllAdditive`를 전달한다. 루트는0/true, 왼쪽은 조상값+오른쪽 paint 수×실제 next mask 면적×4, 오른쪽은 조상값 그대로다. 각 노드의 현재 상한과 합하면 미처리 frontier 전체의 보수적 읽기 상한이 된다. 모든 곱/합은 safe integer를 검사하고 unknown은 전파한다. 계산·면적 순회를 선청구하며 실제 leaf 입장 실패는 재시도 없이 전파한다. 이 조건은 native 방문량이나 peak 여유를 보장하지 않는다.
 
 Astra 최소 공개5개를 총괄 native Chromium에서4 PASS/1 genuine RED로 확인했다.258 paint의 첫 pass 재현은 보존되며 마지막 pass의 두129-child parent를 생략하는 기대1290회에 원 코드1548회로 실패했다.3b972f6에 선커밋했다. 이 최소 fixture는 count128 경계만 입증하며, quota-only 부족·먼 조상 suffix·오른쪽 중복 계산·clippedOnly 직접 보존은 아직 추가 검증 대상이다. 이 선검증 기록은 구현·실제 추출 성공이 아니다.
+
+## Frontier 첫 구현의 확장 회귀와 수정
+
+최소7개는 통과했지만 확장143개에서139 PASS/4 FAIL이었다. 미관측 full-page root까지 새 drain을 허용해, 읽기 예산이 넉넉한 sparse 사례에서 원81,512 대신4,366,384bytes를 읽는 실제 회귀를 발견했다. 독립 수정 설계/재검토 후 새 drain을 private 초기 `full` 배열과 다른, 실제 parent 관측으로 만든 mask에만 허용했다. 원 root의128/quota 경로는 유지한다. 기존 row/fine/quota 검사는 약화하지 않았다.
+
+37aeff6 제품의 확장143/143 PASS·skip0을 총괄 native Chromium에서 확인했다. 최초 확장의−1 경계 검사1건은 단독 재실행과 수정 후 확장에서 통과했지만 원인은 확정하지 않았다. 실패 시 한도/실제 비용을 남기는 공개 가상 진단 assertion을 추가했다. root 수정으로 이 별도 사례까지 해결했다고 주장하지 않는다.
+
+수정 후 승인된 대표1건 정상 경로는 accepted0/refused1(PDF_TEXT)이었다. 별도 내용 없는 진단에서 shared READ536,870,912bytes 중536,870,460을 쓴 뒤 다음1,024bytes가 거부됨을 확인했다. 경로는 charge→consumeShared→chargeWitnessRead→private clipped-only support의 read/walk다. 이 실행에서는 native 누적 한도 거부를 관측하지 않았으며, 정상 완료를 의미하지 않는다. 원본hash일치·코드불변·외부요청0·쓰기0·pageError0을 유지했다.
+
+다음 후보는 witness private clipped-only producer의 adaptive16px를 기존 bounded row 경로로 바꾸는 독립 선검증이다. clippedOnly frontier는 계속 제외하고, public adaptive 기본값은 유지한다. 아직 제품 정책은 변경하지 않았다. unclipped support를 근거로 clipped 바깥 관측을 생략하는 별도 안은 native 픽셀 부분집합 보장이 없어 채택하지 않았다.
