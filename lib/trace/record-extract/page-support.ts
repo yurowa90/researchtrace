@@ -713,6 +713,7 @@ export function observePageSupport(input: {
     fail();
   const { readBytes, peakBytes } = input.limits;
   if (![readBytes, peakBytes].every((v) => Number.isSafeInteger(v) && v >= 0)) fail();
+  const selectionQuota = Math.floor(readBytes / 5) * 2;
   let reads = 0,
     peak = 0,
     resident = 0,
@@ -855,6 +856,7 @@ export function observePageSupport(input: {
     receiptCaptures = new Map();
     for (let i = 0; i < input.paints.length; i++) receiptCaptures.set(input.paints[i], all[i]);
     for (let pass = 0; pass < 2; pass++) {
+      let selected = 0;
       const clipped = pass === 1;
       if (input.mode === "reference") {
         for (let i = 0; i < all.length; i++) {
@@ -908,8 +910,12 @@ export function observePageSupport(input: {
             if (
               area >= 0 &&
               Number.isSafeInteger(leafReadBytes) &&
-              leafReadBytes <= readBytes - reads
+              leafReadBytes <= readBytes - reads &&
+              leafReadBytes <= selectionQuota - selected
             ) {
+              // Selection quota is shared by sibling cutoffs for this pass;
+              // actual reads/peak still charge the existing observer ledger.
+              selected += leafReadBytes;
               for (let i = start; i < end; i++) walk(i, i + 1, tiles);
               return;
             }

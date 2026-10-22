@@ -29,6 +29,10 @@ witness의 B/F/control opacity3P와 full-frame RGBA 비교4P만으로7P가 필�
 
 ### 후속 순서
 
+전체 문서 추가 검사에서 page1의 support 내부 읽기 한도 거부를 확인했다. 특정 페이지의 bridge 성공을 전체 문서 성공으로 확대하지 않는다. 명시적 bounded 전략의 각 helper 패스에서 선택하는 leaf 읽기 합계를 `floor(R/5)*2` 이하로 제한하고 형제들이 같은 선택 quota를 공유하도록 보완했다. 이 수치는 선택 상한이며 후속 bridge 비용의 확정 예약이나 모든 입력의 성공 보장이 아니다. 모든 실제 read/peak/native visits는 기존 장부에 계속 청구한다. half 및 quarter 가상 실험은 각각 읽기 또는 후속8M에서 실패했고,40% 선택 후보만 공개3페이지 분석기까지 도달했다.
+
+선회귀 `336e619`의30k 양성과 `4c43c38`의 형제 누적/패스 초기화/정수 경계/정리 검증을 RED 뒤 구현했다. 총괄 native17/17 및 기존 전체 문서 `synthetic-native-2022.pdf`1/1 통과, quota 독립 코드 검토는 범위 제한 PASS다. 소비자용 새 normal/covered2개 중 covered는 통과했으나 normal은 정확 member의 group=true·fill-only=false 및 clipLoss/sameColor/boundary 없음 전제가 성립한 뒤 성적0행으로 실패했다. 이는 quota 제품 반영 이후의 실제 reader 소비 누락 RED이며, 아직 수정하지 않았다. 승인된 원문1건의 일반 browser 읽기는 거부됐고 외부 요청/쓰기/pageerror는0이었다. 실제25건 대조 성공이 아니다.
+
 최신 로컬 결과: 명시적 `partitionStrategy` 적용 후 기본30k 예산 성공, unknown/null/reference+bounded 거부, 공개 mode2 normal/covered/수명 경로를 포함한 native42/42와 기존 witness49/49가 통과했다(skip0). 서버3,227/3,227·타입·대상 lint/format·학교 Google 빌드·학교 산출물 검사가 통과했다. opacity fusion의 독립 최초 검토와 cutoff의 P2 수정 후 후속1도 범위 제한 PASS다. 실제25건 정상 필드 대조·reader/marker 근거 소비 연결·공식 Opus·최종 HEAD CI는 미완료이며 병합·배포하지 않는다.
 
 2026-10-22 선회귀 이후의 미커밋 구현에서 cutoff7개와 opacity/기존 witness를 합친 native82개가 통과했고, 별도 공개 mode2/수명8개도 모두 통과했다. 이는 실제25문서의 정상 추출 검증이 아니다. cutoff 최초 독립 검토에서는 작은 예산을 첫 pass가 소진하는 P2가 나왔고, 48×32의4 paint/read30,000 가상 fixture로 기존 adaptive 성공24,576 bytes 대비 새 경로 거부를 재현했다. 따라서 이 구현을 그대로 채택하지 않는다. 기본 API는 기존 adaptive를 유지하고, bridge의 partition support에만 명시적 bounded-replay 전략을 선택하는 최소 보완을 선회귀 `d1737d3` 뒤 진행한다. 기본 성공 보존과 opt-in의 전체 mode2 통과를 각각 다시 검증하며, 부분 통과를 최종 병합 조건으로 대신하지 않는다.
