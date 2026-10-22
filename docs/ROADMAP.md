@@ -788,3 +788,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - scope3d 배치 연결 후보는 작은 공개PDF12/12를 통과했지만 기존 full-form 정상 양성을 거부했다. 같은 fixture에6b1ef2a bridge를 대조하면 PASS다. 큰 constructor 힌트의 실제 finish 예약이 원래 공유 한도에서 실패하므로 통합 완료가 아니다.
 - Astra 선테스트 제안을 반영한 finish-time 선택8개는 총괄 unrestricted local Chromium에서0/8 RED였고5abecc3으로 먼저 커밋했다. Sol이page-support/bridge만 correction1을 수행하고 총괄이 가상회귀·실제 정상읽기를 검증한다. 작은 예약 선택도 원래 local/shared 검사를 유지한다.
 - 실제25건 최신 정상경로 대조·필드 정확성·공식 Opus 최종검토는 미완료다. 원격PR40의7d92846 CI39821261692는 계정 결제/지출한도 때문에 job이 시작되지 않았음을 재확인했다. 결제 설정을 변경하지 않으며 최종HEAD CI 성공 전 병합하지 않는다. 배포와 운영 자료 변경은 하지 않는다.
+
+### P8 finish 배치 통합과25건 재검증 (2026-10-23 ·4dc46b5)
+
+- same-pass 배치와 실제 read/visits 공유청구·finish 선택예약을 연결했다. 과거 이미지 보관량을 미래 임시workspace로 취급하던 힌트를 없애고 현재 공유여유 배분 정책을 사용한다. 원래 개별/공유 한도·native/frame/source 검증은 유지한다.
+- 총괄 로컬 Chromium82/82 PASS·skip0, 순수3342/3342·타입PASS, Astra correction2 정적PASS다. 추가10개 중3FAIL은6b1ef2a bridge 고정 대조에서도 같은 assertion/값으로 재현되고 groupResults·inspection·gate도 동일했다. 전체CI에서는 이 기존 실패도 해소해야 한다. [상세 검증](P8_FINISH_PEAK_LEASE_DESIGN.md).
+- 현재 후보의 승인25건 정상 browserRecordSession 재검증은 accepted0/refused25(PDF_TEXT25)다. 코드/원본hash불변25건·외부요청0·쓰기0. 성적·출결·세특 원문 대조는 여전히 미완료이며 실제 처리 성공으로 보고하지 않는다. 다음은 대표 거부의 원래 한도 위치 확인과 가상 first-fit 순절약 검증이다.
+- PR40 초안에 제품 커밋을 공유했다. 4dc46b5 CI39834924671은 계정 결제/지출한도로 job 미시작 FAILURE다. 결제 변경·강제병합 없이 공식 Opus 최종검토와 최종HEAD CI 성공을 기다린다. 배포/운영자료변경은 하지 않는다.

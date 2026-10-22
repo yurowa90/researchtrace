@@ -55,3 +55,11 @@ bridge의 선택은 현재 shared 여유와 이미 성공한 native 임시 예�
 추가 stage/container/consumer10개 중7PASS·3FAIL이었다. 같은3개를6b1ef2a bridge 고정 대조에서도 확인했다. normal/covered는 동일한 gate.textOverlap 미제공(undefined vs false) assertion, blank-target은 동일한 후속marker 거부 사유 assertion이다. 실제 groupResults·inspection·gate 출력이 모두 같고 바뀐 항목은 진단 stack/비용/visit 관측뿐이었다. 실패 개수만으로 기존 실패라고 판단하지 않았으며 이 파일의 오류를 이번 lease 변경에서 대량 수정하지 않는다. 최종 전체CI 성공 조건은 유지된다.
 
 실제1건은 여전히PDF_TEXT로 거부됐다. 현재 후보의25건 전체 정상 읽기는 별도로 재실행 중이며 결과나 필드 정확성을 선행 주장하지 않는다. 원문 대조·공식 Opus·최종HEAD CI는 여전히 미완료다.
+
+### 4dc46b5 · 승인된25건 정상 경로 재검증
+
+현재 제품 후보의 browserRecordSession으로25건을 모두 재실행했다. accepted0/refused25, PDF_TEXT25이며 성적·출결·세특은 생성되지 않아 원문 필드 대조는 미완료다. 코드 불변과 승인 원본 hash25건 일치, 외부요청0·쓰기0·pageError0을 확인했다. 부분 진단이나 가상82개 성공으로 실자료 완료를 대신하지 않는다.
+
+대표1건의 읽기 전용 진단은 alpha 단계에서 공유 composition 관측이15M대까지 진행한 후 거부되는 것을 보였다. 다음 최적화 판단 전에 거부한 원래 한도 위치를 추가 확인한다. first-fit 정책은 별도 가상 설계 제안만 확보했으며 아직 구현·정상 성공을 주장하지 않는다.
+
+최신 제품에서 총괄 순수3342/3342·타입PASS다. 4dc46b5 원격CI39834924671은 계정 결제/지출한도 때문에 job 미시작 FAILURE·browser SKIPPED이며 설정을 변경하지 않았다. 최신 전체빌드·공식 Opus·최종CI와 실제 원문대조는 남아 있다.
