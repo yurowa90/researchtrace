@@ -22,7 +22,7 @@ callback 미제공 시 기존 fixed limits와 거부 시점은 유지한다. 제
 
 ## 동일 frame의 두 장부와 상한
 
-bridge는 final frame을 이미 전역 resident에 보유하고 sparsePool도 별도로 예약했다. sparse 내부는 borrowed frame을 local peak에 포함한다. 본 안은 그 보수적인 중복 accounting을 제거하지 않는다. **부족한 extra만 전역에 추가 예약**하여 local pool 확장을 전역 장부로 뒷받침한다. full frame을 다시 전역 reserve하거나 sparsePool 전체를 다시 청구하지 않는다. 따라서 실제 메모리를 덜 센다는 근거 없는 alias credit도 없고, 128MiB 상한 상향도 없다. 대신 필요 이상으로 보수적일 수 있으며 전역 여유가 없으면 그대로 LIMIT다.
+bridge는 final frame을 이미 전역 resident에 보유하고 sparsePool도 별도로 예약했다. sparse 내부는 borrowed frame을 local peak에 포함한다. 본 안은 그 보수적인 중복 accounting을 제거하지 않는다. **부족한 extra만 전역에 추가 예약**하여 local pool 확장을 전역 장부로 뒷받침한다. full frame을 다시 전역 reserve하거나 sparsePool 전체를 다시 청구하지 않는다. 따라서 실제 메모리를 덜 센다는 근거 없는 alias credit도 없고, 기존 maxPeak 상한 상향도 없다. 대신 필요 이상으로 보수적일 수 있으며 전역 여유가 없으면 그대로 LIMIT다.
 
 firstFrame 조기 반환은 이 최소안에서 제외한다. first.final 등의 같은 배열 참조 수명을 함께 끊지 않은 장부 반환은 허용하지 않는다. 기존 surviving assessments copy 예약은 finish 다음의 별도 전역 예약으로 유지한다.
 

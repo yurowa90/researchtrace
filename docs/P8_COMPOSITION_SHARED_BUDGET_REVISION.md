@@ -15,7 +15,7 @@
 - 각 native pass, 숫자 planner, witness 단일 호출의 방문 상한은 각각8M이다. source query·marker·effect·stroke·candidate·sparse의 별도8M 계약도 유지한다.
 - planner 입력은 `min(8M, 16M - compositionVisits)`이다. witness는 기존 미래 pair·후속 검사 예약을 뺀 통합 잔여와8M 중 작은 값으로 제한한다. 0 이하나 잘못된 정수는 거부한다.
 - 직접 방문, native callback, pair 실제 비용, planner stats, witness 최종 stats를 하나의 누적 장부로 검사한다. pass 전환·재시도에서 초기화하거나 이미 사용한 방문을 환급하지 않는다.
-- 메모리128MiB, read512MiB 및 기존 페이지·문서·node·depth 한도를 유지한다. 새 독립 여유 pool을 추가하지 않는다. 개별 방문8M 이상을 허용하기 위해 global16M을 빌리지 않는다.
+- 기본 peak128MiB와 imagesEnabled의 기존 추가128MiB 예약 상한, read512MiB 및 기존 페이지·문서·node·depth 한도를 유지한다. 새 독립 여유 pool을 추가하지 않는다. 개별 방문8M 이상을 허용하기 위해 global16M을 빌리지 않는다.
 - 예산 실패는 기존 LIMIT·세션/region revoke·부분 결과 미반환·버퍼 해제를 유지한다. 명시적인 원래 계산을 생략하거나 진단 성공을 주입하지 않는다.
 
 ## 위험과 필수 검증

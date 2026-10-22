@@ -687,3 +687,8 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 - 6f09330의 실제 Chromium 추가3/3PASS: witness 공유 잔여250k·미래 예약, 미래 예약 후0 생성 전 거부, native tracker/replay/witness 개별8M+1 거부. 최초 witness-small 실패는 방문 루프보다 앞선 최소작업 preflight 거부를 잘못 예상한 테스트 전제였으며, 같은 예산에서 원래 preflight 진입/미통과·후속 방문0을 직접 관측하도록 정정한 뒤 통과했다.
 - e8539e2에 sparse finish 추가 예약 설계를 동결했다. 기존 전역 한도 안에서 정확 부족분만 예약하고 비교 후 한 번 반환하는 계약이며 구현 전 독립 선테스트를 작성 중이다. 기존 standalone fixed limit과 전체 frame 비교는 유지한다.
 - 대표 실제1건의 읽기 전용 내부 위치 관측은 PDF_TEXT가 glyph-ink-observer 내부 거부→two-pass→observed-read의 공통 오류 변환임을 확인했다. 최초 latch는 native geometry 소유권 경로에서 관측되었으나 구체적인 실패 조건은 아직 미확정이다. 학생 원문이나 추출 필드는 기록·전송하지 않았고 source/input 불변·외부/쓰기0을 확인했다. 진단 실행은 정상 추출 성공이나25건 필드 대조를 대체하지 않는다.
+
+
+### P8 finish 선회귀 RED와 최초 peak 부족 (2026-10-23 · b5c5057)
+
+총괄이 신규 sparse finish 선회귀를 직접 실행해15건4PASS/11FAIL을 확인하고 먼저 커밋했다. 정확 부족분·반환·재진입·callback 고정·standalone/push 한도 보존의 회귀이며 현재 구현 중이다. 작성자의16사례 보고 대신 실제 node 결과15건을 기준으로 한다. 실제 대표1건의 읽기 전용 오류 위치 관측에서는 native geometry hook의 bridge peak 예약에서 최초 LIMIT가 발생했다. 요청2,003,960·resident266,506,195·기존 imagesEnabled maxPeak268,435,456으로74,699 부족했고, 이후 glyph latch를 거쳐 PDF_TEXT로 보였다. 원문 내용/필드는 기록하지 않았다. 기본128MiB와 기존 image 추가128MiB 계약은 유지하며 더 큰 한도로 바꾸지 않는다. 아직 정상 추출·필드 대조는 미완료다.
