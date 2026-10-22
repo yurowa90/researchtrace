@@ -1,3 +1,11 @@
+## P8 학년 근거 연결 검증 중 · 자원 보완 진행 (2026-10-22)
+
+- 0b83a77에서 최종 등록 item 객체와 ordered source glyph/paint 구간을 private로 결합하고 실제 yearAt 사용 제목을 검사한다. 총괄 native 정상 mode2·숨은 제목 A/B2/2PASS, query전체는11PASS/1test전제실패였다. 동시realm fontcapture가금지된기존계약에맞춰07ea80b에서live B에이전 A의실제item을전달하는검사로수정했고 해당재검사1/1PASS다. 다른버전결과를최신전체12/12로합산하지않는다.
+- 독립최초검토는 source identity/atomic범위/공유예산/cleanup/usedYears에서 추가차단없음이지만, query에source-font재검증이연결됐는지확인되지않아계약전체PASS를유보했다. 실제font-revoke native선회귀를준비한다. partialglyph와64MiB/8M경계등추가native검사는미완료다.
+- 9119084는 pixelprojection과정수/범위/정렬검증을같은순회로합쳐실제list재순회만제거했다. 총괄기존·신규35/35PASS·타입/lint/format·독립최초정적PASS다. 기존두projection청구·3subset·history·8M상한은유지한다. 실제원문1건은여전히LIMIT이므로전체정상추출해결이아니다.
+- helper미래동시공간의공유사전예약은473d1c1설계·13a6844실제nativeRED뒤구현중이다. 기존메모리상한·기여·source검증은완화하지않는다.
+- 5792c4d CI39793235563은계정결제/사용한도제한으로steps0 FAILURE·브라우저SKIPPED이며annotation을재확인했다. 결제설정변경없음. 최종공식Opus·최종HEAD CI·25건정상필드대조전병합하지않고배포/운영자료변경하지않는다.
+
 ## P8 공백·문자 구간 보완 (2026-10-22 · 제품 8b242ba)
 
 - 1d798f5의 실제 pinned PDF.js no-draw 공백 선회귀6개는4PASS/2RED였다. 7c205d4는 source/native가 인증한 비어 있지 않은 whitespace의 empty paints만 witness group 생성에서 제외한다. 원glyph/sourceSlot/ordinal/양pass 검증은 유지한다. b9625f9에 실제 그려지는 공백 양성·한/두 호출 누락·예상외 호출 거부를 추가했고 총괄 native10/10PASS다.
