@@ -864,3 +864,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 선테스트4개에서2 PASS/2 RED 확인·선커밋 후 bounded의 실제 복사·정렬을 제거했다. 최초 Astra 정적 검토 PASS, 총괄 로컬 native 확장315/315 PASS·skip0이다. 가상 대표의 읽기·그리기·peak는 같고 visits14,628 감소했다. [계약·수치](P8_ROW_MASK_CONTRACT.md)를 따른다.
 - 실제 대표1건은 여전히PDF_TEXT로 거부됐고 local witness 방문8M 한도에 걸린다.25건의 성적·출결·세특 대조는 미완료다. 다음은 callback/lease 경계의 중복 실제 작업 분석이며 guard나 한도를 완화하지 않는다.
 - 부모PR40은draft/open/495c43a다. CI39850490461 annotation에서 결제/지출한도로 job 미시작을 재확인했다. 분리 후보에는 원격CI 실행이 관측되지 않았다. 공식Opus·정확한 최종HEAD CI 전 병합하지 않으며 배포·운영 자료 변경·결제 설정 변경은 하지 않는다.
+
+### P8 clipped-only private 저장 경계 (2026-10-23 ·842f3fd)
+
+- 동적 결과 컨테이너 조회를 순수하다고 가정한 단순 callback 융합안은 독립 검토에서 보류했다. 전용 null-prototype table과 별도 메모리 예약을 선검증 후 구현했다. 최초 정적 검토 PASS, 총괄 native 확장321/321 PASS·skip0 및 이후 추가 정리5개를 포함한 대상11/11 PASS다.
+- 공개 대표의 읽기·픽셀 결과는 같고 callback은366→244로 줄었다. 명시 비용을 반영한 peak/retained는 늘었으며 [저장 계약과 수치](P8_CLIPPED_PRIVATE_STORAGE_CONTRACT.md)에 구분했다.
+- 실제 대표 PDF는 여전히 정상 추출 실패·필드 대조 미완료다. 추가 metadata 진단은 private alpha의작은 read30,726회와 매번 수행하는 closing 비용160을 확인했다. 실제lease는1이며 paint162와 다르다. 다음은 private bounded의 공통 mask 직접 leaf cutoff를 줄이는 독립 선검증이다. 검증 생략·한도 상향·무청구 재시도는 하지 않는다.
+- PR40 설명에 분리 후보9405283까지의 결과와 실제 미완료·최종 Opus/CI 조건을 추가했다. 부모HEAD는 그대로이며 병합·배포·운영 자료 변경은 하지 않았다.

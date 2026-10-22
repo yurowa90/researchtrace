@@ -29,4 +29,13 @@
 - 공개 native oracle·결과 인증·읽기·재생이 같고 callback/방문량이 실제 감소하는지 비교한다. nonclipped 경로와 기존 witness 통합 회귀도 유지한다.
 - 이 후보는 read 절감이나 실제 문서 성공을 보장하지 않는다. 실제 정상 경로·25건 원문 필드 대조·공식 Opus 최종 검토·정확한 최종 HEAD CI는 별도 필수 조건이다. 병합·배포·운영 자료 변경·유료 전환은 하지 않는다.
 
-현재는 설계와 선검증 단계이며 제품에 적용하지 않았다.
+## 분리 후보의 구현·검증 결과 (2026-10-23 ·842f3fd)
+
+- 최초5개 native 선검증은3 PASS/2 genuine RED였다.698da53에 먼저 기록한 뒤 구현했다. 상속 숫자 접근자 검증1개를 보강했고, 최초 private alpha 통합5개와 함께11/11 PASS를 확인했다.
+- 구현의 최초 Astra 독립 정적 검토는 범위 한정 PASS다. 총괄 샌드박스 밖 로컬 확장321/321 PASS·skip0을 확인했다. 이후 Math.max 예약 예외2개·초기 callback 실패3개를 추가한 대상 파일11/11도 통과했다. 추가5개는 확장321개 실행 뒤의 별도 검사이며 최종 전체 E2E나 공식 Opus·CI 성공이 아니다.
+- 공개 대표2-paint에서 stored pixels122·read16,384bytes/2회·draw2회는 같고, callback366→244·visits5,547→5,429다. 새 비용을 명시했으므로 retained1,232→1,360bytes·peak17,616→17,824bytes로 늘었다. 이를 비용 감소라고 표현하지 않는다.
+- 실제 대표1건 정상 읽기는 여전히accepted0/refused1(PDF_TEXT), 성적·출결·활동0이다. 원본hash일치·코드불변·외부요청0·쓰기0·pageError0을 유지했다.25건 필드 대조는 미완료다.
+- 별도 내용 없는 진단은 private clipped support162 paints의read/close30,726회·read2,896,304bytes에서 local witness visits7,999,954 +다음163이8M를 넘음을 확인했다. 실제lease 수는1,closingVisits는160이며 paint 수162를 lease 수로 대체하면 안 된다. 당시shared read535,674,868bytes다. 이 계측은 인메모리 코드에 숫자 관측을 더하므로 정상 추출 성공 증거가 아니다.
+- 다음 독립 후보는 private >128 bounded 관측에서 공통 mask의 직접 leaf cutoff를 쓰지 않고 더 좁게 분할하는 정책이다. 매 read의 원본 검증은 유지한다. 같은 위치·섞인 위치에서는 오히려 비용이 늘 수 있어 별도 native 대조와 한도 거부를 확인해야 한다. scalar run 보완은 설계만 검토했으며 아직 구현하지 않았다.
+
+이 구현은 분리 후보에만 있다. 부모/main 병합·운영 적용·배포는 하지 않았다.
