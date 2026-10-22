@@ -722,3 +722,10 @@ finish 후보 fe71837 제품 코드에 대해 총괄이 전체 서버3,342/3,342
 학교 Google 빌드·산출물 검사는 총괄 로컬 PASS다. 새 pass1 선테스트의 최초2실패는 test pressure 가정 오류로 genuine RED가 아니었다. 원래 공개 fullform에 이미지 지원을 켠 상태의 실제 available50,334,512가 가정한 pressure 목표보다 작았기 때문이다. 압박0의 자연 control과 원래 장부에1 byte만 추가하는 control로 정리한 뒤, 총괄 Chromium2건에서 정확 GENUINE_PLAN_RED를 확인하고 d27d309에 먼저 커밋했다.
 
 이 공개 사례의 원래 실패는 pass1 초기 fullpage read보다 앞선 fixed reserve다. F38,200,176, old sparsePool22,017,256, F/T/H를 남긴 최대8,761,860이며 pass0 native frame 동등·정리 성공 전제를 확인했다. 실제 대표 원문의 preamble read 실패와 같은 호출 단계라고 주장하지 않는다. 두 경우 모두 이후 필수 작업 공간을 pool 선택 전에 고려하는 계약이 필요하다. bridge 한 파일에서 F 재사용·T/H headroom 선택을 구현 중이며 한도 상향·native 비교 생략·실자료 이전은 하지 않는다.
+
+
+### P8 pass1 최소 admission 구현 후 남은 native 공간 (2026-10-23)
+
+F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용하고, F/T/H를 남기는 최소 pool 선택을 구현했다. 타입·대상 lint/format 및 독립 정적 검토는 PASS지만 native2건은 아직 실패다. pool8,761,860/8,761,859 선택 조건은 통과했고 pass1 fixed 예약도 진입했으나 preamble 전 glyph 검증에서 거부된다. glyph-ink-observer의 native lifetime이 observer canvas의 pageBytes를 별도 retain하므로, 초기 read 한 장만 남긴 H로는 이 동시 공간까지 보장하지 못한다. 추가 native header 비용은 임의 상수로 채우지 않고 실제 청구 위치를 조사한다. 코드 보완은 진행 중이며 정상 성공으로 취급하지 않는다.
+
+원격448f91e CI39811530297은 GitHub 결제/사용 한도로 steps0 FAILURE·브라우저 SKIPPED임을 annotation으로 재확인했다. 결제 설정은 변경하지 않았다. 공식 Opus·최종 HEAD CI·25건 대조 전 병합/배포하지 않는다.

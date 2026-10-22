@@ -659,28 +659,31 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             rawTextEntries += row[0].length;
             if (rawTextEntries > 50_000) throw new Error(LIMIT);
           }
+        // Each source path has at most five commands (four stroke segments).
+        // Reserve authorization/event sideband before native callbacks allocate
+        // it; bridge-owned copies and serialized trace are charged separately.
+        let geometryCallPool = 0;
+        for (const op of operators.fnArray) {
+          if (op === OPS.constructPath) geometryCallPool += 64 + 4 * 40 + 1024;
+          // A GState row can update all 32 bounded entries. Other pen rows
+          // own one state/binding snapshot plus at most a 64-number dash.
+          if (op === OPS.setGState) geometryCallPool += 32 * (256 + 544);
+          else if (
+            op === OPS.setLineWidth ||
+            op === OPS.setLineCap ||
+            op === OPS.setLineJoin ||
+            op === OPS.setMiterLimit ||
+            op === OPS.setDash
+          )
+            geometryCallPool += 256 + 544;
+        }
+        const passFixedBytes =
+          pageBytes + imageSnapshotPool + geometryCallPool + rawTextEntries * 2048;
+        if (!Number.isSafeInteger(passFixedBytes) || passFixedBytes < 0) throw new Error(LIMIT);
         const run = async (pass: 0 | 1) => {
           check();
           stable();
-          // Each source path has at most five commands (four stroke segments).
-          // Reserve authorization/event sideband before native callbacks allocate
-          // it; bridge-owned copies and serialized trace are charged separately.
-          let geometryCallPool = 0;
-          for (const op of operators.fnArray) {
-            if (op === OPS.constructPath) geometryCallPool += 64 + 4 * 40 + 1024;
-            // A GState row can update all 32 bounded entries. Other pen rows
-            // own one state/binding snapshot plus at most a 64-number dash.
-            if (op === OPS.setGState) geometryCallPool += 32 * (256 + 544);
-            else if (
-              op === OPS.setLineWidth ||
-              op === OPS.setLineCap ||
-              op === OPS.setLineJoin ||
-              op === OPS.setMiterLimit ||
-              op === OPS.setDash
-            )
-              geometryCallPool += 256 + 544;
-          }
-          reserve(pageBytes + imageSnapshotPool + geometryCallPool + rawTextEntries * 2048);
+          reserve(passFixedBytes);
           const lease = createPageCapture({
             nativeTransforms: true,
             width,
@@ -2058,10 +2061,30 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         // Optional sparse workspace must leave the existing core allowance plus
         // one full-page readback scratch. This is headroom, not a new lease:
         // every actual read still reserves/releases its bytes in this ledger.
+        const available = maxPeak - resident;
+        const textSidebandBytes = 2 * Math.ceil((width * height) / 8) + paints.length * 40;
+        const requiredPassOneWorkspaceBytes = passFixedBytes + textSidebandBytes + pageBytes;
+        if (
+          !Number.isSafeInteger(available) ||
+          available < 0 ||
+          !Number.isSafeInteger(textSidebandBytes) ||
+          textSidebandBytes < 0 ||
+          !Number.isSafeInteger(pageBytes) ||
+          pageBytes < 0 ||
+          !Number.isSafeInteger(requiredPassOneWorkspaceBytes) ||
+          requiredPassOneWorkspaceBytes < 0 ||
+          requiredPassOneWorkspaceBytes > available
+        )
+          throw new Error(LIMIT);
+        const oldSparsePool = Math.max(
+          0,
+          Math.min(PEAK_LIMIT / 2, Math.floor(available / 2)) - (helperHeld ? pageBytes : 0),
+        );
+        // Admission headroom only: actual run/read/sideband reservations below
+        // remain responsible for their own lifetimes in the shared ledger.
         const sparsePool = Math.max(
           0,
-          Math.min(PEAK_LIMIT / 2, Math.floor((maxPeak - resident) / 2)) -
-            (helperHeld ? pageBytes : 0),
+          Math.min(oldSparsePool, available - requiredPassOneWorkspaceBytes),
         );
         reserve(sparsePool);
         let sparseFinishStage = false,

@@ -64,11 +64,15 @@ async function run(mode) {
               "        globalThis.__WORK_SUPPORT__?.('after', {resident,reads,maxPeak});\n",
             );
             before(
-              "          reserve(pageBytes + imageSnapshotPool + geometryCallPool + rawTextEntries * 2048);",
+              source.includes("          reserve(passFixedBytes);")
+                ? "          reserve(passFixedBytes);"
+                : "          reserve(pageBytes + imageSnapshotPool + geometryCallPool + rawTextEntries * 2048);",
               "          globalThis.__WORK_FIXED__?.({pass, fixed:pageBytes+imageSnapshotPool+geometryCallPool+rawTextEntries*2048,pageBytes,resident,maxPeak});\n",
             );
             before(
-              "        const sparsePool = Math.max(",
+              source.includes("        const available = maxPeak - resident;")
+                ? "        const available = maxPeak - resident;"
+                : "        const sparsePool = Math.max(",
               "        globalThis.__WORK_PRESSURE__?.({resident,maxPeak,pageBytes,paintCount:paints.length,helper:!!helperHeld},reserve,release);\n",
             );
             before(
@@ -383,6 +387,11 @@ for (const mode of ["natural-image-enabled", "one-byte-pressure"])
     assert.ok(
       r.trace.pool.sparsePool <= p.expectedMaximum,
       "GENUINE_PLAN_RED: reserve F/T/H headroom before sparse selection",
+    );
+    assert.equal(
+      r.trace.preambles.length,
+      2,
+      "PASS1_PREAMBLE_REACHABILITY: native observer workspace must fit before initial read",
     );
     assert.equal(r.trace.preambles[1].pageBytes, r.nativeBytes);
     assert.deepEqual(
