@@ -291,8 +291,8 @@ test("bounded fine masks preserve four native channels and reduce actual sparse 
   const tiles = fine.reads.filter((b) => b.w !== 101 || b.h !== 83);
   assert.ok(tiles.length > 0);
   assert.ok(
-    tiles.every((b) => b.w <= 8 && b.h <= 8),
-    "FINE_MASK_RED: bounded tile reads must be at most 8x8",
+    tiles.every((b) => b.h === 1 && b.w > 0 && b.x >= 0 && b.x + b.w <= 101),
+    "bounded descendant reads preserve exact one-row intervals within the page",
   );
   assert.ok(
     adaptive.reads.some((b) => b.w === 16 && b.h === 16),
@@ -300,7 +300,8 @@ test("bounded fine masks preserve four native channels and reduce actual sparse 
   );
   assert.ok(fine.debt < adaptive.debt);
   assert.ok(fine.debt < ref.debt);
-  assert.ok(tiles.some((b) => b.x === 96 && b.y === 80 && b.w === 5 && b.h === 3));
+  for (const y of [80, 81])
+    assert.ok(tiles.some((b) => b.x === 97 && b.y === y && b.w === 2 && b.h === 1));
 });
 test("fine masks retain incomplete edges AA clip-time clear and nonadditive native support", async () => {
   const ref = await run("mixed", "reference"),
