@@ -51,3 +51,13 @@ Astra 공개 소스 분석은 previous 연결에서 path 배열을 만드는 부
 ### 최신 통합 브라우저 회귀
 
 `fad1955`에서 총괄 샌드박스 밖 로컬 Chromium으로 공유composition·component상한·pass1workspace·sparsefinish·이미지권한·이미지공유읽기·two-pass bridge의 대상7파일을 함께 재실행했다. `node --test --test-concurrency=1` 결과46/46 PASS, fail/skip0이다. 이는 공개 가상 입력의 관련 회귀 범위이며 전체 E2E·실제25건 정상 대조·최종 Opus·원격 CI가 아니다.
+
+### 같은 pass alpha partition 후보 · 독립 검토 결과
+
+Astra는 기존 native alpha partition을 둘째 pass의 정확한 token들에 직접 적용하는 안을 조건부 타당으로 판단했다. 첫 pass 증거 전이가 없어 새 clip transcript/recipe 동등성 capability는 필요하지 않다. 원점 full-D의 독립 leaf와 private receipt의 정확한 token→capture 결합을 유지한다. 그룹별 full clipped nonzero-alpha support를 합치고, 서로 교차하지 않는 그룹만 batch하며 각 그룹의 원 witnessPixels 결과를 별도로 판정한다. opaqueOverwritePixels로 대체하면 반투명 경계를 놓치므로 허용하지 않는다.
+
+locality가 확인되지 않는 nonadditive paint는 기존 개별 경로를 유지한다. 최종 control RGBA/opacity 비교, 원순서 replay, 각 group의 box 읽기·차이 판정, font/clip/native 수명 검사를 유지해야 한다. ROI만 분리되거나 clipped support의 반투명 가장자리가 교차하는 경우는 같은 batch에 들어갈 수 없다.
+
+첫 구현 범위는 alpha support의 내부 순회 방문 비용 연결이다. 현재 `observePageSupport`는 read/peak 제한만 받으며, native tracker 비용만으로 alpha scan·결과 저장·tile/receipt·교차 비교의 모든 비용이 사전청구되지는 않는다. 새 optional 내부 accounting의 원 함수 참조를 고정하고 callback 실패·재진입·폐기 시 정리하는 선회귀부터 설계한다. 이 단계만으로 batching 또는 실제 문서 성공을 주장하지 않는다. 이후 batch 계획·same-pass receipt 결합·추가 read/peak 동시 수명·순절약을 각각 선회귀와 통합 검증으로 증명한다.
+
+학교 Google 빌드와 `check:school-artifact`도 `9a167b7`에서 총괄이 재실행해 통과했다. 운영 배포는 하지 않았다.
