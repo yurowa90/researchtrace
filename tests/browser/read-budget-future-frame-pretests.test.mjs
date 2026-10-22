@@ -46,6 +46,14 @@ before(async () => {
    })({`,
           );
           once(
+            "                            return readAllowance(pageBytes);",
+            `                            const beforeSelection = reads;
+                            const allowance = readAllowance(pageBytes);
+                            globalThis.__finishSelectionLedger?.(beforeSelection, reads);
+                            globalThis.__futureFloor?.("finish", width, height, reads, READ_LIMIT, allowance);
+                            return allowance;`,
+          );
+          once(
             "        charge(support.stats.readBytes);",
             `        globalThis.__supportPostCharge?.(support.stats.readBytes, reads);
         charge(support.stats.readBytes);`,
@@ -87,7 +95,10 @@ test("normal public mode2 reader leaves two/one mandatory native frames outside 
     await page.goto(origin);
     const report = await page.evaluate(async (context) => {
       const observations = [],
-        supportCharges = [];
+        supportCharges = [],
+        finishSelectionLedger = [];
+      globalThis.__finishSelectionLedger = (before, after) =>
+        finishSelectionLedger.push({ before, after });
       globalThis.__futureFloor = (stage, width, height, spent, limit, supplied) =>
         observations.push({ stage, width, height, spent, limit, supplied });
       globalThis.__supportPostCharge = (bytes, before) => supportCharges.push({ bytes, before });
@@ -214,6 +225,7 @@ test("normal public mode2 reader leaves two/one mandatory native frames outside 
         frameMatches,
         observations,
         supportCharges,
+        finishSelectionLedger,
         destroyCalls,
         nativeReleased:
           canvases.length > 0 && canvases.every((c) => c.width === 0 && c.height === 0),
@@ -268,6 +280,12 @@ test("normal public mode2 reader leaves two/one mandatory native frames outside 
     assert.deepEqual(errors, []);
     assert.ok(report.observations.some((r) => r.stage === "support"));
     assert.ok(report.observations.some((r) => r.stage === "witness"));
+    assert.ok(report.observations.some((r) => r.stage === "finish"));
+    assert.ok(report.finishSelectionLedger.length > 0);
+    assert.ok(
+      report.finishSelectionLedger.every((r) => r.before === r.after),
+      "finish selection neither charges nor refunds reads",
+    );
     assert.ok(
       report.supportCharges.length > 0 && report.supportCharges.every((r) => r.bytes > 0),
       "support remains actual post-return stats charging",

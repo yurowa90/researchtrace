@@ -101,6 +101,14 @@ async function run(mode = "omitted") {
           c.canvas.width = c.canvas.height = 0;
           return p;
         });
+      const roiBytes = supports.reduce((total, pixels) => {
+        const xs = pixels.map((p) => p % W),
+          ys = pixels.map((p) => Math.floor(p / W));
+        return (
+          total +
+          4 * (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1)
+        );
+      }, 0);
       const actual = fresh();
       actual.fillStyle = "#fff";
       actual.fillRect(0, 0, W, H);
@@ -118,6 +126,7 @@ async function run(mode = "omitted") {
         beforeFinish,
         afterConstructor,
         alphaLimit,
+        alphaEntryReads,
         visits = 0;
       let lease,
         tracker,
@@ -132,6 +141,7 @@ async function run(mode = "omitted") {
       const surfaces = [];
       globalThis.__finishReadAlpha = (value) => {
         alphaLimit = value;
+        alphaEntryReads = nativeReads;
       };
       Object.defineProperty(proto, "getImageData", {
         ...rd,
@@ -176,6 +186,8 @@ async function run(mode = "omitted") {
           unsafe: Number.MAX_SAFE_INTEGER + 1,
         };
         selected = Object.hasOwn(invalid, mode) ? invalid[mode] : sharedRemaining - terminalFloor;
+        if (mode === "expanded") selected = 2 * limit;
+        if (mode === "alpha-short") selected = 2 * P + roiBytes + P - 1;
         return selected;
       };
       if (mode !== "omitted") accounting.selectReadAllowance = select;
@@ -232,7 +244,7 @@ async function run(mode = "omitted") {
             Reflect.apply(fill, actual, args);
             observation.append(paint);
           }
-        if (mode !== "omitted") {
+        if (mode !== "omitted" && mode !== "expanded") {
           const allowance = mode === "zero" ? 0 : 2 ** 20;
           otherDebt = sharedRemaining - terminalFloor - allowance;
           if (otherDebt < 0) throw Error("SYNTHETIC_DEBT_PREMISE");
@@ -296,6 +308,8 @@ async function run(mode = "omitted") {
         beforeFinish,
         afterConstructor,
         alphaLimit,
+        alphaEntryReads,
+        roiBytes,
         visits,
         revoked,
         released: surfaces.every((c) => c.width === 0 && c.height === 0),
@@ -403,4 +417,43 @@ test("selector throw source disposal and reentry refuse before finish read and c
     assert.equal(r.debt, r.beforeFinish.debt);
     assert.equal(r.released, true);
   }
+});
+
+test("selector cannot expand original remaining allowance or erase the B-frame debt", async () => {
+  const legacy = await run(),
+    r = await run("expanded");
+  positive(legacy);
+  positive(r);
+  assert.deepEqual(r.decoded, legacy.decoded);
+  assert.equal(r.selectorCalls, 1);
+  assert.equal(r.afterConstructor.debt, r.P, "actual B frame was charged before selection");
+  assert.ok(r.selected > r.limit - r.beforeFinish.debt);
+  assert.equal(r.otherDebt, 0);
+  assert.equal(r.alphaLimit, r.limit - r.beforeFinish.debt - 2 * r.P - r.roiBytes);
+  assert.equal(r.alphaLimit, legacy.alphaLimit);
+  assert.equal(r.physical, legacy.physical);
+  assert.equal(r.debt, legacy.debt);
+  assert.equal(r.nativeReads, legacy.nativeReads);
+});
+test("after F/control, insufficient alpha allowance refuses before its physical read", async () => {
+  const legacy = await run(),
+    r = await run("alpha-short");
+  positive(legacy);
+  assert.equal(r.constructed, true);
+  assert.equal(r.selectorCalls, 1);
+  assert.equal(r.selected, 3 * r.P + r.roiBytes - 1);
+  assert.equal(r.alphaLimit, r.P - 1, "protected omission ROI remains excluded");
+  assert.equal(
+    r.alphaEntryReads,
+    r.beforeFinish.nativeReads + 2,
+    "actual F and control reads completed before alpha admission",
+  );
+  assert.equal(r.nativeReads, r.alphaEntryReads, "whole-tile admission refuses before alpha read");
+  assert.equal(r.error, "PDF_RASTER_LIMIT");
+  assert.equal(r.accepted, false);
+  assert.equal(r.decoded, undefined);
+  assert.equal(r.debt, r.beforeFinish.debt + 2 * r.P);
+  assert.equal(r.physical, r.debt);
+  assert.equal(r.limit - r.sharedRemaining, r.otherDebt + r.debt);
+  assert.equal(r.released, true);
 });
