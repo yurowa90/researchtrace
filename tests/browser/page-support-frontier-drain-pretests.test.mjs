@@ -455,7 +455,18 @@ test("frontier peak and actual shared visit insufficiency preserve refusal and c
     [{ sharedVisits: r.visits - 1 }, "visits"],
   ]) {
     const failed = await run("sparse", "bounded-replay", limits, fault);
-    assert.equal(failed.accepted, false);
+    assert.equal(
+      failed.accepted,
+      false,
+      JSON.stringify({
+        limits,
+        fault,
+        baselinePeak: r.stats.peakBytes,
+        baselineVisits: r.visits,
+        actualPeak: failed.stats?.peakBytes,
+        actualVisits: failed.visits,
+      }),
+    );
     assert.equal(failed.error, "PDF_RASTER_LIMIT");
     assert.equal(failed.values, undefined);
     assert.equal(failed.released, true);

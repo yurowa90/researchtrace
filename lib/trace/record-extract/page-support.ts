@@ -1151,7 +1151,8 @@ function observePageSupportCore(
             return;
           }
           const count = end - start;
-          if (finalFrontier) {
+          // Drain only an observed parent mask, never the unobserved full page.
+          if (finalFrontier && tiles !== full) {
             visit();
             if (
               deferredUpper !== undefined &&
