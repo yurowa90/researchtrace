@@ -38,3 +38,12 @@
 - 전역128/256MiB·read512MiB·모든 판정 유지. 여유가 부족하면 LIMIT와 cleanup을 유지한다. 정상 fixture 성공도 실제25건 필드 대조나 기존 TEXT 오류 해결을 대신하지 않는다.
 
 우선순위는 read 호출자의 정확한 lifetime 확인과 F/T의 재사용 가능한 계획이다. H를 임의 배수로 크게 잡거나 sparse pool을 무조건 늘리는 안은 이 설계에 포함하지 않는다.
+
+
+## 후속: native prelude의 실제 구간 peak 재사용
+
+첫 F/T/read만의 구현은 공개 native에서 pool 계획 조건은 만족했지만 preamble 전 실패했다. glyph observer는 별도 bitmap을 생성 전에 lifetime accounting으로 예약하고, native tracker는 설치·stack·node·capture 비용을 추가한다. 37b18a1은 첫 pass에서 독립 관측한 native prelude와 initial read까지 남겨야 하는2건 genuine RED다.
+
+후속 최소안은 run0의 F 실제 reserve 직전 resident를 기준으로 시작하고, 각 원래 reserve 이후 resident의 구간 최대를 기록한다. 초기 white-frame read 검증과 finally 반환까지 마친 뒤 `preludeExtraPeak = intervalPeak - baseline - F`를 고정한다. 계획은 F+T+preludeExtraPeak이며, canvas/read가 이미 이 값에 포함되므로 pageBytes를 다시 더하지 않는다. 전체 run0 종료 retained나 기존 전역 peak는 사용하지 않는다. 본문 glyph의 후속 보유량을 과도하게 전부 넣지 않는다.
+
+미관측·불안전 정수·음수는 거부하고, 실패/취소 시 측정 상태를 정리한다. 고정 헤더 상수나 caller override는 없다. pass1 실제 reserve/release·source/native 서명·픽셀 검증과 기존 상한을 그대로 유지한다. 이 값은 같은 source 준비 구간의 admission 추정이며, pass1 전용 작업이나 실행 차이로 이를 넘으면 원래 실제 예약이 계속 LIMIT를 낸다. 전체 정상 성공 보장으로 표현하지 않는다.
