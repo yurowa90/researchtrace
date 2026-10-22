@@ -1123,7 +1123,14 @@ function observePageSupportCore(
           }
         }
       } else {
-        const walk = (start: number, end: number, tiles: Tile[]) => {
+        const finalFrontier = !clippedOnly && pass === 1 && partitionStrategy === "bounded-replay";
+        const walk = (
+          start: number,
+          end: number,
+          tiles: Tile[],
+          deferredUpper: number | undefined,
+          deferredAllAdditive: boolean,
+        ) => {
           visit();
           if (start === end || tiles.length === 0) return;
           if (end - start === 1) {
@@ -1144,6 +1151,46 @@ function observePageSupportCore(
             return;
           }
           const count = end - start;
+          if (finalFrontier) {
+            visit();
+            if (
+              deferredUpper !== undefined &&
+              deferredAllAdditive &&
+              nonAdditivePrefix[start] === nonAdditivePrefix[end]
+            ) {
+              let area = 0;
+              for (const tile of tiles) {
+                visit(4); // iteration, area product, sum and integer admission
+                const tileArea = tile.width * tile.height,
+                  sum = area + tileArea;
+                if (!Number.isSafeInteger(tileArea) || !Number.isSafeInteger(sum)) {
+                  area = -1;
+                  break;
+                }
+                area = sum;
+              }
+              if (area >= 0) {
+                visit(4);
+                const leafPixels = count * area,
+                  leafUpper = leafPixels * 4,
+                  frontierUpper = leafUpper + deferredUpper;
+                if (
+                  Number.isSafeInteger(leafPixels) &&
+                  Number.isSafeInteger(leafUpper) &&
+                  Number.isSafeInteger(frontierUpper) &&
+                  frontierUpper <= readBytes - reads
+                ) {
+                  // Every pending sibling is also additive and fully funded.
+                  // Later siblings can therefore drain leaves without a probe.
+                  for (let i = start; i < end; i++) {
+                    visit();
+                    walk(i, i + 1, tiles, deferredUpper, deferredAllAdditive);
+                  }
+                  return;
+                }
+              }
+            }
+          }
           if (
             partitionStrategy === "bounded-replay" &&
             count <= 128 &&
@@ -1173,7 +1220,7 @@ function observePageSupportCore(
               selected += leafReadBytes;
               for (let i = start; i < end; i++) {
                 visit();
-                walk(i, i + 1, tiles);
+                walk(i, i + 1, tiles, deferredUpper, deferredAllAdditive);
               }
               return;
             }
@@ -1289,8 +1336,40 @@ function observePageSupportCore(
                 rawBytes = sortBytes = 0;
                 free(parent);
                 const middle = start + Math.floor((end - start) / 2);
-                walk(start, middle, next);
-                walk(middle, end, next);
+                let leftDeferred = deferredUpper,
+                  leftAllAdditive = deferredAllAdditive;
+                if (finalFrontier) {
+                  visit(3);
+                  const rightCount = end - middle;
+                  leftAllAdditive =
+                    deferredAllAdditive && nonAdditivePrefix[middle] === nonAdditivePrefix[end];
+                  let area = 0;
+                  for (const tile of next) {
+                    visit(4);
+                    const tileArea = tile.width * tile.height,
+                      sum = area + tileArea;
+                    if (!Number.isSafeInteger(tileArea) || !Number.isSafeInteger(sum)) {
+                      area = -1;
+                      break;
+                    }
+                    area = sum;
+                  }
+                  leftDeferred = undefined;
+                  if (area >= 0 && deferredUpper !== undefined) {
+                    visit(4);
+                    const rightPixels = rightCount * area,
+                      rightUpper = rightPixels * 4,
+                      combined = deferredUpper + rightUpper;
+                    if (
+                      Number.isSafeInteger(rightPixels) &&
+                      Number.isSafeInteger(rightUpper) &&
+                      Number.isSafeInteger(combined)
+                    )
+                      leftDeferred = combined;
+                  }
+                }
+                walk(start, middle, next, leftDeferred, leftAllAdditive);
+                walk(middle, end, next, deferredUpper, deferredAllAdditive);
               } finally {
                 // Mandatory cleanup never invokes accounting, including a failed
                 // read, comparison, merge, callback, or either recursive child.
@@ -1341,8 +1420,8 @@ function observePageSupportCore(
             free(parent);
             const middle = start + Math.floor((end - start) / 2);
             try {
-              walk(start, middle, next);
-              walk(middle, end, next);
+              walk(start, middle, next, deferredUpper, deferredAllAdditive);
+              walk(middle, end, next, deferredUpper, deferredAllAdditive);
             } finally {
               unreserve(occupied.size * 64);
             }
@@ -1351,7 +1430,7 @@ function observePageSupportCore(
             throw error;
           }
         };
-        walk(0, all.length, full);
+        walk(0, all.length, full, 0, true);
       }
     }
     let live = true;
