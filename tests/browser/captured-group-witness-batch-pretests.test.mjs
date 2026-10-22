@@ -520,6 +520,24 @@ async function run(
                 sharedRead += amount;
               },
               consumeVisits(amount) {
+                if (
+                  alphaFinished &&
+                  batchWorkCount === undefined &&
+                  !callbackFault &&
+                  ["planner-throw", "planner-reenter", "planner-dispose"].includes(accountingMode)
+                ) {
+                  callbackFault = true;
+                  callbackStopReads = reads;
+                  callbackStopCalls = calls;
+                  if (accountingMode === "planner-throw") throw Error("PDF_PAGE_SUPPORT_LIMIT");
+                  if (accountingMode === "planner-dispose") observation.dispose();
+                  else {
+                    try {
+                      observation.finish();
+                    } catch {}
+                  }
+                  return;
+                }
                 if (accountingMode === "private-alpha-600k" && alphaPhase) {
                   if (amount > 600_000 - alphaBudgetConsumed) {
                     alphaBudgetFault = true;
@@ -852,6 +870,7 @@ async function run(
           alphaRowKeys,
           alphaClippedRows,
           fullOracle,
+          alphaFinished,
           alphaReplayCalls,
           fullReplayCalls,
           fullNativeReads,
@@ -1631,4 +1650,17 @@ for (const resource of ["visits", "peakBytes", "readBytes"])
     assert.equal(short.accepted, false);
     assert.equal(short.decoded, undefined);
     assert.equal(exact.surfacesReleased && short.surfacesReleased, true);
+  });
+
+for (const mode of ["planner-throw", "planner-reenter", "planner-dispose"])
+  test(`first-fit planner ${mode} stops before omission native work`, async () => {
+    const r = await run("same-pass-batched", "chain", {}, mode);
+    assert.equal(r.alphaFinished, true);
+    assert.equal(r.callbackFault, true);
+    assert.equal(r.batchWorkCount, undefined);
+    assert.equal(r.accepted, false);
+    assert.equal(r.decoded, undefined);
+    assert.equal(r.reads, r.callbackStopReads);
+    assert.equal(r.calls, r.callbackStopCalls);
+    assert.equal(r.surfacesReleased, true);
   });

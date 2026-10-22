@@ -17,3 +17,5 @@ clipped-only 후보는 대표 정상 읽기에서 alpha를 완료했지만 witne
 동일 chain의 visits/peak/read 정확 한도는 성공하고1부족은 부분 결과 없이 정리되는3건이 기존 구현에서 PASS다. 이는 신규 first-fit의 검색 선청구 검증을 대신하지 않으며 후보에서 다시 실행한다. source revoke·omission native 실패·증가한 검색 방문의 경계는 독립 선테스트 검토 후 보강한다. 선테스트 커밋과 필요한 보강 전에는 제품을 수정하지 않는다.
 
 실제 자료는 총괄 로컬에만 두고 모델 입력은 공개 코드·가상 사례로 제한한다. 실제25건 원문 대조·공식Opus·최종CI는 미완료이며 병합·배포·운영 변경하지 않는다.
+
+Astra 선테스트 보강 의견에 따라 alpha 완료 뒤 workCount 전 첫 planner callback의 throw/삼킨 reentry/dispose3건을 추가했다. 기존 구현에서3/3 PASS이며 alpha 완료·workCount 미도달·부분 결과 없음·후속 native read/text 호출 없음·surface cleanup을 확인했다. 구현 후 각 batch 검색 및 membership/Set 삽입의 선청구는 정적 검토로 별도 확인한다.
