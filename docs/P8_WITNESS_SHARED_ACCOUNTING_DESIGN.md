@@ -41,3 +41,7 @@ first-fit 후보는 인증 support 조건을 유지하고 pixel→batch associat
 최초 보강 계측은 try블록 밖에서 compositionVisits getter를 생성해 범위 오류를 일으켰다. 이 실행의6개 실패는 제품 결함 근거에서 제외했다. getter를 실제 composition 장부와 같은 lexical 범위에서 캡처한 뒤 후보7/7 native PASS다. 수정된 동일 계측에9cc5db0 bridge 원본을 제공한 baseline은5개 중1PASS4RED였으며 native/source 양성 후 실제 미연결·경계 실패를 확인했다. 최초 독립 제품 정적 검토PASS, 총괄 서버3342/3342 PASS다.
 
 이미지·공유composition 확대 회귀17개 중14PASS, 기존 stage-budget3개는 native 전 Vite 관측 anchor 오류로 실패했다. reserve의 prelude 측정 추가 이전 문자열을 찾으며9cc5db0와 후보 모두 그 anchor0개다. 최신 reserve를 계측해도 planner 배열의 오래된 anchor가 다음으로 실패했다. 제품 한도나 판정을 완화하지 않고 시험의 소스 이관을 별도 남은 검증으로 기록한다. 이3개를 통과했다고 보고하지 않는다. 전체 P8·최종 CI 성공은 아직 미확인이다.
+
+### stage-budget 계측 이관 후 재검증
+
+공개 시험의 reserve 계측에 실제 prelude peak 갱신을 보존하고 planner dense 선언의 privateCount 배열을 누락 없이 이관했다. 기존 cap·독립 native pair oracle·판정 assertion은 변경하지 않았다. 총괄 unrestricted local Chromium3/3 PASS(skip0), 실행 전후 전체 추출 소스 hash 불변을 확인했다. 따라서 앞서 확대17개 중 미완료였던 stage3개는 이 이관 후 별도 실행에서 모두 통과했다. 서로 다른 실행을 단일17개 run 통과로 표현하지 않는다.
