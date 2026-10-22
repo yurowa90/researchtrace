@@ -1067,13 +1067,23 @@ function observePageSupportCore(
   // Extra owned sidebands come only from the independent clipped leaf raster.
   // Numeric DTO ownership is not authenticated glyph/source identity.
   visit();
-  const results = Array.from({ length: clippedOnly ? 1 : 4 }, () => {
-    visit(2);
-    return all.map(() => {
-      visit();
-      return [] as number[];
-    });
-  });
+  const results = clippedOnly
+    ? undefined
+    : Array.from({ length: 4 }, () => {
+        visit(2);
+        return all.map(() => {
+          visit();
+          return [] as number[];
+        });
+      });
+  let clippedRows: Record<number, number[]> | undefined;
+  let clippedTableBytes = 0;
+  const dropClippedTable = () => {
+    clippedRows = undefined;
+    const temporary = clippedTableBytes;
+    clippedTableBytes = 0;
+    if (temporary) unreserve(temporary);
+  };
   const store = (out: number[], index: number) => {
     visit();
     reserve(8);
@@ -1081,25 +1091,47 @@ function observePageSupportCore(
     out.push(index);
   };
   const recordLeaf = (pass: number, index: number, pixel: number, alpha: number) => {
+    if (clippedOnly) {
+      // Only this private, completely initialized null-prototype lookup is pure.
+      visit(2);
+      const out = clippedRows![index];
+      reserve(8);
+      retained += 8;
+      out.push(pixel);
+      return;
+    }
     visit();
-    store(results[pass][index], pixel);
-    if (clippedOnly || pass !== 1) return;
+    store(results![pass][index], pixel);
+    if (pass !== 1) return;
     const capture = all[index];
     if (capture.method === "clearRect") {
       // The leaf starts opaque: alpha zero proves complete native clearing.
-      if (alpha === 0) store(results[3][index], pixel);
+      if (alpha === 0) store(results![3][index], pixel);
     } else if (
       capture.state.properties.globalCompositeOperation === "source-over" &&
       alpha === 255
     ) {
       // Transparent-background source alpha, never the final page alpha.
-      store(results[2][index], pixel);
+      store(results![2][index], pixel);
     }
   };
   // Charge the private identity receipt and its token/capture associations before
   // retaining them. It shares the observer's existing working-buffer budget.
   let receiptCaptures: Map<PageCapturedPaint, Capture> | undefined;
   try {
+    if (clippedOnly) {
+      visit(2);
+      const temporary = 64 + paintCount * 8;
+      reserve(temporary);
+      clippedTableBytes = temporary;
+      clippedRows = { __proto__: null } as Record<number, number[]>;
+      for (let i = 0; i < paintCount; i++) {
+        visit(3); // loop, output array header, and private own data slot
+        reserve(64);
+        retained += 64;
+        clippedRows[i] = [];
+      }
+    }
     visit();
     receiptCaptures = new Map();
     for (let i = 0; i < paintTokens.length; i++) {
@@ -1123,7 +1155,14 @@ function observePageSupportCore(
           }
         }
       } else {
-        const walk = (start: number, end: number, tiles: Tile[]) => {
+        const finalFrontier = !clippedOnly && pass === 1 && partitionStrategy === "bounded-replay";
+        const walk = (
+          start: number,
+          end: number,
+          tiles: Tile[],
+          deferredUpper: number | undefined,
+          deferredAllAdditive: boolean,
+        ) => {
           visit();
           if (start === end || tiles.length === 0) return;
           if (end - start === 1) {
@@ -1136,15 +1175,61 @@ function observePageSupportCore(
             } finally {
               free(canvas);
             }
-            sortPixels(results[pass][start]);
-            if (clipped && !clippedOnly) {
-              sortPixels(results[2][start]);
-              sortPixels(results[3][start]);
+            // Bounded inputs are a full root or ordered, disjoint height-one
+            // masks, so every channel is already in increasing pixel order.
+            if (partitionStrategy !== "bounded-replay") {
+              sortPixels(clippedOnly ? clippedRows![start] : results![pass][start]);
+              if (clipped && !clippedOnly) {
+                sortPixels(results![2][start]);
+                sortPixels(results![3][start]);
+              }
             }
             return;
           }
           const count = end - start;
+          // Drain only an observed parent mask, never the unobserved full page.
+          if (finalFrontier && tiles !== full) {
+            visit();
+            if (
+              deferredUpper !== undefined &&
+              deferredAllAdditive &&
+              nonAdditivePrefix[start] === nonAdditivePrefix[end]
+            ) {
+              let area = 0;
+              for (const tile of tiles) {
+                visit(4); // iteration, area product, sum and integer admission
+                const tileArea = tile.width * tile.height,
+                  sum = area + tileArea;
+                if (!Number.isSafeInteger(tileArea) || !Number.isSafeInteger(sum)) {
+                  area = -1;
+                  break;
+                }
+                area = sum;
+              }
+              if (area >= 0) {
+                visit(4);
+                const leafPixels = count * area,
+                  leafUpper = leafPixels * 4,
+                  frontierUpper = leafUpper + deferredUpper;
+                if (
+                  Number.isSafeInteger(leafPixels) &&
+                  Number.isSafeInteger(leafUpper) &&
+                  Number.isSafeInteger(frontierUpper) &&
+                  frontierUpper <= readBytes - reads
+                ) {
+                  // Every pending sibling is also additive and fully funded.
+                  // Later siblings can therefore drain leaves without a probe.
+                  for (let i = start; i < end; i++) {
+                    visit();
+                    walk(i, i + 1, tiles, deferredUpper, deferredAllAdditive);
+                  }
+                  return;
+                }
+              }
+            }
+          }
           if (
+            !clippedOnly &&
             partitionStrategy === "bounded-replay" &&
             count <= 128 &&
             nonAdditivePrefix[start] === nonAdditivePrefix[end]
@@ -1173,14 +1258,13 @@ function observePageSupportCore(
               selected += leafReadBytes;
               for (let i = start; i < end; i++) {
                 visit();
-                walk(i, i + 1, tiles);
+                walk(i, i + 1, tiles, deferredUpper, deferredAllAdditive);
               }
               return;
             }
           }
-          visit(); // occupied-set construction, before acquiring the parent
+          visit(); // mask construction, before acquiring the parent
           const parent = allocate();
-          const occupied = new Set<number>();
           try {
             if (nonAdditivePrefix[start] === nonAdditivePrefix[end]) {
               // Source-over cannot erase prior alpha. All captures use the same
@@ -1222,11 +1306,89 @@ function observePageSupportCore(
                   free(child);
                 }
               }
-            const columns = Math.ceil(width / 16);
+            if (partitionStrategy === "bounded-replay") {
+              let next: Tile[] | undefined, run: Tile | undefined;
+              let nextBytes = 0;
+              try {
+                visit();
+                reserve(64);
+                nextBytes = 64;
+                next = [];
+                // The sole full root scans in row order. Every recursive input
+                // is our own ordered, disjoint height-one mask; no external tiles
+                // enter walk. Keep the last run across adjacent input tiles.
+                for (const tile of tiles) {
+                  visit();
+                  read(parent, tile, false, (pixel) => {
+                    visit();
+                    const y = Math.floor(pixel / width),
+                      x = pixel % width;
+                    if (run && run.y === y && run.x + run.width === x) {
+                      visit();
+                      run.width++;
+                    } else {
+                      visit(2); // canonical object and array slot before allocation
+                      reserve(64);
+                      nextBytes += 64;
+                      run = { x, y, width: 1, height: 1 };
+                      next!.push(run);
+                    }
+                  });
+                }
+                free(parent);
+                const middle = start + Math.floor((end - start) / 2);
+                let leftDeferred = deferredUpper,
+                  leftAllAdditive = deferredAllAdditive;
+                if (finalFrontier) {
+                  visit(3);
+                  const rightCount = end - middle;
+                  leftAllAdditive =
+                    deferredAllAdditive && nonAdditivePrefix[middle] === nonAdditivePrefix[end];
+                  let area = 0;
+                  for (const tile of next) {
+                    visit(4);
+                    const tileArea = tile.width * tile.height,
+                      sum = area + tileArea;
+                    if (!Number.isSafeInteger(tileArea) || !Number.isSafeInteger(sum)) {
+                      area = -1;
+                      break;
+                    }
+                    area = sum;
+                  }
+                  leftDeferred = undefined;
+                  if (area >= 0 && deferredUpper !== undefined) {
+                    visit(4);
+                    const rightPixels = rightCount * area,
+                      rightUpper = rightPixels * 4,
+                      combined = deferredUpper + rightUpper;
+                    if (
+                      Number.isSafeInteger(rightPixels) &&
+                      Number.isSafeInteger(rightUpper) &&
+                      Number.isSafeInteger(combined)
+                    )
+                      leftDeferred = combined;
+                  }
+                }
+                walk(start, middle, next, leftDeferred, leftAllAdditive);
+                walk(middle, end, next, deferredUpper, deferredAllAdditive);
+              } finally {
+                // Mandatory cleanup never invokes accounting, including a failed
+                // read, callback, or either recursive child.
+                run = undefined;
+                if (next) next.length = 0;
+                next = undefined;
+                unreserve(nextBytes);
+              }
+              return;
+            }
+            const occupied = new Set<number>();
+            const gridSize = 16;
+            const columns = Math.ceil(width / gridSize);
             for (const tile of tiles)
               read(parent, tile, false, (p) => {
                 const key =
-                  Math.floor(Math.floor(p / width) / 16) * columns + Math.floor((p % width) / 16);
+                  Math.floor(Math.floor(p / width) / gridSize) * columns +
+                  Math.floor((p % width) / gridSize);
                 // Account both the occupied-key entry and its surviving tile record.
                 visit();
                 if (!occupied.has(key)) {
@@ -1243,16 +1405,21 @@ function observePageSupportCore(
               })
               .map((key) => {
                 visit(2);
-                const x = (key % columns) * 16,
-                  y = Math.floor(key / columns) * 16;
-                return { x, y, width: Math.min(16, width - x), height: Math.min(16, height - y) };
+                const x = (key % columns) * gridSize,
+                  y = Math.floor(key / columns) * gridSize;
+                return {
+                  x,
+                  y,
+                  width: Math.min(gridSize, width - x),
+                  height: Math.min(gridSize, height - y),
+                };
               });
             // Release the parent bitmap before descending; only its tile mask survives.
             free(parent);
             const middle = start + Math.floor((end - start) / 2);
             try {
-              walk(start, middle, next);
-              walk(middle, end, next);
+              walk(start, middle, next, deferredUpper, deferredAllAdditive);
+              walk(middle, end, next, deferredUpper, deferredAllAdditive);
             } finally {
               unreserve(occupied.size * 64);
             }
@@ -1261,7 +1428,7 @@ function observePageSupportCore(
             throw error;
           }
         };
-        walk(0, all.length, full);
+        walk(0, all.length, full, 0, true);
       }
     }
     let live = true;
@@ -1273,7 +1440,7 @@ function observePageSupportCore(
       let paints = Object.freeze(
         paintTokens.map((token, i) => {
           visit(2);
-          const clipped = results[0][i];
+          const clipped = clippedRows![i];
           visit();
           Object.freeze(clipped);
           return Object.freeze({
@@ -1285,6 +1452,8 @@ function observePageSupportCore(
           });
         }),
       );
+      // The paints getters now own the output rows; the table is temporary.
+      dropClippedTable();
       visit(2);
       const result = Object.freeze({
         get paints() {
@@ -1310,8 +1479,9 @@ function observePageSupportCore(
           all.length = 0;
           paintTokens.length = 0;
           paints = [];
-          results.length = 0;
+          dropClippedTable();
           unreserve(retained);
+          retained = 0;
         },
       });
       close();
@@ -1329,8 +1499,8 @@ function observePageSupportCore(
     let paints: readonly Support[] = Object.freeze(
       paintTokens.map((token, i) => {
         visit(2);
-        const support = results[0][i],
-          clipped = results[1][i];
+        const support = results![0][i],
+          clipped = results![1][i];
         let kept = 0,
           clipLoss = 0;
         for (const pixel of support) {
@@ -1372,18 +1542,18 @@ function observePageSupportCore(
           },
           get opaqueOverwritePixels() {
             check();
-            return results[2][i];
+            return results![2][i];
           },
           get fullyClearedPixels() {
             check();
-            return results[3][i];
+            return results![3][i];
           },
         });
       }),
     );
     visit(2);
     const domain = Object.freeze({ width, height, outside: "unknown" as const });
-    for (const rows of results) {
+    for (const rows of results!) {
       visit();
       for (const row of rows) {
         visit();
@@ -1421,7 +1591,7 @@ function observePageSupportCore(
         paintTokens.length = 0;
         // Drop all module-owned references; previously returned numeric snapshots are inert.
         paints = [];
-        results.length = 0;
+        results!.length = 0;
         unreserve(retained);
       },
     });
@@ -1445,7 +1615,14 @@ function observePageSupportCore(
     receiptCaptures?.clear();
     all.length = 0;
     paintTokens.length = 0;
-    results.length = 0;
+    if (results) results.length = 0;
+    if (clippedOnly) {
+      dropClippedTable();
+      // All private rows and scratch references are gone. Include a reservation
+      // whose Math.max boundary threw before retained could be incremented.
+      unreserve(resident);
+      retained = 0;
+    }
     if (error instanceof Error && error.message === LIMIT) throw error;
     return fail();
   }
@@ -3098,7 +3275,11 @@ export function beginCapturedGroupWitnessObservation(input: {
   }[];
   limits: { readBytes: number; peakBytes: number; visits: number };
   strategy?: "independent" | "same-pass-batched";
-  accounting?: { consumeReadBytes(bytes: number): void; consumeVisits(count: number): void };
+  accounting?: {
+    consumeReadBytes(bytes: number): void;
+    consumeVisits(count: number): void;
+    selectReadAllowance?(): number;
+  };
   finishPeakLimit?: number;
   finishPeakAccounting?: {
     retainBytes(bytes: number): void;
@@ -3153,11 +3334,18 @@ export function beginCapturedGroupWitnessObservation(input: {
   let sharedReceiver: object | undefined;
   let sharedRead: ((bytes: number) => void) | undefined;
   let sharedVisit: ((count: number) => void) | undefined;
+  let selectReadAllowance: (() => number) | undefined;
   if (sharedAccounting !== undefined) {
     if (!sharedAccounting || typeof sharedAccounting !== "object") refuse();
     sharedRead = data<(bytes: number) => void>(sharedAccounting, "consumeReadBytes");
     sharedVisit = data<(count: number) => void>(sharedAccounting, "consumeVisits");
     if (typeof sharedRead !== "function" || typeof sharedVisit !== "function") refuse();
+    const selection = Object.getOwnPropertyDescriptor(sharedAccounting, "selectReadAllowance");
+    if (!selection && "selectReadAllowance" in sharedAccounting) refuse();
+    if (selection) {
+      if (!("value" in selection) || typeof selection.value !== "function") refuse();
+      selectReadAllowance = selection.value;
+    }
     sharedReceiver = sharedAccounting;
   }
   let sharedFailed = false,
@@ -3191,6 +3379,7 @@ export function beginCapturedGroupWitnessObservation(input: {
   const pixels = width * height;
   const limits = data<object>(input, "limits");
   const readLimit = integer(data<number>(limits, "readBytes"), 0, 512 * 2 ** 20);
+  let effectiveReadLimit = readLimit;
   const peakLimit = integer(data<number>(limits, "peakBytes"), 0, 128 * 2 ** 20);
   const visitLimit = integer(data<number>(limits, "visits"), 0, 8_000_000);
   const requestedFinishPeak = data<number | undefined>(input, "finishPeakLimit", true);
@@ -3258,7 +3447,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     sharedState();
   };
   const chargeWitnessRead = (amount: number) => {
-    if (!Number.isSafeInteger(amount) || amount < 0 || amount > readLimit - reads)
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > effectiveReadLimit - reads)
       throw new Error(LIMIT);
     consumeShared(sharedRead, amount);
     reads += amount;
@@ -3710,6 +3899,30 @@ export function beginCapturedGroupWitnessObservation(input: {
         if (busy || phase !== "open" || !members || members.length !== n || !groups) refuse();
         busy = true;
         guard();
+        if (selectReadAllowance) {
+          visit(4); // selector dispatch, validation, minimum and ceiling addition
+          if (sharing) {
+            sharedFailed = true;
+            refuse();
+          }
+          sharing = true;
+          let allowance: number;
+          try {
+            allowance = Reflect.apply(selectReadAllowance, sharedReceiver, []);
+          } catch (error) {
+            sharedFailed = true;
+            throw error;
+          } finally {
+            sharing = false;
+          }
+          sharedState();
+          if (phase !== "open" || !busy || !members || members.length !== n || !groups) refuse();
+          if (!safeInteger(allowance) || allowance < 0) refuse();
+          const localRemaining = readLimit - reads;
+          effectiveReadLimit = reads + (allowance < localRemaining ? allowance : localRemaining);
+          guard();
+          closeSharedSources();
+        }
         final = read(context, fullBox, true);
         retained += 4 * pixels;
         reset();
@@ -3863,7 +4076,7 @@ export function beginCapturedGroupWitnessObservation(input: {
               }
             }
             if (textOnly) {
-              const alphaReadLimit = readLimit - reads - roiBytes;
+              const alphaReadLimit = effectiveReadLimit - reads - roiBytes;
               const alphaPeakLimit = effectivePeakLimit - 12 * pixels - metadata - plannerBytes;
               if (
                 !Number.isSafeInteger(alphaReadLimit) ||
@@ -3879,7 +4092,7 @@ export function beginCapturedGroupWitnessObservation(input: {
                 height,
                 paints: alphaTokens,
                 mode: "partition",
-                partitionStrategy: "adaptive",
+                partitionStrategy: alphaTokens.length > 128 ? "bounded-replay" : "adaptive",
                 readbackRows: Math.min(16, height),
                 accounting: {
                   consumeVisits(amount) {

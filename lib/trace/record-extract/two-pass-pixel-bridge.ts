@@ -86,7 +86,7 @@ const READ_LIMIT = 512 * 2 ** 20,
   PEAK_LIMIT = 128 * 2 ** 20;
 // Shared page ledger across native passes, support, planner and witness work.
 // Individual native/planner/witness calls retain their existing 8M ceiling.
-const COMPOSITION_VISIT_LIMIT = 16_000_000,
+const COMPOSITION_VISIT_LIMIT = 32_000_000,
   COMPOSITION_CALL_VISIT_LIMIT = 8_000_000;
 function reject(): never {
   throw new Error(ERROR);
@@ -421,6 +421,17 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       const charge = (bytes: number) => {
         if (bytes > READ_LIMIT - reads) throw new Error(LIMIT);
         reads += bytes;
+      };
+      const readAllowance = (futureBytes: number) => {
+        const remaining = READ_LIMIT - reads;
+        if (
+          !Number.isSafeInteger(futureBytes) ||
+          futureBytes < 0 ||
+          !Number.isSafeInteger(remaining) ||
+          remaining < futureBytes
+        )
+          throw new Error(LIMIT);
+        return remaining - futureBytes;
       };
       const signal = input.signal;
       const check = () => {
@@ -1123,7 +1134,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   nodes: 8_000_000,
                   depth: 8_000_000,
                   bytes: Math.min(maxPeak, 128 * 2 ** 20),
-                  visits: COMPOSITION_CALL_VISIT_LIMIT,
+                  visits: 16_000_000,
                 },
                 accounting: {
                   consumeVisits(count) {
@@ -1301,6 +1312,10 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                           },
                         },
                         accounting: {
+                          selectReadAllowance() {
+                            check();
+                            return readAllowance(pageBytes);
+                          },
                           consumeReadBytes(amount) {
                             check();
                             if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(LIMIT);
@@ -1324,7 +1339,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                         paintIds: witnessManifest,
                         groups: witnessGroups,
                         limits: {
-                          readBytes: Math.min(READ_LIMIT, READ_LIMIT - reads),
+                          readBytes: readAllowance(pageBytes),
                           peakBytes: witnessPeakLimit,
                           visits: witnessVisitLimit,
                         },
@@ -1468,7 +1483,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           paints: paints.map((paint) => paint.token),
           mode: "partition",
           partitionStrategy: "bounded-replay",
-          limits: { readBytes: READ_LIMIT - reads, peakBytes: maxPeak - resident },
+          limits: { readBytes: readAllowance(2 * pageBytes), peakBytes: maxPeak - resident },
         });
         first.output.assertSourceFonts();
         charge(support.stats.readBytes);

@@ -837,3 +837,66 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 추가 로컬 회귀는 adaptive sparse3·composition3·mode2 peak1의7 PASS다. composition은 원래 양성·pool 1byte 부족과 별도로, A probe가 살아 있는 동안 B helper의 로컬 읽기 한도를168→167로 낮춰 원래 guard의 실제 실패·B claim 반환·A dispose·paint856 원명령1회 전달·미반환 capability·retained0을 검증했다. 판정이나 원문 픽셀을 주입하지 않았고 제품은 변경하지 않았다. Astra 선설계/후보 정적 검토와 총괄의 실제 native 검증을 구분한다.
 - 화면의 실제 정리 대기 문구와 테스트 기대 문구를 맞춘 뒤 disposal barrier 단독1/1 PASS다. 대기 gate·이전 destroy 완료 전 새 읽기 금지·후속 실제 추출 검증은 유지했다.
 - 공개 prefix-background 사례는 정상 control 이후 실제 PDF_RASTER_LIMIT로 거부된다. 준비 hook 오류가 아니며 원래 보호 assertion을 완화하지 않는다. legacy API 잔여8건과 미적용 자원정책 RED3건도 남아 있다. 이 대상 재검증 성공을 전체 E2E 성공이나 실제25건 필드 대조로 기록하지 않는다.
+
+
+### P8 분리 자원 후보와 정확 row mask (2026-10-23 · 로컬 후보)
+
+- 부모495c43a의16M/8M 정책은 유지한다. 분리된 자원 실험의32M/16M 및8px·정확 row mask는 채택·병합·배포된 상태가 아니다. [분리 실험](P8_RESOURCE_CANDIDATE_EXPERIMENT.md)과 [row 계약/검증](P8_ROW_MASK_CONTRACT.md)을 따른다.
+- row 선테스트7개는4 PASS/3 RED를 먼저 확인·커밋했다. 최초 독립 검토의 상속 negative-index P2는 별도 getter4회 RED 후 수정하고 재검토1회 PASS였다. 제품e8896fe 관련 native136/136 PASS·skip0이며 저장소 전체E2E/학교빌드/최종CI와 구분한다.
+- 실제 대표1건 정상 읽기는 여전히 거부됐다. 보완 후 비용 진단도 native 누적16M에서 거부됐고 실제25건 정상 추출·성적/출결/세특 원문 대조는 미완료다. 공개 회귀나 오류 코드 변화를 실제 완료로 간주하지 않는다.
+- PR40은 부모495c43a의draft/open이다. 원격CI39850490461은 결제/지출한도로 job이 시작되지 않았음을 재확인했다. 설정을 변경하지 않았다. 공식Opus 최종검토·최종HEAD CI·실제 원문 대조 전 병합/배포/운영자료변경하지 않는다.
+
+
+### P8 마지막 full-support frontier 후보 (2026-10-23 ·37aeff6 로컬)
+
+- 남은 모든 조상 sibling의 leaf 읽기 상한까지 실제 잔여 예산에 들어갈 때만 중간 재생을 줄이는 후보를 구현했다. 새 drain은 실제 parent 관측 mask 이후만 적용한다. 첫pass/adaptive/clippedOnly는 보존한다.
+- 최소7 native PASS 뒤 확장139/143에서 root 과다 읽기를 발견해 수정했고, 수정 후143/143 PASS·skip0을 확인했다. 독립 최초/수정 정적 검토와 공식 Opus 최종 검토는 구분한다.
+- 대표1건 정상 추출은 여전히PDF_TEXT로 거부됐다. 최신 비용 진단은 native 방문 한도 대신 witness clipped-only의 shared READ512MiB 소진을 확인했다.25건 필드 대조는 미완료이며 private alpha bounded-row 선검증을 다음으로 진행한다. 부모/main 병합·배포·운영자료변경하지 않았다.
+
+### P8 private alpha 크기별 정책 (2026-10-23 ·3254dc4)
+
+- 작은 입력의 기존 비용 경계를 보존하도록 private alpha는128 paint 이하 adaptive, 초과 bounded로 제한했다. 독립 선테스트 RED와 첫 구현의 기존 회귀를 확인한 뒤 보완했으며 witness 계열168/168 PASS·skip0이다. 전체 서버·E2E·빌드·최종 CI 성공으로 확대 해석하지 않는다.
+- 대표1건 정상 읽기는 accepted0/refused1(PDF_TEXT)이며 성적·출결·세특 대조는 시작하지 못했다. 별도 metadata 진단은 local witness 방문8M 소진을 확인했다. 원본hash일치·코드불변·외부요청0·쓰기0을 유지했다. 자세한 수치·범위는 [row 계약](P8_ROW_MASK_CONTRACT.md)을 따른다.
+- 분리 후보 브랜치는 원격에 보관했으나 부모/main에 병합하지 않았다. 다음은 bounded canonical 순서 기반 정렬·복사 제거의 독립 선테스트다. 남은 실제25건 정상 경로 대조·공식 Opus 최종 검토·최종 HEAD CI 조건과 배포 금지는 그대로다.
+
+### P8 canonical streaming 보완 (2026-10-23 ·fd1be46)
+
+- 선테스트4개에서2 PASS/2 RED 확인·선커밋 후 bounded의 실제 복사·정렬을 제거했다. 최초 Astra 정적 검토 PASS, 총괄 로컬 native 확장315/315 PASS·skip0이다. 가상 대표의 읽기·그리기·peak는 같고 visits14,628 감소했다. [계약·수치](P8_ROW_MASK_CONTRACT.md)를 따른다.
+- 실제 대표1건은 여전히PDF_TEXT로 거부됐고 local witness 방문8M 한도에 걸린다.25건의 성적·출결·세특 대조는 미완료다. 다음은 callback/lease 경계의 중복 실제 작업 분석이며 guard나 한도를 완화하지 않는다.
+- 부모PR40은draft/open/495c43a다. CI39850490461 annotation에서 결제/지출한도로 job 미시작을 재확인했다. 분리 후보에는 원격CI 실행이 관측되지 않았다. 공식Opus·정확한 최종HEAD CI 전 병합하지 않으며 배포·운영 자료 변경·결제 설정 변경은 하지 않는다.
+
+### P8 clipped-only private 저장 경계 (2026-10-23 ·842f3fd)
+
+- 동적 결과 컨테이너 조회를 순수하다고 가정한 단순 callback 융합안은 독립 검토에서 보류했다. 전용 null-prototype table과 별도 메모리 예약을 선검증 후 구현했다. 최초 정적 검토 PASS, 총괄 native 확장321/321 PASS·skip0 및 이후 추가 정리5개를 포함한 대상11/11 PASS다.
+- 공개 대표의 읽기·픽셀 결과는 같고 callback은366→244로 줄었다. 명시 비용을 반영한 peak/retained는 늘었으며 [저장 계약과 수치](P8_CLIPPED_PRIVATE_STORAGE_CONTRACT.md)에 구분했다.
+- 실제 대표 PDF는 여전히 정상 추출 실패·필드 대조 미완료다. 추가 metadata 진단은 private alpha의작은 read30,726회와 매번 수행하는 closing 비용160을 확인했다. 실제lease는1이며 paint162와 다르다. 다음은 private bounded의 공통 mask 직접 leaf cutoff를 줄이는 독립 선검증이다. 검증 생략·한도 상향·무청구 재시도는 하지 않는다.
+- PR40 설명에 분리 후보9405283까지의 결과와 실제 미완료·최종 Opus/CI 조건을 추가했다. 부모HEAD는 그대로이며 병합·배포·운영 자료 변경은 하지 않았다.
+
+### P8 private 분할의 read 비용 보완 (2026-10-23 ·8679da6)
+
+- private bounded에서 공통 mask를 다수 leaf에 읽는 cutoff를 제외했다. 선테스트 RED 후 한 조건만 구현했으며, 공개 full-support와128 이하 adaptive는 유지했다. 대상5/5·관련 native 확장331/331 PASS·skip0, 최초 독립 정적 검토 PASS다. 같은 위치 overlap의 비용 악화도 숨기지 않고 [계약/비용](P8_CLIPPED_PRIVATE_STORAGE_CONTRACT.md)에 기록했다.
+- 실제 대표1건은 local 방문 한도 구간을 지나 pass1 마지막 전체 프레임 읽기에서 공유 read가447,024bytes 부족해 거부됐다. 정상 추출·성적/출결/세특 대조 완료는 아니다. 원본 불변·외부요청/쓰기0을 유지했다.
+- 다음은 full-support와 witness에 전달하는 소비 한도에서 알려진 후기 필수 프레임 read 최소량을 제외하는 독립 선검증이다. 전체 read 상한·guard·실제 청구는 유지한다. 원문 snapshot 재사용이나 임의 상한 상향으로 우회하지 않는다.25건 대조·공식 Opus·최종 HEAD CI 전 병합하지 않고 배포·운영 자료 변경하지 않는다.
+
+
+### P8 후속 필수 읽기 한도와 종료 시점 갱신
+
+- `e2ad895`는 support/witness 계획에 알려진 후기 필수2P/P를 남기며 원 charge·상한은 유지한다. 선테스트 RED 후 정상1개·경계4개·관련 native 확장336/336 PASS, skip0을 확인했다.
+- 실제 대표1건은 여전히PDF_TEXT다. 숫자 진단의 pass1 terminal 부족은116,444bytes이며25건 원문 필드 대조는 시작하지 못했다.
+- 다음은 [종료 시점 읽기 한도 계약](P8_WITNESS_FINISH_READ_CONTRACT.md)이다. 정상 native/receipt/debt 전제를 통과한 뒤 optional selector 미호출을 genuine RED로 확인해 `eecf5cb`에 선커밋했다. 공개 코드와 가상 테스트만 서브에 배정하고 제품 구현·독립 검토·총괄 정상 경로 재검증을 진행한다.
+- 부모PR40은 draft/open이며 현재 필수CI는 실패 상태다. 공식 Opus·최종 HEAD CI·실제25건 성적/출결/세특 원문 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
+
+
+### P8 witness 종료 한도 검증과 상류 비용 비교
+
+- `dcbed27`·`33d4c19`에서 종료 시점의 실제 공유 잔여량을 planning ceiling에 반영했다. standalone7/7·normal whole-reader1/1 및 관련 native343/343 PASS·skip0, 최초 Astra 정적 검토 PASS다.
+- 실제 대표1건은 여전히PDF_TEXT이며, 별도 숫자 진단은 private alpha2,370,780bytes 소진 후 추가36bytes가 원LIMIT로 거부됨을 확인했다.25건 필드 대조는 미완료다.
+- private pair cutoff 후보는6백여bytes 절감에 그치고 작은 사례에서악화되어 제품미채택이다. 상류 full-support cutoff128→2의 공개 비교6개는 ordered/shuffled에서8,305,856→4,681,568bytes 감소와 overlap376,928→391,520bytes 악화를 함께 확인했다. 아직 feature RED·제품 채택으로 보지 않으며 실제 제한 예산/2·3경계/증가비용 거부 선검증을 보강 중이다.
+- 공식 Opus·최종 HEAD CI·실제25건 원문 필드 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
+
+
+### P8 후보 철회 후 현재 로컬 검증
+
+- full-support cutoff2는 실제 대표 PDF가 더 이른 원읽기 한도에서 거부되어 `c8eb2d2`로128 복원했다. `399a234`에 채택 철회와 native oracle·과거 control 의미를 보존했다. 자세한 수치는 [비용 정책 계약](P8_FULL_SUPPORT_SMALL_CUTOFF_CONTRACT.md)에 있다.
+- 복원 후 관련 브라우저359/359 PASS·skip0, 서버3,342/3,342 PASS·skip0, 전체 lint·typecheck·학교 모드 build·학교 산출물 검사 PASS를 확인했다. 로컬 실행이며 최종 원격 CI 성공·운영 검증으로 표현하지 않는다. 전체 test:e2e 전체 집합 실행과 최종 Opus 검토는 미완료다.
+- 누적 읽기량 확대 후보의 비교 여부는 [자원 정책 선택](P8_READ_RESOURCE_POLICY_OPTIONS.md)에서 사용자 답변을 기다린다. 메모리 peak와 누적 read는 별개지만, 승인 전 상한을 변경하지 않는다. 실제25건 정상 경로 및 원문 필드 대조·최종CI·Opus 전 병합하지 않고 배포·운영 자료 변경하지 않는다.
