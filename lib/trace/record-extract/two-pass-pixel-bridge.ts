@@ -86,7 +86,7 @@ const READ_LIMIT = 512 * 2 ** 20,
   PEAK_LIMIT = 128 * 2 ** 20;
 // Shared page ledger across native passes, support, planner and witness work.
 // Individual native/planner/witness calls retain their existing 8M ceiling.
-const COMPOSITION_VISIT_LIMIT = 16_000_000,
+const COMPOSITION_VISIT_LIMIT = 32_000_000,
   COMPOSITION_CALL_VISIT_LIMIT = 8_000_000;
 function reject(): never {
   throw new Error(ERROR);
@@ -1123,7 +1123,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                   nodes: 8_000_000,
                   depth: 8_000_000,
                   bytes: Math.min(maxPeak, 128 * 2 ** 20),
-                  visits: COMPOSITION_CALL_VISIT_LIMIT,
+                  visits: 16_000_000,
                 },
                 accounting: {
                   consumeVisits(count) {

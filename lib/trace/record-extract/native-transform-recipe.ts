@@ -142,7 +142,7 @@ function initializeNativeTransforms(input: ObservationInput) {
   const nodeLimit = integer(data<number>(limits, "nodes"), 8_000_000);
   const depthLimit = integer(data<number>(limits, "depth"), 8_000_000);
   const byteLimit = integer(data<number>(limits, "bytes"), 128 * 2 ** 20);
-  const visitLimit = integer(data<number>(limits, "visits"), 8_000_000);
+  const visitLimit = integer(data<number>(limits, "visits"), 16_000_000);
   const delegate = data<boolean | undefined>(input, "delegateState", true);
   if (delegate !== undefined && typeof delegate !== "boolean") reject();
   let retained = 0,

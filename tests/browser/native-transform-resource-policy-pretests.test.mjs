@@ -84,6 +84,11 @@ test("native resource policy cumulative16M exact and next1 preserve original cal
       a.dispose();
       const context = make(),
         original = context.translate;
+      const nativeGetTransform = CanvasRenderingContext2D.prototype.getTransform;
+      const matrix = () => {
+        const m = Reflect.apply(nativeGetTransform, context, []);
+        return [m.a, m.b, m.c, m.d, m.e, m.f];
+      };
       let privateTracker,
         sharedDebt = 0,
         held = 0;
@@ -118,7 +123,21 @@ test("native resource policy cumulative16M exact and next1 preserve original cal
           ).error;
           report.afterNext = tracker.stats().visits;
           report.debtAfterNext = sharedDebt;
-          report.nativeError = attempt(() => context.translate(1, 0)).error;
+          report.matrixBeforeNative = matrix();
+          report.heldBeforeNative = held;
+          const forwarded = attempt(() => context.translate(1, 0));
+          report.nativeError = forwarded.error;
+          report.nativeReturnedUndefined = Object.hasOwn(forwarded, "value") && forwarded.value === undefined;
+          report.matrixAfterNative = matrix();
+          report.visitsAfterNative = tracker.stats().visits;
+          report.debtAfterNative = sharedDebt;
+          report.heldAfterNative = held;
+          const captured = attempt(() => P.captureNativeTransform(context));
+          report.captureError = captured.error;
+          report.captureReturned = Object.hasOwn(captured, "value");
+          report.visitsAfterCapture = tracker.stats().visits;
+          report.debtAfterCapture = sharedDebt;
+          report.heldAfterCapture = held;
         } finally {
           tracker.dispose();
         }
@@ -151,7 +170,20 @@ test("native resource policy cumulative16M exact and next1 preserve original cal
     assert.equal(r.debtAtExact, 16_000_000);
     assert.equal(r.debtAfterNext, r.debtAtExact);
     assert.equal(r.nextError, "PDF_RASTER_LIMIT");
-    assert.equal(r.nativeError, "PDF_RASTER_LIMIT");
+    // The original wrapper forwards the finite translate even after a failed
+    // precharge. Token capture must refuse; this is not a latch-identity proof.
+    assert.equal(r.nativeError, undefined);
+    assert.equal(r.nativeReturnedUndefined, true);
+    assert.deepEqual(r.matrixBeforeNative, [1, 0, 0, 1, 2, 3]);
+    assert.deepEqual(r.matrixAfterNative, [1, 0, 0, 1, 3, 3]);
+    assert.equal(r.visitsAfterNative, 16_000_000);
+    assert.equal(r.debtAfterNative, r.debtAtExact);
+    assert.equal(r.heldAfterNative, r.heldBeforeNative);
+    assert.equal(r.captureError, "PDF_RASTER_LIMIT");
+    assert.equal(r.captureReturned, false);
+    assert.equal(r.visitsAfterCapture, 16_000_000);
+    assert.equal(r.debtAfterCapture, r.debtAtExact);
+    assert.equal(r.heldAfterCapture, r.heldBeforeNative);
     assert.equal(typeof r.constructorHighError, "string");
     assert.equal(typeof r.replayHighError, "string");
     assert.equal(r.heldAfter, 0);

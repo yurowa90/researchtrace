@@ -11,3 +11,13 @@
 - 원래 callback으로31,999,900까지 소비해 planner 잔여100을 검증하는 새 정책 음성을 추가했다. 제품 변경 전 전체7개는 control3 PASS·후보4 RED·skip0임을 총괄이 로컬 Chromium에서 확인했다. 아직 후보 구현·정상 추출·25건 필드 대조 성공이 아니다.
 
 공식 Opus 최종검토·정확 최종HEAD CI와 원문 대조 완료 전 병합하지 않고 배포하지 않는다.
+
+## 분리 후보의 첫 native 검증
+
+Sol은 제품2파일의3줄만 변경했다. 누적 shared32M, native lifetime 요청16M, tracker 생성 시 누적 visits 상한16M이다. 단일 replay/planner/witness8M과 nodes/depth/read/peak 및 원본 검증은 변경하지 않았다. Astra 최초 정적 검토는 이 범위에서 PASS였다.
+
+총괄의 로컬 Chromium 검사는7/7 PASS·skip0이다. lower-quota control3개와 production 후보4개를 구분한다. 실제 depth16 full native oracle, tracker 사용량8M 초과·16M 이하, shared32M/+1, production 잔여100의 원래 거부, cleanup을 포함한다.
+
+최초 실행의 native 경계 테스트는 원 wrapper의 설계와 충돌하는 직접 throw를 기대했다. 독립 검토에서 부모와 동일한 원 wrapper가 명령을 전달하고 검증 권한 발급을 거부하는 계약임을 확인했다. 제품 wrapper를 바꾸지 않고, 소진 후 실제 유한 translate의 CTM 변화와 반환값·capture 실패/미발급·visits/공유 부채/retained 불변·descriptor 복원을 검사해 통과했다. 이 검사는 임의 native 명령 전반의 호출 횟수나 저장된 latch 오류의 객체 동일성을 증명하지 않는다.
+
+실제 자료의 정상 추출·필드 대조와 광범위 회귀는 아직 미완료다. 부모 정책의 채택 보류는 유지한다.
