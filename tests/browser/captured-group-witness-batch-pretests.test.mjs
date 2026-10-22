@@ -181,6 +181,10 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
           16 + Math.floor(i / 8) * 28,
         ]);
         if (["overlap", "omission-reenter"].includes(variant)) points[1] = points[0];
+        if (["ordered-pairs", "shuffled-pairs"].includes(variant)) {
+          points[1] = points[0];
+          points[3] = points[2];
+        }
         const probe = fresh();
         style(probe);
         const sample = (x, y) => {
@@ -254,6 +258,7 @@ async function run(strategy, variant = "normal", limitsOverride = {}) {
           paintIds: [2 * i, 2 * i + 1],
           witnessPixels: variant === "outside" && i === 0 ? supports[1] : supports[i],
         }));
+        if (variant === "shuffled-pairs") [groups[1], groups[2]] = [groups[2], groups[1]];
         globalThis.__BATCH_WITNESS_META__ = (metadata, pixels, getVisits) => {
           witnessBase = { metadata, pixels, getVisits };
         };
@@ -567,3 +572,16 @@ for (const variant of [
     assert.equal(r.alphaReceiptRevoked, true);
     assert.equal(r.surfacesReleased, true);
   });
+
+test("same-pass next-fit follows group input order without sorting paint IDs", async () => {
+  const ordered = await run("same-pass-batched", "ordered-pairs");
+  const shuffled = await run("same-pass-batched", "shuffled-pairs");
+  const oracle = await run("independent", "shuffled-pairs");
+  assert.equal(ordered.accepted, true, ordered.error);
+  assert.equal(shuffled.accepted, true, shuffled.error);
+  assert.deepEqual(shuffled.decoded, oracle.decoded);
+  assert.equal(ordered.nativePremise.disjoint, false);
+  assert.equal(shuffled.nativePremise.disjoint, false);
+  assert.ok(shuffled.calls < ordered.calls, "A,C,B,D groups need two batches; paint sorting makes three");
+  assert.equal(shuffled.surfacesReleased, true);
+});
