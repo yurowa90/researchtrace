@@ -6,7 +6,8 @@ from pathlib import Path
 import re, zlib, struct, base64, sys
 ROOT=Path(__file__).resolve().parents[1]
 DIR=ROOT/'tests/fixtures/record-extract/pdf'
-names=['synthetic-mode2-nodraw-draw-only.pdf'] if sys.argv[1:] == ['--draw-only'] else ['synthetic-mode2-nodraw-mixed.pdf','synthetic-mode2-nodraw-only.pdf','synthetic-mode2-nodraw-control.pdf']
+drawn_space=sys.argv[1:] == ['--drawn-space']
+names=['synthetic-mode2-nodraw-drawn-space.pdf'] if drawn_space else ['synthetic-mode2-nodraw-draw-only.pdf'] if sys.argv[1:] == ['--draw-only'] else ['synthetic-mode2-nodraw-mixed.pdf','synthetic-mode2-nodraw-only.pdf','synthetic-mode2-nodraw-control.pdf']
 for name in names:
     if (DIR/name).exists(): raise RuntimeError('REFUSE_EXISTING_FIXTURE: '+name)
 b=(DIR/'synthetic-native-mode2-small-covered-2022.pdf').read_bytes()
@@ -37,6 +38,13 @@ assert b'<20> <0020>' in decoded(objects[5])
 # Exclude codes 0..32 from cmap, retain exact mapping for every used digit.
 entries=bytes(cmap[offset+10+33*2:offset+10+n*2])
 tables[b'cmap']=bytearray(struct.pack('>HHHHI',0,1,1,0,12)+struct.pack('>HHHHH',6,10+len(entries),language,33,n-33)+entries)
+if drawn_space:
+    # Source U+0020 deliberately owns digit-one's visible outline in this synthetic font.
+    # This is a real font mapping, not an operator-list/isInFont override.
+    tables[b'cmap']=bytearray(cmap)
+    glyph_one=struct.unpack_from('>H',cmap,offset+10+49*2)[0]
+    assert glyph_one>0
+    struct.pack_into('>H',tables[b'cmap'],offset+10+32*2,glyph_one)
 struct.pack_into('>I',tables[b'head'],8,0)
 header=bytearray(font[:12]);directory=bytearray();body=bytearray();head_position=None
 for tag,data in sorted(tables.items()):
@@ -54,7 +62,7 @@ for name in names:
     rows[2]=b'<< /Type /Page /Parent 11 0 R /MediaBox [0 0 96 64] /Resources << /Font 1 0 R >> /Contents 12 0 R >>'
     rows[9]=b'<< /Type /Catalog /Pages 11 0 R >>'
     rows[11]=b'<< /Type /Pages /Count 1 /Kids [2 0 R] >>'
-    text=b'[(1) 120 -80 (2)] TJ' if name.endswith('-draw-only.pdf') else b'( ) Tj' if name.endswith('-only.pdf') else b'[(1) 120 ( ) -80 (2)] TJ'
+    text=b'( ) Tj' if drawn_space else b'[(1) 120 -80 (2)] TJ' if name.endswith('-draw-only.pdf') else b'( ) Tj' if name.endswith('-only.pdf') else b'[(1) 120 ( ) -80 (2)] TJ'
     rows[12]=stream(b'0.07 g 0.07 G 0.5 w BT /F1+0 12 Tf 2 Tr 0.25 Tc 1 Tw 1 0 0 1 12 35 Tm '+text+b' ET\n')
     out=bytearray(b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');positions={}
     for k,v in sorted(rows.items()):positions[k]=len(out);out+=f'{k} 0 obj\n'.encode()+v+b'\nendobj\n'

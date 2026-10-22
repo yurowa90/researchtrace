@@ -94,8 +94,9 @@ async function run(kind) {
       pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
       const bridge = createTwoPassPixelBridge(document),
         budget = createPixelRegionBudget();
-      const suffix =
-        kind === "only"
+      const suffix = kind.startsWith("drawn-space")
+        ? "drawn-space"
+        : kind === "only" || kind === "unexpected-space-draw"
           ? "only"
           : kind === "draw-control" || kind === "missing-stroke"
             ? "draw-only"
@@ -141,7 +142,11 @@ async function run(kind) {
             if (this === baselineCtx) baselineCalls.push(row);
             if (this === actualCtx) {
               actualCalls.push(row);
-              if (kind === "missing-stroke" && name === "strokeText" && injected === 0) {
+              if (
+                (kind === "missing-stroke" && name === "strokeText" && injected === 0) ||
+                (kind === "drawn-space-missing-one" && name === "strokeText" && injected === 0) ||
+                (kind === "drawn-space-missing-both" && injected < 2)
+              ) {
                 injected++;
                 return;
               }
@@ -163,6 +168,7 @@ async function run(kind) {
         );
         report.baselineCalls = baselineCalls;
         report.opaque = rgba.every((v, i) => i % 4 !== 3 || v === 255);
+        report.baselineInk = rgba.some((v, i) => i % 4 !== 3 && v !== 255);
         baselineCtx = undefined;
         const raw = await p.getOperatorList(),
           refs = new Set();
@@ -229,6 +235,12 @@ async function run(kind) {
                 cancel: () => task.cancel(),
                 promise: task.promise
                   .then(() => {
+                    if (kind === "unexpected-space-draw" && injected === 0) {
+                      injected++;
+                      // Negative only. The source hook may reject before forwarding.
+                      context.fillText(report.raw[0].fontChar, 0, 0);
+                      context.strokeText(report.raw[0].fontChar, 0, 0);
+                    }
                     frames.push(
                       new Uint8ClampedArray(
                         context.getImageData(0, 0, canvas.width, canvas.height).data,
@@ -400,4 +412,62 @@ for (const kind of ["missing-stroke", "nonblank-source-fault"])
         r.raw.some((g) => g.unicode === " " && g.isInFont === false),
         "original source stays a genuine no-draw positive; only negative snapshot is changed",
       );
+  });
+
+// U+0020 intentionally owns a visible embedded outline in this public font.
+// This is a native-call contract, never reader approval of a blank cell.
+test("drawn-space actual source has a required native pair, not a no-draw exemption", async (t) => {
+  const r = await run("drawn-space-control");
+  t.diagnostic(JSON.stringify(r));
+  premise(r);
+  assert.deepEqual(
+    r.raw.map((g) => [g.unicode, g.isInFont]),
+    [[" ", true]],
+    "DRAWN_SPACE_PREMISE: original PDF.js source flag",
+  );
+  assert.equal(r.baselineCalls.length, 2);
+  assert.equal(r.baselineInk, true);
+  assert.deepEqual(
+    r.baselineCalls.map((c) => c.args[0]),
+    [r.raw[0].fontChar, r.raw[0].fontChar],
+  );
+  assert.equal(
+    r.error,
+    undefined,
+    "DRAWN_SPACE_PREMISE: unmodified bridge accepts required native pair",
+  );
+  assert.equal(r.nativeEqual, true);
+  assert.equal(r.callsEqual, true);
+  assert.equal(r.passes, 2);
+  assert.equal(r.checked.length, 0);
+  assert.equal(r.assessmentCount, 2);
+  assert.equal(r.revoked, true);
+});
+for (const kind of ["drawn-space-missing-one", "drawn-space-missing-both", "unexpected-space-draw"])
+  test(`${kind}: whitespace cannot conceal a native call contract violation`, async (t) => {
+    const r = await run(kind);
+    t.diagnostic(JSON.stringify(r));
+    premise(r);
+    const unexpected = kind === "unexpected-space-draw";
+    assert.deepEqual(
+      r.raw.map((g) => [g.unicode, g.isInFont]),
+      [[" ", !unexpected]],
+      "unaltered native source determines whether draws are required",
+    );
+    assert.equal(r.baselineCalls.length, unexpected ? 0 : 2);
+    assert.equal(
+      r.injected,
+      kind === "drawn-space-missing-both" ? 2 : 1,
+      "negative fault actually executed",
+    );
+    assert.ok(
+      [
+        "PDF_GLYPH_INK_NOT_VERIFIED",
+        "PDF_PINNED_PAGE_REPLAY_NOT_VERIFIED",
+        "PDF_TWO_PASS_PIXELS_NOT_VERIFIED",
+      ].includes(r.error),
+      "exact source/native failure family",
+    );
+    assert.equal(r.glyphs, undefined);
+    assert.equal(r.group, undefined);
   });
