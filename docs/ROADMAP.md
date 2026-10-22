@@ -893,3 +893,10 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 실제 대표1건은 여전히PDF_TEXT이며, 별도 숫자 진단은 private alpha2,370,780bytes 소진 후 추가36bytes가 원LIMIT로 거부됨을 확인했다.25건 필드 대조는 미완료다.
 - private pair cutoff 후보는6백여bytes 절감에 그치고 작은 사례에서악화되어 제품미채택이다. 상류 full-support cutoff128→2의 공개 비교6개는 ordered/shuffled에서8,305,856→4,681,568bytes 감소와 overlap376,928→391,520bytes 악화를 함께 확인했다. 아직 feature RED·제품 채택으로 보지 않으며 실제 제한 예산/2·3경계/증가비용 거부 선검증을 보강 중이다.
 - 공식 Opus·최종 HEAD CI·실제25건 원문 필드 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
+
+
+### P8 후보 철회 후 현재 로컬 검증
+
+- full-support cutoff2는 실제 대표 PDF가 더 이른 원읽기 한도에서 거부되어 `c8eb2d2`로128 복원했다. `399a234`에 채택 철회와 native oracle·과거 control 의미를 보존했다. 자세한 수치는 [비용 정책 계약](P8_FULL_SUPPORT_SMALL_CUTOFF_CONTRACT.md)에 있다.
+- 복원 후 관련 브라우저359/359 PASS·skip0, 서버3,342/3,342 PASS·skip0, 전체 lint·typecheck·학교 모드 build·학교 산출물 검사 PASS를 확인했다. 로컬 실행이며 최종 원격 CI 성공·운영 검증으로 표현하지 않는다. 전체 test:e2e 전체 집합 실행과 최종 Opus 검토는 미완료다.
+- 누적 읽기량 확대 후보의 비교 여부는 [자원 정책 선택](P8_READ_RESOURCE_POLICY_OPTIONS.md)에서 사용자 답변을 기다린다. 메모리 peak와 누적 read는 별개지만, 승인 전 상한을 변경하지 않는다. 실제25건 정상 경로 및 원문 필드 대조·최종CI·Opus 전 병합하지 않고 배포·운영 자료 변경하지 않는다.
