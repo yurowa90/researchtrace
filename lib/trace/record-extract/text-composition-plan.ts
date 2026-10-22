@@ -184,6 +184,23 @@ export function planTextCompositions(input: unknown) {
       },
     };
   };
+  const pixels = (v: unknown): number[] => {
+    let last = -1;
+    return array(
+      v,
+      area,
+      (value) => {
+        // Keep the projection loop and scalar charges. Validate this same own
+        // descriptor value before storing it, without a second list traversal.
+        const pixel = number(value);
+        integer(pixel, area - 1);
+        if (pixel <= last) reject();
+        last = pixel;
+        return pixel;
+      },
+      true,
+    );
+  };
   const projectPaint = (v: unknown): Paint => {
     object(v, 8);
     const source = data(v, "source");
@@ -199,10 +216,10 @@ export function planTextCompositions(input: unknown) {
         kind,
       },
       signature: string(data(v, "signature"), 65536),
-      support: array(data(v, "support"), area, number, true),
-      clipped: array(data(v, "clipped"), area, number, true),
-      opaqueOverwritePixels: array(data(v, "opaqueOverwritePixels"), area, number, true),
-      fullyClearedPixels: array(data(v, "fullyClearedPixels"), area, number, true),
+      support: pixels(data(v, "support")),
+      clipped: pixels(data(v, "clipped")),
+      opaqueOverwritePixels: pixels(data(v, "opaqueOverwritePixels")),
+      fullyClearedPixels: pixels(data(v, "fullyClearedPixels")),
       boundaryContact: false,
     };
     const boundary = data(v, "boundaryContact");
@@ -216,17 +233,6 @@ export function planTextCompositions(input: unknown) {
   const paints: Paint[] = [],
     ids = new Set<number>();
   const kinds = new Set(["text-fill", "text-stroke", "geometry-fill", "geometry-stroke", "image"]);
-  const list = (v: unknown): number[] => {
-    if (!Array.isArray(v)) reject();
-    let last = -1;
-    for (const p of v) {
-      step();
-      integer(p, area - 1);
-      if (p <= last) reject();
-      last = p;
-    }
-    return v;
-  };
   const subset = (a: number[], b: number[]) => {
     let j = 0;
     for (const p of a) {
@@ -251,13 +257,6 @@ export function planTextCompositions(input: unknown) {
     if (s.kind.startsWith("text-")) integer(s.glyphOrdinal);
     else if (s.glyphOrdinal !== null) reject();
     if (typeof p.signature !== "string" || typeof p.boundaryContact !== "boolean") reject();
-    for (const name of [
-      "support",
-      "clipped",
-      "opaqueOverwritePixels",
-      "fullyClearedPixels",
-    ] as const)
-      list(p[name]);
     subset(p.clipped, p.support);
     subset(p.opaqueOverwritePixels, p.clipped);
     subset(p.fullyClearedPixels, p.clipped);
