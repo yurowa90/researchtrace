@@ -35,3 +35,9 @@ first-fit 후보는 인증 support 조건을 유지하고 pixel→batch associat
 공개 synthetic-native-mode2-small-2022.pdf native·source·frame 양성을 재사용했다. 실제 witness 입력, 원래 charge/reads, 성공 callback 경계, native read 직전, 실제 stats를 읽기 전용 hook으로 관측한다. 정상 결과를 확인한 뒤 bridge accounting 미전달에서 RED가 발생했다. 원래 charge로 첫 B 잔여 exact/1부족을 조작한 가상 한도 시험에서는 exact1 native 진입은 통과하고,1부족에서도1회 읽는 문제가 RED였다(총3개 중1PASS2RED). fault 소비는 작업량으로 해석하지 않는다.
 
 배치 활성화·추가 peak는 이 범위에 포함하지 않는다. 이후3c에서 finish 단계 추가 peak admission API와 lease 실패·해제를 선테스트한 뒤 같은 pass 전략을 연결한다. 기존 원문1건의 pass1 시작 resident 압박을 고려해 큰 추가 pool을 미리 전부 확보하는 방식을 자동 채택하지 않는다.
+
+### scope3b 총괄 결과와 남은 회귀
+
+최초 보강 계측은 try블록 밖에서 compositionVisits getter를 생성해 범위 오류를 일으켰다. 이 실행의6개 실패는 제품 결함 근거에서 제외했다. getter를 실제 composition 장부와 같은 lexical 범위에서 캡처한 뒤 후보7/7 native PASS다. 수정된 동일 계측에9cc5db0 bridge 원본을 제공한 baseline은5개 중1PASS4RED였으며 native/source 양성 후 실제 미연결·경계 실패를 확인했다. 최초 독립 제품 정적 검토PASS, 총괄 서버3342/3342 PASS다.
+
+이미지·공유composition 확대 회귀17개 중14PASS, 기존 stage-budget3개는 native 전 Vite 관측 anchor 오류로 실패했다. reserve의 prelude 측정 추가 이전 문자열을 찾으며9cc5db0와 후보 모두 그 anchor0개다. 최신 reserve를 계측해도 planner 배열의 오래된 anchor가 다음으로 실패했다. 제품 한도나 판정을 완화하지 않고 시험의 소스 이관을 별도 남은 검증으로 기록한다. 이3개를 통과했다고 보고하지 않는다. 전체 P8·최종 CI 성공은 아직 미확인이다.

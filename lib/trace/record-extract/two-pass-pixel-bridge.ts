@@ -291,6 +291,8 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let witnessReadLimit = 0,
         witnessPeakLimit = 0,
         witnessVisitLimit = 0;
+      let witnessReadDebt = 0,
+        witnessVisitDebt = 0;
       const witnessAttributes: { width: string | null; height: string | null } = {
         width: null,
         height: null,
@@ -1241,12 +1243,31 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                         reject();
                       first.output.assertSourceFonts();
                       witnessObservation = beginCapturedGroupWitnessObservation({
+                        accounting: {
+                          consumeReadBytes(amount) {
+                            check();
+                            if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(LIMIT);
+                            charge(amount);
+                            witnessReadDebt += amount;
+                          },
+                          consumeVisits(amount) {
+                            check();
+                            if (
+                              !Number.isSafeInteger(amount) ||
+                              amount < 0 ||
+                              amount > COMPOSITION_VISIT_LIMIT - compositionVisits
+                            )
+                              throw new Error(LIMIT);
+                            compositionVisits += amount;
+                            witnessVisitDebt += amount;
+                          },
+                        },
                         owner,
                         context: event.context,
                         paintIds: witnessManifest,
                         groups: witnessGroups,
                         limits: {
-                          readBytes: witnessReadLimit,
+                          readBytes: Math.min(READ_LIMIT, READ_LIMIT - reads),
                           peakBytes: witnessPeakLimit,
                           visits: witnessVisitLimit,
                         },
@@ -1315,12 +1336,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                         }
                         const stats = witnessObservation.stats();
                         if (
-                          stats.readBytes !== witnessReadLimit ||
-                          stats.peakBytes > witnessPeakLimit ||
-                          stats.visits > COMPOSITION_VISIT_LIMIT - compositionVisits
+                          stats.readBytes !== witnessReadDebt ||
+                          stats.visits !== witnessVisitDebt ||
+                          stats.peakBytes > witnessPeakLimit
                         )
                           throw new Error(LIMIT);
-                        compositionVisits += stats.visits;
                         first.output.assertSourceFonts();
                       } finally {
                         closeWitness();
@@ -1930,7 +1950,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             witnessPeakLimit = 20 * width * height + witnessMetadata;
             if (!Number.isSafeInteger(witnessReadLimit) || !Number.isSafeInteger(witnessPeakLimit))
               throw new Error(LIMIT);
-            charge(witnessReadLimit);
+            // Base work must fit at admission; actual reads compete again at
+            // each callback. This check grants no reserved read credit.
+            if (witnessReadLimit > READ_LIMIT - reads) throw new Error(LIMIT);
             reserve(witnessPeakLimit);
             witnessPool = witnessPeakLimit;
           }
