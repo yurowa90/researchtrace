@@ -57,6 +57,16 @@ before(async () => {
         name: "public-mode2-source-native-sideband",
         enforce: "pre",
         transform(source, id) {
+          if (id.split("?")[0].endsWith("/lib/trace/record-extract/native-transform-recipe.ts")) {
+            return {
+              code: once(
+                source,
+                "    const registration = () => {",
+                '    globalThis.__C3_REPLAY_PROFILE__?.(path.length ? path[path.length - 1].method : "empty", t.checkCost() + 2);\n',
+              ),
+              map: null,
+            };
+          }
           if (id.split("?")[0].endsWith("/lib/trace/record-extract/glyph-ink-observer.ts")) {
             return { code: observeGlyphFailures(source), map: null };
           }
@@ -253,6 +263,12 @@ async function run(mode) {
       const report = { mode };
       report.diagnostics = [];
       report.compositionVisitSites = {};
+      report.nativeReplayRoots = {};
+      globalThis.__C3_REPLAY_PROFILE__ = (root, commandVisits) => {
+        const row = (report.nativeReplayRoots[root] ??= { calls: 0, syntheticCommandVisits: 0 });
+        row.calls++;
+        row.syntheticCommandVisits += commandVisits;
+      };
       report.compositionBulkSites = {};
       globalThis.__C3_BULK__ = (site, amount) => {
         report.compositionBulkSites[site] = (report.compositionBulkSites[site] ?? 0) + amount;
@@ -618,6 +634,7 @@ async function run(mode) {
         delete globalThis.__C3_DIAGNOSTIC__;
         delete globalThis.__C3_COMPOSITION__;
         delete globalThis.__C3_BULK__;
+        delete globalThis.__C3_REPLAY_PROFILE__;
         native.width = native.height = 0;
         await loading.destroy();
         await baselineLoading.destroy();
