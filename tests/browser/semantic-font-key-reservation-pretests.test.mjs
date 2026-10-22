@@ -140,8 +140,7 @@ for (const scenario of ["short-one", "exact-envelope"]) {
           let documentBudget,
             armed = false,
             injected = false,
-            spending = false,
-            activePage;
+            spending = false;
           const outcome = { stages: [], attempts: [], accepted: [], bodyAfterFault: 0 };
           globalThis.__KEY_DOCUMENT_BUDGET__ = (value) => {
             documentBudget = value;
@@ -219,7 +218,6 @@ for (const scenario of ["short-one", "exact-envelope"]) {
               wrapped.add(p);
               const render = p.render.bind(p);
               p.render = (opts) => {
-                activePage = number;
                 const ctx = opts.canvasContext ?? opts.canvas.getContext("2d");
                 canvases.push(opts.canvas);
                 report.renders.push(number);
