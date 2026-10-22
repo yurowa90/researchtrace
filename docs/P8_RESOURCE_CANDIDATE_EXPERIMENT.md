@@ -43,3 +43,13 @@ Sol은 제품2파일의3줄만 변경했다. 누적 shared32M, native lifetime �
 공개 기존 bounded-cutoff/quota fixture에 숫자만 추가한 관측 실행8/8 PASS·skip0을 총괄의 로컬 Chromium에서 확인했다. 원래 assertion·guard·한도는 유지했고, 호출별 집계에서 quota가 남은 read와 별도로 parent fallback을 유발함을 확인했다. 작은 공개 fixture의 성공은 실제 PDF 성공이나 전체 회귀 성공이 아니다.
 
 실제 호출은 읽기 잔여도 약34MB이므로 quota 해제나 native 한도만 늘리는 수정은 해결로 확정할 수 없다. 다음은 leaf 읽기 면적과 parent 반복 사이의 비용 교환에 대한 가상 선검증이다. 제품 알고리즘은 아직 변경하지 않았다.
+
+## 8px occupied mask의 첫 보완
+
+Astra의 독립 선테스트6개를 총괄의 native Chromium에서 실행했다. 최초4 PASS/2 FAIL 중 callback 오류 문자열 기대1건은 원 API의 정규화 계약과 달라 테스트만 바로잡았다. 재실행5 PASS/1 genuine RED(8px readbox 요구)를 확인하고7990bf5로 먼저 커밋했다.
+
+Sol은 bounded-replay의 occupied mask만8px로 바꾸고 default adaptive16px는 유지했다. columns/key/좌표/페이지 끝 크기에 같은 격자를 사용한다. full-D canvas·원래 native CTM/clip·네 결과 채널·quota/read/peak/visit·key별 예약/해제는 변경하지 않았다.04363e5이며 독립 Astra 정적 검토에서 범위 한정 PASS, 총괄의 신규6+인접9=15/15 native 회귀 PASS·skip0을 확인했다. 큰 recipe 방문량 절감·dense 최악 비용은 이15개가 증명하지 않는다.
+
+승인된 대표1건을 진단 변형 없는 정상 경로로 다시 읽었지만 accepted0/refused1(PDF_TEXT)이었다. 원본hash일치·실행중코드불변·외부요청0·쓰기0·pageError0이다. 별도 내용 없는 진단에서는 native16M 소진이 계속 관측됐고, 내부 최종 오류는 PDF_GLYPH_INK_NOT_VERIFIED였다. 오류 코드 변화만으로 정상 추출이 개선됐다고 판단하지 않는다.
+
+8px 관측 집계의 parent replay25,252 / leaf4,552이며 마지막 support 내부 읽기481,430,512bytes였다.16px 이전 집계와 실행 단위가 같더라도 정상 완료가 없으므로 문서 전체 성능·정확성 결론은 보류한다.25건 필드 대조·최종 Opus·최종HEAD CI는 계속 미완료다.
