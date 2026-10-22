@@ -9,3 +9,11 @@ full control 비교와 실제 scratch 해제 뒤, alpha/planner 할당 전에 ex
 공개 native32group fixture에서 independent base B=729100, batched 실제R=865020이 관측됐다(가상 native 환경의 진단값). 테스트는 현재 충분한 한도의 B/R을 매번 독립 대조하고 R>B를 먼저 확인한다. base=B·finish ceiling=R 양성/1부족, 더 큰 ceiling의 실제통계, unfunded옵션,retain throw·dispose·재진입,alpha후오류,고정함수·접근자·release throw를 검사한다. planner 해제는 native surface만으로 대체하지 않고 private 보유 상태를 읽기 전용 관측하고 제품 diff와 대조한다.
 
 이번 범위는 standalone lease다. bridge의 finish ceiling 선택·공유 reserve/release 연결과 같은 pass 활성화는 다음 통합 선테스트 대상이며, first-fit은 포함하지 않는다. 실제25건 정상 추출·원문 대조나 공식 Opus/CI 통과를 주장하지 않는다.
+
+## 총괄 검증 결과
+
+초기11개 native 회귀는 기존 구현에서 모두RED, 후보에서11/11 PASS였다. 독립 선테스트 검토에 따라 release callback 내부 dispose·삼킨 재진입과 실제 omission scratch가 살아 있는 실패를 추가했다. 최초 omission 시험은 normal 지원 집합의 ceiling을 overlap 변형에 적용해 fault 도달 전 한도가 소진됐다. 같은 overlap 형상의 독립 oracle에서 B/R을 다시 측정한 뒤 실제 fault 도달·scratch 생존 전제를 확인했다. 이 도달 전 실패는 제품 결함으로 세지 않는다. 추가3개는6b1ef2a 고정 원본에서RED였다.
+
+최초 독립 제품 정적 검토PASS. 총괄 unrestricted local Chromium 전체 witness/support182/182 PASS·skip0에는 finish lease14개가 포함된다. planner·support·scratch 정리 후 단일release와 정상 결과 접근·폐기 경계까지 확인했다. 구현 담당 순수3342/3342·타입·lint·format PASS와 총괄 native 결과를 구분한다.
+
+다음 bridge 연결은 추가 힌트를 min(base,128MiB-base,현재 공유 peak 여유)로 제한하고, 실제 finish retain 때 원래 reserve가 다시 검사하도록 한다. 이 힌트는 예약 크레딧이나 충분성 증명이 아니다. constructor에서 추가 pool을 확보하지 않으며 정상 finish의 추가 자원 해제는 다음 final-frame read 전에 확인한다. 같은 pass batching 활성화와 실제25건 정상 추출은 아직 미완료다.
