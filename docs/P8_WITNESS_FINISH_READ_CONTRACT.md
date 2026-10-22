@@ -24,7 +24,11 @@ bridge는 종료 직전 실제 공유 잔여량에서 terminal 프레임P를 제
 - `eecf5cb`에서 정상 native/receipt/부채 control을 통과한 뒤 selector 미호출 등5묶음의 genuine RED를 확인했다.
 - `dcbed27`은 own callback 고정·finish 유효 한도·공통 charge와alpha 계획·bridge 연결만 변경했다. 타입·대상 lint·format·최초 Astra 정적 검토 PASS다.
 - `33d4c19` 기준 standalone7/7 PASS다. 원 local cap 확대 금지와 F/control 이후 alpha 선거부를 포함한다. Omission 단독 후기 부족은 아직 별도 테스트하지 않았다.
-- 원 public mode2 whole-reader 연결1/1 PASS다. 생성 후 다른 실제 소비가 진행된 뒤 finish ledger가115,753,888에서123,386,424bytes로 바뀐 시점의 실제 잔여−P를 선택했다. 선택 자체 장부 변화0·두 원 native 프레임 RGBA 동등성·추출 결과·정리를 확인했다. 이전 source의 넓은 native336/336 PASS와 수정 후 넓은 회귀의 실행 중 상태를 구분한다.
+- 원 public mode2 whole-reader 연결1/1 PASS다. 생성 후 다른 실제 소비가 진행된 뒤 finish ledger가115,753,888에서123,386,424bytes로 바뀐 시점의 실제 잔여−P를 선택했다. 선택 자체 장부 변화0·두 원 native 프레임 RGBA 동등성·추출 결과·정리를 확인했다. 이전 source의 넓은 native336/336 PASS와 수정 후 넓은 native343/343 PASS·skip0을 구분한다.
 - 실제 대표1건 정상 경로는 여전히PDF_TEXT다. 별도 숫자 진단은 terminal 전체 읽기 전 alpha 하위 read 한도2,370,780bytes를 모두 사용한 뒤 추가36bytes 요청이 거부됨을 확인했다. 기존 alpha 완료 소비2,487,224bytes보다 작은 한도이며 안전한 조기 거부이지 정상 추출 해결이 아니다. digest1 일치·외부요청/쓰기/pageerror0, 필드 대조 미완료다.
 
-현재 다음 비용 설계와 수정 후 넓은 native 회귀를 진행 중이다. 공식 Opus 최종 검토와 최종 HEAD CI 및25건 원문 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
+## 채택하지 않은 작은 cutoff 실험
+
+공개 원native oracle 비교5개는 통과했지만 제품 변경은 하지 않았다. private count2 직접 leaf 후보는 ordered/shuffled162의 read529,248→528,640bytes(-608)에 그쳤고, 같은 위치2개는164,144→327,680bytes, 먼 위치2개는164,448→327,680bytes로 악화됐다. guard·원 청구·독립 렌더는 유지됐으나 현재116,444bytes 부족을 해결한다는 근거가 없어 채택하지 않는다. 이는 feature RED나 실제 witness8M 입장 성공이 아닌 별도 공개 비용 실험이다.
+
+현재 상류 full-support의 읽기 계획과 후속 최소 소비를 조사 중이다. 공식 Opus 최종 검토와 최종 HEAD CI 및25건 원문 대조 전 병합하지 않으며 배포·운영 자료 변경하지 않는다.
