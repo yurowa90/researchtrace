@@ -1222,11 +1222,13 @@ function observePageSupportCore(
                   free(child);
                 }
               }
-            const columns = Math.ceil(width / 16);
+            const gridSize = partitionStrategy === "bounded-replay" ? 8 : 16;
+            const columns = Math.ceil(width / gridSize);
             for (const tile of tiles)
               read(parent, tile, false, (p) => {
                 const key =
-                  Math.floor(Math.floor(p / width) / 16) * columns + Math.floor((p % width) / 16);
+                  Math.floor(Math.floor(p / width) / gridSize) * columns +
+                  Math.floor((p % width) / gridSize);
                 // Account both the occupied-key entry and its surviving tile record.
                 visit();
                 if (!occupied.has(key)) {
@@ -1243,9 +1245,14 @@ function observePageSupportCore(
               })
               .map((key) => {
                 visit(2);
-                const x = (key % columns) * 16,
-                  y = Math.floor(key / columns) * 16;
-                return { x, y, width: Math.min(16, width - x), height: Math.min(16, height - y) };
+                const x = (key % columns) * gridSize,
+                  y = Math.floor(key / columns) * gridSize;
+                return {
+                  x,
+                  y,
+                  width: Math.min(gridSize, width - x),
+                  height: Math.min(gridSize, height - y),
+                };
               });
             // Release the parent bitmap before descending; only its tile mask survives.
             free(parent);
