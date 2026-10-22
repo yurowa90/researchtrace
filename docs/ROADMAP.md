@@ -773,3 +773,11 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 다음 scope3a는 witness B/F/control/ROI·내부 alpha의 실제 read/visit 공유 선청구다. 최초9개와 추가10개 회귀가9191561 고정 baseline에서19개 모두 실패함을 확인했다. 테스트·설계는4d23d74/f9dd434로 보관했고 구현은 진행 중이다. [공유 청구 계약](P8_WITNESS_SHARED_ACCOUNTING_DESIGN.md).
 - 이후 bridge 추가 peak lease와 bounded first-fit을 독립 선테스트로 연결하고 실제1건→25건 정상 경로를 재확인한다. 한도 인상·실패 fallback·첫 pass 인증 재사용은 하지 않는다.
 - 원격7d92846 CI39821261692는 계정 결제/사용 한도 때문에 작업 steps0으로 시작 실패했다. 유료 설정은 변경하지 않았다. 공식 Opus 최종 검토·최종 HEAD CI 성공 전 병합하지 않으며 배포·운영 자료 변경도 하지 않는다.
+
+### P8 공유 장부 완료와 finish 추가 peak 선테스트 (2026-10-23)
+
+- scope3a witness/alpha 실제 read·visit 연결9cc5db0: 독립 정적 검토PASS, 총괄 native41/41·확대168/168 및 타입PASS. 학교빌드·산출물 검사도 별도로PASS했다.
+- scope3b bridge 연결6b1ef2a: 독립 정적 검토PASS, 총괄 서버3342/3342 및 공개PDF7/7 PASS. 원본공유장부 exact/1부족·중복청구 없음까지 검사했다.
+- 확대회귀14PASS 외 stage3개는 오래된계측anchor문제를 제품sourcebaseline과대조한뒤 이관3b8d535했다. 판정·cap·native oracle유지, 총괄3/3 PASS·실행중소스hash불변.
+- scope3c finish 추가 peaklease: [계약](P8_FINISH_PEAK_LEASE_DESIGN.md)과 가상native11개 RED를4feecf3으로먼저보관했고 구현중이다. 원래20P base·component128MiB/global128/256MiB를유지하고 추가공간을 alpha/planner 전에실제로확보해야한다. 이단계아직bridge배치활성화나실자료성공이아니다.
+- 다음은lease검증→bridge boundedextra·nextfit연결→대표1건/전체25건정상추출→성적·출결·세특원문대조다. 공식Opus·최종HEAD CI 전병합하지않고배포·운영자료변경도하지않는다.
