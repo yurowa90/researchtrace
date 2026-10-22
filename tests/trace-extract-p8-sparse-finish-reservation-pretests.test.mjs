@@ -300,3 +300,20 @@ test("finish accounting cannot fund push storage beyond the original fixed pool"
   assert.deepEqual(l.log.releases, []);
   revoked(s);
 });
+
+for (const method of ["retainBytes", "releaseBytes"]) {
+  test(`captured ${method} ignores subsequently poisoned own call`, () => {
+    const l = ledger();
+    const s = createSparsePixelProvenance({ ...options(), finishAccounting: l.api });
+    let poisoned = 0;
+    Object.defineProperty(l.api[method], "call", { get() { poisoned++; throw Error("POISONED_CALL"); } });
+    try {
+      const result = s.finish({ finalRGBA: frame() });
+      assert.equal(result.finalFrameVerified, true);
+      assert.deepEqual(l.log.attempts, [12]);
+      assert.deepEqual(l.log.releases, [12]);
+      assert.equal(l.log.held, 0);
+      assert.equal(poisoned, 0);
+    } finally { s.dispose(); }
+  });
+}
