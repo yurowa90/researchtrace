@@ -715,3 +715,10 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 finish 후보 fe71837 제품 코드에 대해 총괄이 전체 서버3,342/3,342·typecheck PASS를 확인했다. 전체 lint는 기존 테스트의 미사용 activePage 때문에1 warning이었으며,84fcd03에서 변수와 대입만 제거한 뒤 재실행 PASS다. 독립 수정 검토는 mutable call 문제 해소·지정 범위 추가 finding 없음으로 PASS이며 공식 Opus와 구분한다.
 
 총괄 비공개 로컬25건 내부 위치 진단은 source/input digest25/25 불변·외부/쓰기/page error0, 정상 추출0,24 PDF_TEXT/1 PDF_RASTER_LIMIT다.18문서에서 bridge peak 부족을 직접 관측했다. 나머지를 peak 외 문제로 단정하지 않는다.19문서에 pass1 preamble read 위치가 포함되지만 모든 거부 원인이 같다고 증명한 것은 아니다. 실제 필드 대조는 미실시다. 다음은 기존 상한 안에서 pass1 headroom을 고려하는 공개 pressure 선회귀다. 수정·원문 대조·공식 최종 검토·최종 HEAD CI 전 병합/배포하지 않는다.
+
+
+### P8 공개 이미지 지원 정상 사례의 계획 RED (2026-10-23 · d27d309)
+
+학교 Google 빌드·산출물 검사는 총괄 로컬 PASS다. 새 pass1 선테스트의 최초2실패는 test pressure 가정 오류로 genuine RED가 아니었다. 원래 공개 fullform에 이미지 지원을 켠 상태의 실제 available50,334,512가 가정한 pressure 목표보다 작았기 때문이다. 압박0의 자연 control과 원래 장부에1 byte만 추가하는 control로 정리한 뒤, 총괄 Chromium2건에서 정확 GENUINE_PLAN_RED를 확인하고 d27d309에 먼저 커밋했다.
+
+이 공개 사례의 원래 실패는 pass1 초기 fullpage read보다 앞선 fixed reserve다. F38,200,176, old sparsePool22,017,256, F/T/H를 남긴 최대8,761,860이며 pass0 native frame 동등·정리 성공 전제를 확인했다. 실제 대표 원문의 preamble read 실패와 같은 호출 단계라고 주장하지 않는다. 두 경우 모두 이후 필수 작업 공간을 pool 선택 전에 고려하는 계약이 필요하다. bridge 한 파일에서 F 재사용·T/H headroom 선택을 구현 중이며 한도 상향·native 비교 생략·실자료 이전은 하지 않는다.
