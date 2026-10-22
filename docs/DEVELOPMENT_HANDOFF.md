@@ -1,3 +1,11 @@
+## P8 초기 비용 보완 완료 · 화면 문구 분담 (2026-10-22)
+
+- 사용자의 추가1회 승인 후 초기 native snapshot 비용을22로 선예약하고 source 설치 descriptor행 own16/delegate12를 반복 전에 예약했다(450a5df). cap21에서 native 조회가 실행되는 문제와 정상 등록 하한 미달을 선회귀2c900bf에서4genuine RED로 재현했다.
+- 총괄 샌드박스 밖 로컬 Chromium 변환21/21 PASS, 전체 서버3,227/3,227·타입·대상 lint PASS. 고정8M 한도와 원 native 흐름을 유지했다. 새 Astra 최종 추가검토1회는 초기 등록 비용 범위 PASS다. 공식 Opus 검토를 대체하지 않는다. 기존 승인 대기였던 초기 비용 쟁점은 해결됐다.
+- 다음 통합은 성공한 pass0 bitmap·transform tracker의 private lease와 기존 bridge 메모리 예약 수명을 함께 연장하는 것이다. 일반 glyph 관측의 즉시 정리·만료된 event guard·source/font/clip 권한은 유지한다. 아직 제품에 연결하지 않았다.
+- 사용자 요청으로 프론트엔드 카피라이팅을 Gemini 앱의 Argon 보통에 배정하고 실제 모델 표시·응답을 확인했다. 현재 문구1차 범위와 의미 보존 대조는 [화면 문구 검토](UI_COPY_REVIEW.md)를 따른다. Gemini 문구 적용 후 총괄 로컬 Chromium 로그인·교사 인증키·역할 제한6/6, 전체 서버3,227/3,227·타입·대상 lint PASS다. UI 문자 이외의 처리 분기·진단 코드·검증 조건은 유지했다.
+- 실제25건 정상 필드 대조·reader/marker 연결·공식 Opus·최종 HEAD CI가 남는다. 병합·배포·운영 자료 변경은 하지 않았다.
+
 ## P8 공유 pair 예산 선회귀의 전제 미충족 (2026-10-20)
 
 - 독립 읽기에서 pass1 ROI 계산 순회의 `count`가 미래 allowance에 빠진 기존 P2를 확인했다. 필요한 미래 비용은 pair당 `5 × count + 3 + 2 × ROI`다. 계획 시점의 ROI 순회는 이미 현재 누적값에 들어가므로 다시 더하지 않는다.
