@@ -31,6 +31,12 @@ before(async () => {
           };
           const full = "  const full: Tile[] = [{ x: 0, y: 0, width, height }];";
           once(full, full + '\n globalThis.__tablePhase?.("init");');
+          const allocation =
+            "    if (clippedOnly) {\n      visit(2);\n      const temporary = 64 + paintCount * 8;";
+          once(
+            allocation,
+            '    if (clippedOnly) {\n      globalThis.__tablePhase?.("allocation");\n      visit(2);\n      const temporary = 64 + paintCount * 8;',
+          );
           const ready = "    receiptCaptures = new Map();";
           once(ready, '  globalThis.__tablePhase?.("ready");\n' + ready);
           const reserve =
@@ -134,7 +140,13 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
           lease,
           result,
           input,
-          api;
+          api,
+          P;
+        const maxDescriptor = Object.getOwnPropertyDescriptor(Math, "max");
+        let initAllocation = false;
+        let maxForward = 0,
+          maxFault,
+          initFaultVisits;
         const events = [],
           surfaces = [];
         let error,
@@ -165,6 +177,11 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
           });
         };
         globalThis.__tablePhase = (p) => {
+          if (p === "allocation") {
+            initAllocation = true;
+            return;
+          }
+          if (p === "init") initAllocation = false;
           phase = p;
           if (fault !== "numeric-prototype") return;
           if (p === "init") {
@@ -199,6 +216,24 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
         };
         globalThis.__tableReserve = (bytes, resident, limit) => {
           if (active) appendEvent({ type: "reserve", phase, bytes, resident, limit });
+          const target = fault === "max-table" ? 64 + 8 * N : fault === "max-header" ? 64 : -1;
+          if (active && phase === "init" && !maxFault && bytes === target) {
+            Object.defineProperty(Math, "max", {
+              ...maxDescriptor,
+              value: function (...args) {
+                const forwarded = Reflect.apply(maxDescriptor.value, this, args);
+                maxForward++;
+                maxFault = {
+                  requested: bytes,
+                  before: resident,
+                  observedResident: args[1],
+                  forwarded,
+                };
+                Object.defineProperty(Math, "max", maxDescriptor);
+                throw Error("INIT_MAX_FAULT");
+              },
+            });
+          }
         };
         globalThis.__tableRelease = (bytes, resident) => {
           if (active) appendEvent({ type: "release", phase, bytes, resident });
@@ -254,8 +289,10 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
           if (active && args[0] === "canvas") Reflect.apply(push.value, surfaces, [c]);
           return c;
         };
+        const meterRead = Object.getOwnPropertyDescriptor(proto, "getImageData");
+        const meterCreate = document.createElement;
         try {
-          const P = await import("/lib/trace/record-extract/page-support.ts");
+          P = await import("/lib/trace/record-extract/page-support.ts");
           api = full ? P.observePageSupport : P.__testClippedSupport;
           lease = P.createPageCapture({ width: W, height: H });
           style(lease.context);
@@ -276,6 +313,16 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
               consumeVisits(n) {
                 callbacks++;
                 visits += n;
+                if (phase === "init" && initAllocation && !injected && fault.startsWith("init-")) {
+                  injected = true;
+                  initFaultVisits = visits;
+                  if (fault === "init-throw") throw Error("INIT_ACCOUNTING_FAULT");
+                  if (fault === "init-dispose") lease.dispose();
+                  if (fault === "init-reenter")
+                    try {
+                      api(input);
+                    } catch {}
+                }
               },
               consumeReadBytes(n) {
                 debt += n;
@@ -291,6 +338,7 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
         } catch (e) {
           error = e.message;
         } finally {
+          Object.defineProperty(Math, "max", maxDescriptor);
           restoreNumeric();
           result?.dispose();
           lease?.dispose();
@@ -307,7 +355,12 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
           } catch {
             revoked = true;
           }
-        return {
+        const report = {
+          maxForward,
+          maxFault,
+          initFaultVisits,
+          maxRestored: Object.getOwnPropertyDescriptor(Math, "max").value === maxDescriptor.value,
+          scratchCount: surfaces.length,
           numericControl,
           numericGets,
           numericSets,
@@ -325,12 +378,55 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
           debt,
           physical,
           reads,
-          events,
+          events: events.slice(),
           injected,
           faultReads,
           revoked,
           released: surfaces.every((c) => c.width === 0 && c.height === 0),
         };
+        if (fault.startsWith("max-") || fault.startsWith("init-")) {
+          // Same page, cached module and source owner: no fresh-page reset can
+          // conceal a latched observation or failed restoration.
+          fault = "";
+          phase = "";
+          const beforeDebt = debt,
+            beforePhysical = physical;
+          let recovered, recoveredLease;
+          Object.defineProperty(proto, "getImageData", meterRead);
+          document.createElement = meterCreate;
+          try {
+            recoveredLease = P.createPageCapture({ width: W, height: H });
+            style(recoveredLease.context);
+            const paints = [];
+            for (let i = 0; i < N; i++) {
+              recoveredLease.context.save();
+              clip(recoveredLease.context);
+              paints.push(
+                recoveredLease.capture({ id: i, method: "fillText", args: ["M", 6 + i * 28, 20] }),
+              );
+              recoveredLease.context.restore();
+            }
+            active = true;
+            recovered = api({ ...input, paints });
+            report.recovery = {
+              rows: recovered.paints.map((p) => [...p.clipped]),
+              stats: recovered.stats,
+              debt: debt - beforeDebt,
+              physical: physical - beforePhysical,
+            };
+          } catch (e) {
+            report.recoveryError = e.message;
+          } finally {
+            recovered?.dispose();
+            recoveredLease?.dispose();
+            active = false;
+            Object.defineProperty(proto, "getImageData", nativeRead);
+            document.createElement = create;
+          }
+          report.recoveryReleased = surfaces.every((c) => c.width === 0 && c.height === 0);
+          report.recoveryResident = events.at(-1)?.resident;
+        }
+        return report;
       },
       { full, fault, peakBytes },
     );
@@ -446,3 +542,45 @@ test("private table initialization does not consult inherited numeric accessors"
   assert.equal(r.numericRestored, true);
   positive(r);
 });
+
+function initFailureAndRecovery(r) {
+  assert.equal(r.accepted, false);
+  assert.equal(r.error, "PDF_PIXEL_INK_NOT_VERIFIED");
+  assert.equal(r.rows, undefined);
+  assert.equal(r.reads, 0, "no raster read; prior source getters are not excluded");
+  assert.equal(r.scratchCount, 0);
+  assert.equal(r.released, true);
+  assert.equal(r.events.at(-1).resident, 0);
+  assert.equal(r.maxRestored, true);
+  assert.equal(r.recoveryError, undefined);
+  assert.deepEqual(r.recovery.rows, r.expected);
+  assert.ok(r.recovery.physical > 0);
+  assert.equal(r.recovery.debt, r.recovery.physical);
+  assert.equal(r.recovery.stats.readBytes, r.recovery.physical);
+  assert.equal(r.recoveryReleased, true);
+  assert.equal(r.recoveryResident, 0);
+}
+for (const fault of ["max-table", "max-header"])
+  test(`init ${fault} forwards original Math.max once and recovers every resident byte`, async () => {
+    const r = await run({ fault });
+    initFailureAndRecovery(r);
+    assert.equal(r.maxForward, 1);
+    assert.equal(r.maxFault.requested, fault === "max-table" ? 80 : 64);
+    assert.equal(r.maxFault.observedResident, r.maxFault.before + r.maxFault.requested);
+    assert.ok(r.maxFault.forwarded >= r.maxFault.observedResident);
+    assert.equal(
+      r.events.filter((e) => e.type === "release" && e.bytes === 80).length,
+      fault === "max-table" ? 0 : 1,
+      "only an established temporary lease is released separately",
+    );
+  });
+for (const fault of ["init-throw", "init-dispose", "init-reenter"])
+  test(`${fault} rejects before private allocation and same-page subsequent observation recovers`, async () => {
+    const r = await run({ fault });
+    initFailureAndRecovery(r);
+    assert.equal(r.injected, true);
+    assert.ok(r.initFaultVisits > 0);
+    assert.equal(r.visits, r.initFaultVisits, "already charged visits are not refunded");
+    assert.ok(!r.events.some((e) => e.type === "reserve" && e.phase === "init"));
+    assert.ok(!r.events.some((e) => e.type === "release" && e.bytes === 80));
+  });
