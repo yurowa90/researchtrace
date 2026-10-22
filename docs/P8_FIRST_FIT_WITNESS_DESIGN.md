@@ -25,3 +25,6 @@ Astra 선테스트 보강 의견에 따라 alpha 완료 뒤 workCount 전 첫 pl
 총괄 unrestricted local Chromium 선테스트8/8와 전체witness85/85 PASS·skip0다. 기존 next-fit의 shuffled 비용 우위 assertion은 first-fit에서 두 순서 모두2묶음이 되어 성립하지 않는다. 이를 삭제하지 않고 실제 batch.indices를 읽기 전용으로 관측해 ordered 첫4개[[0,2],[1,3]], shuffled[[0,1],[2,3]]과 독립 결과 일치를 직접 검사했다. 실제 paint 재생 순서와 group 반환 순서 조건은 유지한다.
 
 Astra 제품 최초 정적검토는 차단 결함 없음이다. 실제 대표1건은 묶음9→2로 감소했지만 원래 공유16M visits에서 여전히 PDF_TEXT 거부된다. 정상 경로의 원본/코드hash불변·외부요청0·쓰기0다. 실제25건 대조·공식Opus·최종CI를 완료한 상태가 아니다.
+
+
+5488a43 최종 로컬 검사에서 서버3342/3342·타입·학교빌드·산출물 PASS를 추가 확인했다. clipped-only+first-fit 위에서 bounded-replay로 바꾼 진단 전용 정책 variant는 alpha 완료 전 원래 공유16M visits에서 거부됐다. 제품에 채택하지 않으며 정상 추출 성공이나 현행 제품 결과로 기록하지 않는다. 다음은 반복되는 native 재현·원본 유효성 검사의 실제 비용 조사다.
