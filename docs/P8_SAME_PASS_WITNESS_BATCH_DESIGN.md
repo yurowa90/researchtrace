@@ -33,3 +33,11 @@ W가 자기 S 밖 다른 그룹을 가리키는 경우, 실제 support가 교차
 같은 capture/receipt는 FontFace 자원 안정성까지 인증하지 않는다. standalone 공개 회귀는 안정된 native/font 환경을 전제로 하며, 통합 adapter가 font/resource 안정성을 보장하지 못하면 scope3에서 batching을 선택하지 않는다. 기존 font/source guard를 유지한다. source/state 변조를 성능 fallback으로 숨기지 않는다.
 
 alpha에는 뒤의 필수 ROI read 합계를 제외한 잔여만 넘긴다. support의 peak를 성공 후에만 확인해 선입장을 대체하지 않는다. control 참조뿐 아니라 scratch surface도 실제 해제한 뒤 alpha를 시작한다. 선행 native oracle 준비 비용은 fixture 준비로 분리하되 실제 전략의 alpha 비용은 순절약 계수에 모두 포함한다. 32그룹의 실제 nonzero support 비접촉을 native로 먼저 확인하고 폰트 크기/격자만으로 가정하지 않는다.
+
+## 2026-10-23 총괄 로컬 검증 중간 결과
+
+standalone 후보의 실제 Chromium 선테스트21개가21개 통과했다. alpha 실제 read 합계·visit callback debt·동시 peak 하한, 늦은 source 변조·reentry·receipt 정리까지 포함한다. 이것은 가상 회귀 결과이며 bridge 활성화나 실제25건 원문 대조 완료가 아니다. 기존 witness 회귀까지 넓힌 Chromium 검사96개도96개 통과했다(신규21개 포함). 제품 diff의 독립 검토는 진행 중이다.
+
+총괄만 기존 동결 원문1건의 첫 pass support를 읽기 전용 진단했다.81그룹 모두 W subset이며 빈 support는 없었다. 첫 pass 지원 집합으로 계산한 next-fit은9묶음, first-fit은2묶음이었다. 이 집합은 두 번째 pass의 authority가 아니며 진단·비용 추정에만 사용한다. 정상 추출은 기존 composition16M 한도에서 PDF_TEXT로 거부됐으며 성적·출결·활동 결과는 생성되지 않았다. 원문·후보 소스 hash 불변, 외부 요청0·쓰기0·브라우저 오류0을 확인했다.
+
+따라서 다음 통합 범위는 실제 read/visit 공유 예산과 추가 peak 선입장을 먼저 연결하고, bounded first-fit의 비용·실패 경로를 가상 선테스트로 검증한다. 단순 next-fit21개 성공을 실제 자료 성능 개선으로 치환하지 않는다. 한도 인상·실패 삼키기·첫 pass support 재사용은 하지 않는다.
