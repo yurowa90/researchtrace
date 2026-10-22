@@ -648,6 +648,8 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 
 ### P8 추가 관측 · 2026-10-22
 
+- `3446102`는 전체 입력 검증 뒤 후보가 없을 때만 dense/history/closure를 생략한다. 선 테스트 24개 중 4개 LIMIT RED를 확인한 뒤 구현했으며, 총괄 관련114/114·전체서버3,325/3,325 PASS(skip0), Astra 최초 정적검토 PASS다. 초기 n128 공간의 tuple 읽기 전 예약 및 검증 뒤 dense 사전 예약을 각각 검사하도록 기존 순서 테스트를 정정했다. 전체25건 정상 재읽기는 해시25/25·외부/쓰기/page error0에서 여전히 LIMIT25·반환필드0이다.
+- `dc378d2`의 공개 readonly 방문 계측은 정상 full-form의 composition 비용5,570,048 중 native-transform 공유 청구5,204,444, numeric planner361,958, pair helper378, 직접 호출3,268을 확인했다. 다음 병목은 native 변환 재생이다. 검증 생략 대신 absolute root 앞의 중복 합성 reset 명령 제거 가능성을 독립 설계·선 테스트로 검토하며, 상대/null root 및 모든 원본 명령·수명 검증은 유지한다.
 - 2026-10-23 `623a388` 동결 코드의 전체25건 정상 무변형 `browserRecordSession` 재검사: 전체 추출 소스 해시 전후 유지, 원문 해시25/25 일치, 외부 요청0·쓰기0·page error0·로컬 mock GET25. 25/25가 `PDF_RASTER_LIMIT`로 거부되어 성적·출결·활동 반환0이다. 원문 필드 대조·실계정 권한·운영 Google 왕복 성공으로 기록하지 않는다. 이전24건 TEXT/1건 LIMIT 진단은 이 최신 상태로 대체하며 원문은 총괄 비공개 로컬에만 유지한다.
 - 2026-10-23 `3bdaed8`: 객체별 keycount metadata를 제거하고 private snapshot의 scalar 계수 뒤 키 배열을 사전 예약한다. Astra 수정 재검토 PASS. 총괄 서버 3,300/3,300 PASS(skip0), native 8사례 중 7 PASS다(font3·key 예약2·resize2). 정상 full-form은 여전히 실패하며 실제 witness visits 2,571,475 + compositionVisits 5,568,768 = 8,140,243이다. read/peak는 계획값과 일치했다. 이 검사는 최종 HEAD CI·25건 대조가 아니다.
 - `a73d570`의 선행 nontext 이력 생략은 독립 가상 순서 동등성 및 선 테스트 14/18 PASS·고정 예산4 RED 후 구현했다. 총괄 관련73/73과 Astra 최초 정적검토 PASS다. 실제 원문 대표1건의 정상 읽기는 소스 해시 유지·PDF 해시 일치·외부0·쓰기0에서 LIMIT이며, 후속 고정 위치 진단은 pixel projection 134행의 881,799 visits 소진으로 이동했다. 반환 필드0·대조 미완료다.
