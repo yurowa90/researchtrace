@@ -16,3 +16,23 @@ P8_RESOURCE_WORKLOAD_AUDIT.md의 공개 측정에서 depth16/20은 기존정책�
 - native test는기존8M control을정상수행한뒤16M constructor를요구한다. 성공후 private tracker 원래visit을읽기전용hook으로포착해exact16M/+1·shared debt 원자성·실제wrapper실패·정리/descriptor복원을검사한다. counter대입·verdict주입은없다. constructor16M+1과단일replay8M+1은계속거부한다.
 
 현재제품에서위3조건은genuine RED다. 선테스트커밋·취소측정·정책판단후에만최소제품변경을배정한다. 공식Opus최종검토·최종HEAD CI·25건원문대조 전병합하지않으며배포/운영변경/외부AI전송/유료전환하지않는다.
+
+
+## 실제 버튼 취소 측정 · 적용 결정 대기
+
+공개depth16을정책별cold-page1회/warm-page2회측정했다. host의실제render진입통지뒤100ms후Playwright로HTML취소버튼을클릭했다. abort는onclick에서만실행했다. 제품소스와PDF hash는전후불변이다.
+
+| 정책 | 회차 | 클릭호출 대기 ms | heartbeat 최대gap ms | cleanup 전 클릭 | native 중단 관측 |
+|---|---:|---:|---:|:---:|:---:|
+|original|0|1612|1496|아니오|아니오|
+|original|1|1515|1507|아니오|아니오|
+|original|2|1493|1493|아니오|아니오|
+|candidate|0|1846|1649|예|예|
+|candidate|1|1790|1669|예|예|
+|candidate|2|1769|1632|예|예|
+
+모든실행은bridge/outside보유0과canvas해제를확인했고부분결과는없었다. original은한도거부/cleanup뒤버튼이처리되어취소성공의증거가아니다. candidate는abort후nativepromise reject를관측했지만PDF.js가중단한세부명령까지확정하지않는다. 클릭호출대기는protocol/actionability도포함하며순수입력지연과동일하지않다. 동기JS구간지연이확인되어즉시취소/hardpreemption을주장하지않는다.
+
+총괄은이관측을사용자에게제시해시험판지연허용과실행분리우선중선택을요청했다. 응답전제품정책변경은보류하며선테스트보강·기록만계속한다.
+
+선테스트독립검토의P2세건은도달전제·실제native누적counter·bridge자체정리검사로보완했다. 총괄재실행에서기존공유16M exact/잔여/full-form3건PASS,새정책3건genuine RED를확인했다. nativecounter는원래closure를읽기전용으로관측하며counter대입은하지않는다. 실제정책구현이없으므로양성의새상한하위assertion은아직PASS하지않았다.

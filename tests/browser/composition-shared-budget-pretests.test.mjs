@@ -39,6 +39,10 @@ async function run(mode) {
             };
             if (path.endsWith("/lib/trace/record-extract/native-transform-recipe.ts")) {
               before(
+                "  return Object.freeze({\n    stats() {",
+                "  globalThis.__SHARED_NATIVE_COUNTER__?.(context,()=>visits);\n",
+              );
+              before(
                 '  const consumeVisits = accounting && data<(count: number) => void>(accounting, "consumeVisits");',
                 "  globalThis.__SHARED_ACCOUNTING__?.(context, accounting, input);\n",
               );
@@ -141,6 +145,10 @@ async function run(mode) {
       };
       globalThis.__SHARED_FINISH_SELECTION__ = (row) => (trace.finishSelection = row);
       const accountingByContext = new Map();
+      const nativeVisitReaders = [];
+      globalThis.__SHARED_NATIVE_COUNTER__ = (ctx, read) => {
+        if (accountingByContext.has(ctx)) nativeVisitReaders.push(read);
+      };
       let originalOperationStarted = false;
       globalThis.__SHARED_NATIVE_CONSUME__ = (count, counter) => {
         if (originalOperationStarted && ["exact-shared", "exact-shared32"].includes(mode)) {
@@ -320,6 +328,7 @@ async function run(mode) {
       } catch (error) {
         result.error = String(error?.message ?? error);
       } finally {
+        trace.nativeVisits = nativeVisitReaders.map((read) => read());
         bridge.dispose();
         bridge.dispose();
         result.retainedAfterBridge = getPixelRegionStats(budget).retainedBytes;
@@ -338,6 +347,7 @@ async function run(mode) {
           "__SHARED_PLANNER__",
           "__SHARED_WITNESS_LIMIT__",
           "__SHARED_NATIVE_CONSUME__",
+          "__SHARED_NATIVE_COUNTER__",
         ])
           delete globalThis[key];
         await loading?.destroy();
@@ -450,9 +460,18 @@ test("resource policy native16M supports public depth16 full native oracle", asy
   assert.deepEqual(r.frames, [true, true]);
   assert.ok(r.trace.finalCounter > 16_000_000 && r.trace.finalCounter <= 32_000_000);
   assert.ok(r.trace.nativeLimits.length > 0 && r.trace.nativeLimits.every((n) => n === 16_000_000));
-  assert.ok(r.trace.plans.every((p) => p.limit <= 8_000_000));
-  assert.ok(r.trace.witness.every((w) => w.limit <= 8_000_000));
+  assert.ok(r.contributing > 0);
+  assert.ok(
+    r.trace.nativeVisits.some((n) => n > 8_000_000 && n <= 16_000_000),
+    "actual native cumulative work must exceed old cap",
+  );
+  assert.ok(r.trace.plans.length > 0);
+  assert.ok(r.trace.witness.length > 0);
+  for (const p of r.trace.plans) assert.equal(p.limit, Math.min(8_000_000, 32_000_000 - p.counter));
+  for (const w of r.trace.witness)
+    assert.equal(w.limit, Math.min(8_000_000, 32_000_000 - w.counter - w.future));
   assert.equal(r.borrowedReleased, true);
+  assert.equal(r.retainedAfterBridge, 0);
   assert.equal(r.retainedAfterOutside, 0);
 });
 
@@ -469,5 +488,6 @@ test("resource policy exact shared32M admits boundary and rejects next native wo
   assert.notEqual(r.success, true);
   assert.equal(r.assessments, undefined);
   assert.equal(r.borrowedReleased, true);
+  assert.equal(r.retainedAfterBridge, 0);
   assert.equal(r.retainedAfterOutside, 0);
 });
