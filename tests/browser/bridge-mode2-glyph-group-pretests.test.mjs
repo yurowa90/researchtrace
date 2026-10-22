@@ -107,14 +107,14 @@ before(async () => {
           s = once(
             s,
             "      const signal = input.signal;",
-            "      globalThis.__PUBLIC_WITNESS_LEDGER__?.(charge,()=>reads,()=>compositionVisits);\n",
+            "      globalThis.__PUBLIC_WITNESS_LEDGER__?.(charge,()=>reads);\n",
           );
           s = once(
             s,
             "                        const stats = witnessObservation.stats();",
             "                        globalThis.__PUBLIC_WITNESS_STATS__?.(witnessObservation.stats());\n",
           );
-          s = once(s, '        type Pair = {', '        globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__?.(visitComposition);\n');
+          s = once(s, '        type Pair = {', '        globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__?.(visitComposition,()=>compositionVisits);\n');
           s = once(s, '        reads += bytes;', '        globalThis.__PUBLIC_WITNESS_CHARGE__?.(bytes);\n');
           s = once(s, '                      } finally {\n                        closeWitness();', '                        globalThis.__PUBLIC_WITNESS_POST_STATS__?.();\n');
           return { code: s, map: null };
@@ -216,7 +216,7 @@ async function run(covered, budgetMode = "normal") {
         beforeDebt = 0, beforeVisits=0, visitConsumer, statsVisits=0;
       const preCharges=[];
       shared.upfront=0;shared.postStatsVisits=0;shared.visitFault=false;shared.visitAdmitted=0;shared.nativeAtFault=-1;
-      globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__=(consume)=>{visitConsumer=consume;};
+      globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__=(consume,visits)=>{visitConsumer=consume;ledger.visits=visits;};
       globalThis.__PUBLIC_WITNESS_CHARGE__=(bytes)=>{if(!shared.input)preCharges.push(bytes);};
       globalThis.__PUBLIC_WITNESS_POST_STATS__=()=>{shared.postStatsVisits=ledger.visits()-statsVisits;};
       globalThis.__PUBLIC_WITNESS_LEDGER__ = (charge, reads, visits) => {
