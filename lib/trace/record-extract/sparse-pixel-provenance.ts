@@ -104,7 +104,35 @@ export function createSparsePixelProvenance(input: {
   initialPixel: ArrayLike<number>;
   manifest: readonly Source[];
   limits: Limits;
+  finishAccounting?: { retainBytes(bytes: number): void; releaseBytes(bytes: number): void };
 }) {
+  // Capture only own data methods once. Later caller mutation cannot select a
+  // different accounting implementation; this numeric API grants no authority.
+  const accountingDescriptor = Object.getOwnPropertyDescriptor(input, "finishAccounting");
+  let accountingOwner: object | undefined;
+  let retainFinishBytes: ((bytes: number) => void) | undefined;
+  let releaseFinishBytes: ((bytes: number) => void) | undefined;
+  if (accountingDescriptor) {
+    if (!("value" in accountingDescriptor)) reject();
+    const accounting = accountingDescriptor.value;
+    if (accounting !== undefined) {
+      if (!accounting || typeof accounting !== "object") reject();
+      const retain = Object.getOwnPropertyDescriptor(accounting, "retainBytes");
+      const release = Object.getOwnPropertyDescriptor(accounting, "releaseBytes");
+      if (
+        !retain ||
+        !("value" in retain) ||
+        typeof retain.value !== "function" ||
+        !release ||
+        !("value" in release) ||
+        typeof release.value !== "function"
+      )
+        reject();
+      accountingOwner = accounting;
+      retainFinishBytes = retain.value;
+      releaseFinishBytes = release.value;
+    }
+  }
   const { width, height } = input;
   if (
     !integer(width) ||
@@ -191,10 +219,11 @@ export function createSparsePixelProvenance(input: {
   const guard = (expected: "open" | "finished") => {
     if (state !== expected) reject();
   };
-  const failed = (error: unknown): never => {
+  const failed = (error: unknown, preserveLimit = false): never => {
     if (state !== "disposed") state = "failed";
     revoke();
-    if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
+    if (error instanceof Error && error.message === LIMIT)
+      throw preserveLimit ? error : new Error(LIMIT);
     return reject();
   };
   reserve(manifest.length * 64 + 4);
@@ -431,6 +460,7 @@ export function createSparsePixelProvenance(input: {
       }
     },
     finish(input?: { finalRGBA: ArrayLike<number> }) {
+      let retainFailure: unknown;
       try {
         guard("open");
         if (finishing) reject();
@@ -449,13 +479,39 @@ export function createSparsePixelProvenance(input: {
           if (!frame || length !== count * 4) reject();
           // Borrowed full-D bytes participate in the logical working-buffer
           // budget during comparison, though they are neither copied nor kept.
-          reserve(length);
+          const extra = Math.max(0, resident + length - limits.peakBytes);
+          if (!integer(extra) || !Number.isSafeInteger(limits.peakBytes + extra)) reject();
+          let acquired = 0,
+            borrowed = false;
           try {
+            if (extra) {
+              if (!retainFinishBytes) throw new Error(LIMIT);
+              try {
+                Reflect.apply(retainFinishBytes, accountingOwner, [extra]);
+              } catch (error) {
+                retainFailure = error;
+                throw error;
+              }
+              // The callback may dispose or swallow a reentrant failure. Own
+              // its successful lease before checking that the session survived.
+              acquired = extra;
+              guard("open");
+              if (!finishing) reject();
+            }
+            if (length > limits.peakBytes + extra - resident) throw new Error(LIMIT);
+            resident += length;
+            peak = Math.max(peak, resident);
+            borrowed = true;
             for (let pixel = 0; pixel < count; pixel++)
               if (packed(frame, pixel * 4, () => guard("open")) !== (latest.get(pixel) ?? initial))
                 reject();
           } finally {
-            if (state === "open") resident -= length;
+            if (borrowed && state === "open") resident -= length;
+            if (acquired) {
+              const bytes = acquired;
+              acquired = 0;
+              Reflect.apply(releaseFinishBytes!, accountingOwner, [bytes]);
+            }
           }
         }
         guard("open");
@@ -513,7 +569,7 @@ export function createSparsePixelProvenance(input: {
           },
         });
       } catch (error) {
-        return failed(error);
+        return failed(error, error === retainFailure);
       } finally {
         finishing = false;
       }

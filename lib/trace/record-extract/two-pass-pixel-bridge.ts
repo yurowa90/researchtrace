@@ -2064,7 +2064,29 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
             (helperHeld ? pageBytes : 0),
         );
         reserve(sparsePool);
+        let sparseFinishStage = false,
+          sparseFinishExtra = 0;
         sparse = createSparsePixelProvenance({
+          finishAccounting: {
+            retainBytes(bytes) {
+              check();
+              if (
+                !sparseFinishStage ||
+                sparseFinishExtra !== 0 ||
+                !Number.isSafeInteger(bytes) ||
+                bytes <= 0
+              )
+                reject();
+              reserve(bytes);
+              sparseFinishExtra = bytes;
+            },
+            releaseBytes(bytes) {
+              // Cleanup must also return a successful lease after abort/revoke.
+              if (!sparseFinishStage || bytes !== sparseFinishExtra || bytes <= 0) reject();
+              sparseFinishExtra = 0;
+              release(bytes);
+            },
+          },
           width,
           height,
           initialPixel: [255, 255, 255, 255],
@@ -2139,9 +2161,14 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         for (let i = 0; i < firstFrame.length; i++)
           if (firstFrame[i] !== verification.final[i]) reject();
         if (imageAuthority) actualImageReads = getImageSourceStats(imageAuthority).readBytes;
-        let provenance: ReturnType<Sparse["finish"]> | undefined = sparse.finish({
-          finalRGBA: verification.final,
-        });
+        let provenance: ReturnType<Sparse["finish"]> | undefined;
+        sparseFinishStage = true;
+        try {
+          provenance = sparse.finish({ finalRGBA: verification.final });
+          if (sparseFinishExtra !== 0) reject();
+        } finally {
+          sparseFinishStage = false;
+        }
         if (!provenance.finalFrameVerified) reject();
         // Precharge the surviving deep copy while the sparse pool is still live:
         // array/header plus 768 bytes per fixed Assessment + five-field Source,
