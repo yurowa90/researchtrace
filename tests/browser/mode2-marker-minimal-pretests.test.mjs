@@ -690,7 +690,7 @@ for (const mode of ["control", "normal", "covered", "blank-target"])
       "must reach this exact marker global glyph gate",
     );
     assert.equal(r.gate.complete, true);
-    assert.equal(Boolean(r.gate.textOverlap), false);
+    assert.ok(r.gate.textOverlap === undefined || r.gate.textOverlap === false);
     if (mode === "covered") {
       assert.equal(r.omissions.filter((o) => o.differentPixels === 0).length, 1);
       const ones = r.omissions.filter((o) => o.unicode === "1");

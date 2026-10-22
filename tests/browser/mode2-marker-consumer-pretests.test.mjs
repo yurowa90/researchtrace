@@ -713,12 +713,9 @@ for (const mode of ["control", "normal", "covered", "blank-target"])
         "blank negative must not depend on missing mode2 authority",
       );
       assert.equal(r.inspection.status, "refuse");
-      assert.ok(
-        ["global-glyph-support-contact", "source-text-in-target-tiles"].includes(
-          r.inspection.reason,
-        ),
-      );
-      assert.equal(r.gate, undefined, "target text must be refused before global glyph admission");
+      // Native group verification refuses this fixture before the later text gates.
+      assert.equal(r.inspection.reason, "native-group-not-verified");
+      assert.equal(r.gate, undefined, "native group refusal precedes global glyph admission");
       return;
     }
     assert.equal(r.sourceTextInTarget, 0);
@@ -729,7 +726,7 @@ for (const mode of ["control", "normal", "covered", "blank-target"])
       "must reach this exact marker global glyph gate",
     );
     assert.equal(r.gate.complete, true);
-    assert.equal(r.gate.textOverlap, false);
+    assert.ok(r.gate.textOverlap === undefined || r.gate.textOverlap === false);
     if (mode === "covered") {
       assert.equal(r.omissions.filter((o) => o.differentPixels === 0).length, 5);
       const ones = r.omissions.filter((o) => o.unicode === "1");

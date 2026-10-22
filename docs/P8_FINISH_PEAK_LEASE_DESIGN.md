@@ -63,3 +63,9 @@ bridge의 선택은 현재 shared 여유와 이미 성공한 native 임시 예�
 대표1건의 읽기 전용 진단은 alpha 단계에서 공유 composition 관측이15M대까지 진행한 후 거부되는 것을 보였다. 다음 최적화 판단 전에 거부한 원래 한도 위치를 추가 확인한다. first-fit 정책은 별도 가상 설계 제안만 확보했으며 아직 구현·정상 성공을 주장하지 않는다.
 
 최신 제품에서 총괄 순수3342/3342·타입PASS다. 4dc46b5 원격CI39834924671은 계정 결제/지출한도 때문에 job 미시작 FAILURE·browser SKIPPED이며 설정을 변경하지 않았다. 최신 전체빌드·공식 Opus·최종CI와 실제 원문대조는 남아 있다.
+
+## 기존 consumer 관측 계약 이관 · 2026-10-23
+
+후속 독립 조사에서 textOverlap은접촉발견시true만설정하는optional내부flag이고,gate hook은해당거부분기뒤실행됨을확인했다. consumer normal/covered의엄격false assertion은undefined또는false로명시했고minimal의Boolean검사도같은엄격형태로맞췄다. 잘못된다른타입을일괄false로취급하지않는다. blank-target은실제native-group-not-verified 선행거부를정확히요구한다. 임의거부reason허용이나성공값주입은없다.
+
+총괄 unrestricted local Chromium에서 consumer4·minimal4 총8/8 PASS·skip0다. 제품코드변경없이원native/frame일치·권한있는glyph·기여결과·source text존재·gate미도달·정리조건을유지했다. blank-target은후행source-text-in-target-tiles 분기도달coverage가아니며그분기를검증했다고주장하지않는다. 기존3실패의관측불일치는해소됐지만다른전체E2E/최종CI성공을대신하지않는다.
