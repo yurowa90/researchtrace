@@ -499,6 +499,14 @@ async function run(
                 });
                 if (finishOptions.mode === "select-throw") throw Error("SELECTION_FAILED");
                 if (finishOptions.mode === "select-dispose") observation.dispose();
+                if (finishOptions.mode === "select-source") {
+                  injected = true;
+                  Object.defineProperty(lease.context, "save", {
+                    configurable: true,
+                    writable: true,
+                    value() {},
+                  });
+                }
                 if (finishOptions.mode === "select-reenter") {
                   try {
                     observation.finish();
@@ -602,6 +610,10 @@ async function run(
               () => {
                 throw Error("PEAK_REPLACED");
               };
+          if (finishOptions.mode === "replace-methods" && finishOptions.selection !== undefined)
+            input.finishPeakAccounting.selectPeakLimit = () => {
+              throw Error("SELECT_REPLACED");
+            };
           receipt = observation.finish();
           const actualGroups = receipt.groups;
           decoded = {
@@ -1210,4 +1222,52 @@ test("finish-time selection rejects values outside its immutable constructor bou
     assert.equal(r.alphaEntries, 0);
     assert.equal(r.peakHeld, 0);
   }
+});
+
+for (const mode of ["call-poison", "replace-methods"])
+  test(`finish-time selector keeps original receiver and fixed function under ${mode}`, async () => {
+    const p = await finishPeakPremise();
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode,
+      limit: p.ceiling + 2 ** 20,
+      selection: p.ceiling,
+    });
+    assert.equal(r.accepted, true, r.error);
+    assert.deepEqual(r.decoded, p.oracle);
+    assert.equal(r.peakEvents.filter((e) => e.type === "select").length, 1);
+    assert.equal(r.peakWrongReceiver, false);
+    assert.equal(r.peakGetters, 0);
+    assert.equal(r.peakHeld, 0);
+  });
+test("finish-time selector source descriptor mutation refuses before alpha", async () => {
+  const p = await finishPeakPremise();
+  const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "select-source",
+    limit: p.ceiling + 2 ** 20,
+    selection: p.ceiling,
+  });
+  assert.equal(r.accepted, false);
+  assert.equal(r.injected, true);
+  assert.equal(r.alphaEntries, 0);
+  assert.equal(r.peakHeld, 0);
+  assert.deepEqual(
+    r.peakEvents.map((e) => e.type),
+    ["select"],
+  );
+  assert.equal(r.surfacesReleased, true);
+});
+test("finish-time selection equal to funded base requests no additional lease", async () => {
+  const p = await finishPeakPremise();
+  const r = await run("same-pass-batched", "normal", { peakBytes: p.ceiling }, "none", {
+    mode: "positive",
+    limit: p.ceiling + 2 ** 20,
+    selection: p.ceiling,
+  });
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, p.oracle);
+  assert.deepEqual(
+    r.peakEvents.map((e) => e.type),
+    ["select"],
+  );
+  assert.equal(r.peakHeld, 0);
 });
