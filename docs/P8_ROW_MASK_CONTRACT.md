@@ -1,0 +1,25 @@
+# P8 occupied row mask 선검증 계약
+
+기준은 분리 실험 브랜치의2c491ea다.8px 후보의 관련128개 회귀는 통과했지만 승인된 대표 PDF의 정상 추출은 실패했다. 이 문서는 다음 후보의 설계 계약이며 구현·실자료 성공·정책 채택·병합 승인이 아니다.
+
+## 보존 범위
+
+변경 후보는 `page-support.ts`의 bounded-replay parent mask 표현뿐이다. default adaptive16px, full-D native parent/leaf raster, 원 native CTM/clip, 실제 alpha 관측, support/clipped/opaque/clear 네 채널과 원본 source·수명·receipt 검증은 유지한다. read·peak·visit 한도를 늘리거나 LIMIT 뒤 다른 전략으로 무청구 재시도하지 않는다.
+
+## 구간 표현과 비용
+
+1. 원 parent의 실제 `alpha > 0` 픽셀만 사용한다. caller bbox나 최종 페이지 색은 관측 근거가 아니다.
+2. 입력 타일마다 열린 구간을 초기화한다. 같은 행의 연속 x만 하나의 raw run으로 묶는다. 타일별 scan을 전역 row 순서로 가정하지 않는다.
+3. raw run을 `(y,x0,x1)`로 정렬하고 같은 행의 겹침·인접만 병합한다. canonical 결과는 정렬·비중복 `height:1` Tile이며 빈 간격이나 행을 넘겨 연결하지 않는다. 세로 병합은 이번 후보 범위 밖이다.
+4. raw 객체와 배열 항목은 방문·64B 예약 성공 뒤 생성한다. 정렬 비교, 복사, 병합 순회와 canonical 결과도 먼저 청구한다. raw·canonical·조상 mask·현재 bitmap/readback의 동시 생존량을 예약한다. VM 내부 메모리를 정확히 계측했다고 주장하지 않는다.
+5. raw 참조를 버린 뒤 해당 예약을 반환한다. canonical mask는 두 자식이 완료되거나 실패 정리가 끝날 때까지 보유한다. 생성 중 실패에도 canvas·예약·부분 결과를 정리한다.
+6. selection quota는 canonical 영역의 실제 면적으로 계산한다. 픽셀 읽기 절감과 별개로 구간 작업 비용은 생략하지 않는다. checkerboard fragmentation은 기존 한도에서 추가 할당 전에 거부한다.
+
+## 구현 전·후 확인
+
+- 공개 독립 native/reference 네 채널과 정확히 일치한다.129 paints 등으로 실제 parent 경유를 강제하고 height1 read 및 read-overfetch 감소를 관측한다.
+- 전역 row 순서와 다른 타일 순서, 같은 행의 분리·인접 구간, 빈 행, AA, 불완전 가장자리, clip 시점 차이, clear 및 비어 있지 않은 nonadditive support를 확인한다.
+- read 선청구·peak/visit 경계·fragmentation·늦은 callback 실패·dispose/reentry와 부분 결과 미발급·정리를 확인한다. default adaptive16px를 별도로 보존한다.
+- 독립 선테스트의 실제 RED를 먼저 확인·커밋한다. 구현 뒤 총괄이 native 브라우저 회귀와 승인된 비공개 정상 경로를 확인한다. 학생 원문은 담당자에게 전달하지 않는다.
+
+모든 입력에서 비용이 줄거나 기존 성공이 보존된다는 주장은 하지 않는다. 실제25건 정상 추출·원문 필드 대조, 공식 Opus 최종 검토와 정확한 최종HEAD CI가 남아 있으며 배포·운영 자료 변경은 하지 않는다.
