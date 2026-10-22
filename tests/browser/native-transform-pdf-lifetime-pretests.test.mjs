@@ -139,7 +139,11 @@ async function run(fixture) {
       const pdfjs = await import("/trace-pdfjs/6.3.289/pdf.mjs");
       const assets = "/trace-pdfjs/6.3.289/";
       pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
-      const direct = fixture === "default-cleanup" || fixture === "lifetime-budget-refusal";
+      const direct = [
+        "default-cleanup",
+        "lifetime-budget-refusal",
+        "height-dispose-failure",
+      ].includes(fixture);
       const clip = fixture === "clip-time" || direct;
       const name = clip ? "synthetic-glyph-clip.pdf" : "synthetic-native-mode2-small-2022.pdf";
       const number = clip ? 1 : 2;
@@ -218,6 +222,7 @@ async function run(fixture) {
         stage = "native-premise",
         settled = false;
       let bridge, observer, loading, baselineLoading, gateRelease, pass1Ready, pass1Settled;
+      let resistantCanvas;
       let cancelCalls = 0,
         attemptedRegistration = 0;
       const budget = createPixelRegionBudget(),
@@ -550,7 +555,116 @@ async function run(fixture) {
         stage = direct ? "glyph-observation" : "normal-bridge-observation";
         let output;
         if (fixture === "default-cleanup") output = await observer.observePage(input);
-        else if (fixture === "lifetime-budget-refusal") {
+        else if (fixture === "height-dispose-failure") {
+          let retained = 0,
+            visits = 0,
+            lease,
+            accepts = 0;
+          const refunds = [];
+          input.nativeTransformLifetime = {
+            limits: { nodes: 100000, depth: 100000, bytes: 128 * 2 ** 20, visits: 8000000 },
+            accounting: {
+              consumeVisits(count) {
+                visits += count;
+              },
+              retainBytes(bytes) {
+                retained += bytes;
+              },
+              releaseBytes(bytes) {
+                retained -= bytes;
+                refunds.push(bytes);
+              },
+            },
+            accept(value) {
+              accepts++;
+              lease = value;
+            },
+          };
+          output = await observer.observeCandidatePage(input);
+          check(
+            "candidate lifetime successfully handed off",
+            output !== undefined &&
+              output !== null &&
+              accepts === 1 &&
+              typeof lease?.check === "function" &&
+              typeof lease?.dispose === "function",
+          );
+          if (!lease || sources.length !== 1) throw new Error("LIFETIME_HANDOFF_PREMISE_FAILED");
+          const context = sources[0];
+          check(
+            "before failure original native frame preserved",
+            frames.length === 1 &&
+              same(frames[0], baselineRGBA) &&
+              same(calls.get(context), baselineCalls) &&
+              alive(context),
+          );
+          tokens.push(captureNativeTransform(context));
+          const canvas = context.canvas;
+          resistantCanvas = canvas;
+          const height = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "height");
+          const nativeHeight = Reflect.apply(height.get, canvas, []);
+          const sentinel = new Error("PUBLIC_HEIGHT_CLEANUP_SENTINEL");
+          let setterCalls = 0;
+          Object.defineProperty(canvas, "height", {
+            configurable: true,
+            get: height.get,
+            set() {
+              setterCalls++;
+              throw sentinel;
+            },
+          });
+          let firstError;
+          try {
+            lease.dispose();
+          } catch (error) {
+            firstError = error;
+          }
+          const bitmap = bitmapRows.get(input);
+          r.heightFailure = {
+            width: canvas.width,
+            height: canvas.height,
+            nativeHeight,
+            setterCalls,
+            retained,
+            visits,
+            bitmapRefunds: bitmap.releases,
+            firstError: firstError?.message,
+          };
+          check(
+            "first height error identity preserved",
+            firstError === sentinel && setterCalls === 1,
+          );
+          check(
+            "width cleanup attempted despite height failure",
+            canvas.width === 0 &&
+              canvas.height === nativeHeight &&
+              nativeHeight > 0 &&
+              canvas.width * canvas.height === 0,
+          );
+          check(
+            "tracker revoked and own wrappers restored after failed resize",
+            fullyRestored(context),
+          );
+          check(
+            "bitmap refunded once despite failed height setter",
+            bitmap.retains === 1 &&
+              bitmap.releases === 1 &&
+              bitmap.outstanding === 0 &&
+              retained === 0,
+          );
+          const refundCount = refunds.length;
+          try {
+            lease.dispose();
+          } catch (error) {
+            check("repeat dispose does not replace original error", error === sentinel);
+          }
+          check(
+            "repeat dispose never refunds twice",
+            refunds.length === refundCount && bitmap.releases === 1 && retained === 0,
+          );
+          // The existing common token replay check below proves revocation and
+          // zero target native calls; no token or canvas enters the result DTO.
+        } else if (fixture === "lifetime-budget-refusal") {
           let retained = 0,
             visits = 0,
             acceptCalls = 0,
@@ -638,9 +752,12 @@ async function run(fixture) {
             check("aborted result refused", r.abortRejected && cancelCalls === 1);
           } else output = await observed;
         }
-        const expectsOutput = ["mode2-pass0-support", "clip-time", "default-cleanup"].includes(
-          fixture,
-        );
+        const expectsOutput = [
+          "mode2-pass0-support",
+          "clip-time",
+          "default-cleanup",
+          "height-dispose-failure",
+        ].includes(fixture);
         if (expectsOutput)
           check("successful fixture must return output", output !== undefined && output !== null);
         if (expectsOutput) {
@@ -657,6 +774,8 @@ async function run(fixture) {
               "normal bridge final frame verified",
               output?.pixels?.finalFrameVerified === true && output?.pixels?.passes === 2,
             );
+          else if (fixture === "height-dispose-failure")
+            check("candidate glyph output preserved", output?.glyphCandidates?.length > 0);
           else check("default glyph output preserved", output?.glyphs?.length > 0);
         }
         if (!direct) {
@@ -749,6 +868,12 @@ async function run(fixture) {
         for (const [method, descriptor] of pathMethods)
           Object.defineProperty(NativePath.prototype, method, descriptor);
         Object.defineProperty(window, "Path2D", pathGlobal);
+        // Clean up the test-owned failing accessor only AFTER recording the
+        // product's cleanup outcome. This cannot turn a product leak into PASS.
+        if (resistantCanvas) {
+          Reflect.deleteProperty(resistantCanvas, "height");
+          resistantCanvas.width = resistantCanvas.height = 0;
+        }
         baselineCanvas.width = baselineCanvas.height = 0;
         await loading?.destroy();
         await baselineLoading?.destroy();
@@ -768,6 +893,7 @@ for (const fixture of [
   "pass1-abort-settle",
   "default-cleanup",
   "lifetime-budget-refusal",
+  "height-dispose-failure",
 ])
   test(`native transform real PDF lifetime: ${fixture}`, async () => {
     const r = await run(fixture);
