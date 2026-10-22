@@ -36,3 +36,5 @@ P8_RESOURCE_WORKLOAD_AUDIT.md의 공개 측정에서 depth16/20은 기존정책�
 총괄은이관측을사용자에게제시해시험판지연허용과실행분리우선중선택을요청했다. 응답전제품정책변경은보류하며선테스트보강·기록만계속한다.
 
 선테스트독립검토의P2세건은도달전제·실제native누적counter·bridge자체정리검사로보완했다. 총괄재실행에서기존공유16M exact/잔여/full-form3건PASS,새정책3건genuine RED를확인했다. nativecounter는원래closure를읽기전용으로관측하며counter대입은하지않는다. 실제정책구현이없으므로양성의새상한하위assertion은아직PASS하지않았다.
+
+가상fixture재생성기도추적했다. 현재기존Python/reportlab/font로54,461bytes를완전히동일하게재생성했고두번째실행은덮어쓰기를거부했다. 생성manifest에는운영경로·계정·실자료를넣지않는다. 원본렌더검증과파일생성검증은분리한다. 선테스트correction1 독립정적재검토는PASS이며사용자응답전제품적용보류를유지한다.

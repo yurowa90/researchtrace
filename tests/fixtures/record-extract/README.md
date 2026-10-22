@@ -63,3 +63,26 @@ TRACE_SYNTHETIC_FONT='/path/to/available-korean-font.ttf' fnm exec --using=.node
 ## P8 실제 빈 공간과 가림의 native 대조 PDF
 
 `pdf/synthetic-native-ink-gap.pdf`와 `pdf/synthetic-native-ink-cover.pdf`는 공개 native2022 합성 원본의 둘째 쪽에 흰색 사각형 하나만 추가한다. 선택 가능한 텍스트·성적·출결은 바꾸지 않는다. gap은 가상 세특 제목의 공백 안, cover는 첫 가상 과목 글자 위에 둔다. 일반 pinned renderer의 픽셀 비교에서 gap은 원본과 동일하고 cover는 픽셀이 달라지는 것을 별도 확인한다. 생성기 `scripts/generate-synthetic-native-ink-cases.mjs`는 기존 합성 PDF의 실제 Tf/Tz 상태와 subset 폭·ToUnicode만 사용하며 외부 폰트·학생 자료를 읽지 않는다. 독립 픽셀 oracle은 첫 좌표의 가림을 발견해 수정한 뒤 통과했다. closed reader와 가림 소비 성공을 의미하지는 않는다.
+
+## Resource policy depth16 fixture
+
+`pdf/synthetic-resource-depth-16.pdf` contains only the existing public normal corpus,
+with sixteen native identity-translation/save levels. It is not a student record.
+`nativeValidated` in a generated manifest remains false until an independent native
+browser comparison has run; file generation is not extraction validation.
+
+Regenerate into a new existing directory, using explicit existing Python/reportlab
+and a font that covers the public corpus. No dependency installation or overwrite
+is performed:
+
+```sh
+TRACE_SYNTHETIC_PYTHON=/absolute/path/to/python \
+TRACE_SYNTHETIC_FONT=/absolute/path/to/NanumGothicCoding-Regular.ttf \
+fnm exec --using=.node-version node scripts/generate-resource-policy-fixture.mjs --out-dir=/absolute/path/to/new-output
+```
+
+The generator reuses `generate-mode2-marker-consumer-fixtures.mjs` and fails if its
+renderer anchors change. With the local Python3.14.7/reportlab5.0.1 and the specified
+font, regeneration matched the tracked 54,461-byte PDF exactly. A second generation
+into that directory was rejected and the original remained unchanged. Other tool
+or font versions must be verified rather than assumed byte-identical.
