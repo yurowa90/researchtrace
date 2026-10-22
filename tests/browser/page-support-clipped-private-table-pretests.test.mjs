@@ -143,16 +143,65 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
           keys,
           stats,
           revoked = false;
+        const numericDescriptor = Object.getOwnPropertyDescriptor(Object.prototype, "0");
+        let numericInstalled = false,
+          numericGets = 0,
+          numericSets = 0;
+        let numericControl;
+        const restoreNumeric = () => {
+          if (!numericInstalled) return;
+          if (numericDescriptor) Object.defineProperty(Object.prototype, "0", numericDescriptor);
+          else delete Object.prototype["0"];
+          numericInstalled = false;
+        };
+        const appendEvent = (event) => {
+          // Observer bookkeeping creates an own slot; it must not trigger the
+          // deliberately installed inherited numeric accessor.
+          Object.defineProperty(events, String(events.length), {
+            value: event,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        };
         globalThis.__tablePhase = (p) => {
           phase = p;
+          if (fault !== "numeric-prototype") return;
+          if (p === "init") {
+            Object.defineProperty(Object.prototype, "0", {
+              configurable: true,
+              get() {
+                numericGets++;
+                return undefined;
+              },
+              set(value) {
+                numericSets++;
+                Object.defineProperty(this, "0", {
+                  value,
+                  writable: true,
+                  enumerable: true,
+                  configurable: true,
+                });
+              },
+            });
+            numericInstalled = true;
+            const ordinary = [];
+            const missing = ordinary[0];
+            ordinary[0] = 7;
+            numericControl = {
+              gets: numericGets,
+              sets: numericSets,
+              missing: missing === undefined,
+              ownValue: ordinary[0],
+            };
+            numericGets = numericSets = 0;
+          } else if (p === "ready") restoreNumeric();
         };
         globalThis.__tableReserve = (bytes, resident, limit) => {
-          if (active)
-            Reflect.apply(push.value, events, [{ type: "reserve", phase, bytes, resident, limit }]);
+          if (active) appendEvent({ type: "reserve", phase, bytes, resident, limit });
         };
         globalThis.__tableRelease = (bytes, resident) => {
-          if (active)
-            Reflect.apply(push.value, events, [{ type: "release", phase, bytes, resident }]);
+          if (active) appendEvent({ type: "release", phase, bytes, resident });
         };
         Object.defineProperty(Array, "from", {
           ...from,
@@ -175,7 +224,7 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
               active &&
               reads > 0 &&
               !injected &&
-              fault &&
+              ["dispose", "reenter"].includes(fault) &&
               args.length === 1 &&
               Number.isInteger(args[0])
             ) {
@@ -242,6 +291,7 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
         } catch (e) {
           error = e.message;
         } finally {
+          restoreNumeric();
           result?.dispose();
           lease?.dispose();
           active = false;
@@ -258,6 +308,10 @@ async function run({ full = false, fault = "", peakBytes = 16 * 2 ** 20 } = {}) 
             revoked = true;
           }
         return {
+          numericControl,
+          numericGets,
+          numericSets,
+          numericRestored: !numericInstalled,
           accepted,
           error,
           rows,
@@ -378,4 +432,17 @@ test("nonclipped public control retains dynamic planes and complete original out
         k.includes("fullyClearedPixels"),
     ),
   );
+});
+
+test("private table initialization does not consult inherited numeric accessors", async () => {
+  const r = await run({ fault: "numeric-prototype" });
+  assert.deepEqual(
+    r.numericControl,
+    { gets: 1, sets: 1, missing: true, ownValue: 7 },
+    "ordinary array control proves both original prototype accessors actually ran",
+  );
+  assert.equal(r.numericGets, 0);
+  assert.equal(r.numericSets, 0);
+  assert.equal(r.numericRestored, true);
+  positive(r);
 });
