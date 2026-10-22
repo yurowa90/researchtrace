@@ -294,13 +294,13 @@ async function run(mode) {
         if (mode === "pixel-slope") report.larger = observe(24);
         else if (mode === "comparison-cap") {
           const pixels = report.control.pixels;
-          // At 12P read bytes, the first P-sized charge validates the control
-          // alpha bytes, the next bulk charge is whole-RGBA equality. This is
-          // observation of the real API, not a copied cost implementation.
+          // At 12P read bytes, the last bulk charge precedes full-frame
+          // equality. This selects the actual comparison boundary with either
+          // separate or fused opacity validation, without copying its cost.
           const bulk = report.control.visits.filter(
             (v) => v.reads === 12 * pixels && v.amount >= pixels,
           );
-          report.comparison = bulk[1];
+          report.comparison = bulk.at(-1);
           if (report.comparison) {
             report.cap = report.comparison.visits + pixels - 1;
             report.fault = observe(16, "control", report.cap);
@@ -377,8 +377,8 @@ for (const mode of [
       success(r.larger);
       assert.equal(
         r.larger.stats.visits - r.control.stats.visits,
-        4 * (r.larger.pixels - r.control.pixels),
-        "COST RED: full page slope must be 3P opaque validation + P packed exact comparison, not 7P",
+        2 * (r.larger.pixels - r.control.pixels),
+        "COST RED: full page slope must be initial B opacity P + fused F/control equality and opacity P",
       );
     } else if (mode === "aligned-offset") {
       success(r.fault);
