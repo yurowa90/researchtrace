@@ -35,3 +35,11 @@ Sol은 제품2파일의3줄만 변경했다. 누적 shared32M, native lifetime �
 호출 경로는 `page-support.ts`의 `replayAdditive` → `replayCapturedPaint` → `copyTransform` → `native-transform-recipe.ts`의 `replayNativeTransform`이었다. 진단은 원래 오류를 그대로 반환했고 codeUnchanged·원본hash일치·외부요청0·쓰기0을 확인했다. 진단 자체를 정상 추출 성공이나 성능 개선으로 계산하지 않는다.
 
 다음 검토 범위는 공개 소스와 가상 사례를 이용한 반복 replay 비용의 독립 설계 감사다. 원본 native 명령·정확 CTM·source/target descriptor·owner·수명 검증을 보존해야 하며, 추가 cap 증대나 guard 제거를 해결로 확정하지 않는다. 제품 변경 전 독립 선 테스트와 RED 확인을 유지한다. 부모 정책과 병합·배포 보류는 그대로다.
+
+## 반복 관측 비용 분리
+
+총괄의 후속 진단은 누적 parent paint replay27,175 / leaf replay4,312, cutoff 노드1,660 중 quota 거부1,404를 관측했다. 이는 여러 support 호출의 합이며 학생·페이지별 수치로 해석하지 않는다. 실패 중인 호출은 두 번째 support pass, 내부 읽기498,370,032 / 허용532,862,992bytes였다. 앞선 bridge reads4,007,920은 support 완료 전의 별도 값이므로 전체 읽기 비용으로 합성하지 않는다.
+
+공개 기존 bounded-cutoff/quota fixture에 숫자만 추가한 관측 실행8/8 PASS·skip0을 총괄의 로컬 Chromium에서 확인했다. 원래 assertion·guard·한도는 유지했고, 호출별 집계에서 quota가 남은 read와 별도로 parent fallback을 유발함을 확인했다. 작은 공개 fixture의 성공은 실제 PDF 성공이나 전체 회귀 성공이 아니다.
+
+실제 호출은 읽기 잔여도 약34MB이므로 quota 해제나 native 한도만 늘리는 수정은 해결로 확정할 수 없다. 다음은 leaf 읽기 면적과 parent 반복 사이의 비용 교환에 대한 가상 선검증이다. 제품 알고리즘은 아직 변경하지 않았다.
