@@ -21,13 +21,13 @@ before(async () => {
         transform(source, id) {
           if (id.split("?")[0] !== resolve(root, "lib/trace/record-extract/page-support.ts"))
             return;
-          const anchor = "              for (let i = start; i < end; i++) walk(i, i + 1, tiles);";
+          const anchor = "              selected += leafReadBytes;";
           assert.equal(source.split(anchor).length, 2);
           return {
             code: source.replace(
               anchor,
-              "globalThis.__P8_CUTOFF_SELECTED__?.({pass,bytes:leafReadBytes,readLimit:readBytes});\n" +
-                anchor,
+              anchor +
+                "\n globalThis.__P8_CUTOFF_SELECTED__?.({pass,bytes:leafReadBytes,readLimit:readBytes});",
             ),
             map: null,
           };

@@ -61,7 +61,8 @@ async function run(kind, mode = "reference", strategy, allowance, fixture) {
           firstReadDebt,
           firstReadLargestCharge = 0,
           largestCharge = 0,
-          reentered = false;
+          reentered = false,
+          mutated = false;
         const created = [];
         Object.defineProperty(proto, "getImageData", {
           ...readDescriptor,
@@ -132,6 +133,28 @@ async function run(kind, mode = "reference", strategy, allowance, fixture) {
             if (!Number.isSafeInteger(n) || n < 0) throw Error("INVALID_COUNTER");
             if (kind === "zero" || (kind === "post-create" && created.length > 0))
               throw Error("PDF_RASTER_LIMIT");
+            if (kind === "descriptor-last" && callbacks === allowance) {
+              Object.defineProperty(lease.context, "save", {
+                configurable: true,
+                writable: true,
+                value() {},
+              });
+              mutated = true;
+            }
+            if (!mutated && reads > 0) {
+              if (kind === "replace-input") {
+                input.paints = [{ id: 999 }];
+                mutated = true;
+              }
+              if (kind === "reverse-input") {
+                paints.reverse();
+                mutated = true;
+              }
+              if (kind === "shrink-input") {
+                paints.length = 1;
+                mutated = true;
+              }
+            }
             if (kind === "dispose") lease.dispose();
             if (kind === "past-dispose" && reads > 1) previousLease.dispose();
             if (kind === "late-fail" && reads > 0) throw Error("PDF_RASTER_LIMIT");
@@ -142,7 +165,8 @@ async function run(kind, mode = "reference", strategy, allowance, fixture) {
                 nested.dispose();
               } catch {}
             }
-            if (allowance !== undefined && n > allowance - total) throw Error("PDF_RASTER_LIMIT");
+            if (kind === "budget" && allowance !== undefined && n > allowance - total)
+              throw Error("PDF_RASTER_LIMIT");
             largestCharge = Math.max(largestCharge, n);
             total += n;
             if (kind === "fixed")
@@ -200,6 +224,7 @@ async function run(kind, mode = "reference", strategy, allowance, fixture) {
           firstReadDebt,
           firstReadLargestCharge,
           reentered,
+          mutated,
           surfacesReleased: created.every((c) => c.width === 0 && c.height === 0),
           created: created.length,
         };
@@ -348,4 +373,24 @@ test("nonadditive partition keeps native independent oracle and charges union wo
   );
   assert.ok(r.callbacks > 1);
   assert.equal(r.surfacesReleased, true);
+});
+
+test("last accounting callback descriptor replacement cannot publish a receipt", async () => {
+  const calibration = await run("calibrate");
+  assert.equal(calibration.accepted, true);
+  assert.ok(calibration.callbacks > 0);
+  const r = await run("descriptor-last", "reference", undefined, calibration.callbacks);
+  assert.equal(r.mutated, true);
+  assert.equal(r.accepted, false);
+  assert.equal(r.surfacesReleased, true);
+});
+test("accounting cannot relabel or truncate validated captures through mutable input", async () => {
+  const oracle = await run("none", "partition");
+  assert.equal(oracle.accepted, true);
+  for (const kind of ["replace-input", "reverse-input", "shrink-input"]) {
+    const r = await run(kind, "partition");
+    assert.equal(r.mutated, true, kind);
+    if (r.accepted) assert.deepEqual(r.actual, oracle.actual, kind);
+    assert.equal(r.surfacesReleased, true);
+  }
 });
