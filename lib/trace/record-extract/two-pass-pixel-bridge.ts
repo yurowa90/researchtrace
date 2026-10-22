@@ -402,11 +402,16 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
       let reads = 0,
         resident = 0,
         peak = 0;
+      let measuringPrelude = false,
+        preludeBaseline = 0,
+        preludePeak = 0;
+      let preludeExtraPeak: number | undefined;
       const reserve = (bytes: number) => {
         if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)
           throw new Error(LIMIT);
         resident += bytes;
         peak = Math.max(peak, resident);
+        if (measuringPrelude) preludePeak = Math.max(preludePeak, resident);
       };
       const release = (bytes: number) => {
         resident -= bytes;
@@ -683,6 +688,11 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         const run = async (pass: 0 | 1) => {
           check();
           stable();
+          if (pass === 0) {
+            if (measuringPrelude || preludeExtraPeak !== undefined) reject();
+            preludeBaseline = preludePeak = resident;
+            measuringPrelude = true;
+          }
           reserve(passFixedBytes);
           const lease = createPageCapture({
             nativeTransforms: true,
@@ -1205,6 +1215,13 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                       for (let i = 0; i < initial.length; i++) if (initial[i] !== 255) reject();
                     } finally {
                       release(initial.length);
+                    }
+                    if (pass === 0) {
+                      if (!measuringPrelude || preludeExtraPeak !== undefined) reject();
+                      const extraPeak = preludePeak - preludeBaseline - passFixedBytes;
+                      if (!Number.isSafeInteger(extraPeak) || extraPeak < 0) throw new Error(LIMIT);
+                      preludeExtraPeak = extraPeak;
+                      measuringPrelude = false;
                     }
                     const wa = Reflect.apply(nativeAttribute, event.context.canvas, ["width"]) as
                       string | null;
@@ -2059,11 +2076,15 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         // Separate reserved pool bounds sparse live state while tile buffers and
         // both final frames remain charged to this bridge's working buffers.
         // Optional sparse workspace must leave the existing core allowance plus
-        // one full-page readback scratch. This is headroom, not a new lease:
+        // the measured initial prelude peak. This is headroom, not a new lease:
         // every actual read still reserves/releases its bytes in this ledger.
         const available = maxPeak - resident;
         const textSidebandBytes = 2 * Math.ceil((width * height) / 8) + paints.length * 40;
-        const requiredPassOneWorkspaceBytes = passFixedBytes + textSidebandBytes + pageBytes;
+        if (!Number.isSafeInteger(preludeExtraPeak) || preludeExtraPeak! < 0 || measuringPrelude)
+          throw new Error(LIMIT);
+        // The measured prelude already includes its temporary full-frame read.
+        const requiredPassOneWorkspaceBytes =
+          passFixedBytes + textSidebandBytes + preludeExtraPeak!;
         if (
           !Number.isSafeInteger(available) ||
           available < 0 ||
@@ -2845,6 +2866,9 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         if (error instanceof Error && error.message === LIMIT) throw new Error(LIMIT);
         return reject();
       } finally {
+        measuringPrelude = false;
+        preludeBaseline = preludePeak = 0;
+        preludeExtraPeak = undefined;
         textSupport = undefined;
         earlierTextSupport = undefined;
         let cleanupFailed = false;
