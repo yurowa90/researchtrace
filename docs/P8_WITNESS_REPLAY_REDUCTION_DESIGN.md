@@ -61,3 +61,9 @@ locality가 확인되지 않는 nonadditive paint는 기존 개별 경로를 유
 첫 구현 범위는 alpha support의 내부 순회 방문 비용 연결이다. 현재 `observePageSupport`는 read/peak 제한만 받으며, native tracker 비용만으로 alpha scan·결과 저장·tile/receipt·교차 비교의 모든 비용이 사전청구되지는 않는다. 새 optional 내부 accounting의 원 함수 참조를 고정하고 callback 실패·재진입·폐기 시 정리하는 선회귀부터 설계한다. 이 단계만으로 batching 또는 실제 문서 성공을 주장하지 않는다. 이후 batch 계획·same-pass receipt 결합·추가 read/peak 동시 수명·순절약을 각각 선회귀와 통합 검증으로 증명한다.
 
 학교 Google 빌드와 `check:school-artifact`도 `9a167b7`에서 총괄이 재실행해 통과했다. 운영 배포는 하지 않았다.
+
+### batch 판정의 추가 필수 조건
+
+전체 support끼리 교차하지 않는 것만으로는 caller가 선택한 모든 witness 픽셀의 독립성이 성립하지 않는다. 같은 pass에서 인증한 그룹 support를 S_g, 기존 witnessPixels를 W_g라 할 때 **W_g가 S_g의 부분집합인지도 실제로 확인**해야 한다. W_g가 자기 support 밖의 다른 그룹 영역을 포함하면, 함께 생략한 다른 그룹의 변화가 자기 기여로 잘못 판정될 수 있다. 이 경우는 기존 singleton omission으로 평가하며, receipt/수명 오류는 fallback으로 삼키지 않고 거부한다. 부분집합 검사와 집합 병합·교차 비용도 사전청구한다.
+
+계획 알고리즘의 첫 후보는 원래 그룹 순서의 next-fit이다. 현재 batch의 점유 픽셀 집합만 보유하고 다음 그룹과 교차하면 batch를 닫는다. 논리 키 검사·삽입·정리 및 결과 배정은 support 총량과 그룹 수에 선형이며, 최적 batch 수를 보장하지 않는다. 일반 first-fit의 pixel→batch 색인은 같은 픽셀에 몰릴 때 이차 검사로 커질 수 있으므로 첫 구현에서 추가하지 않는다. 빈 support는 곧바로 기여 없음으로 판정하지 않고 기존 singleton 결과를 유지한다. 아직 제품 배치는 구현하지 않았다.

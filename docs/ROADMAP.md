@@ -759,3 +759,9 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 
 - 후속 실제 비용 계측에서 반복 recipe path 구성 제거 상한은 관측 recipe 비용의 약0.76%여서 작은 캐시 구현을 보류했다. omission11/81 시작 뒤 한도가 소진됐다. 매 group full-frame prefix checkpoint도 opacity 방문만 local8M을 초과하므로 채택하지 않는다. 현재 후보는 둘째 pass 자체의 native alpha partition으로 같은 pass support를 인증한 뒤 독립 group 검증을 묶는 방식이며, 추가 비용·안전성 설계 중이다.
 - `fad1955` 대상7파일의 총괄 샌드박스 밖 로컬 Chromium 회귀46/46 PASS, skip0. 전체 E2E/실제25건/최종 Opus/최종 CI와 구분한다.
+
+### P8 같은 pass alpha 관측 비용 연결 (2026-10-23)
+
+- 선테스트943c2f1/6a3d826/24b97bd/87b0096에서 native oracle·분할 전제2PASS와 기능누락11RED를 확인했다. optional 방문 accounting을 구현하고, 독립 후속1의 마지막 callback descriptor 변조·입력 배열 재결합 두P2를 추가 native RED로 확인한 뒤4369119에서 수정했다.
+- 총괄 로컬 Chromium 관련52/52 PASS·skip0, 독립 후속2 범위 PASS다. 기존mixed contract의 fractional CTM tuple 재설정 문제는 제품 검사를 완화하지 않고 원래40paint/native recipe·직접 원명령 alpha oracle로 테스트를 이관했다. 생성 cleanup 보완 후17/17도 통과했다. 전체 서버3,342/3,342·타입·lint를 총괄이 재실행했다. [비용 계약과 검증](P8_SUPPORT_VISIT_ACCOUNTING_DESIGN.md)을 따른다.
+- 이 작업은 다음 batch 검증의 준비 단계다. 아직 witness 배치에 연결하지 않았고 실제25건 정상 필드 대조는 미완료다. batch에는 같은pass full nonzero support뿐 아니라 witnessPixels가 자기 support 안에 있다는 검증도 필요하다. 공식Opus·최종HEAD CI전 병합하지 않으며 배포하지 않는다. 최신원격415721f CI39817744640은 계정 결제/사용한도로 steps0 FAILURE·browser SKIPPED로, green이 아니다.
