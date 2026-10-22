@@ -817,3 +817,11 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 함수명 stack으로 witness native 재현 경로를 확정했고 그룹81/next-fit묶음9라는 내용 없는 aggregate만 기록했다. marker region-group 제거 추정은 폐기했다.
 - first-fit 선테스트6fda427·2e74c77: native chain4→2와 empty singleton5→3 목표2건 RED, exact/1부족3건 및 post-alpha planner 실패3건 PASS를 먼저 커밋했다. Sol은 page-support 단일 파일의 eligible batch 재사용만 구현 중이다. 원래 native paint/반환순서·F/control·W·private receipt·quota는 유지한다.
 - 공식Opus·최종HEAD CI·실제25건 원문 대조는 미완료다. 배포/운영 자료 변경은 하지 않는다.
+
+
+### P8 최신25건 정상 읽기 재검증 (2026-10-23 ·67779a4)
+
+- 총괄의 승인된 비공개 로컬 browserRecordSession 전체25건 검사가 종료됐다. accepted0/refused25이며 PDF_TEXT25다. 원본sha256 일치25·검사중코드불변·외부요청0·쓰기0·pageError0·파일읽기25였다. 추출 성적/출결/활동은 생성되지 않아 필드 원문 대조는 미완료다.
+- clipped-only 및 first-fit으로 대표문서 alpha 완료·omission묶음9→2를 확인했지만 전체 정상 추출 목표는 달성하지 못했다. 이 최신 결과는 이전369a54f 결과와 별도로 현재 후보의 실제 결과다.
+- bounded-replay와 cutoff8 진단 정책도 실패하여 제품에 채택하지 않았다. 독립 native 변환 조사에서 의미있는 추가 재현 감축을 확인하지 못했다. 같은state를 이유로 원본유효성검사를 생략하지 않는다.
+- 다음은16M이 개발 정책으로 설정된 근거와 공개 synthetic 작업량/최대부담을 대조한 자원정책 검토다. 제품상수는 아직 변경하지 않았다. 공식Opus·최종CI·실제25건 필드 대조 완료 전 병합/배포하지 않는다.
