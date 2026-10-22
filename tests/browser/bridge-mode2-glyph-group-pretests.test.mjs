@@ -114,6 +114,9 @@ before(async () => {
             "                        const stats = witnessObservation.stats();",
             "                        globalThis.__PUBLIC_WITNESS_STATS__?.(witnessObservation.stats());\n",
           );
+          s = once(s, '        type Pair = {', '        globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__?.(visitComposition);\n');
+          s = once(s, '        reads += bytes;', '        globalThis.__PUBLIC_WITNESS_CHARGE__?.(bytes);\n');
+          s = once(s, '                      } finally {\n                        closeWitness();', '                        globalThis.__PUBLIC_WITNESS_POST_STATS__?.();\n');
           return { code: s, map: null };
         },
       },
@@ -210,7 +213,12 @@ async function run(covered, budgetMode = "normal") {
       report.shared = shared;
       let ledger,
         sharedInput,
-        beforeDebt = 0;
+        beforeDebt = 0, beforeVisits=0, visitConsumer, statsVisits=0;
+      const preCharges=[];
+      shared.upfront=0;shared.postStatsVisits=0;shared.visitFault=false;shared.visitAdmitted=0;shared.nativeAtFault=-1;
+      globalThis.__PUBLIC_WITNESS_VISIT_CONSUMER__=(consume)=>{visitConsumer=consume;};
+      globalThis.__PUBLIC_WITNESS_CHARGE__=(bytes)=>{if(!shared.input)preCharges.push(bytes);};
+      globalThis.__PUBLIC_WITNESS_POST_STATS__=()=>{shared.postStatsVisits=ledger.visits()-statsVisits;};
       globalThis.__PUBLIC_WITNESS_LEDGER__ = (charge, reads, visits) => {
         ledger = { charge, reads, visits };
       };
@@ -221,22 +229,35 @@ async function run(covered, budgetMode = "normal") {
           typeof input.accounting?.consumeReadBytes === "function" &&
           typeof input.accounting?.consumeVisits === "function";
         shared.strategy = input.strategy ?? "independent";
-        if (budgetMode !== "normal") {
+        const width=input.context.canvas.width,height=input.context.canvas.height;
+        let required=12*width*height;
+        for(const g of input.groups){let l=width,t=height,r=-1,b=-1;for(const p of g.witnessPixels){const x=p%width,y=Math.floor(p/width);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}required+=4*(r-l+1)*(b-t+1);}
+        shared.upfront=preCharges.filter(n=>n===required).length;
+        if (["exact","short"].includes(budgetMode)) {
           const size = input.context.canvas.width * input.context.canvas.height * 4;
           ledger.charge(
             512 * 2 ** 20 - ledger.reads() - (size - (budgetMode === "short" ? 1 : 0)),
           );
         }
       };
-      globalThis.__PUBLIC_WITNESS_CALLBACK_BEFORE__ = () => {
-        beforeDebt = ledger.reads();
+      globalThis.__PUBLIC_WITNESS_CALLBACK_BEFORE__ = (callback,amount) => {
+        if (budgetMode.startsWith("visit-") && callback===sharedInput.accounting?.consumeVisits && shared.nativeReads>=1 && !shared.visitFault) {
+          shared.visitFault=true;shared.nativeAtFault=shared.nativeReads;
+          const target=16_000_000-amount+(budgetMode==="visit-short"?1:0);
+          while(ledger.visits()<target)visitConsumer();
+        }
+        beforeDebt = ledger.reads(); beforeVisits=ledger.visits();
       };
       globalThis.__PUBLIC_WITNESS_CALLBACK_DONE__ = (callback, amount) => {
         if (callback === sharedInput.accounting?.consumeReadBytes) {
           shared.read += amount;
           if (ledger.reads() - beforeDebt !== amount) shared.uncharged++;
         }
-        if (callback === sharedInput.accounting?.consumeVisits) shared.visits += amount;
+        if (callback === sharedInput.accounting?.consumeVisits) {
+          shared.visits += amount;
+          if(ledger.visits()-beforeVisits!==amount)shared.uncharged++;
+          if(shared.visitFault)shared.visitAdmitted++;
+        }
       };
       globalThis.__PUBLIC_WITNESS_NATIVE__ = (bytes) => {
         shared.nativeReads++;
@@ -244,7 +265,7 @@ async function run(covered, budgetMode = "normal") {
         if (shared.read < shared.nativeBytes) shared.uncharged++;
       };
       globalThis.__PUBLIC_WITNESS_STATS__ = (stats) => {
-        shared.stats = stats;
+        shared.stats = stats; statsVisits=ledger.visits();
       };
 
       const nativeGetTransform = proto.getTransform,
@@ -648,6 +669,8 @@ test("mode2 bridge shares actual witness read and visit debt before native work"
   assert.equal(r.nativeEqual, true);
   assert.equal(r.shared.input, true);
   assert.equal(r.shared.strategy, "independent");
+  assert.equal(r.shared.upfront, 0, "base allowance is not actual read debt");
+  assert.equal(r.shared.postStatsVisits, 0, "stats must not be added to global visits again");
   assert.equal(r.shared.callbacks, true, "bridge must pass the real shared ledger callbacks");
   assert.ok(r.shared.read > 0);
   assert.ok(r.shared.visits > 0);
@@ -667,3 +690,13 @@ for (const mode of ["exact", "short"])
     assert.equal(r.shared.stats, null);
     assert.equal(r.retained, 0);
   });
+
+for(const mode of ["visit-exact","visit-short"])
+ test(`mode2 bridge original composition admission ${mode}`,async()=>{
+ const r=await run(false,mode);
+ assert.equal(r.shared.visitFault,true);
+ assert.notEqual(r.error,undefined);
+ assert.equal(r.shared.visitAdmitted,mode==="visit-exact"?1:0);
+ assert.equal(r.shared.nativeReads,r.shared.nativeAtFault);
+ assert.equal(r.shared.stats,null);assert.equal(r.retained,0);
+ });
