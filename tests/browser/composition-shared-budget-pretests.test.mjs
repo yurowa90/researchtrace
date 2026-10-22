@@ -42,6 +42,11 @@ async function run(mode) {
                 '  const consumeVisits = accounting && data<(count: number) => void>(accounting, "consumeVisits");',
                 "  globalThis.__SHARED_ACCOUNTING__?.(context, accounting, input);\n",
               );
+            } else if (path.endsWith("/lib/trace/record-extract/sparse-pixel-provenance.ts")) {
+              before(
+                "    if (bytes > limits.peakBytes - resident)",
+                "    globalThis.__SHARED_SPARSE_RESERVE__?.(bytes, resident, limits.peakBytes);\n",
+              );
             } else if (path.endsWith("/lib/trace/record-extract/text-composition-plan.ts")) {
               before("  let resident = 0,", "  globalThis.__SHARED_PLANNER__?.(input);\n");
             } else if (path.endsWith("/lib/trace/record-extract/two-pass-pixel-bridge.ts")) {
@@ -120,6 +125,9 @@ async function run(mode) {
       const heldBytes = 0;
       const outside = reservePixelRegionRetained(budget, heldBytes);
       const trace = { mode, nativeLimits: [], plans: [], witness: [], snapshots: [] };
+      globalThis.__SHARED_SPARSE_RESERVE__ = (bytes, resident, limit) => {
+        if (bytes > limit - resident) trace.sparseDenied = { bytes, resident, limit };
+      };
       globalThis.__SHARED_CAUGHT__ = (error) => {
         trace.caughtStack = typeof error?.stack === "string" ? error.stack : "UNKNOWN";
       };

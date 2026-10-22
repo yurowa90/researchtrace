@@ -671,3 +671,12 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 | D-2 | `IMPLEMENTATION_ACCEPTANCE.md`를 고정된 완료 기준과 날짜별 검증 기록으로 분리 | Codex | Claude 독립 검토 | |
 
 `docs/`만 바꾸므로 기능 브랜치와 겹치지 않는다. 기능 브랜치가 같은 문서를 고치게 되면 먼저 병합된 쪽에 맞춘다.
+
+
+## P8 공유 예산 개정 후 정상 경로 재확인 (2026-10-23 · dd51ecc)
+
+- 독립 선 테스트3건의 실제 Chromium RED를 a023568에 먼저 기록한 뒤, dd51ecc에서 composition 통합 장부만16M로 개정했다. native·planner·witness 단일8M 및 다른 메모리/read/판정 한도는 유지했다. 최초 독립 정적 검토는 차단 결함 없음이며 공식 Opus 최종 검토는 아니다.
+- 총괄 Chromium 검증: 정확16M/추가1 거부와 planner 공유 잔여100 적용은2PASS다. 공개 정상 full-form은 양 pass 원본 frame 동일·composition8,152,570까지 진행했으나 sparse.finish의 borrowed frame 예약에서 LIMIT다. 요청3,150,000·기존2,281,172·local pool5,240,040으로191,132 부족함을 읽기 전용 관측으로 확인했다. 기존128MiB/512MiB 한도 안의 예약 수명 보완을 검토하며 해당 검사를 삭제하지 않는다.
+- 추가 개별/미래 예약 native3건은2PASS/1FAIL이다. 실패는 목표 witness precharge 도달 전제부터 재검토 중이며 전체 경계 검증 완료가 아니다.
+- dd51ecc 정상 browserRecordSession 대표1건을 총괄 비공개 로컬로 재실행했다. source/input digest 불변·외부 요청0·쓰기0·page error0이며 기존 LIMIT 대신 PDF_TEXT로 거부됐다. 추출0건·필드 대조 미실시다. 이는25건 성공이나 전체 재검사를 뜻하지 않는다.
+- 원격 마지막623a388 CI39802192384는 steps0 FAILURE·브라우저 SKIPPED 상태를 재확인했다. 최종 HEAD CI·공식 Opus·25건 필드 대조 전 병합하지 않으며 배포·운영 자료 변경도 하지 않는다.
