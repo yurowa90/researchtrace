@@ -1,0 +1,164 @@
+// Public synthetic resource-policy boundary faults, not measured CPU work.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+const root = fileURLToPath(new URL("../../", import.meta.url));
+test("native resource policy cumulative16M exact and next1 preserve original callback debt", async () => {
+  const cache = await mkdtemp(resolve(root, "work/native-resource-policy-"));
+  let server, browser;
+  try {
+    server = await createServer({
+      configFile: false,
+      root,
+      cacheDir: cache,
+      optimizeDeps: { noDiscovery: true },
+      logLevel: "silent",
+      server: { host: "127.0.0.1", port: 0 },
+      plugins: [
+        {
+          name: "readonly-original-native-visit",
+          enforce: "pre",
+          transform(source, id) {
+            if (!id.split("?")[0].endsWith("/lib/trace/record-extract/native-transform-recipe.ts"))
+              return;
+            const anchor = "  return Object.freeze({\n    stats() {";
+            assert.equal(source.split(anchor).length, 2);
+            return {
+              code: source.replace(
+                anchor,
+                "  globalThis.__NATIVE_RESOURCE_TRACKER__?.(t);\n" + anchor,
+              ),
+              map: null,
+            };
+          },
+        },
+      ],
+    });
+    await server.listen();
+    const origin = server.resolvedUrls.local[0];
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    let external = 0;
+    await page.route("**/*", (route) => {
+      const u = new URL(route.request().url());
+      if (u.origin !== new URL(origin).origin) {
+        external++;
+        return route.abort();
+      }
+      if (u.pathname === "/")
+        return route.fulfill({
+          contentType: "text/html",
+          body: "<!doctype html><title>Native resource policy</title>",
+        });
+      return route.continue();
+    });
+    await page.goto(origin);
+    const r = await page.evaluate(async () => {
+      const P = await import("/lib/trace/record-extract/native-transform-recipe.ts");
+      const make = () => {
+        const c = document.createElement("canvas");
+        c.width = 32;
+        c.height = 24;
+        return c.getContext("2d");
+      };
+      const attempt = (fn) => {
+        try {
+          return { value: fn() };
+        } catch (e) {
+          return { error: e.message };
+        }
+      };
+      const opts = (context, visits, accounting) => ({
+        context,
+        limits: { nodes: 1000, depth: 100, bytes: 2 ** 20, visits },
+        ...(accounting ? { accounting } : {}),
+      });
+      const control = make(),
+        a = P.observeNativeTransforms(opts(control, 8_000_000));
+      control.translate(1, 2);
+      const controlOK = control.getTransform().e === 1 && a.stats().visits > 0;
+      a.dispose();
+      const context = make(),
+        original = context.translate;
+      let privateTracker,
+        sharedDebt = 0,
+        held = 0;
+      globalThis.__NATIVE_RESOURCE_TRACKER__ = (t) => {
+        privateTracker = t;
+      };
+      const accounting = {
+        consumeVisits(n) {
+          sharedDebt += n;
+        },
+        retainBytes(n) {
+          held += n;
+        },
+        releaseBytes(n) {
+          held -= n;
+        },
+      };
+      const created = attempt(() =>
+        P.observeNativeTransforms(opts(context, 16_000_000, accounting)),
+      );
+      const report = { controlOK, created: !created.error, createError: created.error };
+      if (created.value) {
+        const tracker = created.value;
+        try {
+          context.translate(2, 3);
+          const before = tracker.stats().visits;
+          Reflect.apply(privateTracker.visit, privateTracker, [16_000_000 - before]);
+          report.atExact = tracker.stats().visits;
+          report.debtAtExact = sharedDebt;
+          report.nextError = attempt(() =>
+            Reflect.apply(privateTracker.visit, privateTracker, [1]),
+          ).error;
+          report.afterNext = tracker.stats().visits;
+          report.debtAfterNext = sharedDebt;
+          report.nativeError = attempt(() => context.translate(1, 0)).error;
+        } finally {
+          tracker.dispose();
+        }
+      }
+      report.heldAfter = held;
+      report.restored = context.translate === original && !Object.hasOwn(context, "translate");
+      const high = make();
+      report.constructorHighError = attempt(() =>
+        P.observeNativeTransforms(opts(high, 16_000_001)),
+      ).error;
+      const replaySource = make(),
+        replayTracker = P.observeNativeTransforms(opts(replaySource, 8_000_000));
+      try {
+        replaySource.translate(1, 1);
+        const token = P.captureNativeTransform(replaySource);
+        report.replayHighError = attempt(() =>
+          P.replayNativeTransform(token, make(), { visits: 8_000_001 }),
+        ).error;
+      } finally {
+        replayTracker.dispose();
+      }
+      delete globalThis.__NATIVE_RESOURCE_TRACKER__;
+      return report;
+    });
+    assert.equal(external, 0);
+    assert.equal(r.controlOK, true);
+    assert.equal(r.created, true, r.createError);
+    assert.equal(r.atExact, 16_000_000);
+    assert.equal(r.afterNext, 16_000_000);
+    assert.equal(r.debtAtExact, 16_000_000);
+    assert.equal(r.debtAfterNext, r.debtAtExact);
+    assert.equal(r.nextError, "PDF_RASTER_LIMIT");
+    assert.equal(r.nativeError, "PDF_RASTER_LIMIT");
+    assert.equal(typeof r.constructorHighError, "string");
+    assert.equal(typeof r.replayHighError, "string");
+    assert.equal(r.heldAfter, 0);
+    assert.equal(r.restored, true);
+  } finally {
+    await browser?.close();
+    await server?.close();
+    await rm(cache, { recursive: true, force: true });
+  }
+});

@@ -143,7 +143,7 @@ async function run(mode) {
       const accountingByContext = new Map();
       let originalOperationStarted = false;
       globalThis.__SHARED_NATIVE_CONSUME__ = (count, counter) => {
-        if (originalOperationStarted && mode === "exact-shared") {
+        if (originalOperationStarted && ["exact-shared", "exact-shared32"].includes(mode)) {
           trace.realOperationAttempts ??= [];
           trace.realOperationAttempts.push({ count, counter });
         }
@@ -182,7 +182,13 @@ async function run(mode) {
       globalThis.__SHARED_PLANNER__ = (input) =>
         trace.plans.push({ limit: input.limits.visits, counter: readCounter() });
       globalThis.__SHARED_WITNESS_LIMIT__ = (row) => trace.witness.push(row);
-      const result = { fixture: "synthetic-mode2-marker-consumer-normal.pdf", trace };
+      const result = {
+        fixture:
+          mode === "resource-positive"
+            ? "synthetic-resource-depth-16.pdf"
+            : "synthetic-mode2-marker-consumer-normal.pdf",
+        trace,
+      };
       let loading, baselineLoading, baselineCanvas, output;
       try {
         const data = new Uint8Array(
@@ -257,9 +263,9 @@ async function run(mode) {
             actualAccounting = accountingByContext.get(context);
             if (!actualAccounting || !readCounter) throw Error("ORIGINAL_ACCOUNTING_PREMISE");
             trace.snapshots.push(readCounter());
-            if (mode === "exact-shared" && !injected) {
+            if (["exact-shared", "exact-shared32"].includes(mode) && !injected) {
               injected = true;
-              consumeTo(16_000_000);
+              consumeTo(mode === "exact-shared32" ? 32_000_000 : 16_000_000);
               try {
                 actualAccounting.consumeVisits(1);
                 trace.nextAccepted = true;
@@ -435,4 +441,33 @@ test("full-form native integration retains individual planner/witness clamp and 
   assert.ok(r.assessments > 100);
   assert.ok(r.contributing > 0);
   assert.ok(r.trace.finalCounter <= 16_000_000);
+});
+
+test("resource policy native16M supports public depth16 full native oracle", async () => {
+  const r = await run("resource-positive");
+  assert.equal(r.nativePremise, true);
+  assert.equal(r.success, true, r.error);
+  assert.deepEqual(r.frames, [true, true]);
+  assert.ok(r.trace.finalCounter > 16_000_000 && r.trace.finalCounter <= 32_000_000);
+  assert.ok(r.trace.nativeLimits.length > 0 && r.trace.nativeLimits.every((n) => n === 16_000_000));
+  assert.ok(r.trace.plans.every((p) => p.limit <= 8_000_000));
+  assert.ok(r.trace.witness.every((w) => w.limit <= 8_000_000));
+  assert.equal(r.borrowedReleased, true);
+  assert.equal(r.retainedAfterOutside, 0);
+});
+
+test("resource policy exact shared32M admits boundary and rejects next native work", async () => {
+  const r = await run("exact-shared32");
+  assert.equal(r.nativePremise, true);
+  assert.equal(r.trace.faultError, undefined);
+  assert.equal(r.trace.exactAccepted, 32_000_000);
+  assert.equal(r.trace.nextAccepted, undefined);
+  assert.equal(r.trace.nextError, "PDF_RASTER_LIMIT");
+  assert.equal(r.trace.afterRefusal, 32_000_000);
+  assert.ok(r.trace.realOperationAttempts?.some((a) => a.counter === 32_000_000 && a.count > 0));
+  assert.equal(r.trace.finalCounter, 32_000_000);
+  assert.notEqual(r.success, true);
+  assert.equal(r.assessments, undefined);
+  assert.equal(r.borrowedReleased, true);
+  assert.equal(r.retainedAfterOutside, 0);
 });
