@@ -24,7 +24,7 @@ before(async () => {
           const call = "    return observePageSupportCore(input, visit, track, close, owner);";
           once(
             call,
-            "    globalThis.__BATCH_ALPHA_ENTER__?.();\n    const observed=observePageSupportCore(input, visit, track, close, owner);\n    globalThis.__BATCH_ALPHA_DONE__?.(observed);\n    return observed;",
+            "    globalThis.__BATCH_ALPHA_ENTER__?.(input);\n    const observed=observePageSupportCore(input, visit, track, close, owner);\n    globalThis.__BATCH_ALPHA_DONE__?.(observed);\n    return observed;",
           );
           const consume = "        Reflect.apply(consume, receiver, [amount]);";
           once(consume, consume + "\n        globalThis.__BATCH_ALPHA_CHARGE__?.(amount);");
@@ -116,7 +116,9 @@ async function run(
           callbackStopCalls = -1,
           callbackFault = false,
           firstAlphaBytes = 0;
-        const peakEvents = [];
+        const peakEvents = [],
+          alphaReadHeights = [];
+        let alphaInputRows, alphaInputHeight;
         let peakHeld = 0,
           peakGetters = 0,
           peakWrongReceiver = false,
@@ -168,7 +170,10 @@ async function run(
               if (accountingMode !== "none" && sharedRead < readBytesPhysical + bytes)
                 unchargedReads++;
               readBytesPhysical += bytes;
-              if (alphaPhase) alphaReadBytes += bytes;
+              if (alphaPhase) {
+                alphaReadBytes += bytes;
+                alphaReadHeights.push(args[3]);
+              }
               if (alphaFinished) {
                 postAlphaReads++;
                 if (variant === "last-read-descriptor" && postAlphaReads === G) {
@@ -293,7 +298,9 @@ async function run(
         globalThis.__BATCH_ALPHA_CHARGE__ = (amount) => {
           if (alphaPhase) alphaCharges += amount;
         };
-        globalThis.__BATCH_ALPHA_ENTER__ = () => {
+        globalThis.__BATCH_ALPHA_ENTER__ = (input) => {
+          alphaInputRows = input.readbackRows;
+          alphaInputHeight = input.height;
           alphaEntries++;
           alphaPhase = true;
           alphaBefore = witnessBase.getVisits();
@@ -662,6 +669,9 @@ async function run(
           peakWrongReceiver,
           releaseSnapshot,
           alphaReadCalls,
+          alphaReadHeights,
+          alphaInputRows,
+          alphaInputHeight,
           callbackStopReads,
           callbackStopCalls,
           callbackFault,
@@ -1270,4 +1280,19 @@ test("finish-time selection equal to funded base requests no additional lease", 
     ["select"],
   );
   assert.equal(r.peakHeld, 0);
+});
+
+test("witness alpha opts into striped reads with unchanged independent contribution and actual shared debt", async () => {
+  const oracle = await run("independent", "normal");
+  const r = await run("same-pass-batched", "normal", {}, "observe");
+  assert.equal(oracle.accepted, true, oracle.error);
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, oracle.decoded);
+  assert.equal(r.alphaInputRows, Math.min(16, r.alphaInputHeight));
+  assert.ok(r.alphaReadHeights.length > 0);
+  assert.ok(r.alphaReadHeights.every((height) => height <= r.alphaInputRows));
+  assert.equal(r.alphaStats.readBytes, r.alphaReadBytes);
+  assert.equal(r.sharedRead, r.readBytesPhysical);
+  assert.equal(r.unchargedReads, 0);
+  assert.equal(r.surfacesReleased, true);
 });

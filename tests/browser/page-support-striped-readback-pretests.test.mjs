@@ -294,6 +294,26 @@ for (const mode of ["reference", "partition"])
       assert.deepEqual(r.values, legacy.values);
       assert.equal(r.stats.readBytes, legacy.stats.readBytes);
       assert.equal(r.debt, r.stats.readBytes);
+      let consumed = 0;
+      for (const read of r.reads) {
+        consumed += read.bytes;
+        assert.equal(
+          read.debt,
+          consumed,
+          "each native read has exactly prepaid its cumulative bytes",
+        );
+      }
+      const expectedReads = legacy.reads.flatMap((read) => {
+        const chunks = [];
+        for (let y = 0; y < read.h; y += 16)
+          chunks.push([read.x, read.y + y, read.w, Math.min(16, read.h - y)]);
+        return chunks;
+      });
+      assert.deepEqual(
+        r.reads.map((read) => [read.x, read.y, read.w, read.h]),
+        expectedReads,
+        "every original tile is read once with no gaps or overlaps",
+      );
       assert.ok(r.reads.every((x) => x.h <= 16 && x.canvas[0] === r.W && x.canvas[1] === r.H));
       assert.ok(r.reads.length > legacy.reads.length);
       assert.ok(r.visits > legacy.visits);
