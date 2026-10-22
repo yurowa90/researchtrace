@@ -19,6 +19,9 @@ const observer = {
   enforce: "pre",
   transform(source, id) {
     if (id.split("?")[0] === resolve(root, "lib/trace/record-extract/sparse-pixel-provenance.ts")) {
+      source = once(source,
+        "  if (input.manifest.length * 64 + 4 > limits.peakBytes) throw new Error(LIMIT);",
+        "  globalThis.__ADAPTIVE_EVENTS__.push({kind:'sparse-preflight',required:input.manifest.length*64+4,limit:limits.peakBytes});\n  if (input.manifest.length * 64 + 4 > limits.peakBytes) throw new Error(LIMIT);");
       return {
         code: once(
           source,
@@ -35,24 +38,31 @@ const observer = {
     // headroom. Static 64 MiB leaves only 6 MiB for the actual second pass.
     let s = once(
       source,
-      "        const sparsePool =",
+      "        const available = maxPeak - resident;\n        const textSidebandBytes =",
       `        const publicMode = globalThis.__ADAPTIVE_MODE__;
-        const publicRemaining = publicMode === 'sparse-short' ? 2 : 70 * 1024 * 1024;
+        // Preserve the sparse-local short path after mandatory admission.
+        const publicMandatory = passFixedBytes + 2 * Math.ceil((width * height) / 8) + paints.length * 40 + preludeExtraPeak!;
+        const publicRemaining = publicMode === 'sparse-short' ? publicMandatory + 2 : 70 * 1024 * 1024;
         const publicPressure = publicMode === 'control' ? 0 : Math.max(0, maxPeak - resident - publicRemaining);
         reserve(publicPressure);
         globalThis.__ADAPTIVE_EVENTS__.push({kind:'partition', resident, maxPeak, remaining:maxPeak-resident, pressure:publicPressure});
-        const sparsePool =`,
+        const available = maxPeak - resident;
+        const textSidebandBytes =`,
     );
     s = once(
       s,
       "        reserve(sparsePool);",
-      `        reserve(sparsePool);
+      `        globalThis.__ADAPTIVE_EVENTS__.push({kind:'admission',available,required:requiredPassOneWorkspaceBytes,oldSparsePool,pageBytes,helper:!!helperHeld});
+        reserve(sparsePool);
         globalThis.__ADAPTIVE_EVENTS__.push({kind:'pool', bytes:sparsePool});`,
     );
     s = once(
       s,
       "        const verification = await run(1);",
-      `        if (publicMode === 'bridge-short') reserve(maxPeak-resident);
+      `        if (publicMode === 'bridge-short') {
+          reserve(maxPeak-resident);
+          globalThis.__ADAPTIVE_EVENTS__.push({kind:'bridge-exhausted',resident,maxPeak});
+        }
         const verification = await run(1);`,
     );
     s = once(
@@ -61,6 +71,8 @@ const observer = {
       `        release(sparsePool);
         globalThis.__ADAPTIVE_EVENTS__.push({kind:'release', bytes:sparsePool});`,
     );
+    s = once(s, "      const reserve = (bytes: number) => {",
+      "      const reserve = (bytes: number) => {\n        if (Number.isSafeInteger(bytes) && bytes >= 0 && bytes > maxPeak-resident) globalThis.__ADAPTIVE_EVENTS__.push({kind:'bridge-denied',bytes,resident,maxPeak});");
     return { code: s, map: null };
   },
 };
@@ -249,7 +261,12 @@ function partition(r) {
   const p = one("partition"),
     pool = one("pool"),
     local = one("local");
-  assert.equal(pool.bytes, Math.min(64 * MiB, Math.floor(p.remaining / 2)));
+  const admission = one("admission");
+  assert.equal(admission.available, p.remaining);
+  assert.ok(admission.required >= 0 && admission.required <= admission.available);
+  const expectedOld = Math.max(0, Math.min(64 * MiB, Math.floor(p.remaining / 2)) - (admission.helper ? admission.pageBytes : 0));
+  assert.equal(admission.oldSparsePool, expectedOld);
+  assert.equal(pool.bytes, Math.max(0, Math.min(expectedOld, p.remaining - admission.required)));
   assert.equal(local.bytes, pool.bytes);
   assert.equal(local.reads, 512 * MiB);
   assert.equal(local.memberships, 8000000);
@@ -286,7 +303,25 @@ for (const mode of ["sparse-short", "bridge-short"])
     const r = await observe(mode);
     assert.equal(r.ok, false);
     assert.equal(r.error, "PDF_RASTER_LIMIT");
-    partition(r);
+    const pool = partition(r);
+    assert.equal(r.verified, undefined);
+    assert.equal(r.rows, undefined);
+    const preflight = r.events.filter(e => e.kind === "sparse-preflight");
+    assert.equal(preflight.length, 1);
+    if (mode === "sparse-short") {
+      assert.equal(pool, 2);
+      assert.ok(preflight[0].required > preflight[0].limit);
+      assert.equal(r.events.filter(e => e.kind === "bridge-denied").length, 0);
+      assert.equal(r.events.filter(e => e.kind === "bridge-exhausted").length, 0);
+    } else {
+      assert.ok(preflight[0].required <= preflight[0].limit);
+      const exhausted = r.events.filter(e => e.kind === "bridge-exhausted");
+      assert.equal(exhausted.length, 1);
+      assert.equal(exhausted[0].resident, exhausted[0].maxPeak);
+      const denied = r.events.filter(e => e.kind === "bridge-denied");
+      assert.ok(denied.length > 0);
+      assert.ok(denied[0].bytes > denied[0].maxPeak - denied[0].resident);
+    }
     assert.equal(r.retained, 0);
     assert.equal(r.clean, true);
     assert.equal(r.events.filter((e) => e.kind === "release").length, 0);

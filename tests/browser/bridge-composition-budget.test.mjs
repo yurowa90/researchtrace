@@ -1,5 +1,5 @@
-// Public native PDF only. The sole fault is a LOWER bridge peak ceiling before
-// paint 855. Hooks forward observations; they never supply paints/pixels/proof.
+// Public native PDF only. Separate negative cases lower the pool ceiling or
+// one helper-local read limit. Hooks never supply paints, pixels or proof.
 // Independent frozen fc80377 helper observations: 855->856 peak 6,300,212;
 // 856->857 peak 6,300,304 (28/168 read bytes; 9/31 visits respectively).
 // Shared document retained leases are deliberately a separate follow-up test.
@@ -65,6 +65,16 @@ const reservationObserver = {
   name: "public-native-composition-budget",
   enforce: "pre",
   transform(source, id) {
+    if (id.split("?")[0] === resolve(root, "lib/trace/record-extract/page-support.ts")) {
+      let observed = once(source,
+        "    // Seven ROI reads include the lossless C0 restoration check.",
+        `    globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'local-roi-guard',a:earlierToken.id,b:laterToken.id,readLimit,roiBytes,requiredRead:7*roiBytes,reads,peakLimit,visitLimit});
+    // Seven ROI reads include the lossless C0 restoration check.`);
+      observed = once(observed,
+        "  const read = (target: CanvasRenderingContext2D): ImageData => {",
+        "  const read = (target: CanvasRenderingContext2D): ImageData => {\n    globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'helper-native-read',a:earlierToken.id,b:laterToken.id,reads,roiBytes});");
+      return {code:observed,map:null};
+    }
     if (id.split("?")[0] !== resolve(root, "lib/trace/record-extract/two-pass-pixel-bridge.ts"))
       return;
     let s = once(
@@ -74,7 +84,7 @@ const reservationObserver = {
     );
     s = once(
       s,
-      "      const reserve = (bytes: number) => {\n        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)\n          throw new Error(LIMIT);\n        resident += bytes;\n        peak = Math.max(peak, resident);\n      };",
+      "      const reserve = (bytes: number) => {\n        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)\n          throw new Error(LIMIT);\n        resident += bytes;\n        peak = Math.max(peak, resident);\n        if (measuringPrelude) preludePeak = Math.max(preludePeak, resident);\n      };",
       `      const reserve = (bytes: number) => {
         globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'reserve-attempt', pair:publicBudgetPair, bytes, resident, maxPeak});
         if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident) {
@@ -83,28 +93,27 @@ const reservationObserver = {
         }
         resident += bytes;
         peak = Math.max(peak, resident);
+        if (measuringPrelude) preludePeak = Math.max(preludePeak, resident);
         globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'reserve-accepted', pair:publicBudgetPair, bytes, resident, maxPeak});
       };`,
     );
-    s = once(
-      s,
-      "        const closeProbe = (pair: Pair) => {\n          pair.probe?.dispose();",
-      `        const closeProbe = (pair: Pair) => {
-          const publicWasLive = !!pair.probe;
-          pair.probe?.dispose();
-          if(publicWasLive) globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'disposed',a:pair.earlierPaintId,b:pair.laterPaintId});`,
-    );
+    s = once(s,
+      "          const probe = pair.probe,",
+      "          const publicWasLive = !!pair.probe;\n          const probe = pair.probe,");
+    s = once(s,
+      "            probe?.dispose();",
+      "            probe?.dispose();\n            if(publicWasLive) globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'disposed',a:pair.earlierPaintId,b:pair.laterPaintId});");
+    s = once(s,
+      "              helperActive -= claim;",
+      "              helperActive -= claim;\n              globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'claim-released',a:pair.earlierPaintId,claim,active:helperActive,held:helperHeld});");
+    s = once(s,
+      "            release(held);",
+      "            release(held);\n            globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'pool-released',held,active:helperActive,resident,reads,compositionVisits});");
     s = once(
       s,
       "          if (next) {\n            next.guardA = event.assertBoundFont;",
       `          if (next) {
             publicBudgetPair = next.earlierPaintId;
-            if(next.earlierPaintId===855) {
-              const priorMaxPeak = maxPeak;
-              if(globalThis.__PUBLIC_BUDGET_LOWER__===true)
-                maxPeak = Math.min(maxPeak, resident + 6_300_304 + 512 + 100_000);
-              globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'chain-start',resident,maxPeak,priorMaxPeak});
-            }
             globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'probe-before',a:next.earlierPaintId,b:next.laterPaintId,pixels:Array.from(next.pixels),resident,maxPeak});
             next.guardA = event.assertBoundFont;`,
     );
@@ -115,13 +124,15 @@ const reservationObserver = {
     );
     s = once(
       s,
-      "            compositionVisits += visits;\n            charge(readBytes);\n            reserve(helperPeak);",
+      "            compositionVisits += visits;\n            charge(readBytes);\n            if (helperPeak > helperHeld - helperActive) throw new Error(LIMIT);\n            helperActive += helperPeak;",
       `            const publicReadsBefore = reads, publicVisitsBefore = compositionVisits;
             compositionVisits += visits;
             charge(readBytes);
             globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'probe-charge',a:next.earlierPaintId,b:next.laterPaintId,
               readBefore:publicReadsBefore,readAfter:reads,visitBefore:publicVisitsBefore,visitAfter:compositionVisits});
-            reserve(helperPeak);`,
+            if (helperPeak > helperHeld - helperActive) throw new Error(LIMIT);
+            helperActive += helperPeak;
+            globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'claim-active',a:next.earlierPaintId,b:next.laterPaintId,claim:helperPeak,active:helperActive,held:helperHeld});`,
     );
     s = once(
       s,
@@ -141,13 +152,41 @@ const reservationObserver = {
     s = once(
       s,
       "        const verification = await run(1);",
-      "        globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'planned',pairs:plan.pairs.map(p=>({a:p.earlierPaintId,b:p.laterPaintId,pixels:Array.from(p.pixels)}))});\n        const verification = await run(1);",
+      "        const verification = await run(1);",
     );
     s = once(
       s,
       "                beforeNative(event) {\n                  if (pass === 1) probeBefore(event, paintAt);",
       "                beforeNative(event) {\n                  globalThis.__PUBLIC_BUDGET_NATIVE__?.(pass,paintAt,event);\n                  if (pass === 1) probeBefore(event, paintAt);",
     );
+    s = once(s,
+      "          if (maximum) {\n            reserve(maximum);\n            helperHeld = maximum;\n          }",
+      `          globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'planned',pairs:plan.pairs.map(p=>({a:p.earlierPaintId,b:p.laterPaintId,pixels:Array.from(p.pixels)}))});
+          if (maximum) {
+            const priorMaxPeak = maxPeak;
+            if(globalThis.__PUBLIC_BUDGET_LOWER__===true) maxPeak=Math.min(maxPeak,resident+maximum-1);
+            globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'pool-before',resident,maxPeak,priorMaxPeak,maximum,active:helperActive,held:helperHeld});
+            publicBudgetPair = -1;
+            reserve(maximum);
+            helperHeld = maximum;
+            publicBudgetPair = undefined;
+            globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'pool-held',resident,maxPeak,maximum,active:helperActive,held:helperHeld});
+          }`);
+    s = once(s,
+      "              next.probe = beginSupportBoundContributionProbe({",
+      `              next.probe = ((publicOriginalInput: Parameters<typeof beginSupportBoundContributionProbe>[0]) => {
+                const fault = globalThis.__PUBLIC_BUDGET_LOCAL_FAILURE__===true && next.earlierPaintId===856;
+                const publicHelperInput = fault ? {...publicOriginalInput,limits:{...publicOriginalInput.limits,readBytes:167}} : publicOriginalInput;
+                if(fault)globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'local-fault',a:next.earlierPaintId,b:next.laterPaintId,
+                  priorLive:!!prior?.probe,active:helperActive,held:helperHeld,reads,compositionVisits,
+                  originalRead:publicOriginalInput.limits.readBytes,localRead:publicHelperInput.limits.readBytes,
+                  sameOwner:publicHelperInput.owner===publicOriginalInput.owner,sameSupport:publicHelperInput.support===publicOriginalInput.support,
+                  sameEarlier:publicHelperInput.earlier===publicOriginalInput.earlier,sameLater:publicHelperInput.later===publicOriginalInput.later,
+                  sameContext:publicHelperInput.context===publicOriginalInput.context,samePixels:publicHelperInput.pixels===publicOriginalInput.pixels,
+                  sameVisits:publicHelperInput.limits.visits===publicOriginalInput.limits.visits,samePeak:publicHelperInput.limits.peakBytes===publicOriginalInput.limits.peakBytes});
+                try { return beginSupportBoundContributionProbe(publicHelperInput); }
+                catch(error){ if(fault)globalThis.__PUBLIC_BUDGET_EVENT__?.({type:'local-helper-threw',a:next.earlierPaintId,code:(error as Error).message}); throw error; }
+              })({`);
     return { code: s, map: null };
   },
 };
@@ -174,7 +213,7 @@ after(async () => {
   if (cache) await rm(cache, { recursive: true, force: true });
 });
 
-for (const kind of ["control", "simultaneous-peak"]) {
+for (const kind of ["control", "simultaneous-peak", "helper-local-failure"]) {
   test(`actual bridge composition budget: ${kind}`, async () => {
     const page = await browser.newPage(),
       external = [],
@@ -202,6 +241,8 @@ for (const kind of ["control", "simultaneous-peak"]) {
           await import("/lib/trace/record-extract/pinned-page-replay.ts");
         const { collectPageStructure } = await import("/lib/trace/record-extract/pdf-structure.ts");
         const { snapshotPdfOperators } = await import("/lib/trace/record-extract/read-adapter.ts");
+        const B=await import("/lib/trace/record-extract/pixel-region-index.ts");
+        const publicRegionBudget=kind==="helper-local-failure"?B.createPixelRegionBudget():undefined;
         const assets = "/trace-pdfjs/6.3.289/",
           pdfjs = await import(assets + "pdf.mjs");
         pdfjs.GlobalWorkerOptions.workerSrc = assets + "pdf.worker.mjs";
@@ -233,13 +274,14 @@ for (const kind of ["control", "simultaneous-peak"]) {
           return Reflect.apply(nativeFill, this, args);
         };
         globalThis.__PUBLIC_BUDGET_LOWER__ = kind === "simultaneous-peak";
+        globalThis.__PUBLIC_BUDGET_LOCAL_FAILURE__ = kind === "helper-local-failure";
         globalThis.__PUBLIC_BUDGET_EVENT__ = (row) => {
           if (row.type === "begun") {
             live.add(row.a);
             maxLive = Math.max(maxLive, live.size);
           }
           if (row.type === "disposed") live.delete(row.a);
-          if (!row.type.startsWith("reserve-") || row.pair === 855 || row.pair === 856)
+          if (!row.type.startsWith("reserve-") || row.pair === 855 || row.pair === 856 || row.pair === -1)
             events.push({ ...row, live: [...live] });
         };
         globalThis.__PUBLIC_BUDGET_NATIVE__ = (pass, id, event) => {
@@ -303,6 +345,7 @@ for (const kind of ["control", "simultaneous-peak"]) {
           let output, failure;
           try {
             output = await bridge.observePage({
+              ...(publicRegionBudget?{regionBudget:publicRegionBudget}:{}),
               operators: source,
               OPS: pdfjs.OPS,
               viewport,
@@ -354,6 +397,7 @@ for (const kind of ["control", "simultaneous-peak"]) {
             maxLive,
             pending: live.size,
             sourceUnchanged: JSON.stringify(source) === sourceBefore,
+            retainedBeforeDispose:publicRegionBudget?B.getPixelRegionStats(publicRegionBudget).retainedBytes:undefined,
             issued: !!output,
             failure: failure ?? null,
             frameLengths: frames.map((f) => f.length),
@@ -375,9 +419,14 @@ for (const kind of ["control", "simultaneous-peak"]) {
           };
         } finally {
           bridge?.dispose();
+          if(publicRegionBudget){
+            result.retainedAfterDispose=B.getPixelRegionStats(publicRegionBudget).retainedBytes;
+            B.disposePixelRegionBudget(publicRegionBudget);
+          }
           await loading?.destroy();
           CanvasRenderingContext2D.prototype.fillText = nativeFill;
           delete globalThis.__PUBLIC_BUDGET_LOWER__;
+          delete globalThis.__PUBLIC_BUDGET_LOCAL_FAILURE__;
           delete globalThis.__PUBLIC_BUDGET_EVENT__;
           delete globalThis.__PUBLIC_BUDGET_NATIVE__;
         }
@@ -392,7 +441,7 @@ for (const kind of ["control", "simultaneous-peak"]) {
       assert.deepEqual(errors, [], pre);
       assert.equal(value.sha256, hash, pre);
       assert.deepEqual(value.dimensions, [750, 1050], pre);
-      assert.equal(value.phase, 2, pre);
+      assert.equal(value.phase, kind === "simultaneous-peak" ? 1 : 2, pre);
       assert.equal(value.sourceUnchanged, true, pre);
       const select = (type) => value.events.filter((e) => e.type === type);
       const planned = select("planned");
@@ -408,6 +457,23 @@ for (const kind of ["control", "simultaneous-peak"]) {
         assert.equal(retained.length, 1, `${pre}: genuine baseline pair ${a}/${b} missing`);
         assert.equal(retained[0].pixels.length, pixels, pre);
       }
+      const peaks = plannedPairs.map(p=>{
+        const xs=p.pixels.map(pixel=>pixel%750), ys=p.pixels.map(pixel=>Math.floor(pixel/750));
+        const area=(Math.max(...xs)-Math.min(...xs)+1)*(Math.max(...ys)-Math.min(...ys)+1);
+        return {...p,peak:Math.max(750*1050*4+12*p.pixels.length+704,2*750*1050*4+16*area+4*p.pixels.length+704)};
+      });
+      let scheduled=0, expectedMaximum=0;
+      const endpoints=[...new Set(peaks.flatMap(p=>[p.a,p.b]))].sort((a,b)=>a-b);
+      for(const id of endpoints){
+        for(const p of peaks.filter(p=>p.a===id)){scheduled+=p.peak;expectedMaximum=Math.max(expectedMaximum,scheduled);}
+        for(const p of peaks.filter(p=>p.b===id))scheduled-=p.peak;
+      }
+      assert.equal(scheduled,0);
+      const poolBefore=select("pool-before");
+      assert.equal(poolBefore.length,1);
+      assert.equal(poolBefore[0].maximum,expectedMaximum);
+      assert.equal(poolBefore[0].held,0);
+      assert.equal(poolBefore[0].active,0);
       const chain = planned[0].pairs.filter((p) => p.a === 855 || p.a === 856);
       assert.deepEqual(
         chain.map((p) => [p.a, p.b, p.pixels.length]),
@@ -477,46 +543,67 @@ for (const kind of ["control", "simultaneous-peak"]) {
           pre,
         );
         assert.deepEqual(select("reserve-denied"), []);
+        const held=select("pool-held"), released=select("pool-released");
+        assert.equal(held.length,1); assert.equal(held[0].held,expectedMaximum);
+        assert.equal(released.length,1); assert.equal(released[0].held,expectedMaximum);
+        assert.equal(released[0].active,0);
+        assert.equal(select("claim-active").length,plannedPairs.length);
+        assert.equal(select("claim-released").length,plannedPairs.length);
+        for(const row of select("claim-active")){ assert.equal(row.held,expectedMaximum); assert.ok(row.active<=row.held); }
+        assert.equal(select("reserve-accepted").filter(row=>row.pair===-1&&row.bytes===expectedMaximum).length,1);
+
+      } else if(kind === "helper-local-failure") {
+        const faults=select("local-fault"); assert.equal(faults.length,1);
+        const fault=faults[0];
+        assert.equal(fault.priorLive,true); assert.deepEqual(fault.live,[855]);
+        assert.equal(select("disposed").filter(row=>row.a===855).length,1);
+        const faultIndex=value.events.indexOf(fault);
+        assert.ok(value.events.findIndex(row=>row.type==="disposed"&&row.a===855)>faultIndex);
+        assert.equal(fault.originalRead,168); assert.equal(fault.localRead,167);
+        for(const field of ["sameOwner","sameSupport","sameEarlier","sameLater","sameContext","samePixels","sameVisits","samePeak"])assert.equal(fault[field],true,field);
+        assert.equal(fault.active,independentPeak[0]+independentPeak[1]);
+        assert.equal(fault.held,expectedMaximum);
+        const guards=select("local-roi-guard").filter(row=>row.a===856);
+        assert.equal(guards.length,1); assert.equal(guards[0].roiBytes,24);
+        assert.equal(guards[0].requiredRead,168); assert.equal(guards[0].readLimit,167); assert.equal(guards[0].reads,0);
+        assert.deepEqual(select("local-helper-threw").map(row=>[row.a,row.code]),[[856,"PDF_RASTER_LIMIT"]]);
+        assert.equal(select("helper-native-read").filter(row=>row.a===856).length,0);
+        assert.equal(select("begun").filter(row=>row.a===856).length,0);
+        assert.equal(select("disposed").filter(row=>row.a===856).length,0,"unfinished B has no probe to dispose");
+        const returned=select("claim-released").filter(row=>row.a===856);
+        assert.equal(returned.length,1); assert.equal(returned[0].claim,independentPeak[1]);
+        assert.equal(returned[0].active,independentPeak[0]);
+        const charges=select("probe-charge").filter(row=>row.a===856);
+        assert.equal(charges.length,1); assert.equal(charges[0].readAfter-charges[0].readBefore,168);
+        assert.equal(charges[0].visitAfter-charges[0].visitBefore,31);
+        const released=select("pool-released"); assert.equal(released.length,1);
+        assert.equal(released[0].active,0); assert.equal(released[0].held,expectedMaximum);
+        assert.ok(released[0].reads>=charges[0].readAfter); assert.ok(released[0].compositionVisits>=charges[0].visitAfter);
+        assert.equal(select("reserve-denied").length,0);
+        const b=value.nativeEvents.find(row=>row.pass===1&&row.id===856);
+        assert.ok(b); assert.equal(b.key,first[1].key);
+        assert.equal(value.calls[1][b.nativeCountBefore],b.key);
+        assert.equal(value.calls[1].filter(key=>key===b.key).length,1);
+        assert.equal(value.issued,false); assert.ok(["PDF_RASTER_LIMIT","PDF_TWO_PASS_PIXELS_NOT_VERIFIED"].includes(value.failure));
+        assert.equal(value.retainedBeforeDispose,0); assert.equal(value.retainedAfterDispose,0);
       } else {
-        const start = select("chain-start");
-        assert.equal(start.length, 1, pre);
-        assert.equal(start[0].maxPeak, start[0].resident + independentPeak[1] + 100_000, pre);
-        assert.ok(start[0].maxPeak < start[0].priorMaxPeak, pre);
-        assert.ok(start[0].resident + independentPeak[0] <= start[0].maxPeak, pre);
-        assert.ok(start[0].resident + independentPeak[1] <= start[0].maxPeak, pre);
-        const denied = select("reserve-denied");
-        assert.equal(denied.length, 1);
-        assert.equal(denied[0].pair, 856);
-        assert.equal(denied[0].bytes, independentPeak[1]);
-        assert.equal(denied[0].code, "PDF_RASTER_LIMIT");
-        assert.deepEqual(denied[0].live, [855]);
-        assert.ok(denied[0].resident + independentPeak[1] > denied[0].maxPeak);
-        assert.ok(
-          denied[0].resident - independentPeak[0] + independentPeak[1] <= denied[0].maxPeak,
-          "B alone fits; only A+B coexistence exceeds the lowered ceiling",
-        );
-        assert.equal(select("helper-enter").filter((e) => e.a === 855).length, 1);
-        assert.equal(select("begun").filter((e) => e.a === 855).length, 1);
-        assert.equal(
-          select("helper-enter").filter((e) => e.a === 856).length,
-          0,
-          "deny before B helper allocation/read",
-        );
-        assert.equal(
-          select("reserve-accepted").filter((e) => e.pair === 856 && e.bytes === independentPeak[1])
-            .length,
-          0,
-        );
-        assert.equal(select("disposed").filter((e) => e.a === 855).length, 1);
-        assert.equal(value.issued, false, "budget rejection must issue no successful capability");
-        assert.ok(["PDF_RASTER_LIMIT", "PDF_TWO_PASS_PIXELS_NOT_VERIFIED"].includes(value.failure));
-        // Existing observer policy may normalize the internal LIMIT, but must
-        // still forward the original native B call exactly once and clean up.
-        const b = value.nativeEvents.find((e) => e.pass === 1 && e.id === 856);
-        assert.ok(b, pre);
-        assert.equal(b.key, first[1].key, pre);
-        assert.equal(value.calls[1][b.nativeCountBefore], b.key);
-        assert.equal(value.calls[1].filter((key) => key === b.key).length, 1);
+        const start=poolBefore[0];
+        assert.equal(start.maxPeak,start.resident+expectedMaximum-1);
+        assert.ok(start.maxPeak<start.priorMaxPeak);
+        assert.ok(start.resident+Math.max(...peaks.map(p=>p.peak))<=start.maxPeak,"every individual helper fits; simultaneous pool does not");
+        const denied=select("reserve-denied");
+        assert.equal(denied.length,1);
+        assert.equal(denied[0].pair,-1);
+        assert.equal(denied[0].bytes,expectedMaximum);
+        assert.equal(denied[0].code,"PDF_RASTER_LIMIT");
+        assert.deepEqual(denied[0].live,[]);
+        assert.equal(denied[0].resident+denied[0].bytes,denied[0].maxPeak+1);
+        for(const type of ["helper-enter","begun","finished","disposed","claim-active","pool-held","pool-released"])
+          assert.equal(select(type).length,0,"pool must be denied before any native helper claim/read");
+        assert.equal(value.calls[1].length,0,"no second native pass begins without the pool");
+        assert.equal(value.frameLengths.length,1);
+        assert.equal(value.issued,false);
+        assert.equal(value.failure,"PDF_RASTER_LIMIT");
       }
     } finally {
       await page.close();

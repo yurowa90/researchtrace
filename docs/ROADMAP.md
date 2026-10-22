@@ -831,3 +831,9 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 전체 브라우저 회귀가 종료됐다.969개 중901 PASS·68 FAIL·skip0이며 제품33파일의 SHA-256 불변을 확인했다. 오래된 관측 hook의 준비 실패와 실제 보호 assertion 실패를 구분한다. 연결 이관 후 sparse lifetime3·mode2 consumer2·pass1 workspace2의7/7 PASS, overhang1·marker21·minimum stroke5·stroke cap15의42/42 PASS를 확인했다. 서로 다른49건의 로컬 재검증이며 제품 판정·한도는 변경하지 않았다. 화면 대기 문구 assertion, 추가 예산 실패 경로와 전체 재검증은 미완료다. legacy API 잔여8건은 삭제하거나 skip하지 않고 현재 source 인증 API로의 요구 대응을 별도 조사한다.
 - 공개 가상 자료에서 공유32M/native 누적16M 후보는 양 pass의 원래 RGBA를 보존했다. 다만 실제 취소 버튼 클릭 대기 약1.8초가 관측되어, 시험판의 지연 수용과 실행 구조 분리 중 사용자 선택을 기다린다. 제품 한도는 공유16M/native 누적8M을 유지하며 이 가상 실험은 실제25건 정상 추출·원문 대조를 대신하지 않는다. 자세한 범위는 [자원정책 후보](P8_RESOURCE_POLICY_CANDIDATE.md)를 따른다.
 - 현재 HEAD의 원격 CI39846617590을 직접 재조회했다. 두 검사 job은 steps0 FAILURE, browser는 SKIPPED다. GitHub annotation은 계정 결제 실패 또는 지출 한도로 job이 시작되지 않았다고 명시한다. 코드 검사 성공으로 취급하지 않으며 결제 설정을 변경하지 않는다. 공식Opus 최종검토·정상25건 필드 대조·최종HEAD CI 성공 전 병합하지 않고 배포/운영자료변경도 하지 않는다.
+
+### P8 예산 실패 경로의 현재 계약 재검증 (2026-10-23)
+
+- 추가 로컬 회귀는 adaptive sparse3·composition3·mode2 peak1의7 PASS다. composition은 원래 양성·pool 1byte 부족과 별도로, A probe가 살아 있는 동안 B helper의 로컬 읽기 한도를168→167로 낮춰 원래 guard의 실제 실패·B claim 반환·A dispose·paint856 원명령1회 전달·미반환 capability·retained0을 검증했다. 판정이나 원문 픽셀을 주입하지 않았고 제품은 변경하지 않았다. Astra 선설계/후보 정적 검토와 총괄의 실제 native 검증을 구분한다.
+- 화면의 실제 정리 대기 문구와 테스트 기대 문구를 맞춘 뒤 disposal barrier 단독1/1 PASS다. 대기 gate·이전 destroy 완료 전 새 읽기 금지·후속 실제 추출 검증은 유지했다.
+- 공개 prefix-background 사례는 정상 control 이후 실제 PDF_RASTER_LIMIT로 거부된다. 준비 hook 오류가 아니며 원래 보호 assertion을 완화하지 않는다. legacy API 잔여8건과 미적용 자원정책 RED3건도 남아 있다. 이 대상 재검증 성공을 전체 E2E 성공이나 실제25건 필드 대조로 기록하지 않는다.

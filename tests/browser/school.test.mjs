@@ -6191,7 +6191,7 @@ export function getDocument(...args) {
     assert.equal(await reopened.locator("[data-extract-field]").count(), 0);
     await reopened.getByRole("combobox", { name: "교육과정", exact: true }).selectOption("2022");
     await reopened.getByRole("button", { name: "PDF 읽기", exact: true }).click();
-    const waiting = reopened.getByText("이전 작업을 마치는 중…", { exact: true });
+    const waiting = reopened.getByText("이전 작업을 정리하는 중입니다. 잠시만 기다려 주세요.", { exact: true });
     await waiting.waitFor({ state: "visible", timeout: 10000 });
     // The explicit waiting phase and held destroy gate are causal checkpoints.
     // Two animation frames observe that phase across UI commits; they are not

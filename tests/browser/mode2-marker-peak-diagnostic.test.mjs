@@ -61,13 +61,13 @@ test("full-form mode2 marker records actual shared peak admission", async () => 
             );
             source = replaceOnce(
               source,
-              "            reserve(helperPeak);",
+              "            if (helperPeak > helperHeld - helperActive) throw new Error(LIMIT);",
               `
-            diagnosticSnapshot("helper-before-reserve", helperPeak, {
-              helperPeak, roiArea, count, earlierPaintId: next.earlierPaintId,
+            diagnosticSnapshot("helper-before-claim", helperPeak, {
+              helperPeak, helperHeld, helperActive, roiArea, count, earlierPaintId: next.earlierPaintId,
               laterPaintId: next.laterPaintId,
             });
-            reserve(helperPeak);`,
+            if (helperPeak > helperHeld - helperActive) throw new Error(LIMIT);`,
             );
             source = replaceOnce(
               source,
@@ -125,7 +125,7 @@ test("full-form mode2 marker records actual shared peak admission", async () => 
         helpers = [];
       let failure;
       globalThis.__MARKER_PEAK__ = (row) => {
-        if (row.stage === "helper-before-reserve" && helpers.length < 256) helpers.push(row);
+        if (row.stage === "helper-before-claim" && helpers.length < 256) helpers.push(row);
         if (row.exceeds) failure ??= row;
         rows.push(row);
         if (rows.length > 64) rows.shift();
