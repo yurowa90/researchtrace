@@ -129,7 +129,8 @@ async function run(kind, mode = "reference", strategy, allowance) {
           consumeVisits(n) {
             callbacks++;
             if (!Number.isSafeInteger(n) || n < 0) throw Error("INVALID_COUNTER");
-            if (kind === "zero") throw Error("PDF_RASTER_LIMIT");
+            if (kind === "zero" || (kind === "post-create" && created.length > 0))
+              throw Error("PDF_RASTER_LIMIT");
             if (kind === "dispose") lease.dispose();
             if (kind === "past-dispose" && reads > 1) previousLease.dispose();
             if (kind === "late-fail" && reads > 0) throw Error("PDF_RASTER_LIMIT");
@@ -318,4 +319,13 @@ test("late failure, swallowed reentry and another lease disposal clean actual su
     assert.equal(r.surfacesReleased, true);
     if (kind === "late-reenter") assert.equal(r.reentered, true);
   }
+});
+
+test("partition allocation followed by accounting rejection releases the parent canvas", async () => {
+  const r = await run("post-create", "partition");
+  assert.equal(r.accepted, false);
+  assert.equal(r.error, "PDF_RASTER_LIMIT");
+  assert.ok(r.created > 0);
+  assert.equal(r.reads, 0);
+  assert.equal(r.surfacesReleased, true);
 });
