@@ -333,61 +333,127 @@ async function contractBody() {
       }
     }
     {
-      const lease = open();
-      let reference, partition;
+      // Preserve original commands: fractional rotation cannot be round-tripped
+      // through a numeric CTM. Both captured paths consume a live native recipe.
+      const N = await import("/lib/trace/record-extract/native-transform-recipe.ts");
+      const actualCanvas = document.createElement("canvas");
+      actualCanvas.width = 96;
+      actualCanvas.height = 80;
+      const c = actualCanvas.getContext("2d", { willReadFrequently: true });
+      let tracker, lease;
       try {
-        const c = lease.context,
-          paints = [];
-        for (let i = 0; i < 32; i++) {
-          c.save();
-          c.translate(((i * 7) % 60) + 0.125, ((i * 11) % 45) + 0.25);
-          c.rotate((i % 4) * 0.07);
-          c.fillStyle = i % 2 ? "rgba(35, 95, 160, 0.3)" : "#111111";
-          c.strokeStyle = "#224466";
-          c.globalAlpha = i % 3 ? 1 : 0.5;
-          c.direction = "ltr";
-          c.font = "13px sans-serif";
-          c.lineWidth = 0.75;
-          c.setLineDash(i % 2 ? [2, 1] : []);
-          if (i % 4 === 0) {
+        tracker = N.observeNativeTransforms({
+          context: c,
+          limits: { nodes: 10000, depth: 1000, bytes: 8 * 2 ** 20, visits: 8_000_000 },
+        });
+        lease = P.createPageCapture({ width: 96, height: 80, nativeTransforms: true });
+        let reference,
+          partition,
+          order = 0;
+        const paints = [],
+          direct = [];
+        const oracle = (configure, method, args) => {
+          const row = {};
+          for (const clipped of [false, true]) {
+            const canvas = document.createElement("canvas");
+            canvas.width = 96;
+            canvas.height = 80;
+            try {
+              const context = canvas.getContext("2d", { willReadFrequently: true });
+              if (method === "clearRect") context.fillRect(0, 0, 96, 80);
+              configure(context, clipped);
+              Reflect.apply(descriptors.get(method).value, context, args);
+              const bytes = Reflect.apply(intrinsicRead, context, [0, 0, 96, 80]).data;
+              row[clipped ? "clipped" : "support"] = Array.from(
+                { length: 96 * 80 },
+                (_, i) => i,
+              ).filter((i) =>
+                method === "clearRect" ? bytes[i * 4 + 3] < 255 : bytes[i * 4 + 3] > 0,
+              );
+            } finally {
+              canvas.width = canvas.height = 0;
+            }
+          }
+          return row;
+        };
+        try {
+          for (let i = 0; i < 32; i++) {
             const clip = new Path2D();
             clip.rect(-2, -2, 20, 18);
-            c.clip(clip);
+            const configure = (target, clipped) => {
+              target.translate(((i * 7) % 60) + 0.125, ((i * 11) % 45) + 0.25);
+              target.rotate((i % 4) * 0.07);
+              target.fillStyle = i % 2 ? "rgba(35, 95, 160, 0.3)" : "#111111";
+              target.strokeStyle = "#224466";
+              target.globalAlpha = i % 3 ? 1 : 0.5;
+              target.direction = "ltr";
+              target.font = "13px sans-serif";
+              target.lineWidth = 0.75;
+              target.setLineDash(i % 2 ? [2, 1] : []);
+              if (clipped && i % 4 === 0) target.clip(clip);
+            };
+            c.save();
+            lease.mirrorState("save", [], c, order++);
+            configure(c, false);
+            if (i % 4 === 0) {
+              c.clip(clip);
+              lease.mirrorState("clip", [clip], c, order++);
+            }
+            let method, args;
+            if (i % 3 === 0) {
+              method = "fillText";
+              args = ["Mx", 0.25, 11.125];
+            } else {
+              const path = new Path2D();
+              path.rect(0.25, 0.125, 6.5, 5.5);
+              path.moveTo(10, 12);
+              path.lineTo(15, 3);
+              method = i % 3 === 1 ? "fill" : "stroke";
+              args = [path];
+            }
+            paints.push(lease.captureFrom({ id: 1000 + i, method, args }, c).paint);
+            direct.push(oracle(configure, method, args));
+            c.restore();
+            lease.mirrorState("restore", [], c, order++);
           }
-          let method, args;
-          if (i % 3 === 0) {
-            method = "fillText";
-            args = ["Mx", 0.25, 11.125];
-          } else {
-            const path = new Path2D();
-            path.rect(0.25, 0.125, 6.5, 5.5);
-            path.moveTo(10, 12);
-            path.lineTo(15, 3);
-            method = i % 3 === 1 ? "fill" : "stroke";
-            args = [path];
+          for (let i = 0; i < 8; i++) {
+            const configure = (target) => {
+              target.globalCompositeOperation = ["copy", "destination-out", "xor", "source-over"][
+                i % 4
+              ];
+            };
+            const method = i % 2 ? "clearRect" : "fillRect",
+              args = [2.25 + i, 3.125 + i, 6.5, 7.5];
+            c.save();
+            lease.mirrorState("save", [], c, order++);
+            configure(c);
+            paints.push(lease.captureFrom({ id: 2000 + i, method, args }, c).paint);
+            direct.push(oracle(configure, method, args));
+            c.restore();
+            lease.mirrorState("restore", [], c, order++);
           }
-          paints.push(lease.capture({ id: 1000 + i, method, args }));
-          c.restore();
+          reference = observe(96, 80, paints);
+          partition = observe(96, 80, paints, "partition");
+          out.matrix = {
+            count: paints.length,
+            expected: rows(reference),
+            actual: rows(partition),
+            direct,
+          };
+        } finally {
+          reference?.dispose();
+          partition?.dispose();
         }
-        for (let i = 0; i < 8; i++) {
-          c.save();
-          c.globalCompositeOperation = ["copy", "destination-out", "xor", "source-over"][i % 4];
-          paints.push(
-            lease.capture({
-              id: 2000 + i,
-              method: i % 2 ? "clearRect" : "fillRect",
-              args: [2.25 + i, 3.125 + i, 6.5, 7.5],
-            }),
-          );
-          c.restore();
-        }
-        reference = observe(96, 80, paints);
-        partition = observe(96, 80, paints, "partition");
-        out.matrix = { count: paints.length, expected: rows(reference), actual: rows(partition) };
       } finally {
-        reference?.dispose();
-        partition?.dispose();
-        lease.dispose();
+        try {
+          lease?.dispose();
+        } finally {
+          try {
+            tracker?.dispose();
+          } finally {
+            actualCanvas.width = actualCanvas.height = 0;
+          }
+        }
       }
     }
     return out;
@@ -519,4 +585,9 @@ test("capture rejects mutable external filter resources", () => {
 test("partition preserves transformed text stroke clips and nonadditive erasure support", () => {
   assert.equal(r.matrix.count, 40);
   assert.deepEqual(r.matrix.actual, r.matrix.expected);
+  assert.deepEqual(
+    r.matrix.expected.map((p) => ({ support: p.support, clipped: p.clipped })),
+    r.matrix.direct,
+    "capture replay must also match original native commands, not only another replay path",
+  );
 });
