@@ -38,6 +38,7 @@ type Capture = {
   height: number;
   live: () => boolean;
   active: () => boolean;
+  closedGuard: { visits: number; check(): void; descriptors(): void };
   method: Method;
   args: unknown[];
   state: State;
@@ -405,6 +406,34 @@ export function createPageCapture(input: {
     }
     return result;
   });
+  const closedGuard: Capture["closedGuard"] = {
+    visits: 64 + records.length * 16,
+    check() {
+      try {
+        check();
+      } catch {
+        failed = true;
+        fail();
+      }
+    },
+    descriptors() {
+      if (!active()) fail();
+      // Close descriptors after every lease's native size reads. No accounting
+      // or native forwarding is invoked from this final descriptor-only pass.
+      for (const record of records) {
+        if (
+          !equalDescriptor(
+            Object.getOwnPropertyDescriptor(record.object, record.key),
+            record.installed,
+          )
+        ) {
+          failed = true;
+          fail();
+        }
+      }
+      if (!active()) fail();
+    },
+  };
   const syncFrom = (actual: CanvasRenderingContext2D) => {
     check();
     if (
@@ -570,6 +599,7 @@ export function createPageCapture(input: {
         width,
         height,
         active,
+        closedGuard,
         live: () => {
           try {
             check();
@@ -657,7 +687,7 @@ function replayCapturedPaint(
       visit?.();
       context.clip(clip.path, clip.rule);
     }
-  visit?.(); // property entry projection
+  visit?.(1 + PROPERTIES.length * 2); // entry-array and bounded row allocation before projection
   for (const [key, value] of Object.entries(capture.state.properties)) {
     visit?.();
     (context as unknown as Record<string, unknown>)[key] =
@@ -732,7 +762,8 @@ export function observePageSupport(input: SupportObservationInput) {
         consume = method.value;
       }
     }
-    const leases = new Set<() => boolean>();
+    const leases = new Map<() => boolean, Capture["closedGuard"]>();
+    let closingVisits = 0;
     const visit = (count = 1) => {
       if (!consume) return;
       if (state.failed || !Number.isSafeInteger(count) || count < 0) fail();
@@ -747,7 +778,7 @@ export function observePageSupport(input: SupportObservationInput) {
         throw error;
       }
       if (state.failed) fail();
-      for (const active of leases)
+      for (const active of leases.keys())
         if (!active()) {
           state.failed = true;
           fail();
@@ -759,10 +790,20 @@ export function observePageSupport(input: SupportObservationInput) {
       if (!leases.has(capture.active)) {
         visit(2);
         if (!capture.active()) fail();
-        leases.add(capture.active);
+        leases.set(capture.active, capture.closedGuard);
+        closingVisits += capture.closedGuard.visits;
       }
     };
-    return observePageSupportCore(input, visit, track, owner);
+    const close = () => {
+      if (!consume) return;
+      // One final callback prepays both closing passes. Nothing afterwards can
+      // call accounting and mutate a lease between its guard and publication.
+      visit(2 + closingVisits);
+      for (const guard of leases.values()) guard.check();
+      for (const guard of leases.values()) guard.descriptors();
+      if (state.failed) fail();
+    };
+    return observePageSupportCore(input, visit, track, close, owner);
   } catch (error) {
     state.failed = true;
     if (error instanceof Error && error.message === LIMIT) throw error;
@@ -775,15 +816,20 @@ function observePageSupportCore(
   input: SupportObservationInput,
   visit: (count?: number) => void,
   track: (capture: Capture) => void,
+  close: () => void,
   owner: ReturnType<typeof resolveOwner>,
 ) {
   dimensions(input.width, input.height);
   const { width, height } = input;
+  const rawPaints = input.paints;
+  const paintCount = rawPaints?.length;
   const partitionStrategy =
     input.partitionStrategy === undefined ? "adaptive" : input.partitionStrategy;
   if (
-    !Array.isArray(input.paints) ||
-    input.paints.length > 100_000 ||
+    !Array.isArray(rawPaints) ||
+    !Number.isSafeInteger(paintCount) ||
+    paintCount < 0 ||
+    paintCount > 100_000 ||
     (input.mode !== "reference" && input.mode !== "partition") ||
     (partitionStrategy !== "adaptive" && partitionStrategy !== "bounded-replay") ||
     (input.mode === "reference" && partitionStrategy === "bounded-replay")
@@ -823,10 +869,17 @@ function observePageSupportCore(
     resident -= bytes;
   };
   const bytes = width * height * 4;
+  // The existing association envelope also owns the stable token references.
+  // Reserve it once before copying; it remains live through receipt disposal.
+  const receiptBytes = 128 + paintCount * 64;
+  reserve(receiptBytes);
+  let retained = receiptBytes;
+  visit(1 + paintCount);
+  const paintTokens = Array.from({ length: paintCount }, (_, i) => rawPaints[i]);
   visit(2);
   const all: Capture[] = [],
     ids = new Set<number>();
-  for (const token of input.paints) {
+  for (const token of paintTokens) {
     visit();
     const captured = captures.get(token);
     if (
@@ -956,7 +1009,6 @@ function observePageSupportCore(
       return [] as number[];
     });
   });
-  let retained = 0;
   const store = (out: number[], index: number) => {
     visit();
     reserve(8);
@@ -981,16 +1033,13 @@ function observePageSupportCore(
   };
   // Charge the private identity receipt and its token/capture associations before
   // retaining them. It shares the observer's existing working-buffer budget.
-  const receiptBytes = 128 + all.length * 64;
   let receiptCaptures: Map<PageCapturedPaint, Capture> | undefined;
   try {
-    reserve(receiptBytes);
-    retained += receiptBytes;
     visit();
     receiptCaptures = new Map();
-    for (let i = 0; i < input.paints.length; i++) {
+    for (let i = 0; i < paintTokens.length; i++) {
       visit();
-      receiptCaptures.set(input.paints[i], all[i]);
+      receiptCaptures.set(paintTokens[i], all[i]);
     }
     for (let pass = 0; pass < 2; pass++) {
       visit();
@@ -1156,7 +1205,7 @@ function observePageSupportCore(
     };
     visit(2);
     let paints: readonly Support[] = Object.freeze(
-      input.paints.map((token, i) => {
+      paintTokens.map((token, i) => {
         visit(2);
         const support = results[0][i],
           clipped = results[1][i];
@@ -1247,13 +1296,14 @@ function observePageSupportCore(
         receiptCaptures?.clear();
         receiptCaptures = undefined;
         all.length = 0;
+        paintTokens.length = 0;
         // Drop all module-owned references; previously returned numeric snapshots are inert.
         paints = [];
         results.length = 0;
         unreserve(retained);
       },
     });
-    visit(2);
+    close();
     supportReceipts.set(result, {
       owner: owner.token,
       width,
@@ -1272,6 +1322,7 @@ function observePageSupportCore(
     }
     receiptCaptures?.clear();
     all.length = 0;
+    paintTokens.length = 0;
     results.length = 0;
     if (error instanceof Error && error.message === LIMIT) throw error;
     return fail();
