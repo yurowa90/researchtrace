@@ -27,6 +27,10 @@ before(async () => {
             call,
             "    globalThis.__BATCH_ALPHA_ENTER__?.(input);\n    const observed=observePageSupportCore(input, visit, track, close, owner, clippedOnly);\n    globalThis.__BATCH_ALPHA_DONE__?.(observed);\n    return observed;",
           );
+          once(
+            "        const workCount = batches ? batches.length : groups.length;",
+            "        const workCount = batches ? batches.length : groups.length;\n        globalThis.__BATCH_WORK_COUNT__?.(workCount);",
+          );
           const consume = "        Reflect.apply(consume, receiver, [amount]);";
           once(consume, consume + "\n        globalThis.__BATCH_ALPHA_CHARGE__?.(amount);");
           const member = "  type Member = { paint: PageCapturedPaint; capture: Capture };";
@@ -107,12 +111,16 @@ async function run(
       async ({ strategy, variant, limitsOverride, accountingMode, finishOptions }) => {
         const W = 256,
           H = 128,
-          G = 32,
+          G = variant === "chain" ? 4 : variant === "chain-empty" ? 5 : 32,
           proto = CanvasRenderingContext2D.prototype;
         const fillDescriptor = Object.getOwnPropertyDescriptor(proto, "fillText"),
           strokeDescriptor = Object.getOwnPropertyDescriptor(proto, "strokeText"),
           readDescriptor = Object.getOwnPropertyDescriptor(proto, "getImageData");
         const create = document.createElement;
+        let batchWorkCount;
+        globalThis.__BATCH_WORK_COUNT__ = (count) => {
+          batchWorkCount = count;
+        };
         let active = false,
           calls = 0,
           reads = 0,
@@ -301,6 +309,28 @@ async function run(
             }
           }
         }
+        let chainPremise = false;
+        if (["chain", "chain-empty"].includes(variant)) {
+          for (let step = 1; step <= 128; step++) {
+            const candidate = Array.from({ length: 4 }, (_, i) => [20 + (i * step) / 8, 25]);
+            const sets = candidate.map((point) => new Set(sample(...point).pixels));
+            const intersects = (a, b) => [...sets[a]].some((pixel) => sets[b].has(pixel));
+            if (
+              sets.every((set) => set.size > 0) &&
+              intersects(0, 1) &&
+              intersects(1, 2) &&
+              intersects(2, 3) &&
+              !intersects(0, 2) &&
+              !intersects(0, 3) &&
+              !intersects(1, 3)
+            ) {
+              if (variant === "chain-empty") candidate.splice(2, 0, [180, 100]);
+              points.splice(0, points.length, ...candidate);
+              chainPremise = true;
+              break;
+            }
+          }
+        }
         const supports = points.map((point) => sample(...point).pixels);
         probe.canvas.width = probe.canvas.height = 0;
         const union = new Set();
@@ -311,6 +341,7 @@ async function run(
             union.add(p);
           }
         const nativePremise = {
+          ...(["chain", "chain-empty"].includes(variant) ? { chainPremise } : {}),
           nonempty: supports.every((s) => s.length > 0),
           disjoint,
           ...(variant === "edge" ? { edgeOnly } : {}),
@@ -682,7 +713,11 @@ async function run(
           for (let i = 0; i < G; i++)
             for (let part = 0; part < 2; part++) {
               const args = [
-                variant === "empty" && i === 0 ? "" : variant === "dense" ? "MMM" : "M",
+                (variant === "empty" && i === 0) || (variant === "chain-empty" && i === 2)
+                  ? ""
+                  : variant === "dense"
+                    ? "MMM"
+                    : "M",
                 ...points[i],
               ];
               if (variant === "clip-time") {
@@ -838,6 +873,7 @@ async function run(
           error,
           decoded,
           stats,
+          batchWorkCount,
           calls,
           reads,
           getters,
@@ -1550,3 +1586,49 @@ test("witness clipped-only alpha preserves genuine clip loss without inventing u
   assert.equal(r.alphaUnsupportedFieldsAbsent, true);
   assert.equal(r.surfacesReleased, true);
 });
+
+test("first-fit native chain uses two omission batches with independent ordered results", async () => {
+  const oracle = await run("independent", "chain"),
+    r = await run("same-pass-batched", "chain");
+  assert.equal(oracle.nativePremise.chainPremise, true);
+  assert.equal(r.nativePremise.chainPremise, true);
+  assert.equal(oracle.accepted, true, oracle.error);
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, oracle.decoded);
+  assert.equal(oracle.batchWorkCount, 4);
+  assert.equal(r.batchWorkCount, 2);
+  assert.ok(r.calls - r.alphaReplayCalls < oracle.calls, "actual omission native paints decrease");
+  assert.equal(r.surfacesReleased, true);
+});
+
+test("first-fit reuses eligible earlier batches across an isolated empty singleton", async () => {
+  const oracle = await run("independent", "chain-empty"),
+    r = await run("same-pass-batched", "chain-empty");
+  assert.equal(oracle.nativePremise.chainPremise, true);
+  assert.equal(r.nativePremise.chainPremise, true);
+  assert.equal(oracle.accepted, true, oracle.error);
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, oracle.decoded);
+  assert.equal(r.decoded.groups[2].status, "unknown");
+  assert.equal(
+    r.batchWorkCount,
+    3,
+    "empty singleton must remain isolated and not block earlier eligible bins",
+  );
+  assert.equal(r.surfacesReleased, true);
+});
+
+for (const resource of ["visits", "peakBytes", "readBytes"])
+  test(`first-fit chain preserves exact ${resource} admission and one-short cleanup`, async () => {
+    const baseline = await run("same-pass-batched", "chain");
+    assert.equal(baseline.accepted, true, baseline.error);
+    const boundary = baseline.stats[resource];
+    assert.ok(Number.isSafeInteger(boundary) && boundary > 0);
+    const exact = await run("same-pass-batched", "chain", { [resource]: boundary });
+    const short = await run("same-pass-batched", "chain", { [resource]: boundary - 1 });
+    assert.equal(exact.accepted, true, exact.error);
+    assert.deepEqual(exact.decoded, baseline.decoded);
+    assert.equal(short.accepted, false);
+    assert.equal(short.decoded, undefined);
+    assert.equal(exact.surfacesReleased && short.surfacesReleased, true);
+  });
