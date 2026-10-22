@@ -366,6 +366,13 @@ const observer = {
           '                  globalThis.__MARKER_GROUP_EVENT__?.("canvas-release",context,undefined,{dimension});\n                  canvas[dimension] = 0;',
         );
       }
+      if (diagnosticModule === "glyph-ink-observer.ts") {
+        source = replaceOnce(
+          source,
+          "                canvas![dimension] = 0;",
+          '                canvas![dimension] = 0;\n                globalThis.__MARKER_GROUP_EVENT__?.("canvas-release",context,undefined,{dimension,canvas});',
+        );
+      }
       if (diagnosticModule !== "two-pass-pixel-bridge.ts") return { code: source, map: null };
     }
     if (file === resolve(root, "lib/trace/record-extract/native-geometry-owner.ts")) {
@@ -770,6 +777,9 @@ async function runPublic(kind, accept, bridgeOnly = false, registryOnly = false)
             publicDetail.memberIds = detail.memberIds.slice(0, 256).filter(Number.isSafeInteger);
             publicDetail.memberIdsTruncated = detail.memberIds.length > 256;
           }
+          if (detail?.canvas)
+            publicDetail.sameCanvas =
+              detail.canvas === actual?.canvas && detail.canvas === canvases[pass - 1];
           groupTrace.events.push({
             stage,
             sequence,
@@ -1878,6 +1888,18 @@ test("P8 bridge final reference runs after final native paint and before release
   const released = trace.events.find((e) => e.stage === "canvas-release" && e.pass === 2);
   const captureRelease = trace.events.find((e) => e.stage === "capture-release");
   assert.ok(released);
+  const bitmapReleases = trace.events.filter(
+    (e) => e.stage === "canvas-release" && e.pass === 2 && e.sameCanvas === true,
+  );
+  assert.deepEqual(
+    bitmapReleases.map((e) => e.dimension),
+    ["width", "height"],
+  );
+  for (const event of bitmapReleases)
+    assert.equal(event[event.dimension], 0, "observe actual dimension reset after assignment");
+  const bitmapReleased = bitmapReleases.at(-1);
+  assert.equal(bitmapReleased.width, 0);
+  assert.equal(bitmapReleased.height, 0);
   assert.ok(captureRelease);
   for (const begin of begins) {
     assert.equal(begin.finalReference, true);
