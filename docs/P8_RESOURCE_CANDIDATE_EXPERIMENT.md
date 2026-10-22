@@ -27,3 +27,11 @@ Sol은 제품2파일의3줄만 변경했다. 누적 shared32M, native lifetime �
 7c4f644 제품 후보에서 총괄의 순수 서버 검사3342/3342·skip0을 확인했다. 승인된 비공개 로컬 대표1건을 원래 `browserRecordSession` 경로로 읽은 결과 accepted0/refused1·PDF_RASTER_LIMIT1이었다. 원본hash1건 일치·실행중코드불변·외부요청0·쓰기0·pageError0·파일읽기1이었으며 성적/출결/활동은 생성되지 않았다.
 
 이는 후보의 정상 추출 성공이나25건 필드 대조가 아니다. 이 실제 거부의 세부 자원 분기는 아직 확정하지 않았고, 앞선 공개 prefix 진단의 native 한도 원인을 그대로 대입하지 않는다. 다음은 원 guard·한도·결과를 바꾸지 않는 내용 없는 비용/실패 위치 관측이다. 원문은 총괄의 승인된 로컬 경로에만 둔다.
+
+## 내용 없는 실패 위치 재확인
+
+총괄은 원래 throw와 한도·결과를 유지한 로컬 진단에서 대표1건의 실패를 native tracker 누적 visits로 좁혔다. 사용15,999,526 / 한도16,000,000에서 다음479 청구가 거부됐다. 같은 지점의 읽기는4,007,920bytes, resident32,488,126bytes / peak32,490,150bytes였다. 이는 메모리 한도 부족의 증거가 아니다.
+
+호출 경로는 `page-support.ts`의 `replayAdditive` → `replayCapturedPaint` → `copyTransform` → `native-transform-recipe.ts`의 `replayNativeTransform`이었다. 진단은 원래 오류를 그대로 반환했고 codeUnchanged·원본hash일치·외부요청0·쓰기0을 확인했다. 진단 자체를 정상 추출 성공이나 성능 개선으로 계산하지 않는다.
+
+다음 검토 범위는 공개 소스와 가상 사례를 이용한 반복 replay 비용의 독립 설계 감사다. 원본 native 명령·정확 CTM·source/target descriptor·owner·수명 검증을 보존해야 하며, 추가 cap 증대나 guard 제거를 해결로 확정하지 않는다. 제품 변경 전 독립 선 테스트와 RED 확인을 유지한다. 부모 정책과 병합·배포 보류는 그대로다.
