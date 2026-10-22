@@ -38,3 +38,11 @@
 보완 후 내용 없는 진단도 accepted0/refused1(PDF_RASTER_LIMIT)로 끝났다. native 방문15,999,603 /16M에서 다음479 청구가 거부됐다. 당시 support 호출의 paint 수1,842, 두 번째 pass, 내부 읽기453,702,540 /532,862,992bytes, 선택 비용210,946,660 /213,145,196bytes였다. 누적 parent52,331 /leaf9,929는 여러 호출 합으로 페이지별 처리량이나 완료율로 해석하지 않는다. 원본hash일치·검사중코드불변·외부요청0·쓰기0·pageError0을 확인했다.
 
 원래 정상 경로와 별개인 이 진단은 내부 비용을 좁히는 근거이며 정상 추출 성공을 증명하지 않는다. 다음 독립 분석은 고정40% cutoff 선택 예산과 반복 native 재현 사이의 비용 교환이다. 추가 한도 상향·guard 제거·정책 채택은 결정하지 않았다.
+
+## 마지막 full-support pass의 frontier 선검증
+
+행별 구간 뒤에도 남은 native 반복을 줄이기 위한 다음 후보는 첫 pass·default adaptive·clippedOnly를 변경하지 않는다. full-support의 두 번째 pass에서만 현재 노드와 미처리 조상 right sibling 전체의 독립 leaf 읽기 상한이 실제 read 잔여량에 들어가고 모두 additive일 때 기존 quota40%/count128 대신 leaf를 직접 관측한다. hard read/peak/visit, 원 native 재현·source guard·네 채널은 유지한다.
+
+별도 heap pending 목록 대신 재귀 scalar `deferredUpper`/`deferredAllAdditive`를 전달한다. 루트는0/true, 왼쪽은 조상값+오른쪽 paint 수×실제 next mask 면적×4, 오른쪽은 조상값 그대로다. 각 노드의 현재 상한과 합하면 미처리 frontier 전체의 보수적 읽기 상한이 된다. 모든 곱/합은 safe integer를 검사하고 unknown은 전파한다. 계산·면적 순회를 선청구하며 실제 leaf 입장 실패는 재시도 없이 전파한다. 이 조건은 native 방문량이나 peak 여유를 보장하지 않는다.
+
+Astra 최소 공개5개를 총괄 native Chromium에서4 PASS/1 genuine RED로 확인했다.258 paint의 첫 pass 재현은 보존되며 마지막 pass의 두129-child parent를 생략하는 기대1290회에 원 코드1548회로 실패했다.3b972f6에 선커밋했다. 이 최소 fixture는 count128 경계만 입증하며, quota-only 부족·먼 조상 suffix·오른쪽 중복 계산·clippedOnly 직접 보존은 아직 추가 검증 대상이다. 이 선검증 기록은 구현·실제 추출 성공이 아니다.
