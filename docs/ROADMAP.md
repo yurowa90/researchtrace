@@ -648,6 +648,9 @@ PR·기능 브랜치 push와 PR 설명 수정은 2026-09-25부터 상시 허용�
 
 ### P8 추가 관측 · 2026-10-22
 
+- 2026-10-23 `3bdaed8`: 객체별 keycount metadata를 제거하고 private snapshot의 scalar 계수 뒤 키 배열을 사전 예약한다. Astra 수정 재검토 PASS. 총괄 서버 3,300/3,300 PASS(skip0), native 8사례 중 7 PASS다(font3·key 예약2·resize2). 정상 full-form은 여전히 실패하며 실제 witness visits 2,571,475 + compositionVisits 5,568,768 = 8,140,243이다. read/peak는 계획값과 일치했다. 이 검사는 최종 HEAD CI·25건 대조가 아니다.
+- `a73d570`의 선행 nontext 이력 생략은 독립 가상 순서 동등성 및 선 테스트 14/18 PASS·고정 예산4 RED 후 구현했다. 총괄 관련73/73과 Astra 최초 정적검토 PASS다. 실제 원문 대표1건의 정상 읽기는 소스 해시 유지·PDF 해시 일치·외부0·쓰기0에서 LIMIT이며, 후속 고정 위치 진단은 pixel projection 134행의 881,799 visits 소진으로 이동했다. 반환 필드0·대조 미완료다.
+- 후보가 없을 때 bridge에서 planner 전체를 생략하는 안은 폐기했다. 독립 감사에서 planner에만 있는 `clipped ⊆ support`와 signature 길이 제한 등이 누락됨을 확인했다. 후속 설계는 모든 입력 검증을 보존하고 불필요한 history·closure 계산만 분리하는 범위다. 한도 인상·검증 생략을 대안으로 삼지 않는다.
 - `dfdc307` 이후 총괄 native 6사례 중 5 PASS다. source-font 제거·query 중 제거·같은 source 방문 예산 부족은 3/3 PASS, 첫·마지막 witness scalar 직전 resize는 2/2 PASS다. 정상 witness는 groups getter 1회를 확인했지만 전체 검증 거부가 남았다. 독립 최초 검토에서 신규 keycount metadata의 문서64MiB 청구가 생성 뒤 query로 늦어지는 P2가 발견되어 구현 완료·검토 PASS를 보류한다.
 - 같은 동결 코드의 기존 로컬 원문 대표1건은 전체 추출 소스 해시 유지, PDF 해시1건 일치, 외부 요청0·쓰기0·page error0에서 정상 읽기 `PDF_RASTER_LIMIT` 거부다. 별도 읽기 전용 위치 진단은 이전 subset 방문 지점에서 벗어나 `text-composition-plan.ts`의 support history 순회(379행)에 도달한 뒤 잔여 881,799 visits를 소진함을 확인했다. 성적·출결·활동 반환0이며 원문 필드 대조 완료로 보지 않는다.
 - `7022424`의 고정 500k 부분집합 선 테스트는 16/18 PASS, 중복 prefix 양성 2개가 실제 LIMIT RED였다. `9c49096`에서 clipped 단일 순회로 세 포함관계를 검증하도록 합쳤다. 독립 검토가 발견한 종료 cursor의 inherited getter 읽기는 `24bae52`의 추가 2개 RED 뒤 `ce95d7c`에서 수정했다. 총괄의 관련 순수 검사 55/55 PASS이며 Astra의 최초 수정 재검토도 이 변경 범위에서 PASS다. 실제 25건 정상 경로 성공을 뜻하지 않는다.
