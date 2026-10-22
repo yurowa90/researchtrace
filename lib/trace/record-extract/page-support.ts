@@ -3275,7 +3275,11 @@ export function beginCapturedGroupWitnessObservation(input: {
   }[];
   limits: { readBytes: number; peakBytes: number; visits: number };
   strategy?: "independent" | "same-pass-batched";
-  accounting?: { consumeReadBytes(bytes: number): void; consumeVisits(count: number): void };
+  accounting?: {
+    consumeReadBytes(bytes: number): void;
+    consumeVisits(count: number): void;
+    selectReadAllowance?(): number;
+  };
   finishPeakLimit?: number;
   finishPeakAccounting?: {
     retainBytes(bytes: number): void;
@@ -3330,11 +3334,18 @@ export function beginCapturedGroupWitnessObservation(input: {
   let sharedReceiver: object | undefined;
   let sharedRead: ((bytes: number) => void) | undefined;
   let sharedVisit: ((count: number) => void) | undefined;
+  let selectReadAllowance: (() => number) | undefined;
   if (sharedAccounting !== undefined) {
     if (!sharedAccounting || typeof sharedAccounting !== "object") refuse();
     sharedRead = data<(bytes: number) => void>(sharedAccounting, "consumeReadBytes");
     sharedVisit = data<(count: number) => void>(sharedAccounting, "consumeVisits");
     if (typeof sharedRead !== "function" || typeof sharedVisit !== "function") refuse();
+    const selection = Object.getOwnPropertyDescriptor(sharedAccounting, "selectReadAllowance");
+    if (!selection && "selectReadAllowance" in sharedAccounting) refuse();
+    if (selection) {
+      if (!("value" in selection) || typeof selection.value !== "function") refuse();
+      selectReadAllowance = selection.value;
+    }
     sharedReceiver = sharedAccounting;
   }
   let sharedFailed = false,
@@ -3368,6 +3379,7 @@ export function beginCapturedGroupWitnessObservation(input: {
   const pixels = width * height;
   const limits = data<object>(input, "limits");
   const readLimit = integer(data<number>(limits, "readBytes"), 0, 512 * 2 ** 20);
+  let effectiveReadLimit = readLimit;
   const peakLimit = integer(data<number>(limits, "peakBytes"), 0, 128 * 2 ** 20);
   const visitLimit = integer(data<number>(limits, "visits"), 0, 8_000_000);
   const requestedFinishPeak = data<number | undefined>(input, "finishPeakLimit", true);
@@ -3435,7 +3447,7 @@ export function beginCapturedGroupWitnessObservation(input: {
     sharedState();
   };
   const chargeWitnessRead = (amount: number) => {
-    if (!Number.isSafeInteger(amount) || amount < 0 || amount > readLimit - reads)
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > effectiveReadLimit - reads)
       throw new Error(LIMIT);
     consumeShared(sharedRead, amount);
     reads += amount;
@@ -3887,6 +3899,30 @@ export function beginCapturedGroupWitnessObservation(input: {
         if (busy || phase !== "open" || !members || members.length !== n || !groups) refuse();
         busy = true;
         guard();
+        if (selectReadAllowance) {
+          visit(4); // selector dispatch, validation, minimum and ceiling addition
+          if (sharing) {
+            sharedFailed = true;
+            refuse();
+          }
+          sharing = true;
+          let allowance: number;
+          try {
+            allowance = Reflect.apply(selectReadAllowance, sharedReceiver, []);
+          } catch (error) {
+            sharedFailed = true;
+            throw error;
+          } finally {
+            sharing = false;
+          }
+          sharedState();
+          if (phase !== "open" || !busy || !members || members.length !== n || !groups) refuse();
+          if (!safeInteger(allowance) || allowance < 0) refuse();
+          const localRemaining = readLimit - reads;
+          effectiveReadLimit = reads + (allowance < localRemaining ? allowance : localRemaining);
+          guard();
+          closeSharedSources();
+        }
         final = read(context, fullBox, true);
         retained += 4 * pixels;
         reset();
@@ -4040,7 +4076,7 @@ export function beginCapturedGroupWitnessObservation(input: {
               }
             }
             if (textOnly) {
-              const alphaReadLimit = readLimit - reads - roiBytes;
+              const alphaReadLimit = effectiveReadLimit - reads - roiBytes;
               const alphaPeakLimit = effectivePeakLimit - 12 * pixels - metadata - plannerBytes;
               if (
                 !Number.isSafeInteger(alphaReadLimit) ||

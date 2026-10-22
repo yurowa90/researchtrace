@@ -1312,6 +1312,10 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                           },
                         },
                         accounting: {
+                          selectReadAllowance() {
+                            check();
+                            return readAllowance(pageBytes);
+                          },
                           consumeReadBytes(amount) {
                             check();
                             if (!Number.isSafeInteger(amount) || amount < 0) throw new Error(LIMIT);
