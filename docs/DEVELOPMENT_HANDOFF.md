@@ -1,3 +1,9 @@
+## P8 RGBA 비교 보완 · 전체 추출은 미완료 (2026-10-22 · 64bca24)
+
+- 전체 RGBA의 실제 word 비교와 비용 선청구를 구현했다. shadowed buffer 및 전역 생성자 교체 우회를 가상 브라우저 RED로 먼저 확인했고, intrinsic snapshot 보완 뒤 관련 native66/66·서버3,227/3,227·타입·대상 lint/format이 통과했다. Astra word 범위 후속1은 P1 해결·추가 차단 없음이다. 공식 Opus 검토는 아니다.
+- mode2/수명 별도8개는5PASS/3FAIL이다. 공개 진단의 support 비용·witness 잔여 한도는 이전과 동일하며 비교 전 opacity 읽기에서 차단된다. 실제25건 정상 성적·출결·세특 대조는 여전히 미완료다. 다음은 [실제 재생 비용 감소](P8_NATIVE_REPLAY_COST_PLAN.md)의 독립 설계·선회귀다.
+- 원격64bca24의 CI39779875828은 계정 결제/사용한도 제한으로 두 작업 steps0 FAILURE·브라우저 SKIPPED다. 결제 설정은 변경하지 않았다. PR40은 초안이며 공식 Opus·정확한 최종 HEAD CI 전 병합하지 않고 배포·운영 자료 변경도 하지 않는다.
+
 ## P8 PDF 수명 연결 중간 검증 · 미완료 (2026-10-22)
 
 - 원문 source bitmap·native tracker를 support 소비 종료까지 유지하고, paint-time/clip-time recipe를 mirror·공통 support·backdrop·group·witness 재생에 연결했다. 공유 방문/메모리 장부를 유지하며 원문 canvas를 source cleanup과 함께 해제한다. 기본 glyph 관측의 즉시 정리 정책은 유지한다.
