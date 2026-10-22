@@ -809,3 +809,11 @@ F를 기존 source 순회1회로 계산해 양 pass 실제 reserve에 재사용�
 - 공개 가상 native9건에서 새 계약5 RED·기존 receipt 보호4 PASS를 확인하고 테스트를 먼저 커밋·push했다. 실제 clip 손실과 독립 omission 결과 일치가 성립한 뒤 미관측 채널 노출에서 실패함을 확인했다. 고정 alpha600,000 visits는 구현 전 선언했으며 일반 full oracle718,427 visits를 배제한다.
 - Sol은 page-support 단일 파일의 내부 producer·별도 registry 구현을 담당한다. 총괄은 테스트/실제 로컬 대조를 담당하며 공개 API의 전체 채널과 원래 공유 한도는 유지한다. 아직 제품 구현 검증이나25건 성공이 아니다.
 - 04955e2 CI39840717700은 계정 결제/지출한도로 job이 시작되지 않았다. 로컬 검사로 원격 성공을 대신하지 않으며 결제 설정은 변경하지 않는다. 공식 Opus·최종 HEAD CI·25건 원문 대조 전 병합/배포하지 않는다.
+
+
+### P8 clipped-only 채택 및 omission 재현 절감 선테스트 (2026-10-23)
+
+- f5a3977 후보에서 총괄 native182/182 PASS·서버3342/3342·타입·학교빌드·산출물 PASS와 Astra 최초 정적PASS를 확인했다. 일반 API86·witness77·bridge/shared19는 별도 파일 집합이다. 실제 대표1건은 alpha를 완료했지만 omission replay에서 원래 공유16M visits 거부가 남았다.25건 필드 대조 성공으로 기록하지 않는다.
+- 함수명 stack으로 witness native 재현 경로를 확정했고 그룹81/next-fit묶음9라는 내용 없는 aggregate만 기록했다. marker region-group 제거 추정은 폐기했다.
+- first-fit 선테스트6fda427·2e74c77: native chain4→2와 empty singleton5→3 목표2건 RED, exact/1부족3건 및 post-alpha planner 실패3건 PASS를 먼저 커밋했다. Sol은 page-support 단일 파일의 eligible batch 재사용만 구현 중이다. 원래 native paint/반환순서·F/control·W·private receipt·quota는 유지한다.
+- 공식Opus·최종HEAD CI·실제25건 원문 대조는 미완료다. 배포/운영 자료 변경은 하지 않는다.
