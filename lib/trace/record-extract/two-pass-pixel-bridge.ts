@@ -422,6 +422,17 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
         if (bytes > READ_LIMIT - reads) throw new Error(LIMIT);
         reads += bytes;
       };
+      const readAllowance = (futureBytes: number) => {
+        const remaining = READ_LIMIT - reads;
+        if (
+          !Number.isSafeInteger(futureBytes) ||
+          futureBytes < 0 ||
+          !Number.isSafeInteger(remaining) ||
+          remaining < futureBytes
+        )
+          throw new Error(LIMIT);
+        return remaining - futureBytes;
+      };
       const signal = input.signal;
       const check = () => {
         if (disposed || !signal || signal.aborted) reject();
@@ -1324,7 +1335,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
                         paintIds: witnessManifest,
                         groups: witnessGroups,
                         limits: {
-                          readBytes: Math.min(READ_LIMIT, READ_LIMIT - reads),
+                          readBytes: readAllowance(pageBytes),
                           peakBytes: witnessPeakLimit,
                           visits: witnessVisitLimit,
                         },
@@ -1468,7 +1479,7 @@ export function createTwoPassPixelBridge(ownerDocument: Document) {
           paints: paints.map((paint) => paint.token),
           mode: "partition",
           partitionStrategy: "bounded-replay",
-          limits: { readBytes: READ_LIMIT - reads, peakBytes: maxPeak - resident },
+          limits: { readBytes: readAllowance(2 * pageBytes), peakBytes: maxPeak - resident },
         });
         first.output.assertSourceFonts();
         charge(support.stats.readBytes);
