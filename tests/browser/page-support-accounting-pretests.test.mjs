@@ -1,0 +1,252 @@
+// Public native canvas fixtures only. Chief runs the browser; no product transform.
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright";
+const root = fileURLToPath(new URL("../../", import.meta.url));
+let cache, server, browser, origin;
+before(async () => {
+  cache = await mkdtemp(resolve(root, "work/support-accounting-"));
+  server = await createServer({
+    configFile: false,
+    root,
+    cacheDir: cache,
+    optimizeDeps: { noDiscovery: true },
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0 },
+  });
+  await server.listen();
+  origin = server.resolvedUrls.local[0];
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+  if (cache) await rm(cache, { recursive: true, force: true });
+});
+async function run(kind, mode = "reference", strategy) {
+  const page = await browser.newPage();
+  let external = 0;
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(origin).origin) {
+      external++;
+      return route.abort();
+    }
+    if (url.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Support accounting</title>",
+      });
+    if (url.pathname.startsWith("/work/")) return route.abort();
+    return route.continue();
+  });
+  try {
+    await page.goto(origin);
+    const result = await page.evaluate(
+      async ({ kind, mode, strategy }) => {
+        const W = 32,
+          H = 24,
+          proto = CanvasRenderingContext2D.prototype;
+        const readDescriptor = Object.getOwnPropertyDescriptor(proto, "getImageData");
+        const originalCreate = document.createElement;
+        let active = false,
+          reads = 0,
+          getters = 0,
+          callbacks = 0,
+          total = 0,
+          scans = 0,
+          reentered = false;
+        const created = [];
+        Object.defineProperty(proto, "getImageData", {
+          ...readDescriptor,
+          value: function (...args) {
+            if (active) reads++;
+            return Reflect.apply(readDescriptor.value, this, args);
+          },
+        });
+        document.createElement = function (...args) {
+          const node = Reflect.apply(originalCreate, this, args);
+          if (active && args[0] === "canvas") created.push(node);
+          return node;
+        };
+        const P = await import("/lib/trace/record-extract/page-support.ts");
+        const lease = P.createPageCapture({ width: W, height: H });
+        const paints = [lease.capture({ id: 1, method: "fillRect", args: [2, 3, 2, 2] })];
+        const input = {
+          width: W,
+          height: H,
+          paints,
+          mode,
+          limits: { readBytes: 8 * 2 ** 20, peakBytes: 4 * 2 ** 20 },
+        };
+        if (strategy) input.partitionStrategy = strategy;
+        const snapshot = (r) =>
+          r.paints.map((p) => ({
+            id: p.id,
+            support: [...p.support],
+            clipped: [...p.clipped],
+            opaque: [...p.opaqueOverwritePixels],
+            cleared: [...p.fullyClearedPixels],
+            clipLoss: p.clipLoss,
+          }));
+        let receipt,
+          accepted = false,
+          error,
+          stats,
+          actual;
+        const accounting = {
+          consumeVisits(n) {
+            callbacks++;
+            if (!Number.isSafeInteger(n) || n < 0) throw Error("INVALID_COUNTER");
+            if (kind === "zero") throw Error("PDF_RASTER_LIMIT");
+            if (kind === "dispose") lease.dispose();
+            if (kind === "reenter" && !reentered) {
+              reentered = true;
+              try {
+                const nested = P.observePageSupport({ ...input, accounting: undefined });
+                nested.dispose();
+              } catch {}
+            }
+            if ((kind === "exact-scan" || kind === "short-scan") && n === W * H) {
+              scans++;
+              if (kind === "short-scan" || scans > 1) throw Error("PDF_RASTER_LIMIT");
+            }
+            total += n;
+            if (kind === "fixed")
+              accounting.consumeVisits = () => {
+                throw Error("REPLACED_METHOD");
+              };
+          },
+        };
+        accounting.consumeVisits.call = () => {
+          throw Error("OWN_CALL_POISON");
+        };
+        if (kind !== "none") input.accounting = accounting;
+        if (kind === "accessor")
+          Object.defineProperty(input, "accounting", {
+            get() {
+              getters++;
+              return accounting;
+            },
+          });
+        if (kind === "inherited") input.accounting = Object.create(accounting);
+        if (kind === "malformed") input.accounting = { consumeVisits: 3 };
+        try {
+          active = true;
+          receipt = P.observePageSupport(input);
+          accepted = true;
+          actual = snapshot(receipt);
+          stats = receipt.stats;
+        } catch (e) {
+          error = e?.message;
+        } finally {
+          receipt?.dispose();
+          active = false;
+          lease.dispose();
+          Object.defineProperty(proto, "getImageData", readDescriptor);
+          document.createElement = originalCreate;
+        }
+        return {
+          kind,
+          accepted,
+          error,
+          actual,
+          stats,
+          reads,
+          getters,
+          callbacks,
+          total,
+          scans,
+          reentered,
+          surfacesReleased: created.every((c) => c.width === 0 && c.height === 0),
+          created: created.length,
+        };
+      },
+      { kind, mode, strategy },
+    );
+    assert.equal(external, 0);
+    return result;
+  } finally {
+    await page.close();
+  }
+}
+test("callback-free native reference preserves literal finite support", async () => {
+  const r = await run("none");
+  assert.equal(r.accepted, true);
+  assert.deepEqual(r.actual, [
+    {
+      id: 1,
+      support: [98, 99, 130, 131],
+      clipped: [98, 99, 130, 131],
+      opaque: [98, 99, 130, 131],
+      cleared: [],
+      clipLoss: 0,
+    },
+  ]);
+  assert.equal(r.surfacesReleased, true);
+});
+for (const [mode, strategy] of [
+  ["reference", undefined],
+  ["partition", undefined],
+  ["partition", "bounded-replay"],
+])
+  test(`native ${mode}/${strategy ?? "adaptive"} freezes accounting method and preserves oracle`, async () => {
+    const old = await run("none", mode, strategy),
+      r = await run("fixed", mode, strategy);
+    assert.equal(old.accepted, true);
+    assert.equal(r.accepted, true);
+    assert.deepEqual(r.actual, old.actual);
+    assert.ok(r.callbacks > 1, "original consumeVisits must execute before repeated work");
+    assert.ok(r.total > 0);
+    assert.equal(r.surfacesReleased, true);
+  });
+test("atomic zero allowance refuses before native read and releases surfaces", async () => {
+  const r = await run("zero");
+  assert.equal(r.accepted, false);
+  assert.equal(r.error, "PDF_RASTER_LIMIT");
+  assert.equal(r.callbacks, 1);
+  assert.equal(r.total, 0);
+  assert.equal(r.reads, 0);
+  assert.equal(r.surfacesReleased, true);
+});
+test("alpha scan exact allowance reaches one read; one short reaches none", async () => {
+  const exact = await run("exact-scan"),
+    short = await run("short-scan");
+  assert.equal(exact.accepted, false);
+  assert.equal(exact.error, "PDF_RASTER_LIMIT");
+  assert.equal(exact.reads, 1);
+  assert.equal(exact.scans, 2);
+  assert.equal(short.accepted, false);
+  assert.equal(short.error, "PDF_RASTER_LIMIT");
+  assert.equal(short.reads, 0);
+  assert.equal(short.scans, 1);
+  assert.equal(exact.surfacesReleased, true);
+  assert.equal(short.surfacesReleased, true);
+});
+test("accounting accessor/inherited/malformed inputs refuse without getter or native read", async () => {
+  for (const kind of ["accessor", "inherited", "malformed"]) {
+    const r = await run(kind);
+    assert.equal(r.accepted, false, kind);
+    assert.equal(r.getters, 0);
+    assert.equal(r.reads, 0);
+    assert.equal(r.surfacesReleased, true);
+  }
+});
+test("swallowed same-owner reentry latches outer failure without receipt", async () => {
+  const r = await run("reenter");
+  assert.equal(r.reentered, true);
+  assert.equal(r.accepted, false);
+  assert.equal(r.reads, 0);
+  assert.equal(r.surfacesReleased, true);
+});
+test("accounting source lease disposal prevents native read and receipt", async () => {
+  const r = await run("dispose");
+  assert.ok(r.callbacks > 0);
+  assert.equal(r.accepted, false);
+  assert.equal(r.reads, 0);
+  assert.equal(r.surfacesReleased, true);
+});
