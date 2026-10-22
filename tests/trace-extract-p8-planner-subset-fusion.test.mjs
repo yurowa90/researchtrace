@@ -273,3 +273,34 @@ test("visit ceiling and actual peak/visit boundaries remain fail closed", () => 
   zero.limits.visits = 0;
   assert.throws(() => planTextCompositions(zero), { message: "PDF_RASTER_LIMIT" });
 });
+
+for (const field of ["opaqueOverwritePixels", "fullyClearedPixels"]) {
+  test(`exhausted ${field} never reads an inherited terminal getter`, () => {
+    const value = input(128);
+    value.paints[0][field] = Array.from({ length: 100 }, (_, i) => i);
+    let reads = 0;
+    const prior = Object.getOwnPropertyDescriptor(Array.prototype, "100");
+    assert.equal(prior, undefined);
+    Object.defineProperty(Array.prototype, "100", {
+      configurable: true,
+      get() {
+        reads++;
+        throw Error("INHERITED_TERMINAL_GETTER");
+      },
+      set(value) {
+        Object.defineProperty(this, "100", {
+          value,
+          writable: true,
+          configurable: true,
+          enumerable: true,
+        });
+      },
+    });
+    try {
+      accepted(value, 131);
+    } finally {
+      delete Array.prototype[100];
+    }
+    assert.equal(reads, 0);
+  });
+}
