@@ -31,7 +31,8 @@ before(async () => {
           const member = "  type Member = { paint: PageCapturedPaint; capture: Capture };";
           once(
             member,
-            "  globalThis.__BATCH_WITNESS_META__?.(metadata,pixels,()=>visits);\n" + member,
+            "  globalThis.__BATCH_WITNESS_META__?.(metadata,pixels,()=>visits,()=>({plannerBytes,supportRetained,alpha:!!alphaReceipt}));\n" +
+              member,
           );
           return { code: source, map: null };
         },
@@ -53,7 +54,13 @@ after(async () => {
   await server?.close();
   if (cache) await rm(cache, { recursive: true, force: true });
 });
-async function run(strategy, variant = "normal", limitsOverride = {}, accountingMode = "none") {
+async function run(
+  strategy,
+  variant = "normal",
+  limitsOverride = {},
+  accountingMode = "none",
+  finishOptions = {},
+) {
   const page = await browser.newPage();
   let external = 0;
   await page.route("**/*", (route) => {
@@ -73,7 +80,7 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
   try {
     await page.goto(origin);
     const report = await page.evaluate(
-      async ({ strategy, variant, limitsOverride, accountingMode }) => {
+      async ({ strategy, variant, limitsOverride, accountingMode, finishOptions }) => {
         const W = 256,
           H = 128,
           G = 32,
@@ -108,6 +115,11 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
           callbackStopCalls = -1,
           callbackFault = false,
           firstAlphaBytes = 0;
+        const peakEvents = [];
+        let peakHeld = 0,
+          peakGetters = 0,
+          peakWrongReceiver = false,
+          releaseSnapshot;
         let witnessBase,
           alphaBefore = 0,
           alphaStats,
@@ -273,8 +285,8 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
           witnessPixels: variant === "outside" && i === 0 ? supports[1] : supports[i],
         }));
         if (variant === "shuffled-pairs") [groups[1], groups[2]] = [groups[2], groups[1]];
-        globalThis.__BATCH_WITNESS_META__ = (metadata, pixels, getVisits) => {
-          witnessBase = { metadata, pixels, getVisits };
+        globalThis.__BATCH_WITNESS_META__ = (metadata, pixels, getVisits, getHeld) => {
+          witnessBase = { metadata, pixels, getVisits, getHeld };
         };
         globalThis.__BATCH_ALPHA_CHARGE__ = (amount) => {
           if (alphaPhase) alphaCharges += amount;
@@ -436,6 +448,62 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
                   },
                 });
           }
+          if (finishOptions.mode) {
+            input.finishPeakLimit = finishOptions.limit;
+            const peakAccounting = {
+              retainBytes(amount) {
+                if (this !== peakAccounting) peakWrongReceiver = true;
+                peakEvents.push({
+                  type: "retain",
+                  amount,
+                  alphaEntries,
+                  scratch: created.reduce((n, c) => n + c.width * c.height * 4, 0),
+                });
+                if (
+                  finishOptions.mode === "retain-throw" ||
+                  (finishOptions.remaining !== undefined && amount > finishOptions.remaining)
+                )
+                  throw Error("PDF_PAGE_SUPPORT_LIMIT");
+                peakHeld += amount;
+                if (finishOptions.mode === "retain-dispose") observation.dispose();
+                if (finishOptions.mode === "retain-reenter")
+                  try {
+                    observation.finish();
+                  } catch {}
+              },
+              releaseBytes(amount) {
+                if (this !== peakAccounting) peakWrongReceiver = true;
+                releaseSnapshot = {
+                  ...witnessBase.getHeld(),
+                  scratch: created.reduce((n, c) => n + c.width * c.height * 4, 0),
+                };
+                peakEvents.push({ type: "release", amount });
+                peakHeld -= amount;
+                if (finishOptions.mode === "release-throw") throw Error("PEAK_RELEASE_FAILED");
+              },
+            };
+            if (finishOptions.mode !== "unfunded") input.finishPeakAccounting = peakAccounting;
+            if (finishOptions.mode === "accessor")
+              Object.defineProperty(input, "finishPeakAccounting", {
+                get() {
+                  peakGetters++;
+                  throw Error("PEAK_GETTER");
+                },
+              });
+            if (finishOptions.mode === "inherited") {
+              const method = peakAccounting.retainBytes;
+              delete peakAccounting.retainBytes;
+              Object.setPrototypeOf(peakAccounting, { retainBytes: method });
+            }
+            if (finishOptions.mode === "call-poison")
+              for (const method of Object.values(peakAccounting))
+                Object.defineProperty(method, "call", {
+                  get() {
+                    peakGetters++;
+                    throw Error("PEAK_CALL");
+                  },
+                });
+          }
           let order = 0;
           if (strategy !== "omitted") input.strategy = strategy;
           if (strategy === "accessor")
@@ -492,6 +560,11 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
             observation.append(paint);
           }
           active = true;
+          if (finishOptions.mode === "replace-methods")
+            input.finishPeakAccounting.retainBytes = input.finishPeakAccounting.releaseBytes =
+              () => {
+                throw Error("PEAK_REPLACED");
+              };
           receipt = observation.finish();
           const actualGroups = receipt.groups;
           decoded = {
@@ -534,6 +607,11 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
           }
         }
         return {
+          peakEvents,
+          peakHeld,
+          peakGetters,
+          peakWrongReceiver,
+          releaseSnapshot,
           alphaReadCalls,
           callbackStopReads,
           callbackStopCalls,
@@ -567,7 +645,7 @@ async function run(strategy, variant = "normal", limitsOverride = {}, accounting
           surfacesReleased: created.every((c) => c.width === 0 && c.height === 0),
         };
       },
-      { strategy, variant, limitsOverride, accountingMode },
+      { strategy, variant, limitsOverride, accountingMode, finishOptions },
     );
     assert.equal(external, 0);
     return report;
@@ -832,4 +910,131 @@ test("shared accounting second alpha read throw stops before omission without re
   assert.equal(r.calls, r.callbackStopCalls);
   assert.equal(r.sharedRead, r.readBytesPhysical);
   assert.equal(r.surfacesReleased, true);
+});
+
+async function finishPeakPremise() {
+  const a = await run("independent");
+  const b = await run("same-pass-batched");
+  assert.equal(a.accepted, true, a.error);
+  assert.equal(b.accepted, true, b.error);
+  assert.deepEqual(a.decoded, b.decoded);
+  assert.ok(b.stats.peakBytes > a.stats.peakBytes);
+  return { base: a.stats.peakBytes, ceiling: b.stats.peakBytes, oracle: b.decoded };
+}
+test("finish peak lease admits actual extra before alpha and returns it before result publication", async () => {
+  const p = await finishPeakPremise();
+  const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling,
+    remaining: p.ceiling - p.base,
+  });
+  assert.equal(r.accepted, true, r.error);
+  assert.deepEqual(r.decoded, p.oracle);
+  assert.deepEqual(
+    r.peakEvents.map((e) => [e.type, e.amount]),
+    [
+      ["retain", p.ceiling - p.base],
+      ["release", p.ceiling - p.base],
+    ],
+  );
+  assert.equal(r.peakEvents[0].alphaEntries, 0);
+  assert.equal(r.peakEvents[0].scratch, 0);
+  assert.deepEqual(r.releaseSnapshot, {
+    plannerBytes: 0,
+    supportRetained: 0,
+    alpha: false,
+    scratch: 0,
+  });
+  assert.equal(r.peakHeld, 0);
+  assert.equal(r.peakWrongReceiver, false);
+  assert.ok(r.stats.retainedBytes <= p.base);
+  assert.equal(r.surfacesReleased, true);
+});
+test("finish peak ceiling is actual bound, not fabricated peak or unfunded credit", async () => {
+  const p = await finishPeakPremise();
+  const short = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling - 1,
+  });
+  const high = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling + 2 ** 20,
+  });
+  const unfunded = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "unfunded",
+    limit: p.ceiling,
+  });
+  assert.equal(short.accepted, false);
+  assert.equal(high.accepted, true, high.error);
+  assert.ok(high.stats.peakBytes < p.ceiling + 2 ** 20);
+  assert.equal(unfunded.accepted, false);
+  assert.equal(unfunded.alphaEntries, 0);
+  for (const r of [short, high, unfunded]) {
+    assert.equal(r.peakHeld, 0);
+    assert.equal(r.surfacesReleased, true);
+  }
+});
+for (const mode of ["retain-throw", "retain-dispose", "retain-reenter", "release-throw"])
+  test(`finish peak lease ${mode} rejects without duplicate release`, async () => {
+    const p = await finishPeakPremise();
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode,
+      limit: p.ceiling,
+    });
+    assert.equal(r.accepted, false);
+    assert.equal(r.peakEvents.filter((e) => e.type === "retain").length, 1);
+    assert.equal(
+      r.peakEvents.filter((e) => e.type === "release").length,
+      mode === "retain-throw" ? 0 : 1,
+    );
+    assert.equal(r.peakHeld, 0);
+    assert.equal(r.surfacesReleased, true);
+    if (mode !== "release-throw") assert.equal(r.alphaEntries, 0);
+  });
+for (const mode of ["accessor", "inherited"])
+  test(`finish peak lease malformed ${mode} rejects before first read`, async () => {
+    const p = await finishPeakPremise();
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode,
+      limit: p.ceiling,
+    });
+    assert.equal(r.accepted, false);
+    assert.equal(r.peakGetters, 0);
+    assert.equal(r.readBytesPhysical, 0);
+    assert.equal(r.surfacesReleased, true);
+  });
+for (const mode of ["call-poison", "replace-methods"])
+  test(`finish peak lease keeps fixed receiver and methods: ${mode}`, async () => {
+    const p = await finishPeakPremise();
+    const r = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+      mode,
+      limit: p.ceiling,
+    });
+    assert.equal(r.accepted, true, r.error);
+    assert.equal(r.peakGetters, 0);
+    assert.equal(r.peakWrongReceiver, false);
+    assert.equal(r.peakHeld, 0);
+    assert.equal(r.peakEvents.filter((e) => e.type === "release").length, 1);
+  });
+test("finish peak lease atomic shared one-short rejects alpha and late omission fault releases once", async () => {
+  const p = await finishPeakPremise();
+  const short = await run("same-pass-batched", "normal", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling,
+    remaining: p.ceiling - p.base - 1,
+  });
+  const late = await run("same-pass-batched", "alpha-descriptor", { peakBytes: p.base }, "none", {
+    mode: "positive",
+    limit: p.ceiling,
+  });
+  assert.equal(short.accepted, false);
+  assert.equal(short.alphaEntries, 0);
+  assert.equal(short.peakEvents.filter((e) => e.type === "release").length, 0);
+  assert.equal(late.accepted, false);
+  assert.equal(late.alphaEntries, 1);
+  assert.equal(late.peakEvents.filter((e) => e.type === "release").length, 1);
+  for (const r of [short, late]) {
+    assert.equal(r.peakHeld, 0);
+    assert.equal(r.surfacesReleased, true);
+  }
 });
