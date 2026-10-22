@@ -54,14 +54,16 @@ const reservationObserver = {
       );
       s = once(
         s,
-        "  const counts = new Uint8Array(area),\n    first = new Int32Array(area),\n    second = new Int32Array(area),\n    latestNontext = new Uint32Array(area);",
+        "  const counts = new Uint8Array(area),\n    first = new Int32Array(area),\n    second = new Int32Array(area),\n    latestNontext = new Uint32Array(area),\n    privateCount = new Uint32Array(n);",
         `  const counts = new Uint8Array(area),
     first = new Int32Array(area),
     second = new Int32Array(area),
-    latestNontext = new Uint32Array(area);
+    latestNontext = new Uint32Array(area),
+    privateCount = new Uint32Array(n);
     globalThis.__PUBLIC_STAGE_EVENT__?.({type:'planner-arrays',
       arrays:[counts,first,second,latestNontext].map(a=>({length:a.length,byteLength:a.byteLength})),
-      bytes:counts.byteLength+first.byteLength+second.byteLength+latestNontext.byteLength});`,
+      bytes:counts.byteLength+first.byteLength+second.byteLength+latestNontext.byteLength,
+      privateCounts:{length:privateCount.length,byteLength:privateCount.byteLength}});`,
       );
       return { code: s, map: null };
     }
@@ -74,14 +76,15 @@ const reservationObserver = {
     );
     s = once(
       s,
-      "      const reserve = (bytes: number) => {\n        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)\n          throw new Error(LIMIT);\n        resident += bytes;\n        peak = Math.max(peak, resident);\n      };",
+      "      const reserve = (bytes: number) => {\n        if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident)\n          throw new Error(LIMIT);\n        resident += bytes;\n        peak = Math.max(peak, resident);\n        if (measuringPrelude) preludePeak = Math.max(preludePeak, resident);\n      };",
       `      const reserve = (bytes: number) => {
         if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident) {
           globalThis.__PUBLIC_STAGE_EVENT__?.({type:'reserve-denied',stage:publicStage,bytes,resident,maxPeak,code:LIMIT});
           throw new Error(LIMIT);
         }
         resident += bytes;
-        peak = Math.max(peak,resident);
+        peak = Math.max(peak, resident);
+        if (measuringPrelude) preludePeak = Math.max(preludePeak, resident);
         globalThis.__PUBLIC_STAGE_RESERVE__?.({stage:publicStage,bytes,resident,maxPeak});
       };`,
     );
