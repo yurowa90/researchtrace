@@ -259,14 +259,16 @@ export function planTextCompositions(input: unknown) {
         if (nextOpaque < pixel) reject();
         if (nextOpaque === pixel) {
           step();
-          nextOpaque = opaque[++overwrite];
+          overwrite++;
+          nextOpaque = overwrite < opaque.length ? opaque[overwrite] : undefined;
         }
       }
       if (nextClear !== undefined) {
         if (nextClear < pixel) reject();
         if (nextClear === pixel) {
           step();
-          nextClear = clear[++erased];
+          erased++;
+          nextClear = erased < clear.length ? clear[erased] : undefined;
         }
       }
     }
