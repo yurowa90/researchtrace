@@ -7,6 +7,7 @@ import { StudentPortfolioPanel } from "./student-portfolio";
 import { LegacyStudentReplacement } from "./legacy-student-replacement";
 import { StudentRegisterPanel } from "./student-register-panel";
 import { StudentDriveImport, StudentFileActions, StudentFileDetach } from "./student-drive-import";
+import { OptionalAI } from "./optional-ai";
 import { PilotFeedback } from "./pilot-feedback";
 import { RecordExtraction } from "./record-extraction";
 import { DocumentReview } from "./document-review";
@@ -973,7 +974,13 @@ export function SchoolPortal({
                             <Button onClick={() => download("TRACE-연구-질문.txt", prompt)}>
                               문구 파일로 받기
                             </Button>
-                            <OptionalAI prompt={prompt} run={run} busy={busy} />
+                            <OptionalAI
+                              prompt={prompt}
+                              scope={selection}
+                              run={run}
+                              busy={busy}
+                              send={(input) => post("/api/trace/ai", input)}
+                            />
                           </>
                         )}
                       </section>
@@ -2371,76 +2378,6 @@ function Upload({
         </p>
       )}
     </>
-  );
-}
-function OptionalAI({
-  prompt,
-  busy,
-  run,
-}: {
-  prompt: string;
-  busy: boolean;
-  run: (f: () => Promise<unknown>) => Promise<void>;
-}) {
-  const [answer, setAnswer] = useState("");
-  return (
-    <details>
-      <summary>개인 API 키가 있는 경우 직접 요청</summary>
-      <p>
-        입력한 키는 저장하지 않습니다. 선택한 제공자에게 아래 질문 문구만 전송하며 제공자의 사용
-        요금이 발생할 수 있습니다.
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.currentTarget,
-            key = field(f, "key");
-          const input = f.elements.namedItem("key") as HTMLInputElement;
-          input.value = "";
-          void run(async () => {
-            const r = await post<{ answer: string }>("/api/trace/ai", {
-              provider: field(f, "provider"),
-              model: field(f, "model"),
-              key,
-              prompt,
-              confirmed: field(f, "confirmed") === "on",
-            });
-            setAnswer(r.answer);
-          });
-        }}
-      >
-        <Field label="제공자">
-          <select disabled={busy} name="provider">
-            <option value="gemini">Google Gemini</option>
-            <option value="openai">OpenAI</option>
-          </select>
-        </Field>
-        <Field label="모델 이름">
-          <input
-            disabled={busy}
-            name="model"
-            required
-            maxLength={100}
-            placeholder="사용 가능한 모델 이름"
-          />
-        </Field>
-        <Field label="개인 API 키">
-          <input disabled={busy} name="key" type="password" required autoComplete="off" />
-        </Field>
-        <label>
-          <input disabled={busy} name="confirmed" type="checkbox" required /> 내용을 검토했고 외부
-          AI로 전송하는 데 동의합니다.
-        </label>
-        <Button disabled={busy}>검토한 문구 전송</Button>
-      </form>
-      {answer && (
-        <>
-          <h3>AI의 제안</h3>
-          <p className="trace-body">{answer}</p>
-          <p>사실을 확인하고 자신의 말로 기록하세요. 자동 저장되지 않습니다.</p>
-        </>
-      )}
-    </details>
   );
 }
 type BackupState = {

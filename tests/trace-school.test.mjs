@@ -374,7 +374,14 @@ test("optional AI sends only reviewed prompt to fixed endpoint, never stores key
   const fetcher = async (url, init) => {
     requests.push({ url, init });
     return Response.json({
-      output: [{ content: [{ type: "output_text", text: "질문을 구체화하세요" }] }],
+      status: "completed",
+      output: [
+        {
+          type: "message",
+          status: "completed",
+          content: [{ type: "output_text", text: "질문을 구체화하세요" }],
+        },
+      ],
     });
   };
   const value = {

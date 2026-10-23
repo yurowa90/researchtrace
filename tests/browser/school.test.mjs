@@ -4834,6 +4834,152 @@ test(
   },
 );
 
+test(
+  "school portal connects reviewed GPT-6 feedback and resets results across students",
+  { timeout: 60000 },
+  async (t) => {
+    const f = await fixture(),
+      a = await f.register("AI가상학생가"),
+      b = await f.register("AI가상학생나");
+    await f.write(a, a, "plan", {
+      title: "가상 연구 가",
+      body: "AI가상학생가: 빛과 새싹의 관계를 관찰한다.",
+    });
+    await f.write(b, b, "plan", {
+      title: "가상 연구 나",
+      body: "물의 온도와 용해 속도를 비교한다.",
+    });
+    const u = await ui(f, f.admin),
+      page = u.page,
+      calls = [];
+    t.after(() => page.close());
+    let failureStatus = 0;
+    const { personalAI } = await import("../../lib/trace/ai.ts");
+    await page.route("**/api/trace/ai", async (route) => {
+      const value = route.request().postDataJSON();
+      calls.push(value);
+      try {
+        const result = await personalAI(value, async () => {
+          if (failureStatus === 503) throw new Error("provider-private-detail");
+          return failureStatus
+            ? new Response("provider-private-detail", {
+                status: failureStatus === 502 ? 500 : failureStatus,
+              })
+            : Response.json({
+                status: "completed",
+                output: [
+                  {
+                    type: "message",
+                    status: "completed",
+                    content: [{ type: "output_text", text: "통합 가상 피드백" }],
+                  },
+                ],
+              });
+        });
+        await route.fulfill({ json: result });
+      } catch (e) {
+        await route.fulfill({ status: e.status, json: { error: e.message } });
+      }
+    });
+    async function prepare(name, title) {
+      await page.getByRole("button", { name: new RegExp(name) }).click();
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      await page.getByRole("checkbox", { name: "도움말에 포함", exact: true }).check();
+      await page
+        .getByRole("button", { name: "선택 기록으로 질문 문구 만들기", exact: true })
+        .click();
+      await page.getByText("개인 API 키가 있는 경우 직접 요청", { exact: true }).click();
+      await page.getByLabel("개인 API 키", { exact: true }).waitFor();
+    }
+    const agree = async () => {
+      await page.getByLabel("개인 API 키", { exact: true }).fill("synthetic-integration-key");
+      await page
+        .getByRole("checkbox", {
+          name: "내용을 검토했고 외부 AI로 전송하는 데 동의합니다.",
+          exact: true,
+        })
+        .check();
+    };
+    await prepare("AI가상학생가", "가상 연구 가");
+    await page.getByLabel("제공자", { exact: true }).selectOption("openai");
+    await agree();
+    await page.getByRole("button", { name: "검토한 문구 전송", exact: true }).click();
+    await page.getByText("통합 가상 피드백", { exact: true }).waitFor();
+    assert.equal(calls[0].model, "gpt-6-luna");
+    assert.equal(calls[0].prompt.includes("AI가상학생가"), false);
+    assert.ok(calls[0].prompt.includes("빛과 새싹"));
+    assert.equal(await page.getByLabel("개인 API 키", { exact: true }).inputValue(), "");
+    if (process.env.TRACE_UI_CAPTURE_DIR) {
+      await mkdir(process.env.TRACE_UI_CAPTURE_DIR, { recursive: true });
+      await page.screenshot({
+        path: resolve(process.env.TRACE_UI_CAPTURE_DIR, "optional-ai.png"),
+        fullPage: true,
+      });
+    }
+    await page.clock.install();
+    await page.clock.pauseAt(new Date());
+    for (const [status, error] of [
+      [429, "AI 사용 한도 또는 요청 속도 제한에 도달했습니다. 제공자의 사용 내역을 확인하세요."],
+      [502, "AI 제공자에 일시적인 문제가 있습니다. 사용 내역을 확인한 뒤 다시 시도하세요."],
+      [503, "AI 응답을 받지 못했습니다. 제공자에서 사용 내역을 확인하세요."],
+    ]) {
+      if (status !== 429) {
+        failureStatus = 0;
+        await agree();
+        await page.getByRole("button", { name: "검토한 문구 전송", exact: true }).click();
+        await page.getByText("통합 가상 피드백", { exact: true }).waitFor();
+      }
+      failureStatus = status;
+      const before = calls.length;
+      const response = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === "/api/trace/ai" && r.request().method() === "POST",
+      );
+      await agree();
+      await page.getByRole("button", { name: "검토한 문구 전송", exact: true }).click();
+      assert.equal((await response).status(), status);
+      await page.getByRole("alert").filter({ hasText: error }).waitFor();
+      assert.equal(await page.getByText("통합 가상 피드백", { exact: true }).count(), 0);
+      assert.equal(await page.getByLabel("개인 API 키", { exact: true }).inputValue(), "");
+      assert.equal(
+        await page
+          .getByRole("checkbox", {
+            name: "내용을 검토했고 외부 AI로 전송하는 데 동의합니다.",
+            exact: true,
+          })
+          .isChecked(),
+        false,
+      );
+      assert.equal(
+        (await page.locator("body").innerText()).includes("provider-private-detail"),
+        false,
+      );
+      assert.equal(await page.getByRole("button", { name: "로그인", exact: true }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "로그아웃", exact: true }).count(), 1);
+      await page.clock.runFor(90000);
+      assert.equal(calls.length, before + 1, `HTTP ${status} must not retry after 90 seconds`);
+      assert.equal(
+        await page.getByRole("button", { name: "검토한 문구 전송", exact: true }).isDisabled(),
+        true,
+      );
+    }
+    await page.getByRole("button", { name: "전체 목록", exact: true }).click();
+    await prepare("AI가상학생나", "가상 연구 나");
+    assert.equal(await page.getByLabel("개인 API 키", { exact: true }).inputValue(), "");
+    assert.equal(
+      await page
+        .getByRole("checkbox", {
+          name: "내용을 검토했고 외부 AI로 전송하는 데 동의합니다.",
+          exact: true,
+        })
+        .isChecked(),
+      false,
+    );
+    assert.equal(await page.getByText("통합 가상 피드백", { exact: true }).count(), 0);
+    assert.equal(calls.length, 6);
+    assert.deepEqual(u.errors, []);
+  },
+);
+
 // Post-implementation UI regressions. The official Opus server pretests were
 // committed RED in fac1125 before implementation; these are not pretests.
 const replacementSummary = "이메일 테스트 명부를 새 학생 명부로 교체";
