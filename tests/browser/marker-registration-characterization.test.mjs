@@ -937,10 +937,14 @@ for (const kind of ["cell-down", "remote-diagonal", "union-vertical"])
     assert.deepEqual(on.report.markers.counts, expected);
   });
 
+// The hosted Linux off/on/off controls take about 180 s per fixture.
+// Bound the whole test by its number of serial reads, leaving product limits alone.
+const perReadTimeout = 100_000;
+
 // Characterize reached causes without claiming every refusal branch is exercised.
 test(
   "marker causes native: source bbox and original reply paths",
-  { timeout: 180000 },
+  { timeout: 6 * perReadTimeout },
   async () => {
     const cases = [
       "synthetic-marker-bbox-pair-tj.pdf",
@@ -997,7 +1001,7 @@ test(
 
 test(
   "marker relation native: covered self-stroke classification preserves original execution",
-  { timeout: 180000 },
+  { timeout: 3 * perReadTimeout },
   async () => {
     assert.equal(
       typeof diagnosticApi.markerGlyphRelationExpression,
@@ -1077,7 +1081,7 @@ function assertCoveredNativeParity(value) {
 
 test(
   "marker glyph native: covered member keeps refusal and original output",
-  { timeout: 180000 },
+  { timeout: 3 * perReadTimeout },
   async () => {
     assert.equal(typeof diagnosticApi.markerGlyphExpression, "string", "MARKER_GLYPH_API_ABSENT");
     const filename = "synthetic-mode2-marker-consumer-covered.pdf";

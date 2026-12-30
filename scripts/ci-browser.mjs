@@ -15,6 +15,7 @@ const macOnly = new Set(
     "captured-group-witness-leaf-fault-controls",
     "single-fill-table-fill",
     "single-fill-dense-cost",
+    "single-fill-dense",
     "single-fill-negative",
     "single-fill-proof-fault",
   ].map((name) => name + ".test.mjs"),
@@ -25,6 +26,7 @@ const dual = [
   "captured-group-witness-frozen-reference",
   "p8-pixel-observer-pdfjs",
   "source-row-contribution",
+  "sparse-finish-reservation-native-pretests",
 ].map((name) => name + ".test.mjs");
 
 // Assign the longest native and school suites first, one per Linux host.
