@@ -1,0 +1,97 @@
+{
+  "scope": "witness replay first-failure design only",
+  "cliVersion": "2.1.309",
+  "effort": "medium",
+  "requestedModel": "claude-opus-5-5",
+  "isError": false,
+  "numTurns": 1,
+  "durationMs": 170628,
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 17120,
+      "cacheReadInputTokens": 649,
+      "cacheCreationInputTokens": 138270,
+      "webSearchRequests": 0,
+      "costUSD": 1.4486978000000001,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 10508,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 138270,
+    "cache_read_input_tokens": 649,
+    "output_tokens": 17120,
+    "output_tokens_details": {
+      "thinking_tokens": 10508
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 138270,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 17120,
+        "cache_read_input_tokens": 649,
+        "cache_creation_input_tokens": 138270,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 138270
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "inputBytes": 353827,
+  "inputSha256": "6e5e8920e64c3b46f80764341647323c05bbe40af3392f751b55ff3e7a29ee75",
+  "sourceManifest": [
+    {
+      "path": "lib/trace/record-extract/page-support.ts",
+      "bytes": 155339,
+      "sha256": "bc19f0f334ea283a90f901d4ee14e1ead0e72ec286369473dd8a4af79f4800a3"
+    },
+    {
+      "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "bytes": 127746,
+      "sha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5"
+    },
+    {
+      "path": "tests/browser/witness-first-failure-pretests.test.mjs",
+      "bytes": 18864,
+      "sha256": "5eeb2e3f9f9133aca3789f4da35c54acd5e68ac87678d98ff21c18f55244040f"
+    },
+    {
+      "path": "docs/P8_WITNESS_FIRST_FAILURE_PRETEST_PLAN.md",
+      "bytes": 4556,
+      "sha256": "93e6a0459f9174b35fe226d1612968f9d9e8f061fdc2c974e5b747272d6f0bc2"
+    }
+  ],
+  "preflight": {
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max",
+    "weeklyUsedPercent": 44,
+    "usageCredits": "off"
+  },
+  "postflight": {
+    "weeklyUsedPercent": 44,
+    "usageCredits": "off",
+    "interactiveStatus": "Opus 5.5 medium Claude Max",
+    "sessionModelInvocation": false
+  },
+  "costNote": "list-price cost is not actual billing evidence"
+}

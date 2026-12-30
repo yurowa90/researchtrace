@@ -1,0 +1,259 @@
+{
+  "date": "2026-11-04",
+  "scope": "public singleton proof and bounded selection correction2; local only",
+  "actualModel": [
+    "claude-opus-5-5"
+  ],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off freshly verified before this call",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 113.176
+  },
+  "inputSha256": "f357d61e5764a1993a135e56a23a282125e3da8811efdbd4ef206091b41e8ccf",
+  "reviewedFilesStillMatch": true,
+  "review": {
+    "verdict": "코드 차단 없음 (CONDITIONAL_APPROVE_PENDING_RUNTIME). 아래 requiredRuntimeChecks가 모두 PASS하기 전에는 실제 1건 재시도 보류",
+    "verdictBasis": "[정적 판독만 수행. 도구 실행·수정·외부 연결 없음] 이전 B1-R 필수 교정 (a)(b)가 모두 반영되었다. (a) singleFillSupportsOverlap은 정렬·유일 입력에서 정확한 집합 교차이며, 결과가 기존 merge와 동일하다. 비용은 merge 분기에서 2+k+L 이하, binary 분기에서 2+k·(1+⌈log2(L+1)⌉) 이하이고, 모든 probe가 visit로 계상된다. (b) eligibleCount===0이면 index 생성과 front 루프를 건너뛰며, 이 생략은 판정을 바꾸지 않는다. 77c→9a66 diff에서 overlaps 교체와 guard 감싸기 외의 선정·관측·예약·임계값 코드는 들여쓰기만 바뀌었고 바이트 의미가 같다. 상한·단위·오류 정책도 변경이 없다. 새 table 하네스의 입력 기반 상한식은 구현의 실제 visit 경로를 과소 계상하지 않는다. 다만 9a66 table native 결과와 browser 63건이 아직 미완료이므로, 승인은 런타임 조건부이다.",
+    "blockers": [],
+    "nonblocking": [
+      "N1 [정적] singleFillSupportsOverlap 정확성",
+      "  · 빈 배열이면 visit 없이 false를 반환한다. 비어 있지 않으면 첫 문장이 visit()이므로 accounted work가 0보다 크고, 첫 visit 오류는 그대로 전파된다(calls 1).",
+      "  · 양끝 범위 배제 두 개는 정확하다.",
+      "  · binary 분기: 탐색 실패 시 lower는 'pixel보다 큰 첫 index'로 끝난다. shorter도 오름차순이므로 다음 탐색의 하한으로 단조 재사용해도 안전하다. lower===L이면 남은 shorter 원소가 모두 longer 최댓값보다 크므로 false 조기 종료가 정확하다.",
+      "  · 탐색 범위 크기 n에서 반복 횟수는 ⌈log2(n+1)⌉ 이하이므로, 하네스 exactBound와 numeric ceiling(8+k·(2⌈log2(L+1)⌉+8)) 모두에 들어간다.",
+      "  · merge 분기(L≤8k)의 비용 2+k+L≤9k+2도 numeric ceiling 이하이다.",
+      "  · 중앙값 계산은 index 연산이라 MAX_SAFE_INTEGER 원소에서도 안전하다.",
+      "N2 [정적] eligibleCount guard: eligible은 0/1 Uint8Array이므로 합계가 정확하다. 0이면 singleFillObservations가 undefined로 남아 before/after/closure/issuance 경로가 모두 즉시 반환되고, 구 제품과 같은 '증명 없음'이 된다. 구조 test는 소스 형태만 검사하며, 이를 행동 증명으로 주장하지 않은 점이 정확하다.",
+      "N3 [정적] table 하네스 상한식의 구현 대응",
+      "  · build 4P+Σ3채널: row 1 + 채널 3 + 픽셀당 1.",
+      "  · query 1+|F|+Σunique tile bucket 크기+unique 후보: buildTiles stamp로 bucket이 row당 tile 1회라서 Set 크기와 같다. self callback의 visit도 포함된다.",
+      "  · overlap: self를 제외하고 3채널 exactBound를 모두 합하므로, 단락 평가가 있는 구현보다 크거나 같다.",
+      "  · eligibility 64P+Σsupport: counts, 1차 적격, plan/witness 제외, eligibleCount, front 루프가 모두 상수×P+Σsupport 안에 든다.",
+      "  · possibleProofs===0을 단언하므로 관측 생성 이후의 private 비용은 0이다. 따라서 '구 실측 1,021,227 + addedVisitUpper'는 유효한 상한이다. 구 선정 비용이 이중 계상된 느슨한 상한이며, '9a66의 비선정 marker 작업 ≤ 구 총량'을 전제한다.",
+      "  · 상한이 8M 미만임을 단언하므로, 8M을 넘던 77c류 회귀는 판별된다. 반면 이 상한으로 미세한 효율 회귀까지는 판별할 수 없다.",
+      "N4 [하네스] __PUBLIC_TABLE_PLAN_COST__ 안의 need(...) throw는 bridge outer catch에서 PDF_TWO_PASS_PIXELS_NOT_VERIFIED로 치환된다. 그래서 TABLE_INPUT_HAS_NO_NEW_WITNESS_WORK 등의 진단 코드가 소실되어, 제품 실패와 구분하기 어렵다.",
+      "  · 권장: hook 안에서는 실패 사유를 변수에 기록만 하고, page.evaluate 반환 뒤 Node 측에서 단언한다.",
+      "N5 [하네스] 기술 정확성: 실제 변환은 stats 키 1줄 + plan hook 1줄로 삽입 2개이다. 역치환으로 원본 바이트 복원을 확인하는 단언은 두 삽입을 모두 다룬다. 문서의 '정확 1개 hook'은 'stats seam 외 hook 1개'로 명시하기를 권장한다.",
+      "N6 hook은 support.paints/eligible의 live 참조를 받는다. 현재 하네스는 읽기만 하지만, '읽기 전용'은 관례일 뿐 강제되지 않는다. freeze 사본 전달은 불필요하며(비용 증가), 기록만 권장한다.",
+      "N7 dense-cost 하네스는 9a66에 대해 여전히 0<visits<8M와 단조성만 단언한다. 9a66 실측 markerVisits를 공개 기록에 남기기를 권장한다. 예상은 index 비용이 남으므로 77c의 1,506,514와 비슷한 수준이다.",
+      "N8 이전 N4(isolated=false 이후 forEach 조기 중단 없음)와 N5(builder의 rows[i].id===i assert) 권고는 미반영이다. 비차단으로 유지한다. 대형 fill은 index가 낮아 bucket 앞쪽에 오므로, F가 빠르게 비고립 판정되고 이후 후보당 1 visit만 쓴다.",
+      "N9 77c table RASTER_LIMIT의 정확한 throw 위치는 계측되지 않았다. 따라서 '9a66이 그 원인을 제거했다'는 근거는 9a66 table native PASS와 상한 충족 실측뿐이다. 정적 판독상 남은 대형 비용은 index build의 Σ(fill support+opaque) 약 49만 단위이고, 이는 8M 안이다.",
+      "N10 full-page white control이 31ad에서도 RASTER_LIMIT라는 점은 신규 회귀가 아니다. 이 기록과 분리 방식은 적절하다. 이 경우는 이번 교정의 목표 범위 밖으로 남는다.",
+      "N11 fault 하네스의 diagnosticBackdrop.value는 hook이 없으면 TypeError가 난다. 이는 하네스 한정 사항이다. 이전 지적과 같으며 변경이 없다."
+    ],
+    "requiredRuntimeChecks": [
+      "R1 9a66에서 table-fill 하네스 실행: 구 31ad 동결값과 일치해야 한다.",
+      "  · 대상: 전체 RGBA 84324b59…, rows digest 9c0223a5…, pixelStats 556534340/134217728/422392, region 648001/5866593, inspection verified, cleanup 4항목.",
+      "  · planCost 관측, possibleProofs 0, markerVisitsAfterInspection ≤ 1,021,227+addedVisitUpper <8M를 확인하고, 실측값과 planCost를 공개 기록한다.",
+      "R2 9a66에서 browser 전체 63건 PASS를 확인한다. 현재 실행 중인 결과는 PASS로 간주하지 않는다.",
+      "  · fault 하네스: control proof 1, chain/closure/resource/abort/N7/N8 기대값.",
+      "  · no-marker 동결값: 8001/35681, 69433120/134217728/6480, markerVisits 0.",
+      "  · dense 비변환 동결값: 198004640/134217728/414080, region 639648/1966608, rows digest.",
+      "R3 dense-cost 하네스를 31ad와 9a66 두 pin에서 실행하고, 9a66 markerVisits 실측을 기록한다.",
+      "R4 Node 83건, typecheck, 대상 lint의 PASS가 최종 9a66 바이트 기준임을 재확인한다(f4084dbd pin 커밋 이후). SHA가 바뀌면 pin을 별도 명시 커밋으로만 갱신하고, 나머지 단언은 바꾸지 않는다.",
+      "R5 R1~R4가 모두 통과한 뒤에만 로컬에서 실제 1건을 재시도한다. 결과 변화(특히 PDF_RASTER_LIMIT 발생이나 해소)는 숨기지 않고 기록한다."
+    ],
+    "remainingUnverified": [
+      "모든 판단은 제공된 공개 코드와 가상 테스트에 대한 정적 판독이다. 실행, 수정, 모델 재귀 호출, 외부 전송은 없었다.",
+      "9a66 table native 결과와 browser 63건 결과는 미완료이다.",
+      "77c table 실패의 정확한 발생 위치는 계측되지 않았다. 선정 지점을 직접 관측했다고 주장하지 않는다.",
+      "table 상한의 전제(9a66의 비선정 marker 작업 ≤ 31ad 총량)는 diff 판독으로만 확인했고, 런타임으로 분리 계측하지 않았다.",
+      "trusted producer 성질(support 정렬·유일, actualBackdropChanges 오름차순, sourceSlot 공통 참조, paint.id=index)은 코드 판독으로만 확인했다.",
+      "probe, witness, group observer가 native context에 그리지 않는다는 전제는 발췌 범위에서만 부분 확인했다.",
+      "실제 학생부 PDF에 대형 opaque fill이 있는 비율, 그리고 full-page fill에서 RASTER_LIMIT가 나는 실사용 영향은 확인하지 않았다.",
+      "실제 학생부 정상 reader 추출, 25건 확대, 영구 저장, 역할 검증, 전체 P8은 미완료이다. AA 기여 보존은 판독성을 보증하지 않는다.",
+      "source bbox 예외는 HOLD를 유지한다. 원격 CI, push, 병합, 배포, 운영 변경은 보류이며 수행하지 않았다.",
+      "첨부된 첫 review 문서와 이전 런타임 결과(browser 49, 77c dense-cost)는 역사적 근거일 뿐 9a66의 성공 근거가 아니다."
+    ]
+  },
+  "subsequentRuntime": {
+    "nodeOverlapAndIndex": {
+      "tests": 21,
+      "pass": 21,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 583.647042
+    },
+    "existingNode": {
+      "tests": 62,
+      "pass": 62,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 106.368417
+    },
+    "browserFinal": {
+      "tests": 63,
+      "pass": 63,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 351321.783333
+    },
+    "oldDenseCost": {
+      "pass": 1,
+      "fail": 0
+    }
+  },
+  "nativeCost": {
+    "PUBLIC_SINGLE_FILL_DENSE_COST": {
+      "glyphs": 308,
+      "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "productRGBA": [
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+      ],
+      "bridgeSourceSha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+      "markerVisitsBeforeInspection": 1504096,
+      "markerVisitsAfterInspection": 1507710,
+      "markerVisitsInspectionDelta": 3614,
+      "pixelStats": {
+        "readBytes": 198004640,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 414080
+      },
+      "regionStats": {
+        "retainedBytes": 639648,
+        "peakBytes": 1966608,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      },
+      "rowsSha256": "2c0768419a527c570f1100ad2053e274cb3714582147ece03c3f34391676208a"
+    },
+    "PUBLIC_SINGLE_FILL_TABLE_FILL": {
+      "glyphs": 308,
+      "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "productRGBA": [
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+      ],
+      "bridgeSourceSha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+      "planCost": {
+        "buildBound": 609745,
+        "queryBound": 84900,
+        "overlapBound": 2154120,
+        "eligibilityBound": 345816,
+        "eligibleCount": 308,
+        "possibleProofs": 0,
+        "addedVisitUpper": 3194581
+      },
+      "markerVisitsBeforeInspection": 1869947,
+      "markerVisitsAfterInspection": 1873562,
+      "markerVisitsInspectionDelta": 3615,
+      "pixelStats": {
+        "readBytes": 556534340,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 422392
+      },
+      "regionStats": {
+        "retainedBytes": 648001,
+        "peakBytes": 5866593,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      },
+      "rowsSha256": "9c0223a56782ac67556c21dbc1a428f65c037b383337b4416e208014b5d9f595"
+    },
+    "oldDenseFinalHarness": {
+      "glyphs": 308,
+      "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "productRGBA": [
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+      ],
+      "bridgeSourceSha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+      "markerVisitsBeforeInspection": 1017607,
+      "markerVisitsAfterInspection": 1021221,
+      "markerVisitsInspectionDelta": 3614,
+      "pixelStats": {
+        "readBytes": 198004640,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 414080
+      },
+      "regionStats": {
+        "retainedBytes": 639648,
+        "peakBytes": 1966608,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    }
+  },
+  "actualOneRerun": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "apiReads": 1,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "sourceHashesMatched": 1,
+    "closedPathObserved": true,
+    "durationMs": 134841.582334,
+    "blockingIssues": 283,
+    "issueCount": 285,
+    "pageCount": 10,
+    "exactJsonEqualToPrior": true,
+    "normalExtractionSucceeded": false,
+    "fieldReconciliation": false,
+    "sourceByteUnit": 8,
+    "documentTimeoutMs": 300000,
+    "nativeVisitsLimit": 64000000,
+    "sharedVisitsLimit": 128000000
+  },
+  "remoteCiPushMergeDeploy": "held",
+  "studentDataSentToReviewer": false,
+  "localRuntimeConditionsR1R4": "PASS",
+  "R5": "executed; read accepted but normal extraction failed and exact result unchanged"
+}

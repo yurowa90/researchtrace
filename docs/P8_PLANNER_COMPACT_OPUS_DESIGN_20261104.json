@@ -1,0 +1,120 @@
+{
+  "scope": "public code and synthetic pretest design only",
+  "requestedModel": "claude-opus-5-5",
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "additionalCredits": "off observed via official same-directory CLI /usage this turn",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 129.189
+  },
+  "previousAttempt": {
+    "timedOut": true,
+    "durationSeconds": 300.037,
+    "verdictReceived": false
+  },
+  "inputManifest": [
+    {
+      "file": "docs/P8_PLANNER_COMPACT_PROJECTION_DESIGN_20261104.md",
+      "sha256": "e9237eb406e67fd6195cf38746f973209a31c434b85e1b2a226132621a5f81e2",
+      "bytes": 4435
+    },
+    {
+      "file": "lib/trace/record-extract/text-composition-plan.ts",
+      "sha256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+      "bytes": 25501
+    }
+  ],
+  "review": {
+    "verdict": "PASS_DESIGN",
+    "blockers": [],
+    "pretests": [
+      {
+        "name": "T1_nocandidate_L64_plain_peak_visits",
+        "briefCode": "R64=[0..63]; F={limits:{peakBytes:P,visits:1e6},width:8,height:8,paints:[{source:{paintId:0,operatorOrder:0,callOrdinal:0,glyphOrdinal:null,kind:'geometry-fill'},signature:'',support:R64,clipped:R64.slice(),opaqueOverwritePixels:[],fullyClearedPixels:[],boundaryContact:false}]}; run(oracle,P=1e6); run(candidate,P=1e6)",
+        "expected": "oracle stats {peakBytes:2874,visits:392}; candidate {peakBytes:2554,visits:392}; pairs/eligiblePaintIds는 둘 다 frozen 빈 배열. 독립 산식: 128(n) +288(paint) +192(source) +26('geometry-fill' 13자*2) +list(support) +list(clipped) +32 +32 +64. visits: 7(scalar/object) +128+128(복사) +1(boundary) +64+63(subsets) +1(mode0) = 392"
+      },
+      {
+        "name": "T2_nocandidate_L64_typed",
+        "briefCode": "T1과 동일하되 support/clipped=Uint32Array.from(R64), 빈 목록은 []",
+        "expected": "oracle 2362, candidate 2042, visits 392 (list 32+64*12=800 → 128+64*8=640)"
+      },
+      {
+        "name": "T3_peak_pm1",
+        "briefCode": "T1/T2를 peakBytes=X 및 X-1로 실행",
+        "expected": "candidate plain: 2554이면 성공, 2553이면 Error('PDF_RASTER_LIMIT'). typed: 2042 성공, 2041 LIMIT. oracle: 2874/2873, 2362/2361"
+      },
+      {
+        "name": "T4_L63_fallback_and_L65",
+        "briefCode": "L63: R=[0..62], 8x8. L65: R=[0..64], 9x8",
+        "expected": "L63은 oracle=candidate로 peak 2842, visits 386. L65는 oracle peak 2906, candidate 2578(목록당 4L-96=164 감소), 둘 다 visits 398"
+      },
+      {
+        "name": "T5_area_over_2p24_fallback",
+        "briefCode": "T1 fixture에서 width=16384, height=1025 (area=16793600)",
+        "expected": "candidate가 oracle과 같이 peak 2874, visits 392 (compact 미적용)"
+      },
+      {
+        "name": "T6_negzero_sharedpair_len64",
+        "briefCode": "width=256,height=1,policy:'source-faithful'. A: text-fill paintId0 glyph0 call0 op0 rawIndex0 origin[0,0] advance[10,0], support=clipped=[-0,1..63,100]. B: paintId1 glyph1 call1 op0 rawIndex1 origin[10,0], support=clipped=[-0,1..63,200]. 같은 signature/state(mode0,fontRef'f',fontMatrix/deviceTextMatrix 6개), tjBefore[], opaque/clear []. dense용 예산과 band 강제용 예산을 각각 실행",
+        "expected": "oracle과 candidate 모두 pairs=[{0,1,pixels:len64}], Object.is(pixels[0],-0)===true, pixels[1..63]=1..63, eligiblePaintIds=[0,1], 모든 단계 frozen. -0 비교는 Object.is로 수행하고 JSON으로 비교하지 않는다"
+      },
+      {
+        "name": "T7_area_2p24_max_pixel",
+        "briefCode": "width=16384,height=1024. T6 구조에서 공유 픽셀 목록 끝을 16777215로 둔다(기본 예산이면 band). 별도로 pixel=16777216 입력을 넣는다",
+        "expected": "pair 출력에 16777215가 정확히 포함된다. 16777216은 저장 전 ERROR로 거부된다(Float32 반올림 저장이 일어나지 않음)"
+      },
+      {
+        "name": "T8_dense_band_switch",
+        "briefCode": "T6에서 oracle은 band, candidate는 dense를 고르는 예산 B를 이분 탐색으로 찾는다",
+        "expected": "pairs/eligiblePaintIds의 deep+Object.is 결과가 동일하고, 각 visits는 해당 분기의 독립 상한 이내. 총 visits 동일성은 주장하지 않는다"
+      },
+      {
+        "name": "T9_positive_budget_malformed",
+        "briefCode": "peakBytes=128MiB에서 L>=64 목록에 getter element/hole/중복/역순/-1/area/NaN/0.5/2**32/Float32Array 입력/Uint32Array subclass를 넣는다. getter는 호출 횟수를 센다",
+        "expected": "모두 ERROR(LIMIT 아님), getter 호출 0회, oracle과 같은 거부"
+      },
+      {
+        "name": "T10_late_mutation",
+        "briefCode": "paints[1].source를 getter가 아닌 Proxy descriptor trap으로 만들어 getOwnPropertyDescriptor 시 paints[0].support[5]를 변경",
+        "expected": "결과/visits가 변경 없는 기준선과 동일하다(복제 후 불변)"
+      },
+      {
+        "name": "T11_proto_pollution",
+        "briefCode": "(a) %TypedArray%.prototype.length getter와 Float32Array.prototype[Symbol.iterator], %ArrayIteratorPrototype%.next를 카운터로 교체한 뒤 T1/T6 실행. (b) Array.prototype['64'] getter와 Object.prototype.get/set/value 오염",
+        "expected": "(a) candidate의 카운터 0회, 결과 동일. (b) candidate는 getter 0회이고 descriptor 오염에 영향받지 않는다. oracle은 clipped가 support 밖이면 support[length]에서 Array.prototype getter를 호출할 수 있다. 따라서 오염 상황에서는 oracle 동일성을 기대값으로 두지 않고 'candidate 호출 0회, 거부 결과'로 고정한다"
+      }
+    ],
+    "notes": [
+      "기대값 2874/2554/2362/2042/392를 원본 코드로 독립 재계산해 일치를 확인했다. 단, n=1, kind='geometry-fill'(13자, 26B), 기본 policy, 8x8 전제에서만 성립한다. 'geometry-stroke'를 쓰면 +4B가 된다. fixture에 kind를 고정하라.",
+      "다섯 index loop는 subsets clipped, strict-slot support, dense pass1 support, dense pass2 support, 비band opaque 순회로 식별된다. 모두 step()이 body 첫 문장이므로 `for(k=0;k<L;k++){step();const pixel=list[k];...}` 형태로 바꾸면 위치와 횟수가 같다. band 경로는 이미 index 방식이다.",
+      "index loop를 L<64 일반 배열에도 적용할지 명시하라. 적용하면 오염 상황에서 oracle과 달라지고(T11), 미적용하면 같은 호출 안에서 경로가 섞인다. 어느 쪽이든 결과 동일성은 비오염 조건에서만 주장하라.",
+      "subsets의 `support[source]`는 source===length일 때 Float32Array에서는 prototype을 보지 않고 undefined를 돌려준다. 비오염 시 oracle과 같다.",
+      "생성 순서는 charge → 캡처한 생성자 `new F32(L)` → null-proto descriptor 생성 → defineProperty(length, writable:false, configurable:false) → 검증 후 저장 loop로 고정하라. `new F32(L)`는 intrinsic ArrayBuffer를 쓰고 species를 참조하지 않는다. 생성자의 .prototype은 non-writable이라 안전하다. descriptor는 `{__proto__:null,value:L}` 리터럴 또는 캡처한 Object.create(null)로 만든다.",
+      "allocation 전 charge 순서는 블랙박스 테스트로 증명할 수 없다(LIMIT 발생만 관측 가능). 원본 대비 diff 검토 증거로 남겨라.",
+      "목록 charge가 작아져 oracle에서 LIMIT이던 입력이 candidate에서는 ERROR나 성공이 될 수 있다. oracle 동일성 비교는 양쪽 모두 충분한 예산에서 하고, stats.peakBytes는 산식으로 따로 검증하라.",
+      "설계 6항(byteLength 관측)에는 candidate 전용 테스트 hook이 필요하다. 이 hook이 운영 번들과 공개 반환값에 노출되지 않음을 테스트에 포함하라.",
+      "128B는 nominal envelope일 뿐이며 RSS 측정 주장이 아님에 동의한다. 이 검토는 실제 추출 성공이나 배포 검증이 아니다."
+    ],
+    "allowedNextStep": "위 T1–T11을 RED 테스트로 작성하고 명시적 로컬 커밋을 한 뒤 최소 구현에 들어간다. 원격 CI, push, 배포, 운영 자료 변경은 계속 보류한다."
+  },
+  "coordinatorCorrections": [
+    "The original for-of obtains pixel before body step; index loops retain load then step, not reviewer suggested reverse order.",
+    "Do not require zero global ArrayIteratorPrototype.next calls: unchanged STATE_SCALARS and other nonpixel loops legitimately use it. New Float32 iterator/length paths must have zero calls.",
+    "Short-list fallback remains ordinary Array; no global prototype hardening of all fallback accesses is claimed.",
+    "Preallocation constructor interception can verify ordering for tracked allocation; diff also reviewed."
+  ]
+}

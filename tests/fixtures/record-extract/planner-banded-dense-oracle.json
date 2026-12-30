@@ -1,0 +1,2744 @@
+{
+  "sourceSHA": "50638eb306284237430e95330e29b2e838875998f6d6b5d388605e2575256a9b",
+  "width": 256,
+  "height": 128,
+  "seeds": 200,
+  "nonEmpty": 16,
+  "rows": [
+    {
+      "seed": 1,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 443307,
+          "visits": 2467
+        }
+      }
+    },
+    {
+      "seed": 2,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445079,
+          "visits": 2673
+        }
+      }
+    },
+    {
+      "seed": 3,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448466,
+          "visits": 3353
+        }
+      }
+    },
+    {
+      "seed": 4,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 446854,
+          "visits": 3173
+        }
+      }
+    },
+    {
+      "seed": 5,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454421,
+          "visits": 4124
+        }
+      }
+    },
+    {
+      "seed": 6,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450233,
+          "visits": 3352
+        }
+      }
+    },
+    {
+      "seed": 7,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 461660,
+          "visits": 5259
+        }
+      }
+    },
+    {
+      "seed": 8,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442997,
+          "visits": 2803
+        }
+      }
+    },
+    {
+      "seed": 9,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 438037,
+          "visits": 1687
+        }
+      }
+    },
+    {
+      "seed": 10,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 13472,
+          "visits": 1642
+        }
+      }
+    },
+    {
+      "seed": 11,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 440240,
+          "visits": 2006
+        }
+      }
+    },
+    {
+      "seed": 12,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444871,
+          "visits": 2659
+        }
+      }
+    },
+    {
+      "seed": 13,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 440703,
+          "visits": 2090
+        }
+      }
+    },
+    {
+      "seed": 14,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 452250,
+          "visits": 3791
+        }
+      }
+    },
+    {
+      "seed": 15,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 449630,
+          "visits": 3396
+        }
+      }
+    },
+    {
+      "seed": 16,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 457813,
+          "visits": 4779
+        }
+      }
+    },
+    {
+      "seed": 17,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 446541,
+          "visits": 2701
+        }
+      }
+    },
+    {
+      "seed": 18,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 453676,
+          "visits": 3656
+        }
+      }
+    },
+    {
+      "seed": 19,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 436329,
+          "visits": 1417
+        }
+      }
+    },
+    {
+      "seed": 20,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 437349,
+          "visits": 1478
+        }
+      }
+    },
+    {
+      "seed": 21,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 441488,
+          "visits": 2322
+        }
+      }
+    },
+    {
+      "seed": 22,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 438484,
+          "visits": 1774
+        }
+      }
+    },
+    {
+      "seed": 23,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 1,
+            "laterPaintId": 2,
+            "pixels": [
+              5378,
+              5634,
+              5890,
+              6146,
+              6914,
+              7170
+            ]
+          },
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              4868,
+              5124,
+              6148,
+              6660,
+              7172,
+              7428
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          1,
+          2,
+          3
+        ],
+        "stats": {
+          "peakBytes": 445171,
+          "visits": 2507
+        }
+      }
+    },
+    {
+      "seed": 24,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450055,
+          "visits": 3898
+        }
+      }
+    },
+    {
+      "seed": 25,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 451794,
+          "visits": 4032
+        }
+      }
+    },
+    {
+      "seed": 26,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 452986,
+          "visits": 3907
+        }
+      }
+    },
+    {
+      "seed": 27,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 459445,
+          "visits": 5265
+        }
+      }
+    },
+    {
+      "seed": 28,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 19674,
+          "visits": 2229
+        }
+      }
+    },
+    {
+      "seed": 29,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 459260,
+          "visits": 4936
+        }
+      }
+    },
+    {
+      "seed": 30,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 461208,
+          "visits": 5094
+        }
+      }
+    },
+    {
+      "seed": 31,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              5122,
+              5378,
+              5635,
+              5890,
+              6146,
+              6147,
+              6402,
+              6403,
+              6658,
+              6914,
+              6915,
+              7170,
+              7426,
+              7682,
+              7683,
+              7939,
+              8194,
+              8195,
+              8451,
+              8707,
+              8962,
+              8963,
+              9475,
+              9730,
+              9731,
+              9987,
+              10242,
+              10243,
+              10498,
+              10499
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          2,
+          3
+        ],
+        "stats": {
+          "peakBytes": 437801,
+          "visits": 1621
+        }
+      }
+    },
+    {
+      "seed": 32,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 443428,
+          "visits": 2842
+        }
+      }
+    },
+    {
+      "seed": 33,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              5124,
+              5125,
+              5380,
+              5381,
+              5636,
+              5637,
+              5892,
+              6148,
+              6149,
+              6404,
+              6405,
+              6660,
+              6661,
+              6917,
+              7172,
+              7173,
+              7429,
+              7684,
+              7685,
+              8196,
+              8197,
+              8452,
+              8453
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          2,
+          3
+        ],
+        "stats": {
+          "peakBytes": 442552,
+          "visits": 2463
+        }
+      }
+    },
+    {
+      "seed": 34,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 443355,
+          "visits": 2458
+        }
+      }
+    },
+    {
+      "seed": 35,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 447831,
+          "visits": 3324
+        }
+      }
+    },
+    {
+      "seed": 36,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448446,
+          "visits": 3157
+        }
+      }
+    },
+    {
+      "seed": 37,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 446274,
+          "visits": 2765
+        }
+      }
+    },
+    {
+      "seed": 38,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448109,
+          "visits": 3071
+        }
+      }
+    },
+    {
+      "seed": 39,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 446701,
+          "visits": 2741
+        }
+      }
+    },
+    {
+      "seed": 40,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 451908,
+          "visits": 3614
+        }
+      }
+    },
+    {
+      "seed": 41,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454736,
+          "visits": 3978
+        }
+      }
+    },
+    {
+      "seed": 42,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 1,
+            "laterPaintId": 2,
+            "pixels": [
+              5378,
+              5634,
+              5635,
+              6146,
+              6147,
+              6402,
+              6658,
+              6914,
+              6915,
+              7427,
+              7682,
+              7939,
+              8194,
+              8195,
+              8706,
+              8707,
+              8962,
+              8963
+            ]
+          },
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              5381,
+              5892,
+              5893,
+              6149,
+              6404,
+              6405,
+              6660,
+              6916,
+              7173,
+              7428,
+              7685,
+              7940,
+              7941,
+              8196,
+              8452,
+              8708,
+              8964,
+              9220,
+              9221,
+              9476,
+              9477,
+              9732,
+              9989,
+              10244,
+              10245,
+              10500,
+              10501,
+              10756,
+              10757,
+              11012,
+              11013
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          1,
+          2,
+          3
+        ],
+        "stats": {
+          "peakBytes": 438861,
+          "visits": 1647
+        }
+      }
+    },
+    {
+      "seed": 43,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 10820,
+          "visits": 1305
+        }
+      }
+    },
+    {
+      "seed": 44,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442032,
+          "visits": 2400
+        }
+      }
+    },
+    {
+      "seed": 45,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 443947,
+          "visits": 2721
+        }
+      }
+    },
+    {
+      "seed": 46,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 4,
+            "laterPaintId": 5,
+            "pixels": [
+              5634,
+              5890,
+              6402,
+              6658,
+              6914,
+              7426,
+              7682,
+              8194,
+              8962,
+              9730,
+              9986,
+              10754,
+              11266,
+              11522,
+              11778,
+              12290,
+              12546
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          4,
+          5
+        ],
+        "stats": {
+          "peakBytes": 441639,
+          "visits": 2205
+        }
+      }
+    },
+    {
+      "seed": 47,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 443654,
+          "visits": 2461
+        }
+      }
+    },
+    {
+      "seed": 48,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 457962,
+          "visits": 5031
+        }
+      }
+    },
+    {
+      "seed": 49,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442461,
+          "visits": 1678
+        }
+      }
+    },
+    {
+      "seed": 50,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 453829,
+          "visits": 3978
+        }
+      }
+    },
+    {
+      "seed": 51,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 457708,
+          "visits": 4578
+        }
+      }
+    },
+    {
+      "seed": 52,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 455152,
+          "visits": 4030
+        }
+      }
+    },
+    {
+      "seed": 53,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444005,
+          "visits": 2944
+        }
+      }
+    },
+    {
+      "seed": 54,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 12576,
+          "visits": 1473
+        }
+      }
+    },
+    {
+      "seed": 55,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 13984,
+          "visits": 1738
+        }
+      }
+    },
+    {
+      "seed": 56,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442495,
+          "visits": 2558
+        }
+      }
+    },
+    {
+      "seed": 57,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450083,
+          "visits": 3707
+        }
+      }
+    },
+    {
+      "seed": 58,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450350,
+          "visits": 3482
+        }
+      }
+    },
+    {
+      "seed": 59,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 447438,
+          "visits": 2948
+        }
+      }
+    },
+    {
+      "seed": 60,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 6,
+            "laterPaintId": 7,
+            "pixels": [
+              5389,
+              5644,
+              5646,
+              5901,
+              5902,
+              6156,
+              6412,
+              6414,
+              6668,
+              6669,
+              6670,
+              7180,
+              7181,
+              7436,
+              7437,
+              7438,
+              7693,
+              7694,
+              7948,
+              7949,
+              8204,
+              8461,
+              8462,
+              8716,
+              8717,
+              8718,
+              8972,
+              8973
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          6,
+          7
+        ],
+        "stats": {
+          "peakBytes": 454337,
+          "visits": 3819
+        }
+      }
+    },
+    {
+      "seed": 61,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 459365,
+          "visits": 5094
+        }
+      }
+    },
+    {
+      "seed": 62,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 462188,
+          "visits": 5485
+        }
+      }
+    },
+    {
+      "seed": 63,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 461772,
+          "visits": 5421
+        }
+      }
+    },
+    {
+      "seed": 64,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 435753,
+          "visits": 1366
+        }
+      }
+    },
+    {
+      "seed": 65,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442272,
+          "visits": 2485
+        }
+      }
+    },
+    {
+      "seed": 66,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 435972,
+          "visits": 1196
+        }
+      }
+    },
+    {
+      "seed": 67,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444331,
+          "visits": 2806
+        }
+      }
+    },
+    {
+      "seed": 68,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444471,
+          "visits": 2618
+        }
+      }
+    },
+    {
+      "seed": 69,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 457338,
+          "visits": 4833
+        }
+      }
+    },
+    {
+      "seed": 70,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 446690,
+          "visits": 2958
+        }
+      }
+    },
+    {
+      "seed": 71,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450501,
+          "visits": 3257
+        }
+      }
+    },
+    {
+      "seed": 72,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454965,
+          "visits": 4163
+        }
+      }
+    },
+    {
+      "seed": 73,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 459872,
+          "visits": 5194
+        }
+      }
+    },
+    {
+      "seed": 74,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 459948,
+          "visits": 5081
+        }
+      }
+    },
+    {
+      "seed": 75,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 439141,
+          "visits": 1985
+        }
+      }
+    },
+    {
+      "seed": 76,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 3,
+            "laterPaintId": 4,
+            "pixels": [
+              5378,
+              5634,
+              5890,
+              6914,
+              8450,
+              8962,
+              9218
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          3,
+          4
+        ],
+        "stats": {
+          "peakBytes": 437564,
+          "visits": 1503
+        }
+      }
+    },
+    {
+      "seed": 77,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 1,
+            "laterPaintId": 2,
+            "pixels": [
+              5378,
+              5890,
+              6146,
+              6658,
+              6914,
+              7170,
+              7426,
+              7682,
+              8706,
+              8962
+            ]
+          },
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              5124,
+              5125,
+              5381,
+              5892,
+              6149,
+              6660,
+              6661
+            ]
+          },
+          {
+            "earlierPaintId": 3,
+            "laterPaintId": 4,
+            "pixels": [
+              5382,
+              5638,
+              6150,
+              6406
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "stats": {
+          "peakBytes": 440324,
+          "visits": 1762
+        }
+      }
+    },
+    {
+      "seed": 78,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 447347,
+          "visits": 3005
+        }
+      }
+    },
+    {
+      "seed": 79,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 441055,
+          "visits": 2107
+        }
+      }
+    },
+    {
+      "seed": 80,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448978,
+          "visits": 3499
+        }
+      }
+    },
+    {
+      "seed": 81,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 455146,
+          "visits": 4394
+        }
+      }
+    },
+    {
+      "seed": 82,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450333,
+          "visits": 3502
+        }
+      }
+    },
+    {
+      "seed": 83,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 455285,
+          "visits": 4251
+        }
+      }
+    },
+    {
+      "seed": 84,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 463160,
+          "visits": 5562
+        }
+      }
+    },
+    {
+      "seed": 85,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 452068,
+          "visits": 3508
+        }
+      }
+    },
+    {
+      "seed": 86,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 437157,
+          "visits": 1497
+        }
+      }
+    },
+    {
+      "seed": 87,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 13296,
+          "visits": 1609
+        }
+      }
+    },
+    {
+      "seed": 88,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 438708,
+          "visits": 1702
+        }
+      }
+    },
+    {
+      "seed": 89,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 452883,
+          "visits": 4269
+        }
+      }
+    },
+    {
+      "seed": 90,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450599,
+          "visits": 4013
+        }
+      }
+    },
+    {
+      "seed": 91,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 449298,
+          "visits": 3533
+        }
+      }
+    },
+    {
+      "seed": 92,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448478,
+          "visits": 3182
+        }
+      }
+    },
+    {
+      "seed": 93,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 451381,
+          "visits": 3394
+        }
+      }
+    },
+    {
+      "seed": 94,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 452713,
+          "visits": 3867
+        }
+      }
+    },
+    {
+      "seed": 95,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 449400,
+          "visits": 3202
+        }
+      }
+    },
+    {
+      "seed": 96,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 455424,
+          "visits": 4260
+        }
+      }
+    },
+    {
+      "seed": 97,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 436873,
+          "visits": 1570
+        }
+      }
+    },
+    {
+      "seed": 98,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 439840,
+          "visits": 1909
+        }
+      }
+    },
+    {
+      "seed": 99,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 443056,
+          "visits": 2652
+        }
+      }
+    },
+    {
+      "seed": 100,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 438523,
+          "visits": 1369
+        }
+      }
+    },
+    {
+      "seed": 101,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444055,
+          "visits": 2478
+        }
+      }
+    },
+    {
+      "seed": 102,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445298,
+          "visits": 2627
+        }
+      }
+    },
+    {
+      "seed": 103,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 13540,
+          "visits": 1378
+        }
+      }
+    },
+    {
+      "seed": 104,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454121,
+          "visits": 4323
+        }
+      }
+    },
+    {
+      "seed": 105,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 457057,
+          "visits": 4475
+        }
+      }
+    },
+    {
+      "seed": 106,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 456832,
+          "visits": 4465
+        }
+      }
+    },
+    {
+      "seed": 107,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 463164,
+          "visits": 5700
+        }
+      }
+    },
+    {
+      "seed": 108,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 1,
+            "laterPaintId": 2,
+            "pixels": [
+              5890,
+              6658,
+              6914,
+              7170,
+              7426,
+              8194,
+              8450,
+              8962,
+              9218,
+              9474,
+              9730,
+              9986
+            ]
+          },
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              6660,
+              6916,
+              7428
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          1,
+          2,
+          3
+        ],
+        "stats": {
+          "peakBytes": 437533,
+          "visits": 1521
+        }
+      }
+    },
+    {
+      "seed": 109,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 437753,
+          "visits": 1709
+        }
+      }
+    },
+    {
+      "seed": 110,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442476,
+          "visits": 2339
+        }
+      }
+    },
+    {
+      "seed": 111,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 446231,
+          "visits": 3054
+        }
+      }
+    },
+    {
+      "seed": 112,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 3,
+            "laterPaintId": 4,
+            "pixels": [
+              6146,
+              6914,
+              7170,
+              7938,
+              8194,
+              8706,
+              8962
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          3,
+          4
+        ],
+        "stats": {
+          "peakBytes": 439351,
+          "visits": 1708
+        }
+      }
+    },
+    {
+      "seed": 113,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 21408,
+          "visits": 2694
+        }
+      }
+    },
+    {
+      "seed": 114,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 458970,
+          "visits": 5333
+        }
+      }
+    },
+    {
+      "seed": 115,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 449357,
+          "visits": 3350
+        }
+      }
+    },
+    {
+      "seed": 116,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 458469,
+          "visits": 5063
+        }
+      }
+    },
+    {
+      "seed": 117,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 453988,
+          "visits": 4123
+        }
+      }
+    },
+    {
+      "seed": 118,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454212,
+          "visits": 4166
+        }
+      }
+    },
+    {
+      "seed": 119,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 436085,
+          "visits": 1191
+        }
+      }
+    },
+    {
+      "seed": 120,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 438437,
+          "visits": 1769
+        }
+      }
+    },
+    {
+      "seed": 121,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 9076,
+          "visits": 978
+        }
+      }
+    },
+    {
+      "seed": 122,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 4,
+            "laterPaintId": 5,
+            "pixels": [
+              5640,
+              5896,
+              6152,
+              6153,
+              6408,
+              6665,
+              6920,
+              6921,
+              7432,
+              7433,
+              7944,
+              7945
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          4,
+          5
+        ],
+        "stats": {
+          "peakBytes": 443043,
+          "visits": 2048
+        }
+      }
+    },
+    {
+      "seed": 123,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445827,
+          "visits": 2720
+        }
+      }
+    },
+    {
+      "seed": 124,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454526,
+          "visits": 4361
+        }
+      }
+    },
+    {
+      "seed": 125,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 447438,
+          "visits": 2924
+        }
+      }
+    },
+    {
+      "seed": 126,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 455705,
+          "visits": 4591
+        }
+      }
+    },
+    {
+      "seed": 127,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444465,
+          "visits": 2377
+        }
+      }
+    },
+    {
+      "seed": 128,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 460864,
+          "visits": 5440
+        }
+      }
+    },
+    {
+      "seed": 129,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 455396,
+          "visits": 4371
+        }
+      }
+    },
+    {
+      "seed": 130,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 9434,
+          "visits": 1183
+        }
+      }
+    },
+    {
+      "seed": 131,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 11878,
+          "visits": 1481
+        }
+      }
+    },
+    {
+      "seed": 132,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 440576,
+          "visits": 2090
+        }
+      }
+    },
+    {
+      "seed": 133,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445415,
+          "visits": 2718
+        }
+      }
+    },
+    {
+      "seed": 134,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444007,
+          "visits": 2466
+        }
+      }
+    },
+    {
+      "seed": 135,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454842,
+          "visits": 4284
+        }
+      }
+    },
+    {
+      "seed": 136,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 453294,
+          "visits": 4190
+        }
+      }
+    },
+    {
+      "seed": 137,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 456837,
+          "visits": 4718
+        }
+      }
+    },
+    {
+      "seed": 138,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 453173,
+          "visits": 3984
+        }
+      }
+    },
+    {
+      "seed": 139,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454932,
+          "visits": 4309
+        }
+      }
+    },
+    {
+      "seed": 140,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 456272,
+          "visits": 4424
+        }
+      }
+    },
+    {
+      "seed": 141,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442725,
+          "visits": 2604
+        }
+      }
+    },
+    {
+      "seed": 142,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 438105,
+          "visits": 1799
+        }
+      }
+    },
+    {
+      "seed": 143,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445084,
+          "visits": 2892
+        }
+      }
+    },
+    {
+      "seed": 144,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448151,
+          "visits": 3485
+        }
+      }
+    },
+    {
+      "seed": 145,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              5378,
+              5634,
+              6146,
+              6402,
+              6658,
+              7170,
+              7682
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          2,
+          3
+        ],
+        "stats": {
+          "peakBytes": 441999,
+          "visits": 1958
+        }
+      }
+    },
+    {
+      "seed": 146,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 1,
+            "laterPaintId": 2,
+            "pixels": [
+              6402,
+              6658,
+              7170,
+              7426,
+              7682,
+              7938,
+              8450
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          1,
+          2
+        ],
+        "stats": {
+          "peakBytes": 450342,
+          "visits": 3674
+        }
+      }
+    },
+    {
+      "seed": 147,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444654,
+          "visits": 2289
+        }
+      }
+    },
+    {
+      "seed": 148,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 16698,
+          "visits": 1673
+        }
+      }
+    },
+    {
+      "seed": 149,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 452037,
+          "visits": 3610
+        }
+      }
+    },
+    {
+      "seed": 150,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 451300,
+          "visits": 3415
+        }
+      }
+    },
+    {
+      "seed": 151,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 23652,
+          "visits": 2839
+        }
+      }
+    },
+    {
+      "seed": 152,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 8806,
+          "visits": 905
+        }
+      }
+    },
+    {
+      "seed": 153,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 437829,
+          "visits": 1605
+        }
+      }
+    },
+    {
+      "seed": 154,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              6146,
+              6147,
+              6403,
+              6658,
+              6659,
+              6914,
+              7170,
+              7171,
+              7427,
+              7682,
+              7683,
+              7938,
+              7939,
+              8194,
+              8195,
+              8450,
+              8451,
+              9218,
+              9474,
+              9730,
+              9731,
+              9986,
+              10242,
+              10498,
+              10499,
+              10754
+            ]
+          },
+          {
+            "earlierPaintId": 3,
+            "laterPaintId": 4,
+            "pixels": [
+              6404,
+              6660,
+              6916,
+              7428,
+              7940,
+              8708
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          2,
+          3,
+          4
+        ],
+        "stats": {
+          "peakBytes": 440240,
+          "visits": 1843
+        }
+      }
+    },
+    {
+      "seed": 155,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445667,
+          "visits": 2651
+        }
+      }
+    },
+    {
+      "seed": 156,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445991,
+          "visits": 2964
+        }
+      }
+    },
+    {
+      "seed": 157,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 449474,
+          "visits": 3412
+        }
+      }
+    },
+    {
+      "seed": 158,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450638,
+          "visits": 3630
+        }
+      }
+    },
+    {
+      "seed": 159,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 454261,
+          "visits": 4159
+        }
+      }
+    },
+    {
+      "seed": 160,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450729,
+          "visits": 3384
+        }
+      }
+    },
+    {
+      "seed": 161,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 450116,
+          "visits": 3223
+        }
+      }
+    },
+    {
+      "seed": 162,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 458396,
+          "visits": 4703
+        }
+      }
+    },
+    {
+      "seed": 163,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 8714,
+          "visits": 1048
+        }
+      }
+    },
+    {
+      "seed": 164,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 439237,
+          "visits": 1997
+        }
+      }
+    },
+    {
+      "seed": 165,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 441536,
+          "visits": 2319
+        }
+      }
+    },
+    {
+      "seed": 166,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444711,
+          "visits": 2651
+        }
+      }
+    },
+    {
+      "seed": 167,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448279,
+          "visits": 3487
+        }
+      }
+    },
+    {
+      "seed": 168,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448658,
+          "visits": 3425
+        }
+      }
+    },
+    {
+      "seed": 169,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 440634,
+          "visits": 1845
+        }
+      }
+    },
+    {
+      "seed": 170,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 452629,
+          "visits": 3730
+        }
+      }
+    },
+    {
+      "seed": 171,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 460245,
+          "visits": 5487
+        }
+      }
+    },
+    {
+      "seed": 172,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 453216,
+          "visits": 3642
+        }
+      }
+    },
+    {
+      "seed": 173,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 455668,
+          "visits": 4568
+        }
+      }
+    },
+    {
+      "seed": 174,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 433049,
+          "visits": 702
+        }
+      }
+    },
+    {
+      "seed": 175,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 435609,
+          "visits": 1245
+        }
+      }
+    },
+    {
+      "seed": 176,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 442076,
+          "visits": 2199
+        }
+      }
+    },
+    {
+      "seed": 177,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444428,
+          "visits": 2812
+        }
+      }
+    },
+    {
+      "seed": 178,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444203,
+          "visits": 2608
+        }
+      }
+    },
+    {
+      "seed": 179,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 448766,
+          "visits": 3198
+        }
+      }
+    },
+    {
+      "seed": 180,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 451198,
+          "visits": 3845
+        }
+      }
+    },
+    {
+      "seed": 181,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445729,
+          "visits": 2589
+        }
+      }
+    },
+    {
+      "seed": 182,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 451493,
+          "visits": 3459
+        }
+      }
+    },
+    {
+      "seed": 183,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 465276,
+          "visits": 6139
+        }
+      }
+    },
+    {
+      "seed": 184,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 453540,
+          "visits": 3815
+        }
+      }
+    },
+    {
+      "seed": 185,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 444005,
+          "visits": 3017
+        }
+      }
+    },
+    {
+      "seed": 186,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 436345,
+          "visits": 1477
+        }
+      }
+    },
+    {
+      "seed": 187,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 13632,
+          "visits": 1672
+        }
+      }
+    },
+    {
+      "seed": 188,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 441680,
+          "visits": 2362
+        }
+      }
+    },
+    {
+      "seed": 189,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 445879,
+          "visits": 2973
+        }
+      }
+    },
+    {
+      "seed": 190,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 17460,
+          "visits": 2114
+        }
+      }
+    },
+    {
+      "seed": 191,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 23088,
+          "visits": 3009
+        }
+      }
+    },
+    {
+      "seed": 192,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 459957,
+          "visits": 5206
+        }
+      }
+    },
+    {
+      "seed": 193,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 459669,
+          "visits": 5245
+        }
+      }
+    },
+    {
+      "seed": 194,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 1,
+            "laterPaintId": 2,
+            "pixels": [
+              6146,
+              6402,
+              6914,
+              7170,
+              7426,
+              7682,
+              7938,
+              8194,
+              8962,
+              9474
+            ]
+          },
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              6148,
+              6916,
+              7172,
+              7428,
+              7940,
+              8708,
+              9220,
+              9476,
+              9732
+            ]
+          },
+          {
+            "earlierPaintId": 3,
+            "laterPaintId": 4,
+            "pixels": [
+              6150,
+              6406,
+              6662,
+              6918,
+              7174,
+              7430,
+              7942,
+              8454,
+              8710,
+              8966,
+              9222
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "stats": {
+          "peakBytes": 460524,
+          "visits": 5095
+        }
+      }
+    },
+    {
+      "seed": 195,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 458108,
+          "visits": 4619
+        }
+      }
+    },
+    {
+      "seed": 196,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 8682,
+          "visits": 1042
+        }
+      }
+    },
+    {
+      "seed": 197,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 13062,
+          "visits": 1703
+        }
+      }
+    },
+    {
+      "seed": 198,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 441628,
+          "visits": 2121
+        }
+      }
+    },
+    {
+      "seed": 199,
+      "result": {
+        "pairs": [],
+        "eligiblePaintIds": [],
+        "stats": {
+          "peakBytes": 10612,
+          "visits": 1266
+        }
+      }
+    },
+    {
+      "seed": 200,
+      "result": {
+        "pairs": [
+          {
+            "earlierPaintId": 1,
+            "laterPaintId": 2,
+            "pixels": [
+              6914,
+              7426,
+              7682,
+              7938,
+              8450
+            ]
+          },
+          {
+            "earlierPaintId": 2,
+            "laterPaintId": 3,
+            "pixels": [
+              5636,
+              6148,
+              6404,
+              6660,
+              7428,
+              7684,
+              7940,
+              8196,
+              8708,
+              8964
+            ]
+          }
+        ],
+        "eligiblePaintIds": [
+          1,
+          2,
+          3
+        ],
+        "stats": {
+          "peakBytes": 446875,
+          "visits": 2954
+        }
+      }
+    }
+  ]
+}

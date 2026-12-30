@@ -1,0 +1,264 @@
+{
+  "date": "2026-10-27",
+  "productSourceSHA256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+  "productChanged": false,
+  "chiefNodeRun": {
+    "command": "fnm exec --using=.node-version node --test --test-reporter=tap tests/trace-backdrop-lease-contract.test.mjs",
+    "node": "24.19.0",
+    "sourceTestSHA256": "24749547724e1f7a06c5e1b67fe3b5e83c22c30f5e6b2864c31a8d9f66d8d210",
+    "total": 171,
+    "pass": 160,
+    "fail": 11,
+    "skip": 0,
+    "setupErrors": 0,
+    "parentHistoryOnly": {
+      "total": 89,
+      "pass": 89,
+      "source": "frozen parent0f vs raw2044"
+    },
+    "currentActivePeak": {
+      "total": 82,
+      "pass": 71,
+      "numericCapabilityRED": 9,
+      "predicateAbsent": 1,
+      "activeDeclarationContractRED": 1
+    },
+    "HB4": "full page-support SHA pin and reserve-before-try/finally-unreserve AST check PASS",
+    "boundary": "Actual source bodies with lifecycle doubles; not native/heap/wholepage proof",
+    "scopeLabels": "PARENT_ONLY_HISTORY / CURRENT_AP"
+  },
+  "native": "Chief full two-suite preimplementation run in progress; no whole-suite pass claimed",
+  "testCommit": "ready; explicit files only, product unchanged",
+  "newProductImplementation": "NO-GO until reviewed RED and pretest commit",
+  "remoteCI": {
+    "status": "HELD_BY_USER",
+    "reason": "Free Actions balance and zero additional spending cap not currently verifiable",
+    "push": false,
+    "triggerActions": false,
+    "merge": false,
+    "deploy": false
+  },
+  "merge": false,
+  "deploy": false,
+  "firstChiefNativeRun": {
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='control GREEN|N1 RED|N2 RED' tests/browser/bridge-backdrop-active-peak.test.mjs",
+    "environment": "outside-sandbox local Chromium",
+    "total": 15,
+    "pass": 7,
+    "fail": 8,
+    "genuineLeafNumericRED": 7,
+    "aggregateParentFailure": 1,
+    "setupErrors": 0,
+    "skip": 0,
+    "normalParentControls": 6,
+    "scope": "First draft selected run; two latent test-oracle defects found statically and reproduced separately before implementation"
+  },
+  "oracleCounterexamples": {
+    "fixture": "tests/fixtures/record-extract/active-peak-oracle-counterexamples.mjs",
+    "status": "PUBLIC_ORACLE_COUNTEREXAMPLES_CONFIRMED",
+    "indexIdentityFalseRefund": true,
+    "distinctLaterAcquireFalseRejection": true,
+    "productLoaded": false,
+    "nativeExecuted": false,
+    "patchStatus": "Assertion-only corrections frozen; chief pure-oracle regressions 7/7 PASS; product unchanged"
+  },
+  "correctedChiefSelectedNativeRun": {
+    "environment": "outside-sandbox local Chromium",
+    "total": 15,
+    "pass": 7,
+    "fail": 8,
+    "genuineLeafNumericRED": 7,
+    "aggregateParentFailure": 1,
+    "setupErrors": 0,
+    "skip": 0,
+    "normalParentControls": 6,
+    "scope": "Selected controls/N1/N2 only; not full-suite validation"
+  },
+  "fullNativePreimplementation": {
+    "status": "COMPLETED_PRE_CORRECTION",
+    "total": 61,
+    "pass": 19,
+    "fail": 42,
+    "skip": 0,
+    "genuineNumericCapabilityLeafRED": 37,
+    "aggregateFailures": 4,
+    "premiseOracleErrors": 1,
+    "premiseError": "N5 compared cap against live resident instead of actual selectionResident shadow",
+    "postCorrectionFullSuite": "not rerun"
+  },
+  "correctedN5": {
+    "productChanged": false,
+    "actualSelectionShadowRestored": true,
+    "nonnegativeHeadroomRequired": true,
+    "actualLoweredParentSelectRequired": true,
+    "total": 1,
+    "pass": 1,
+    "fail": 0,
+    "skip": 0,
+    "environment": "outside-sandbox local Chromium"
+  },
+  "chiefWholeServerPreimplementation": {
+    "total": 3697,
+    "pass": 3686,
+    "fail": 11,
+    "skip": 0,
+    "genuineNumericCapabilityRED": 9,
+    "predicateAbsent": 1,
+    "activeDeclarationContractRED": 1,
+    "unexpectedFailures": 0,
+    "status": "EXPECTED_RED_NOT_PASS"
+  },
+  "chiefStaticPreimplementation": {
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "scopedPrettier": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "officialRedReview": {
+    "status": "COMPLETED_CHANGES_REQUIRED",
+    "model": "claude-opus-5-5",
+    "CLI": "2.1.310",
+    "effort": "medium",
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max",
+    "separateInteractivePreflight": {
+      "weeklyAllModelsPercentDisplayedInitially": 26,
+      "usageCredits": "OFF",
+      "measurementLimit": "Corrected earlier 29 reset-clock-minute misread; initial UI value may be cached; actual consumption unknown."
+    },
+    "scope": "public source and synthetic tests only; no student records",
+    "result": "B1 and C1-C8 require pretest correction; no test commit/product GO"
+  },
+  "postReviewOracleCases": {
+    "pass": 17,
+    "fail": 0,
+    "skip": 0,
+    "scope": "actual classifier AST with synthetic refusal mutations; local row-copy regression separately labelled; provenance script not suite evidence"
+  },
+  "postReviewChiefNode": {
+    "total": 188,
+    "pass": 177,
+    "fail": 11,
+    "skip": 0,
+    "numericCapabilityRED": 9,
+    "predicateAbsent": 1,
+    "declarationContractRED": 1,
+    "unexpectedFailures": 0
+  },
+  "postReviewCoverageLimits": [
+    "N2 exact caps and N3 exact active read prove local admission/constructor completion only; no whole-page or failure refund lifecycle claim.",
+    "Failure/refund lifecycle is separately covered by T5 resource cells with raw2044 baseline and each-version own one-short caps.",
+    "active-peak-oracle-counterexamples.mjs is standalone historical provenance, not a test-suite case and not current-source/native evidence.",
+    "Local row-copy regression models copied rows; actual classifier mutation tests execute AST-extracted current body."
+  ],
+  "postReviewFrozenSources": {
+    "tests/trace-backdrop-lease-contract.test.mjs": "cf0452ad7b4dc8ad9caca40bd53bd5ff6fdffd801286785e302185d965f7f187",
+    "tests/trace-backdrop-active-oracle.test.mjs": "2ef981ee704f79208ecb6b4deaacf46886fba773bbe189dbf972bacb21a3c5b8",
+    "tests/browser/bridge-backdrop-lease.test.mjs": "13787cdac8299e5d15433fa2f5ef63af0d6ae83c0011720b19d8c0a59ed0f843",
+    "tests/browser/bridge-backdrop-active-peak.test.mjs": "6db220e49c66b54ecd97a3b266d926ba3841534b922e1d164fd404ad964a1761",
+    "tests/fixtures/record-extract/backdrop-browser-harness.mjs": "52f02c195eba2a452742b6d2250b951057a9a5d80c92bd7df0262664c55020e7"
+  },
+  "postReviewFullNative": {
+    "status": "COMPLETED_EXPECTED_RED",
+    "environment": "outside-sandbox local Chromium",
+    "total": 61,
+    "pass": 20,
+    "fail": 41,
+    "skip": 0,
+    "genuineNumericLeafObservations": 37,
+    "failedAggregateGroups": 4,
+    "premiseErrors": 0,
+    "setupErrors": 0,
+    "unclassified": 0,
+    "duplicateBoundary": "N7 duplicates N2 candidate0/short; not new independent evidence",
+    "productChanged": false,
+    "classification": "P8_ACTIVE_BACKDROP_PRETEST_CLASSIFICATION_20261027.json",
+    "commitGate": "official GO_PRETEST_COMMIT received"
+  },
+  "chiefWholeServerPostReview": {
+    "total": 3707,
+    "pass": 3696,
+    "fail": 11,
+    "skip": 0,
+    "unexpectedFailures": 0,
+    "status": "EXPECTED_RED_NOT_PASS",
+    "sourceFrozen": true
+  },
+  "B1NativeRetainedPremise": {
+    "status": "PASS",
+    "environment": "outside-sandbox local Chromium",
+    "rows": [
+      {
+        "variant": "parent",
+        "pageBytes": 3150000,
+        "R": 10800,
+        "Q": 59854096,
+        "A": 59864896,
+        "candidates": [
+          {
+            "paintId": 633,
+            "supportRetained": 6896,
+            "observationRetained": 59854096
+          },
+          {
+            "paintId": 634,
+            "supportRetained": 3104,
+            "observationRetained": 59854096
+          }
+        ]
+      },
+      {
+        "variant": "product",
+        "pageBytes": 3150000,
+        "R": 10800,
+        "Q": 59854096,
+        "A": 59864896,
+        "candidates": [
+          {
+            "paintId": 633,
+            "supportRetained": 6896,
+            "observationRetained": 59854096
+          },
+          {
+            "paintId": 634,
+            "supportRetained": 3104,
+            "observationRetained": 59854096
+          }
+        ]
+      }
+    ],
+    "scope": "actual synthetic constructor-returned helper stats after validation; logical retained budget premise only, no heap/RSS/actual student record claim",
+    "normalControlsPass": 6,
+    "wholeNativeSuite": "still running"
+  },
+  "chiefStaticPostReview": {
+    "typecheck": "PASS individually exit-zero confirmed",
+    "lint": "PASS individually exit-zero confirmed",
+    "scopedPrettier": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "duplicateNumericEvidence": {
+    "case": "N7 OWN acquire one-short (previous N4 GREEN alias)",
+    "duplicates": "N2 candidate0/short",
+    "countingLimit": "Numeric failure observations are not independent evidence counts."
+  },
+  "officialCorrectionRecheck": {
+    "status": "COMPLETED_GO_PRETEST_COMMIT",
+    "scope": "pretest B1 and C1-C8 correction review only",
+    "requestedModel": "claude-opus-5-5",
+    "actualModel": "claude-opus-5-5",
+    "effort": "medium",
+    "CLI": "2.1.310",
+    "inputSHA256": "ddcf036136802024a11cf3aebe659b431819e8c84ba549e5ea323d0e3a7019cf",
+    "inputBytes": 414359,
+    "separateInteractiveUsageBefore": {
+      "weeklyDisplayedPercent": 27,
+      "usageCredits": "OFF"
+    },
+    "studentDataSent": false,
+    "productChanged": false,
+    "newBlockers": [],
+    "scopeLimit": "pretests and later local A-only implementation; not final product/release/real25"
+  }
+}

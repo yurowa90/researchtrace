@@ -1,0 +1,121 @@
+{
+  "date": "2026-11-26",
+  "inputSHA256": "9e0f59400c11ba96bfc747037bfa75de1fb95c10b54bc875dfd4f9ab2d0a04de",
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 182.536
+  },
+  "review": {
+    "verdict": "PASS_DESIGN",
+    "scope": "Static read-only review of the proposed default-off retirePrefix adapter against the quoted frozen planner and the quoted candidate script. No tests were executed, no files were changed, and no native or real-document behavior is claimed. This is not source authority or release approval. Literal-anchor inverse verification proves only that the edit is reversible text. It does not prove semantic or native correctness.",
+    "blockers": [],
+    "findings": {
+      "q1_prefix_owned_list_consumption": {
+        "answer": "No later read of a prefix nontext paint's four owned lists exists in the frozen planner, if the prefix closes at the first paint whose validated s.kind.startsWith(\"text-\").",
+        "evidence": [
+          "lib/trace/record-extract/text-composition-plan.ts, dense phase 1 (anchor `if (!seenText) continue;`): seenText is set before the continue, from kind only. The first text closes the prefix whether its support is empty, it is unsafe, it is a stroke, or its mode is non-zero. Prefix paints continue before p.support is read.",
+          "Dense phase 2 (anchor `if (!p.source.kind.startsWith(\"text-\")) continue;`): this phase reads only text support.",
+          "Band f-scan (anchor `if (paints[f].source.kind.startsWith(\"text-\")) break;`): reads kind only. The lo/hi loop, bucket insertion, phase one, phase two and phase three all start at f or use buckets populated only from i>=f.",
+          "Band phase two `const opaque = paint.opaqueOverwritePixels;`: reached only after the text-kind continue.",
+          "Pair loop fallback (anchor `for (const p of [a, b])`, rewritten by the candidate to the indexed opaqueOverwritePixels loop): this runs only when shared[i].length is non-zero. Both dense and band push to shared[a] only for text paints i===a with b===a+1, and b is the second text. So a and b are both text and are never prefix paints.",
+          "clipped and fullyClearedPixels are read only inside the validation iteration (subsets and safe), which runs before retirement. The pairs pixels come from fresh shared arrays, not from owned lists. Propagation, included, eligiblePaintIds and pairs read source, paintId, invalid and shared only.",
+          "Equivalence of predicates: kinds.has() validation runs before closure is decided, so startsWith(\"text-\") is exactly {text-fill, text-stroke}. Dense, band and closure all use the same predicate."
+        ],
+        "caveat": "This holds only for the frozen source pinned at f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771. Any pin change voids this analysis."
+      },
+      "q2_release_amounts": {
+        "answer": "Correct and conservative.",
+        "derivation": [
+          "Compact list: the charge is 128+L(4+b). The release is 96+4L: the owned view, buffer and own length (3×32) plus the 4L payload. The retained amount is 32+bL, which is the temporary descriptor32 plus borrowed caller storage. Raw keeps 32+L(8+b), so raw minus candidate = 8L = D_list(4L-96) + R_list(96+4L).",
+          "Ordinary list (including L=0, L<64, and area>2^24): the charge is 32+L(8+b). The release is 32+8L. The retained amount is bL, so raw minus candidate = 32+8L = R_list.",
+          "Borrowed caller storage (4L typed, 8L Array) is never credited. That is correct, because the bridge rereads the original support, opaque and clear lists."
+        ]
+      },
+      "q3_mutation_protocol": {
+        "answer": "Complete if implemented in this order, with nothing after the mutation in the loop body.",
+        "required_order": [
+          "Place the retirement after `previousMode0Fill = mode0Fill;` as the last statements of the validation loop body. It must also follow paints.push, subsets, slot validation, the strict-slot loop, invalid[i], and the mode0 step.",
+          "Retire only if prefixOpen is still true after `if (s.kind.startsWith(\"text-\")) prefixOpen = false`, evaluated in that same iteration.",
+          "Check that all four fields are non-null. Otherwise call reject() and grant no credit.",
+          "Compute each list's release from owned .length and the closure variable area, using the same predicate as allocation: `area <= 2 ** 24 && length >= 64`. Do not use instanceof, ArrayBuffer.isView, or any global or prototype lookup, because caller-reachable Symbol.hasInstance and global patching are in scope. Owned compact .length is the own non-writable data property defined by compactDefine. Owned Array .length is intrinsic.",
+          "Compute the total for all four lists, then check: Number.isSafeInteger(total), total >= 0, total <= resident, and Number.isSafeInteger(R + total).",
+          "Assign null to the four fields. Do not use `delete`.",
+          "Apply `resident -= total; R += total;` once, without touching peak. No step(), charge() or allocation may follow in that iteration."
+        ],
+        "note": "Double retirement is structurally impossible because each index is visited once. The non-null guard is a defensive check only."
+      },
+      "q4_raw_success_and_bound": {
+        "raw_success_proof": "Every charge() and limit check compares against peakLimit - resident at that moment. Peak is never consulted. The proof is therefore pointwise domination over the whole history, not a final-state comparison. All non-pixel charges are byte-identical, and the step() sequence is identical because retirement and livePixels add no steps. At every time t, resident_cand(t) = resident_raw(t) - D(t) - R(t), where D and R are non-decreasing and >= 0 (D_list = 4L-96 >= 160 for compact, R_list > 0). So every raw-successful charge also succeeds in the candidate. Selection uses peakLimit - resident - D - R, which equals raw available exactly. The dense test `area*13 <= available` and the band `rows` value are therefore identical, so branches, visits, rows, bands, pairs and eligiblePaintIds are identical. The earlier argument `2D <= successful charge` is not reusable after retirement, as the design document already states.",
+        "numeric_bound": "Per list, D+R <= max(8L, 32+8L) = 32+8L with L <= area <= 32,000,000. For n <= 100,000 and 4 lists: 4n(32+8·area) = 400,000 × 256,000,032 = 102,400,012,800,000 ≈ 1.024e14, which is below 2^53 ≈ 9.007e15. A tighter independent bound follows from visits: every admitted pixel costs >= 2 steps and visitLimit <= 8e6, so ΣL <= 4e6 and D+R <= 8·4e6 + 32·4e5 = 44,800,000. resident <= 2^27, so resident+D+R is safe. The runtime safe-integer checks stay mandatory regardless."
+      },
+      "q5_nullable_storage": {
+        "answer": "The design is acceptable. The type split has no runtime force, because the transform only checks parseDiagnostics and esbuild/vite strip types. Runtime livePixels guards are therefore required at every post-validation read site. Each guard must call reject(), which throws PDF_TEXT_COMPOSITION_NOT_VERIFIED. A TypeError from null.length must never be the observable failure.",
+        "post_validation_read_sites_requiring_livePixels": [
+          "Dense phase 1: `p.support` after `if (!seenText) continue;` (candidate-rewritten indexed loop)",
+          "Dense phase 2: `p.support` after `if (!p.source.kind.startsWith(\"text-\")) continue;` (candidate-rewritten)",
+          "Band lo/hi: `const paint = paints[i],\\n        support = paint.support;`",
+          "Band bucket insertion: `const support = paints[i].support;`",
+          "Band phase one: `support = paint.support,` (with `text = paint.source.kind...`)",
+          "Band phase two: `const support = paint.support;` and `const opaque = paint.opaqueOverwritePixels;`",
+          "Band phase three: `successor = next[i],\\n            support = paints[i].support;`",
+          "Pair fallback: `p.opaqueOverwritePixels` inside `for (const p of [a, b])` (candidate-rewritten)"
+        ],
+        "constraint": "Hoist exactly one livePixels call per site, at the existing read position, after any step() that already precedes it. Do not use optional chaining, `?? []`, length 0, or a skip."
+      },
+      "non_blocking_notes": [
+        "stats.peakBytes is returned output. With retirement, later charges set the peak from a lower resident, so peakBytes can be lower than both the D-only candidate and raw. This is consistent with 'peak remains historic max', but pretests must pin it as candidate-history max. Equality with raw must not be asserted.",
+        "In the raw-failure domain, raw-equivalent available can be negative. In that case the dense test is false and band `rows` becomes max(1, negative floor) = 1, with no NaN. A raw LIMIT failure can then become a candidate success. This already holds for the D-only candidate, but it must be stated explicitly as accepted and must not be counted as raw-comparable.",
+        "R and prefixOpen must be `let` declarations inside planTextCompositions, alongside visits/compactSavedBytes. They must not be in module scope, so that per-call reset is structural."
+      ]
+    },
+    "required_pretests": [
+      "Option gate before readFile: retirePrefix that is not boolean rejects; retirePrefix=true with enabled=false or preserveSelection=false rejects; neither case reads the file (use a nonexistent root).",
+      "Default identity: retirePrefix omitted or false gives output code and manifest byte-identical to the current candidate for all three existing option combinations. The manifest key retirePrefix:true appears only when the option is enabled.",
+      "Transform integrity: every new edit anchor is unique before and after, inverse equals raw, and parseDiagnostics is 0. Also run a full strict tsc --noEmit type check of the transformed module, so that stored nullable Paint vs LivePaint is actually enforced.",
+      "Boundary: for [geom, image, geom-stroke, first text (variants: empty support, unsafe, text-stroke, mode≠0, boundaryContact), later geom, later text], only the paints before the first text are retired. Instrument by inspecting the stored fields through a test-only hook, or through the transformed-code harness.",
+      "Release formula cases: compact (area<=2^24, L=64 and a larger L), the L=63 ordinary boundary, area>2^24 with large L ordinary, L=0 ordinary (R=32), and Uint32Array vs Array borrowed inputs. Assert ΔR = 96+4L or 32+8L exactly and that borrowed 4L/8L stays charged.",
+      "Accounting invariant: at every charge point on raw-success inputs, resident_cand + D + R == resident_raw. Compare against a raw shadow run.",
+      "Selection preservation: generate raw-success inputs that sit at the dense/band threshold (area*13 == available and available-1), plus band rows thresholds. Branch, rows, bands, visits, pairs and eligiblePaintIds must equal raw exactly.",
+      "Failure ordering: a malformed field, subset violation, duplicate id, bad boundary type, or visit limit at the final mode0 step produces zero retirement events for that paint. Earlier retired paints keep their R. The thrown error is an Error with the same message, raised at the same check as raw for inputs that raw also reaches.",
+      "Tombstone access: in the harness, force a read of a retired paint through each of the 8 enumerated read sites. Each must throw PDF_TEXT_COMPOSITION_NOT_VERIFIED, never a TypeError, an empty result, or a silent skip.",
+      "Mutation atomicity: inject a release check failure (for example an artificially large R near 2^53) and assert that no field is nulled and that resident and R are unchanged.",
+      "Peak semantics: peakBytes equals the candidate historic max, is never decreased by retirement, and is <= the D-only peak <= the raw peak on the same input.",
+      "Caller immutability: caller arrays, typed views, descriptors, prototype and identity are unchanged after the call. The bridge's post-planner reread of the original support/opaque/clear succeeds.",
+      "Global tamper resistance: patch Float32Array[Symbol.hasInstance], ArrayBuffer.isView, and the Float32Array.prototype length getter, then verify the release computation is unaffected.",
+      "Sequential calls: two consecutive calls, the second smaller, show R, D, resident and peak reset per call.",
+      "All-prefix input (no text, hasCandidate=false): every paint is retired, the result is an empty frozen result with visits equal to raw, and charge(64) succeeds.",
+      "Afterwards, as separate later gates not covered here: native/type comparison against the raw module, and one real document that reports numeric R, a normal return, and equality with raw."
+    ],
+    "safe_implementation_constraints": [
+      "Apply only through literal-anchor edits in scripts/p8-planner-compact-candidate.mjs, and only when enabled && preserveSelection && retirePrefix. Keep the PIN check, the HMR=false check, the single-apply transform, and the inverse verification.",
+      "Add no new list traversal, no per-paint metadata arrays, no step() calls, no charge() calls, and no allocation in the retirement path.",
+      "Do not change any existing charge, cap, visit limit, validation, or check order. peakLimit and visitLimit stay as they are.",
+      "Use the selection formula `peakLimit - resident - compactSavedBytes - retiredBytes` only at the existing `const available =` site. Do not clamp or reject negative values.",
+      "Retirement must not run on a failed paint, in finally, or after the first text-kind paint has been seen.",
+      "Never retire, credit, or touch caller-owned or borrowed arrays, and never touch the bridge planInput.",
+      "No external calls or data. Remote CI, push, merge, deploy and production data changes stay on hold, as the design states."
+    ]
+  },
+  "coordinatorClarifications": [
+    "D is accrued only after a full list validates. At an intermediate compact allocation, completed D excludes the pending list saving; compare accounting at completed list/paint boundaries or include independently computed pending saving. The selection identity is unaffected.",
+    "Actual raw reader currently fails before selection. Future actual candidate field checks must use independently reconciled local source results and frozen completed prefix; do not require unavailable raw normal-return fields or claim equivalence to nonexistent results.",
+    "Strict transformed planner diagnostics must be empty; existing unrelated project diagnostics are reported separately."
+  ]
+}

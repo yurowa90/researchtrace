@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
+import * as reviewApi from "../lib/trace/record-extract/review.ts";
+import { StudentGradeService, projectStudentGrades } from "../lib/trace/student-grade-service.ts";
 import { fixture } from "./trace-fixture.mjs";
 import { ReviewService, reviewDataSchema } from "../lib/trace/review-service.ts";
 import { EvidenceService } from "../lib/trace/review-evidence.ts";
@@ -12,9 +15,11 @@ import {
   requiredSampleRows,
   extractionCandidateDigest,
   warningConfirmationKeys,
+  removedExtractionRows,
+  validateExtractionReview,
 } from "../lib/trace/record-extract/review.ts";
 
-async function setup() {
+async function setup(bytes = 100) {
   const f = await fixture();
   const student = await f.register("extract-synthetic");
   const teacher = await f.register("extract-teacher", "teacher");
@@ -27,7 +32,7 @@ async function setup() {
     id: attachmentId,
     sha256,
     blobId: attachmentId,
-    bytes: 100,
+    bytes,
     contentType: "application/pdf",
     name: "TEST ONLY.pdf",
     year: 2026,
@@ -447,4 +452,382 @@ test("restore preserves versioned evidence and map interpretation and exposes re
       }),
     (error) => error.status === 409,
   );
+});
+
+// ---- P8 unresolved remark pretests: public synthetic data only ----
+const CANARY = "CANARY가상비고7Q";
+const BOTH = { "grade-test": `${CANARY}\n표기A`, "grade-test-2": "가상개설\n표기B" };
+function twoRowData(f, remarks = {}) {
+  const data = structuredClone(f.data);
+  data.grades.push({
+    ...structuredClone(data.grades[0]),
+    id: "grade-test-2",
+    subject: "가상 과학",
+    subjectGroup: "과학",
+    credits: 3,
+    rank: 3,
+  });
+  for (const g of data.grades)
+    if (remarks[g.id] !== undefined) {
+      g.rawValues = { ...g.rawValues, remark: remarks[g.id] };
+      g.remarkState = "unresolved";
+    }
+  return data;
+}
+const remarkIssue = (g) => ({
+  code: "REMARK_UNRESOLVED",
+  severity: "warning",
+  path: `grades/${g.id}/remark`,
+  sources: structuredClone(g.sourceRef),
+});
+async function acknowledge(input) {
+  const x = input.extraction;
+  x.review.acknowledgedWarnings = [
+    ...warningConfirmationKeys(x),
+    ...(await reviewApi.remarkAcknowledgementKeys(input.data, x)),
+  ];
+  return refresh(input);
+}
+async function remarkInput(f, remarks = BOTH, { revision = 0, prior = null } = {}) {
+  const input = await f.build(twoRowData(f, remarks));
+  input.revision = revision;
+  input.extraction.baseDataRevision = revision;
+  input.extraction.review.removedRows = removedExtractionRows(prior, input.data);
+  input.extraction.issues = input.data.grades.filter((g) => g.remarkState).map(remarkIssue);
+  return acknowledge(input);
+}
+async function quietAsync(fn) {
+  const logs = [],
+    saved = {};
+  for (const k of ["log", "info", "warn", "error", "debug"]) {
+    saved[k] = console[k];
+    console[k] = (...a) =>
+      logs.push(a.map((x) => (typeof x === "string" ? x : inspect(x, { depth: null }))).join(" "));
+  }
+  try {
+    return [
+      await fn().then(
+        (v) => ({ v }),
+        (e) => ({ e }),
+      ),
+      logs.join("\n"),
+    ];
+  } finally {
+    Object.assign(console, saved);
+  }
+}
+async function publish(f) {
+  const grades = new StudentGradeService(f.store),
+    m = await grades.manage(f.admin, f.sid);
+  return grades.write(f.admin, f.sid, randomUUID(), {
+    action: "publish",
+    dataRevision: m.dataRevision,
+    publicationRevision: m.publicationRevision,
+    confirmed: true,
+  });
+}
+
+test("harness: two-row plain extraction saves, publishes and is student-readable", async () => {
+  const f = await setup();
+  assert.ok(f.student.account, "harness: student account");
+  await f.write(await f.build(twoRowData(f)));
+  assert.deepEqual(
+    (await f.store.get("review-data/" + f.sid)).value.grades.map((g) => g.id),
+    ["grade-test", "grade-test-2"],
+  );
+  assert.deepEqual(await publish(f), { state: "published" });
+  const view = await new StudentGradeService(f.store).view(f.student.account, f.sid);
+  assert.equal(view.publication.rows.length, 2);
+});
+
+test("P8-S1 two unresolved remarks with two row-bound acks save verbatim; no canary in audit/logs", async () => {
+  const f = await setup(),
+    input = await remarkInput(f);
+  const [result, logs] = await quietAsync(() => f.write(input));
+  assert.ok(result.v, inspect(result.e));
+  const saved = (await f.store.get("review-data/" + f.sid)).value;
+  assert.deepEqual(
+    saved.grades.map((g) => [g.id, g.remarkState, g.rawValues.remark]),
+    Object.entries(BOTH).map(([id, remark]) => [id, "unresolved", remark]),
+  );
+  assert.equal(
+    saved.grades.some((g) => g.valueStates && "remark" in g.valueStates),
+    false,
+  );
+  const audits = [...f.store.rows.values()].filter((r) => r.key.startsWith("audit/"));
+  assert.equal(inspect(audits, { depth: null }).includes(CANARY), false);
+  assert.equal(logs.includes(CANARY), false);
+});
+
+test("P8-S2 one ack for two rows, index-keyed or foreign ack is rejected without canary leak", async () => {
+  for (const mutate of [
+    (x, keys) =>
+      (x.review.acknowledgedWarnings = keys.filter((k) => !k.startsWith("remark/grade-test-2/"))),
+    (x, keys) =>
+      (x.review.acknowledgedWarnings = [
+        ...keys.filter((k) => !k.startsWith("remark/grade-test-2/")),
+        "1/REMARK_UNRESOLVED/grades/grade-test-2/remark",
+      ]),
+    (x, keys) =>
+      (x.review.acknowledgedWarnings = [...keys, "remark/grade-test-3/" + "A".repeat(43)]),
+    (x, keys) => (x.review.acknowledgedWarnings = [...keys, keys[0]]),
+  ]) {
+    const f = await setup(),
+      input = await remarkInput(f);
+    await validateExtractionReview(input.data, input.extraction); // control
+    mutate(input.extraction, [...input.extraction.review.acknowledgedWarnings]);
+    await refresh(input);
+    const before = snapshot(f);
+    const [result, logs] = await quietAsync(() => f.write(input));
+    assert.ok(result.e, "rejected");
+    assert.equal(inspect(result.e, { depth: null }).includes(CANARY), false);
+    assert.equal(logs.includes(CANARY), false);
+    assert.deepEqual(snapshot(f), before);
+  }
+});
+
+for (const [name, mutate] of [
+  ["missing issue", (x) => x.issues.pop()],
+  ["severity", (x) => (x.issues[0].severity = "blocking")],
+  ["code downgrade", (x) => (x.issues[0].code = "ROW_SCALE_EXCEPTION")],
+  ["field path", (x) => (x.issues[0].path = "grades/grade-test/rank")],
+  ["index path", (x) => (x.issues[0].path = "grades/0/remark")],
+  ["re-pathed duplicate", (x) => (x.issues[0].path = "grades/grade-test-2/remark")],
+  ["duplicate", (x) => x.issues.push(structuredClone(x.issues[0]))],
+  ["empty sources", (x) => (x.issues[0].sources = [])],
+  ["moved source", (x) => (x.issues[0].sources[0].bbox = [0.5, 0.5, 0.1, 0.1])],
+  [
+    "undeclared row",
+    (x) => x.issues.push({ ...structuredClone(x.issues[0]), path: "grades/grade-test-3/remark" }),
+  ],
+])
+  test(`P8-S3 remark issue tamper (${name}) is rejected with a fresh digest`, async () => {
+    const f = await setup(),
+      input = await remarkInput(f);
+    await validateExtractionReview(input.data, input.extraction); // control
+    mutate(input.extraction);
+    await acknowledge(input);
+    const before = snapshot(f);
+    await assert.rejects(() => f.write(input));
+    assert.deepEqual(snapshot(f), before);
+  });
+
+test("P8-S4 excluded remark row needs no ack (D3)", async () => {
+  const f = await setup(),
+    data = twoRowData(f, BOTH),
+    row2 = data.grades.pop(),
+    input = await f.build(data);
+  input.extraction.issues = [remarkIssue(data.grades[0]), remarkIssue(row2)];
+  input.extraction.review.excludedRows = ["grades/grade-test-2"];
+  await acknowledge(input);
+  assert.deepEqual(
+    input.extraction.review.acknowledgedWarnings.map((k) => k.split("/").slice(0, 2).join("/")),
+    ["remark/grade-test"],
+  );
+  await f.write(input);
+});
+test("P8-S4 an excluded row does not exempt a retained row's issue or acknowledgment (D3)", async () => {
+  for (const mutate of [
+    (x) => (x.review.acknowledgedWarnings = []),
+    (x) => x.issues.splice(0, 1),
+    (x) => (x.issues[0].path = "grades/grade-test-2/remark"),
+  ]) {
+    const f = await setup(),
+      data = twoRowData(f, BOTH),
+      row2 = data.grades.pop(),
+      input = await f.build(data);
+    input.extraction.issues = [remarkIssue(data.grades[0]), remarkIssue(row2)];
+    input.extraction.review.excludedRows = ["grades/grade-test-2"];
+    await acknowledge(input);
+    await validateExtractionReview(input.data, input.extraction);
+    mutate(input.extraction);
+    await refresh(input);
+    const before = snapshot(f);
+    await assert.rejects(() => f.write(input));
+    assert.deepEqual(snapshot(f), before);
+  }
+});
+
+test("P8-S5 metadata on identical numbers revokes publication; publish/read refused; no student leak", async () => {
+  const f = await setup(),
+    grades = new StudentGradeService(f.store);
+  await f.write(await f.build(twoRowData(f)));
+  await publish(f);
+  const prior = (await f.store.get("review-data/" + f.sid)).value;
+  const input = await remarkInput(f, BOTH, { revision: 1, prior });
+  assert.deepEqual(input.extraction.review.removedRows, [
+    "grades/grade-test",
+    "grades/grade-test-2",
+  ]);
+  await f.write(input);
+  const saved = (await f.store.get("review-data/" + f.sid)).value;
+  assert.deepEqual(projectStudentGrades(saved.grades), projectStudentGrades(prior.grades));
+  assert.equal((await f.store.get("student-grade-publication/" + f.sid)).value.state, "withdrawn");
+  const view = await grades.view(f.student.account, f.sid);
+  assert.equal(view.publication, null);
+  assert.equal(inspect(view, { depth: null }).includes(CANARY), false);
+  await assert.rejects(
+    () => publish(f),
+    (e) => !inspect(e, { depth: null }).includes(CANARY),
+  );
+  assert.equal((await grades.view(f.student.account, f.sid)).publication, null);
+  const m = await grades.manage(f.admin, f.sid);
+  assert.deepEqual([m.summary.cumulative.held, m.summary.cumulative.average], [true, null]);
+  assert.equal(inspect(m.rows, { depth: null }).includes(CANARY), false);
+});
+test("P8-S5 current unresolved metadata independently hides a stale published projection and refuses publish (D8)", async () => {
+  const f = await setup(),
+    grades = new StudentGradeService(f.store);
+  await f.write(await f.build(twoRowData(f)));
+  await publish(f);
+  const data = await f.store.get("review-data/" + f.sid);
+  // Simulate a stale persisted publication independently of the withdrawal write.
+  // Only public synthetic rows are inserted into the in-memory store.
+  await f.store.commit({
+    id: randomUUID(),
+    changes: [{ ...data, value: { ...data.value, grades: twoRowData(f, BOTH).grades } }],
+  });
+  assert.equal((await f.store.get("student-grade-publication/" + f.sid)).value.state, "published");
+  const view = await grades.view(f.student.account, f.sid);
+  assert.equal(view.publication, null);
+  assert.equal(inspect(view, { depth: null }).includes(CANARY), false);
+  const before = snapshot(f);
+  await assert.rejects(
+    () => publish(f),
+    (error) => {
+      assert.equal(error.status, 400);
+      assert.equal(error.message, "입력 내용을 확인하세요.");
+      assert.equal(inspect(error, { depth: null }).includes(CANARY), false);
+      return true;
+    },
+  );
+  assert.deepEqual(snapshot(f), before);
+});
+
+test("P8-R4 source-reviewed plain re-extraction restores student publication after held remarks", async () => {
+  const f = await setup(),
+    grades = new StudentGradeService(f.store);
+  await f.write(await remarkInput(f, {}));
+  await publish(f);
+  const published = (await f.store.get("review-data/" + f.sid)).value;
+  await f.write(await remarkInput(f, BOTH, { revision: 1, prior: published }));
+  const held = (await f.store.get("review-data/" + f.sid)).value;
+  assert.equal((await grades.manage(f.admin, f.sid)).summary.cumulative.held, true);
+  assert.equal((await f.store.get("student-grade-publication/" + f.sid)).value.state, "withdrawn");
+  assert.equal((await grades.view(f.student.account, f.sid)).publication, null);
+  await assert.rejects(
+    () => publish(f),
+    (error) => {
+      assert.equal(error.status, 400);
+      assert.equal(inspect(error, { depth: null }).includes(CANARY), false);
+      return true;
+    },
+  );
+
+  // The teacher compared a fresh synthetic source and explicitly confirms replacement.
+  // This does not establish detection of simultaneous source/state/issue deletion.
+  const replacement = await remarkInput(f, {}, { revision: 2, prior: held });
+  assert.deepEqual(replacement.extraction.review.removedRows, [
+    "grades/grade-test",
+    "grades/grade-test-2",
+  ]);
+  replacement.extraction.review.removedRows = [];
+  await refresh(replacement);
+  const before = snapshot(f);
+  await assert.rejects(
+    () => f.write(replacement),
+    (error) => {
+      assert.equal(inspect(error, { depth: null }).includes(CANARY), false);
+      return true;
+    },
+  );
+  assert.deepEqual(snapshot(f), before);
+  replacement.extraction.review.removedRows = removedExtractionRows(held, replacement.data);
+  await acknowledge(replacement);
+  await f.write(replacement);
+  assert.equal((await grades.manage(f.admin, f.sid)).summary.cumulative.held, false);
+  assert.equal((await grades.view(f.student.account, f.sid)).publication, null);
+  assert.deepEqual(await publish(f), { state: "published" });
+  const view = await grades.view(f.student.account, f.sid);
+  assert.deepEqual(view.publication.rows, projectStudentGrades(replacement.data.grades));
+  assert.equal(view.publication.rows.length, 2);
+  assert.equal(inspect(view, { depth: null }).includes(CANARY), false);
+  assert.equal(inspect(view, { depth: null }).includes("remarkState"), false);
+});
+
+test("P8-S6 re-extraction with a changed remark or base revision invalidates old acks", async () => {
+  const f = await setup(),
+    first = await remarkInput(f);
+  await f.write(first);
+  const prior = (await f.store.get("review-data/" + f.sid)).value,
+    stale = first.extraction.review.acknowledgedWarnings;
+  const next = await remarkInput(
+    f,
+    { ...BOTH, "grade-test-2": "가상개설\n표기C" },
+    { revision: 1, prior },
+  );
+  assert.deepEqual(next.extraction.review.removedRows, []);
+  assert.deepEqual(reviewApi.changedRemarkRows(prior, next.data), ["grades/grade-test-2"]);
+  const fresh = next.extraction.review.acknowledgedWarnings;
+  assert.equal(fresh.filter((k) => stale.includes(k)).length, 0);
+  next.extraction.review.acknowledgedWarnings = stale;
+  await refresh(next);
+  const before = snapshot(f);
+  await assert.rejects(() => f.write(next));
+  assert.deepEqual(snapshot(f), before);
+  next.extraction.review.acknowledgedWarnings = fresh;
+  await refresh(next);
+  await f.write(next);
+});
+
+test("P8-S7 CSV cannot launder unresolved remark metadata even with loss consent", async () => {
+  const f = await setup();
+  await f.write(await remarkInput(f));
+  const prior = (await f.store.get("review-data/" + f.sid)).value,
+    before = snapshot(f);
+  for (const strip of [
+    (g) => {
+      delete g.remarkState;
+      delete g.rawValues.remark;
+      delete g.sourceRef;
+    },
+    (g) => {
+      delete g.remarkState;
+      delete g.rawValues.remark;
+    },
+    (g) => (g.rawValues.remark = "가상 대체"),
+  ]) {
+    const replacement = structuredClone(prior);
+    strip(replacement.grades[0]);
+    await assert.rejects(
+      () => f.write({ revision: 1, data: replacement, allowExtendedFieldLoss: true }),
+      (e) => !inspect(e, { depth: null }).includes(CANARY),
+    );
+    assert.deepEqual(snapshot(f), before);
+  }
+  const unrelated = structuredClone(prior);
+  unrelated.sourceVersion = "synthetic-3";
+  await f.write({ revision: 1, data: unrelated });
+  assert.equal(
+    (await f.store.get("review-data/" + f.sid)).value.grades[0].rawValues.remark,
+    BOTH["grade-test"],
+  );
+});
+
+test("G33 reviewed PDF size is bounded separately from the JSON request", async () => {
+  for (const bytes of [15_000_000, 16_777_216, 16_777_217, 1.5, 0]) {
+    const f = await setup(bytes);
+    const input = await f.build();
+    if (bytes === 15_000_000 || bytes === 16_777_216) {
+      await f.write(input);
+      assert.equal(
+        (await f.service.view(f.admin, f.sid)).data.extractionProvenance.sha256,
+        f.source.sha256,
+      );
+    } else {
+      const before = snapshot(f);
+      await assert.rejects(f.write(input), /PDF 판본/);
+      assert.deepEqual(snapshot(f), before);
+    }
+  }
 });

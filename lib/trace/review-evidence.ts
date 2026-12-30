@@ -97,27 +97,34 @@ export class EvidenceService {
       historyKey,
       "audit/review-retraction/" + sid + "/" + revision,
     ]);
-    if (!current.value || revision > current.revision)
-      throw new TraceError("근거 자료를 찾을 수 없습니다.", 404);
+    const verifyScope = async () => {
+      const fresh = await this.scope(actor.id, sid, archive, scope.account.value);
+      if (
+        fresh.account.revision !== scope.account.revision ||
+        fresh.directory.revision !== scope.directory.revision ||
+        fresh.archive?.revision !== scope.archive?.revision
+      )
+        throw new Conflict();
+    };
+    // Only a fresh, authorized viewer may distinguish a missing row from lost access.
+    const missing = async (): Promise<never> => {
+      await verifyScope();
+      throw new TraceError("근거 자료를 찾을 수 없습니다.", 404, "REVIEW_TARGET_MISSING");
+    };
+    if (!current.value || revision > current.revision) return missing();
     const source = revision === current.revision ? current : historical;
-    if (!source.value) throw new TraceError("근거 자료를 찾을 수 없습니다.", 404);
+    if (!source.value) return missing();
     const parsed = reviewDataSchema.safeParse(source.value);
     if (!parsed.success)
       throw new TraceError("저장된 근거 자료를 확인할 수 없습니다. 관리자에게 확인해 주세요.", 503);
     const data: ReviewData = parsed.data;
     const grade = data.grades.find((row) => row.id === evidenceId),
       activity = data.activities.find((row) => row.id === evidenceId);
-    if (!grade && !activity) throw new TraceError("근거 자료를 찾을 수 없습니다.", 404);
+    if (!grade && !activity) return missing();
     const rows = source === current ? [current, retractionRow] : [current, source, retractionRow];
     const freshRows = await this.store.getMany(rows.map((row) => row.key));
     if (freshRows.some((row, i) => row.revision !== rows[i].revision)) throw new Conflict();
-    const fresh = await this.scope(actor.id, sid, archive, scope.account.value);
-    if (
-      fresh.account.revision !== scope.account.revision ||
-      fresh.directory.revision !== scope.directory.revision ||
-      fresh.archive?.revision !== scope.archive?.revision
-    )
-      throw new Conflict();
+    await verifyScope();
     const identity: EvidenceIdentity = {
       studentId: sid,
       viewerId: scope.account.value.id,

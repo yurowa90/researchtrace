@@ -1,0 +1,92 @@
+{
+  "date": "2026-10-27",
+  "cliVersion": "2.1.310",
+  "pinnedTemporaryOfficialCLI": true,
+  "globalInstallChanged": false,
+  "requestedModel": "claude-opus-5-5",
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "effort": "high",
+  "durationMs": 150533,
+  "numTurns": 1,
+  "isError": false,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 47041,
+    "cache_read_input_tokens": 649,
+    "output_tokens": 13817,
+    "output_tokens_details": {
+      "thinking_tokens": 11075
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 47041,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 13817,
+        "cache_read_input_tokens": 649,
+        "cache_creation_input_tokens": 47041,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 47041
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "authMethod": "claude.ai",
+  "provider": "firstParty",
+  "subscription": "max",
+  "weeklyUsedBefore": 24,
+  "weeklyUsedAfter": 25,
+  "usageCreditsBeforeAndAfter": "off",
+  "privateDataSent": false,
+  "sourceSha256": "03f62c9da795e0b9409d1f2e67a52a43070049aaf9b2b08b4c24866bd514eebc",
+  "inputManifest": {
+    "files": [
+      {
+        "path": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "sha256": "03f62c9da795e0b9409d1f2e67a52a43070049aaf9b2b08b4c24866bd514eebc",
+        "bytes": 26026
+      },
+      {
+        "path": "tests/fixtures/record-extract/sparse-provenance-before-owned-memory.ts",
+        "sha256": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+        "bytes": 24559
+      },
+      {
+        "path": "tests/trace-extract-p8-sparse-owned-memory.test.mjs",
+        "sha256": "be7e5e078098c22e0c26b5cdac648bf272b40af6837f0c403415267b1133eafa",
+        "bytes": 20500
+      },
+      {
+        "path": "tests/trace-extract-p8-owned-memory-safety.test.mjs",
+        "sha256": "17201b3726d9541f6c3f8bbbbd002e4f1e349d42f6e793ced6506e56816e593a",
+        "bytes": 18794
+      },
+      {
+        "path": "docs/P8_OWNED_MEMORY_DESIGN_CROSSCHECK_20261027.md",
+        "sha256": "5b7c6180ddff826d6c85bdcd327f9c017410b85895c1de52b1bbdfefb77b51dd",
+        "bytes": 11004
+      }
+    ],
+    "bytes": 109994,
+    "privateData": false
+  },
+  "responseSha256": "28fb2afd0649259780856e6f91b489034edac2783ff08284f668d8a19ebf9bb8",
+  "earlierAttempts": "two PATH-resolved 2.1.278 requests rejected before model execution; not review rounds",
+  "wholeP8Approval": false,
+  "ciApproval": false,
+  "mergeOrDeployApproval": false
+}

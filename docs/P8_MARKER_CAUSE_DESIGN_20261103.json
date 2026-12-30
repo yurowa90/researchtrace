@@ -1,0 +1,98 @@
+{
+  "scope": "public code and synthetic tests only; pre-design, not final implementation approval",
+  "inputSha256": "636654284c9a28b0d8e63b7b91bf88db7f85adf07f1a74e0489c02cf9b3819fd",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off immediately before review preparation",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 172.421
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 16270,
+      "cacheReadInputTokens": 1511,
+      "cacheCreationInputTokens": 21805,
+      "webSearchRequests": 0,
+      "costUSD": 0.5001502,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 10616,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 21805,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "review": {
+    "verdict": "PROCEED_TO_FREEZE_WITH_CONDITIONS. This is a pre-design opinion, not an audit pass. The design is bounded and observation-only. It can be frozen once blockingDesignIssues B1–B6 are resolved by pretests P1–P14. The fixture can characterize current behavior. It cannot by itself establish a product fix or a causal bbox claim unless P14 passes in full.",
+    "blockingDesignIssues": [
+      "B1 pdf-structure pin is required, gated on markerCauseDetails only. The PAGE-shape counter depends on the literal value of PAGE and on textPaints elements being plain {bbox:number[4], visible:boolean} data. Neither is attested by the four current pins. Add PDF_STRUCTURE_SHA256 and a pdfStructureSource option. Extract PAGE from the AST as exactly one `const PAGE` whose initializer is an array literal of 4 numeric literals (an `as const` wrapper is allowed); otherwise fail the premise. Embed the four numbers as literals in the expression. Also trace provenance: observed-read `structure.textPaints` must be the pdf-structure result with no element remap or rescale. If an intermediate module transforms bbox, pin it or drop the PAGE counter.",
+      "B2 Dynamic reason site. `reply(\"refuse\", group.reason)` (bridge L2779) is the only non-literal site. Freeze an AST enumeration of every assignment to `.reason` in the bridge file. Each must be a plain `=` with a string-literal RHS. The set must equal exactly the 6 group reasons {native-group-not-verified, actual-marker-clip, actual-marker-body-not-present, source-boundary-not-closed, member-clipped-or-page-boundary, native-member-color-mismatch}. It must be disjoint from the 9 literal-site reasons. Forbid compound assignment, Object.assign/spread into groups, and `reason` in the MarkerGroup initializer. Union of 6 and 9 must equal the user's 15-entry list exactly.",
+      "B3 Site/reason consistency must be checked, not only enum membership. Each of the 10 reply call sites maps to an allowed set: a single literal for 9 sites, and the 6-set for L2779. The pair (status,reason) must also fit the site's status literal. Any mismatch invalidates. A mismatch means the compiled code or the pin diverged.",
+      "B4 Caller policy must be decided before freeze. Recommendation: fail explicitly with invalidate('MARKER_CAUSE_CALLER_UNKNOWN'). Do not count an out-of-scope caller. The reader is expected to be the only product caller (P9 checks this statically). A silent out-of-scope counter could mask a wrong-frame mapping.",
+      "B5 Execution context must be confirmed. Both observed-read and the bridge must run in the page target that the existing CDPSession debugs, not in a Worker or iframe. If the bridge runs in a worker, (B) is out of scope for a single-session helper. Do not add auto-attach under this task.",
+      "B6 Paused-handler dispatch order. The new kinds ('markerText', 'markerReply') must be dispatched before the parser fallthrough branch. That branch currently requires frame scriptId===targetId and would otherwise invalidate every new pause. Keep `kinds.length===1`."
+    ],
+    "contract": {
+      "option": "markerCauseDetails:boolean, default false. typeof must be boolean. true requires markerDetails===true, plus bridgeSource (existing pin) and pdfStructureSource (new pin). It also requires expectedBridge compiled source in start(). When false, the code path, the breakpoint set, the event accounting and the report shape are byte-identical to the current helper.",
+      "pins": "Keep PARSER/OBSERVED/BRIDGE/RECT_CLIP raw SHA-256 unchanged and add PDF_STRUCTURE_SHA256. Record bridgeCompiledSha256 in the report only when the option is on. Bridge scriptId comes from scriptParsed with same origin, exact pathname, no search, and a single id (a duplicate invalidates). Getting compiled bytes: Debugger.getScriptSource(bridgeId) === expectedBridge === bytes of a local HTTP GET of the same URL, compared exactly.",
+      "planA_textBreak": "Parse the raw TS and the compiled JS independently. In prepareMarkers, require exactly 2 unlabeled `break` statements. One is owned by loops[2] (cell). The other is owned by loops[3] (text). The text one's parent block is the consequent of an IfStatement. That condition's normalized text is `tiles.some((tile)=>overlaps(tile,text.bbox))`, and the block's statements are exactly [`sourceText=true;`, `break;`]. Set the breakpoint inside that break span. At pause, frame[0] must be in observedId with offset inside the span. Compute the ordinal of `if(sourceText)continue` from the AST, not by hardcoding.",
+      "exprA": "Call-free. It reads only `sourceText`, `text.visible`, `text.bbox.length` and `text.bbox[0..3]`. It returns a single integer: -1 = shape invalid (also when sourceText!==true); otherwise (visible?2:0)+(pageShaped?1:0). pageShaped compares the four elements to the embedded PAGE literals with ===. Finite checks follow the existing `v>-1/0&&v<1/0` pattern. Use typeof guards and no Array.isArray. Settings: throwOnSideEffect:true, silent:true, returnByValue:true. Validate an integer in [-1,3]; -1 invalidates with 'MARKER_TEXT_SHAPE_UNKNOWN'.",
+      "countersA": "Uint32Array(4) in the order [hiddenNonPage, hiddenPageShaped, visibleNonPage, visiblePageShaped]. No coordinates, strings or ids ever leave the frame.",
+      "planB_reply": "In bridge inspectMarker, require exactly one `const reply` declaration. It must be an arrow with params identifiers (status, reason), expression body `Object.freeze(<ObjectLiteral>)`, and an object literal with exactly two GetAccessors {status, reason}. `reply` has no other references than exactly 10 `return reply(a,b)` calls inside inspectMarker. a is a string literal in {refuse, unknown}. b is a string literal, or `group.reason` at exactly one site. Breakpoint range is [body start, ObjectLiteral start). The actualLocation offset must be below the ObjectLiteral start, so the breakpoint is never in a getter.",
+      "exprB": "Call-free. It reads only `status` and `reason`. It returns the index 0..14 in the user's fixed reason order, or -1. Rules: native-final-reference-missing (index 7) requires status==='unknown'. All 14 others require 'refuse'. Any other combination returns -1 and invalidates.",
+      "callerChainB": "frame[0] is bridgeId with offset in reply's breakpoint span. frame[1] is bridgeId with offset inside exactly one of the 10 reply-call spans (this gives the site ordinal, checked by B3). frame[2] is observedId with offset inside the unique `output.pixels.inspectMarker(row.paintId,tiles)` CallExpression span in prepareMarkers. Fewer frames, or any other frame[2], invalidates (B4).",
+      "countersB": "Uint32Array(15) in the user's fixed order. Optionally add Uint32Array(10) per reply site as a consistency check, with a fixed size. Nothing else is retained.",
+      "invariantsAtStop": "Both are checked only when the report is otherwise valid; failure invalidates 'MARKER_CAUSE_INCONSISTENT'. (1) sum(countersA) === markers.counts[sourceTextContinueOrdinal]. Each row breaks at most once and then continues. (2) sum(countersB) <= markers.counts[statusContinueOrdinal]. Equality is expected when no verified-but-markerPaintId-mismatch occurs. Reject-throw paths produce neither.",
+      "caps": "Global maxEvents limit is unchanged (2000 when markerDetails is on). CDP timeout stays 2s. New memory is fixed: 19 or 29 Uint32 counters. No per-event arrays are added. The shared conditions cap of 64 and the snapshots cap of 20 are unchanged and unused by the new paths.",
+      "report": "Add `markerCauses:{sourceText:[4], inspect:[15]}` only when the option is on. Consumers must gate on report.valid && ready && stopped. Counters in an invalid report carry no meaning. Known detach-failure mutation and duplicate-detach behavior are out of scope; document them but do not rewrite."
+    },
+    "pretests": [
+      "P1 Node, no browser: run the A-plan and B-plan AST extractors on the raw pinned TS and on the compiled JS fetched locally. Assert the counts in planA/planB, the exact 10 reply sites, and the site→reason mapping. Mutation tests must make each assertion fail: an added break, a labeled break, a reordered if-block, an 11th reply call, reply escaping as a value, a non-literal reason assignment, and a renamed param.",
+      "P2 Node, AST: B2 enumeration equals the exact 6-set. The 9 literals plus the 6 group reasons equal the user list exactly, with no duplicates.",
+      "P3 Node, AST: extract PAGE from pdf-structure; P1-style mutation tests for a non-literal PAGE or duplicate PAGE. Provenance trace from pdf-structure textPaints to observed-read `structure.textPaints`; fail if any map, spread or rescale of elements is found.",
+      "P4 Node, node:inspector on a synthetic in-memory script (no product code). Shape: a for-of with if(pred){flag=true;break;} and a nested arrow reply with getters. (a) getPossibleBreakpoints on the `break;` span yields a location inside the span, distinct from the assignment. The pause happens after `flag=true`, so exprA sees sourceText===true. (b) The reply body range yields a location before the object literal. The pause has status/reason readable even though they are context-allocated. (c) Both expressions evaluate under throwOnSideEffect:true without exceptions. (d) A side-effecting getter on a synthetic bbox causes an exception, which the helper must map to invalidate. Document that side-effect-free getters would still run; that is why B1 is required.",
+      "P5 Browser, same dev server: confirm B5. scriptParsed for the bridge and observed-read arrives on the page session with no query string and a single scriptId. The getScriptSource, local HTTP GET and expected bytes are all equal.",
+      "P6 Browser: setBreakpoint actualLocation for the A and B entries lies inside the frozen spans in compiled code. Log offsets only during the pretest, never in the report.",
+      "P7 Off-mode regression: on the same fixtures, the report with markerCauseDetails=false deep-equals the current helper's report. The breakpoint count is unchanged. Invalid combinations throw PARSER_DIAGNOSTIC_PREMISE: markerCauseDetails=true with markerDetails=false, a non-boolean option, or a missing or mispinned pdfStructureSource.",
+      "P8 Caller chain: with the grouped/split fixture, every B pause has frame[2] at the reader call span. Inject a synthetic direct call of inspectMarker from a test-only page script; it must invalidate and must not be counted.",
+      "P9 Static caller search across the served module graph and repo: `inspectMarker(` has exactly one product call site (observed-read).",
+      "P10 Invariants (1) and (2) hold on all fixtures. Construct a case where (1) would break by stubbing the counters in a unit test only, to prove the check runs.",
+      "P11 Event budget: total pauses on the full fixture set stay ≤ 2000 with margin. Record per-fixture event counts (numeric).",
+      "P12 Fixture premise, independent of product result. (a) Courier advance is 600/1000×10 = 6 pt, taken from the AFM table and checked against PDF.js font widths. That gives B at 150+45×6 = 420 for the spaces variant. (b) Grouped and split variants render full-canvas RGBA pixel-identical; otherwise there is no causal claim. (c) Recorded op bbox, read from the pdf-structure output in the pretest harness: the grouped bbox intersects the target tile, and neither split bbox does. (d) Glyph alpha support is disjoint from the cell interior and from marker or boundary support.",
+      "P13 Cell-ownership confound, likely. The target cell is x 180–390 pt and y 493.5–540.75 PDF pt. The grouped spaces item spans 150–426, so its center (~288) lies inside the cell. If ownership is by center or overlap, row rejection happens at the `cells.some(items>0)` gate, before the text loop. In that case countersA=0 for that row and no bbox claim is possible. Add variant K, a single TJ `[(A) -26400 (B)]` with the same glyphs A,B. Check whether getTextContent splits it into two items outside the cell while the operator stays one showText with a union bbox. Accept a variant only if the earlier-gate counts for the row are 0.",
+      "P14 Expected characterization only. Grouped: countersA visibleNonPage +1 (per target row), and no B pause for that row. Split: the row reaches inspectMarker, giving either one of the 15 reasons or a verified result. Record whichever occurs; do not assert verified. Controls: (i) existing real text in the first and second tile gives countersA visibleNonPage. (ii) Hidden text (Tr 3) in the cell gives countersA hiddenNonPage. (iii) Global earlier/future glyph contact gives global-glyph-support-contact. (iv) Erased glyph gives glyph-contribution-not-verified or countersA, depending on the bbox; record which. (v) PAGE-shaped fallback: mark it 'not exercised' unless a deterministic unresolved-bbox fixture exists."
+    ],
+    "implementationNotes": [
+      "Extend markerGatePlan, or add markerTextBreakPlan, without changing the existing 13-gate assertions. Loops, continues and segment checks stay as they are; breaks are counted separately.",
+      "Build exprA and exprB as constant strings at module load. Only PAGE literals are interpolated, after Number.isFinite validation in Node. Export them for review like markerGate0Expression.",
+      "The reason labels in the report are public source constants. Emit counts only, keyed by the frozen constant order. Never echo strings read from the frame.",
+      "Reuse send/bounded/invalidate and the resume in finally. Every new branch returns early, as the marker branch does. No getter access on returned inspections, no Map access, no predicate re-execution, no inspectMarker calls from the debugger.",
+      "Do not change any product file, prototype, loader or transform. Production validation and the reader's order of continues are untouched.",
+      "Keep the detach-failure/duplicate-detach behavior as-is, and note it in limits. Do not use the new counters to infer anything when report.valid is false."
+    ],
+    "limits": [
+      "A observes only the first overlapping textPaint per row, because of the `break`. Later overlapping paints are invisible to the diagnostic.",
+      "pageShaped means only that the bbox equals the PAGE value. A real bbox can coincide with PAGE, so it is not proof of fallback. visible is the producer flag, not proof of glyph contribution.",
+      "B counts native refusal reasons only. Verified results, markerPaintId mismatches, reject throws and the downstream completeness and boundary continues are not attributed.",
+      "Runtime plain-data shape rests on pinned producers plus provenance. Side-effect-free getters are not excluded by throwOnSideEffect.",
+      "Single page target only; workers and iframes are excluded. Results come from a local dev build; production bundles are not covered.",
+      "The synthetic fixture can show that op grouping changes the reader path under pixel-identical rendering. It does not show that product validation should change, and it says nothing about real documents.",
+      "Font substitution for non-embedded Courier may differ by environment. P12 must be rerun per environment."
+    ]
+  }
+}

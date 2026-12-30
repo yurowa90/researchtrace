@@ -1,0 +1,102 @@
+{
+  "date": "2026-11-26",
+  "status": "local code/synthetic validation passed; actual1 diagnosis recovered, normal extraction still refused",
+  "pretestCommit": "a257d8d4ac28c97729bb7f2af050f835a930477f",
+  "sourceSHA256": "750868633d66fff5ce6c5cc77ea2cd295de13514d59f15ae41467f9585e3ddef",
+  "originalPlannerSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "variants": [
+    "raw",
+    "validation-retirement"
+  ],
+  "pure": {
+    "passed": 202,
+    "failed": 0,
+    "skipped": 0,
+    "logSHA256": "346ffdec67cc23f135c90a29c5b89dfbb4195b95aa9e2029d531c206e71b6661"
+  },
+  "zeroByteRegression": {
+    "before": {
+      "total": 21,
+      "pass": 20,
+      "fail": 1
+    },
+    "after": {
+      "total": 21,
+      "pass": 21,
+      "fail": 0
+    },
+    "redLogSHA256": "3882a64b52f75348e88c35e78ce95e32178827fae132322a81cbb238c4525ae5",
+    "meaning": "execution phase after resident += 0 is foreign-after even when resident and peak values do not change"
+  },
+  "typecheck": {
+    "baselineDiagnosticCount": 21,
+    "candidateDiagnosticCount": 21,
+    "exactDiagnosticMultisetEqual": true,
+    "insertedBindings": 79,
+    "variantsChecked": 2,
+    "fullTypecheckPass": false,
+    "logSHA256": "e1abed95c3543e1d49c70e42b0a097172e16b39814579c3ccb8133dc14784eda"
+  },
+  "native": {
+    "environment": "outside Codex sandbox, local Chromium, localhost-only outbound",
+    "observedFinal": {
+      "pass": 1,
+      "fail": 0,
+      "durationMs": 71539.576125,
+      "logSHA256": "17bc82890fa496f1edf4953ab7bf559f99dfb4977b657ffd7d35920cb70fe794"
+    },
+    "absentFinal": {
+      "pass": 1,
+      "fail": 0,
+      "logSHA256": "0bb950c0c9ed50423bea154125aa86260093fd087e6603ae51e9db69481aaa98"
+    },
+    "finalParity": {
+      "fullReaderResult": true,
+      "allFrames": true,
+      "originalCountersAndCleanup": true,
+      "modes": 3,
+      "finalInstrumentedPins": {
+        "raw": "f16fdf623111559de787b0990bc989a45b6616adbdd00082e97749e27d55aa2f",
+        "validation-retirement": "c335449442c0dd8a146c3b93d82b3cb51ee3b40ea6940ba8a7916b3c5e30e381"
+      }
+    }
+  },
+  "review": {
+    "officialModel": "claude-opus-5-5",
+    "effort": "medium",
+    "initialFinal": "PASS_SCOPED with A1 phase advisory",
+    "recheck": "PASS_SCOPED after coordinator/Astra enforced precise zero-byte phase fix",
+    "testsExecutedByOpus": false,
+    "studentDataSent": false
+  },
+  "boundaries": {
+    "productionFilesChanged": false,
+    "resourceLimitsChanged": false,
+    "remoteCI": false,
+    "push": false,
+    "merge": false,
+    "deployment": false,
+    "studentWrites": false
+  },
+  "diagnosticLimits": [
+    "fixed 75360-byte buffer is outside logical planner budget, not RSS equivalence",
+    "same-realm trusted diagnostic, not source authenticity",
+    "data/reject/foreign unmarked exits remain ambiguous",
+    "bit4 alone is not memory refusal; require failKind1",
+    "actual numeric metadata remains private and is not sent to reviewers"
+  ],
+  "actual1Attempt1": {
+    "normalReadSucceeded": false,
+    "result": "HOST_TIMEOUT",
+    "hostDeadlineMs": 330000,
+    "numericReceiptRecovered": false,
+    "sourceUnchanged": true,
+    "productUnchanged": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "meaning": "Harness timeout only; does not identify planner refusal role or establish extraction error cause. No field result or cleanup success claim.",
+    "privateSummarySHA256": "ae8023658fb9b2fcaca12bb6054aa35a480f303df5a07d1647079692a1210776"
+  },
+  "actual1Final": "P8_PLANNER_CHARGE_OBSERVER_ACTUAL1_20261126.json"
+}

@@ -54,6 +54,13 @@ export type MapEdge = {
   evidenceIds: string[];
   reviewStatus: MapReviewState;
 };
+export type InquiryJudgment = {
+  evidenceId: string;
+  activityId: string;
+  verdict: "fit" | "reject" | "hold" | "missed";
+  reason: string;
+  question: string;
+};
 export type MapLayerInput = {
   id?: string;
   title: string;
@@ -61,6 +68,7 @@ export type MapLayerInput = {
   status: "draft" | "shared";
   nodes: MapNode[];
   edges: MapEdge[];
+  judgments?: InquiryJudgment[];
 };
 export type MapLayer = MapLayerInput & {
   id: string;
@@ -68,6 +76,7 @@ export type MapLayer = MapLayerInput & {
   authorName: string;
   createdAt: string;
   updatedAt: string;
+  retracted?: boolean;
 };
 export type MapComment = {
   id: string;

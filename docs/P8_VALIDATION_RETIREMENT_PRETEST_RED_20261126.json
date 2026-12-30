@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-26",
+  "baselineCommit": "1e7b535e16a42d68c8ec43dec249d5acbacb0228",
+  "candidateUnchanged": true,
+  "baselineScriptSHA256": "c5cf32402bded9bedee94f74691e0fc11cd49245af92ea4230be0ee492c166d3",
+  "pretestSHA256": "c9cad871d95024fcfee797969adce0fa9a8a8828b191f30fe01d3de041d13004",
+  "tests": 27,
+  "pass": 3,
+  "failExpected": 24,
+  "skip": 0,
+  "todo": 0,
+  "importOrSetupErrors": 0,
+  "command": "fnm exec --using=.node-version node --test tests/trace-planner-validation-retirement.test.mjs",
+  "independentOracle": "frozen raw and ceb6257 prefix candidate, input-only owned length accounting",
+  "fixtureCorrections": [
+    "branch-invariant single-text exact cap; dense peak cap reselects band",
+    "adjacent A/B then suffix G overlapping/disjoint control",
+    "support length at least65 for clipped65; separate strict-subset unsafe case",
+    "tamper only single text helper",
+    "partial support/opaque preserve their distinct original lengths"
+  ],
+  "scope": "synthetic pure tests only; no actual data/browser/CI/merge/deploy"
+}

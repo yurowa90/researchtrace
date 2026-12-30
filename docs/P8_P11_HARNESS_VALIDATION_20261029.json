@@ -1,0 +1,54 @@
+{
+  "scope": "P11 native harness extraction and pre-implementation controls; no production change",
+  "baselineCommit": "2b12568",
+  "originalTestBodySHA256": "d981bd06fe0a6fd63baffcdb3f8e49d100c5d7ea7ba97906369affc88814067f",
+  "originalTestBodyBytes": 2311,
+  "staticIntegrity": {
+    "filesChecked": 7,
+    "originalTestBodyByteIdentical": true,
+    "runPositiveStartCloseAstIdentical": true,
+    "typescriptVersion": "5.9.3",
+    "candidateGeneratedExpectedGroups": false
+  },
+  "nativeBrowser": {
+    "environment": "outside sandbox local Chromium; public native M paints only",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/captured-group-witness-leaf-grouping-pretests.test.mjs tests/browser/captured-group-witness-boundary-controls.test.mjs",
+    "passed": 4,
+    "failed": 1,
+    "failedCode": "P11_WITNESS_LEAF_GROUPING_RED",
+    "controls": [
+      "second-alpha-root callback throw",
+      "second-alpha-root source-dispose",
+      "policy128 adaptive",
+      "policy129 bounded-replay"
+    ],
+    "regressionPreserved": {
+      "alphaReads": 4240,
+      "readBytes": 89248,
+      "peakBytes": 89504,
+      "eligiblePairs": 399
+    },
+    "skip": 0,
+    "note": "root callback faults are not grouped-leaf fault coverage;128/129 does not establish18-row cap16 behavior"
+  },
+  "localChecks": {
+    "lint": "PASS",
+    "changedCodeFormat": "PASS",
+    "diff": "PASS"
+  },
+  "productionAndData": {
+    "sourceChanged": false,
+    "studentDataUsed": false,
+    "operationalWrites": 0,
+    "deployment": false
+  },
+  "remaining": [
+    "leaf-targeted lifecycle/failure controls",
+    "same-input read/peak/visit exact and one-short",
+    "native18-row and forbidden-merge premises",
+    "official P11 design review before production grouping",
+    "other semantic diagnostic seams",
+    "full prepared browser suite",
+    "human original review and final remote CI/merge holds"
+  ]
+}

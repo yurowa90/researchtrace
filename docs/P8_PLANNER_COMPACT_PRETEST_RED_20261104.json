@@ -1,0 +1,19 @@
+{
+  "sourceSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "testSHA256": "02ebeb3e70f18dfa776cde50a38962982457e5010890a3a3e8a60dcb4c21bad6",
+  "baseline": "frozen original planner; candidate API not yet implemented",
+  "counts": {
+    "tests": 81,
+    "pass": 63,
+    "fail": 17,
+    "skipped": 1,
+    "todo": 0
+  },
+  "apiAbsence": "one separate skipped contract test, not a functional RED",
+  "functionalFailures": "17 final behavioral assertions: compact peak/caps/precision branch statistics, actual backing/charge order, prototype independence; no setup/import errors",
+  "prototypeHarnessCorrection": "null-prototype Proxy-returned descriptor removes harness-origin inherited-get execution; remaining assertion is original peak2874 vs expected2554",
+  "log": "work/planner-compact-pretest-red-20261104.log",
+  "remoteCI": false,
+  "merge": false,
+  "deployment": false
+}

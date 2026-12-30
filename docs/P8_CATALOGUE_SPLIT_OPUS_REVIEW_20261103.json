@@ -1,0 +1,147 @@
+{
+  "scope": "code and synthetic tests only; static not blind research or test execution",
+  "initialFinal": {
+    "decision": "BLOCK",
+    "blockers": [
+      {
+        "id": "B2",
+        "finding": "prior row owner wholly below tail band can pass min-top and open-band intersection",
+        "coordinatorReproduced": true,
+        "behavioralFailures": 12,
+        "pretestCommit": "de055073eb6548b2aa0b27bc01405715a5a3b520"
+      }
+    ],
+    "nonblocking": [
+      "N1 canonical Python whitespace versus JS trim may trigger fail-closed variant collision",
+      "N2 source-unresolved split prefixes do not compete; bounded candidate contract only",
+      "following reuse invariant unreachable across distinct direct-adjacent indices",
+      "cross-page/inner whitespace differences conservatively rejected; heading level optional",
+      "review did not execute claimed local tests"
+    ],
+    "execution": {
+      "auth": {
+        "loggedIn": true,
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty",
+        "subscriptionType": "max"
+      },
+      "cliVersion": "2.1.317 (Claude Code)",
+      "requestedModel": "claude-opus-5-5",
+      "effort": "medium",
+      "lastObservedWeeklyUsedPercent": 67,
+      "weeklyUsageFreshlyCheckedForThisCall": true,
+      "additionalCredits": "official same-directory CLI /usage: usage credits off before call; no changes",
+      "apiFallback": false,
+      "exitCode": 0,
+      "durationSeconds": 191.347
+    },
+    "actualModels": ["claude-opus-5-5"],
+    "usage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 18160,
+        "cacheReadInputTokens": 1511,
+        "cacheCreationInputTokens": 51656,
+        "webSearchRequests": 0,
+        "costUSD": 0.7767582,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 14359,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 51656,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "outputSha256": "b5b866a525cc695369676ecf3a54cb24338c6506f95f1faf5c6fc19278d8efb3",
+    "inputSha256": "1f90135bade8d4f653c30387a1f8df83266004a50db76e1063a6aeab9d5cad63",
+    "fileHashes": {
+      "scripts/p8_catalogue_split_tail.py": "08ba783cf9aaf36d457f874ad5b07bd412080ce050b8a4363a41e2c79bc525d4",
+      "scripts/p8_narrative_catalogue_binding.py": "01e992e7b8010d71c4e085f1498ac7b030f46444c2aef66230ed5a91c5beee0e",
+      "scripts/p8_narrative_catalogue_audit.py": "fe6b0bbeed9a04258453e28f5322c5d842be2063ee29042ab94221fcb855f905",
+      "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+      "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+      "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c",
+      "tests/test_p8_catalogue_split_tail.py": "2da09fe9d4c7b62c6e1355890c7942211409e4d92fe535d90e19609e04963411",
+      "tests/test_p8_narrative_catalogue_binding.py": "a957074f368c50daf7ffb51c4062abeb95bcf0128fa8ef1348c578536ec6543c",
+      "tests/test_p8_narrative_catalogue_audit.py": "e512d82e01007156cc0a9dc11444cb7ab151d2d8d9c5506585717aa46674eaae",
+      "docs/P8_CATALOGUE_SPLIT_TAIL_20261103.md": "f916025b5534e2b97daa6d93adc97e751e8b15533abd1aa2896e8a0ea478d0aa"
+    }
+  },
+  "followupFinal": {
+    "decision": "PASS_SCOPED",
+    "blockers": [],
+    "scope": "B2 resolved, integrated code snapshot static; tests not executed by reviewer",
+    "execution": {
+      "auth": {
+        "loggedIn": true,
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty",
+        "subscriptionType": "max"
+      },
+      "cliVersion": "2.1.317 (Claude Code)",
+      "requestedModel": "claude-opus-5-5",
+      "effort": "medium",
+      "lastObservedWeeklyUsedPercent": 67,
+      "weeklyUsageFreshlyCheckedForThisCall": true,
+      "additionalCredits": "official same-directory CLI /usage: usage credits off before call; no changes",
+      "apiFallback": false,
+      "exitCode": 0,
+      "durationSeconds": 76.646
+    },
+    "actualModels": ["claude-opus-5-5"],
+    "usage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 6755,
+        "cacheReadInputTokens": 1511,
+        "cacheCreationInputTokens": 52320,
+        "webSearchRequests": 0,
+        "costUSD": 0.5539702,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 3044,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 52320,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "outputSha256": "c1e3b126cfbc81dcae7f1b5b1b5ce9e98a8d9957f199c2531fb29c49cdde7a0b",
+    "inputSha256": "5a861aa29a300a6d08762365bf787006f5ea59bc1443b8d15c965fe9298b9ece",
+    "fileHashes": {
+      "scripts/p8_catalogue_split_tail.py": "281fa2647472cb9df62108ac6fda18b5167bdaee1dbdaad546e4c413d49ed14c",
+      "scripts/p8_narrative_catalogue_binding.py": "01e992e7b8010d71c4e085f1498ac7b030f46444c2aef66230ed5a91c5beee0e",
+      "scripts/p8_narrative_catalogue_audit.py": "fe6b0bbeed9a04258453e28f5322c5d842be2063ee29042ab94221fcb855f905",
+      "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+      "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+      "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c",
+      "tests/test_p8_catalogue_split_tail.py": "878ee18ce6b6f0eb6e5efea4b6dd60d9c412a50fee5268c9a8505b7d5254ad85",
+      "tests/test_p8_narrative_catalogue_binding.py": "4da72f12182b6b5b801c97d37fc50bd058d5c8e5291757fcf6aded3744b0e432",
+      "tests/test_p8_narrative_catalogue_audit.py": "cf330e5d6927d6de7df581067c70eca190b8a6d6fdf46c22c4eda6d5f7b01299",
+      "docs/P8_CATALOGUE_SPLIT_TAIL_20261103.md": "f916025b5534e2b97daa6d93adc97e751e8b15533abd1aa2896e8a0ea478d0aa"
+    },
+    "endWeeklyUsedPercent": 67,
+    "endAdditionalCredits": "off; official same-directory interactive /usage refreshed after response",
+    "implementationMatchesReviewedBytes": true,
+    "postReviewSyntheticTests": {
+      "addedMethods": 2,
+      "upperGapPositive": true,
+      "mergedEmptyBelowTailNegative": true,
+      "reviewerReadAddedMethods": false,
+      "coordinatorExecuted": true
+    },
+    "remainingNonblocking": [
+      "exact floats may conservatively reject",
+      "canonical JS/Python whitespace variant collision fail-closed",
+      "source-unresolved prefixes excluded from bounded candidate contract"
+    ]
+  },
+  "costInterpretation": "costBasis=list is a price-list estimate, not a charge receipt",
+  "actualStudentMaterialsSent": false,
+  "remoteCi": "held",
+  "merge": "held",
+  "deployment": "held"
+}

@@ -1,0 +1,66 @@
+{
+  "date": "2026-11-01",
+  "baselineProductCommit": "aa495f0",
+  "branch": "codex/p8-local-context-ui",
+  "status": "behavioral RED confirmed before implementation",
+  "implementationStarted": true,
+  "purePremiseCheck": {
+    "node": "24.19.0",
+    "tests": 35,
+    "pass": 0,
+    "fail": 35,
+    "apiAbsentFailures": 35,
+    "behavioralRed": false
+  },
+  "browserPretests": {
+    "scenariosPrepared": 6,
+    "scenariosExecuted": 2,
+    "pass": 0,
+    "fail": 2,
+    "cancelled": 0,
+    "behavioralRed": true,
+    "environment": "macOS local Chromium outside sandbox",
+    "failures": [
+      "UI_RED: missing grade form after successful candidate upload",
+      "CONTEXT_MERGE_RED: second same-tick raw context update drops the first"
+    ],
+    "unexecutedScenarios": 4,
+    "harnessCorrections": [
+      "Static TS dependency links ran before register.mjs evaluation; moved TS graph imports after registration using dynamic import.",
+      "Vite virtual JSX entry bypassed transformation under preserved JSX; explicitly compile virtual entry with installed Vite transformWithOxc and automatic module JSX."
+    ],
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='produce literal|existing raw' tests/browser/local-context-form.test.mjs"
+  },
+  "officialDesign": "conditional approval; B1-B5 resolved in the explicit plan before implementation",
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes",
+    "paid/API fallback"
+  ],
+  "initialImplementation": {
+    "pure": {
+      "tests": 35,
+      "pass": 35
+    },
+    "browser": {
+      "tests": 6,
+      "pass": 6,
+      "durationMs": 4624.774792
+    },
+    "typecheck": "PASS",
+    "lint": "one react-hooks/refs failure at render-time generation.current"
+  },
+  "strictModePretest": {
+    "design": "Astra independent review; async lifetime generation must be separate from UI interaction generation",
+    "tests": 1,
+    "pass": 0,
+    "fail": 1,
+    "durationMs": 6123.862,
+    "confirmed": "root effect setup/cleanup/setup occurred without parent state rerender; first upload rejected",
+    "followupAssertions": "old event after same-digest analysis must be refused; fresh event must work; save/requery unchanged. These positive paths await implementation.",
+    "command": "fnm exec --using=.node-version node --test --test-name-pattern='StrictMode first' tests/browser/local-context-form.test.mjs"
+  }
+}

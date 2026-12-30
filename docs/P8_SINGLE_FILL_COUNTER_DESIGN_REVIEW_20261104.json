@@ -1,0 +1,80 @@
+{
+  "scope": "public code and synthetic diagnostic pretests only",
+  "actualModel": ["claude-opus-5-5"],
+  "isError": false,
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off freshly verified before this call",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 111.001
+  },
+  "review": {
+    "verdict": "조건부 진행 가능. A는 새 3항 exact 허용과 BRIDGE_SHA256 전체 64hex 갱신만으로 성립합니다. B는 아래 차단 3건을 설계에 고정한 뒤 진행하세요. 제품 판정, 루프, 한도, 정리 경로에는 변경이 필요하지 않습니다.",
+    "blockers": [
+      {
+        "id": "B1-CDP와 transform 혼용",
+        "issue": "transform을 켜면 served bridge의 byte와 오프셋이 원문과 달라집니다. 그러면 markerReplyPlan과 markerGlyphPlan의 call span, breakpoint line/column, served AST 판정이 원문 기준과 어긋납니다. 삽입된 대입문과 binding도 relation plan의 할당 검사와 충돌할 수 있습니다.",
+        "fix": "counter 실행에서는 markerDetails, markerCauseDetails, markerGlyphDetails, markerGlyphRelations를 모두 false로 강제합니다. 둘 다 켜지면 attach가 시작 전에 PARSER_DIAGNOSTIC_PREMISE를 던집니다. 두 진단은 별도 실행으로 분리합니다."
+      },
+      {
+        "id": "B2-read() 모듈 동일성과 미적용 구분",
+        "issue": "Vite는 `?t=`, `?import`, HMR 때문에 같은 파일을 다른 모듈 인스턴스로 로드할 수 있습니다. 이 경우 read()는 0을 반환하는데, 이는 no-marker 결과와 구분되지 않습니다. transform이 경로 불일치로 조용히 통과된 경우에도 같은 0이 나옵니다.",
+        "fix": "(1) SHA 불일치나 anchor 불일치는 pass-through하지 않고 transform 단계에서 throw합니다. (2) read()가 없거나 모양이 다르면 0이 아니라 '진단 무효'로 보고합니다. (3) 제품이 import한 것과 같은 resolved URL로 읽고, 양성 fixture에서 counter가 0보다 큰지 확인하는 동일성 pretest를 둡니다. (4) HMR을 끕니다."
+      },
+      {
+        "id": "B3-누적 범위와 잔존 상태",
+        "issue": "module-private counter는 페이지 로드 동안 계속 누적됩니다. 앞선 실행이나 예외 페이지의 singleFillObservations가 남아 있으면 length 합에 섞일 수 있습니다.",
+        "fix": "누적 범위는 '새 navigation 1회 + 실제 읽기 1회'로 정의합니다. 선택 블록 진입 시 `singleFillObservations!==undefined`이면 valid=false로 둡니다. 이 검사는 읽기만 하고 throw하거나 제품 상태를 바꾸지 않습니다. read()는 1회만 허용하고, 2회째 호출이나 읽기 이후의 증가는 무효로 처리합니다."
+      }
+    ],
+    "pretests": {
+      "A": [
+        "새 bridge에서 기존 plan은 RED여야 합니다. 옛 2항 sameExpression이 새 3항 initializer를 거부하는지 확인합니다.",
+        "exact 3항 기대식: `(row.source.kind===\"text-fill\"&&composedFlags?.[row.paintId]===1)||(row.source.kind===\"text-fill\"&&row.disturbedAt!==null&&singleFillProofs?.has(row.paintId)===true&&singleFillProofs.get(row.paintId)===row.disturbedAt)||((!row.verified||row.disturbedAt!==null)&&glyphGroupFlags?.[row.source.paintId]===1)`. raw와 실제 Vite served JS 양쪽에서 양성이어야 합니다. served에서 optional chaining이 하향 변환되면 거부되는 것이 정상이므로, 이 동작을 음성 테스트로 고정합니다.",
+        "변조 음성 테스트(하나씩 적용, 모두 거부되어야 함): has(row.source.paintId), get(row.disturbedAt), get 결과 비교 대상을 row.paintId로 변경, `===true` 제거, `.get`을 `?.get`으로 변경, `!==null`을 `===null`로 변경, 2항과 3항 순서 교환, 괄호 재그룹(`a||(b||c)`는 트리 모양이 다르므로 거부), 둘째 항의 text-fill을 text-stroke로 변경, row를 const가 아닌 let으로 변경, composed를 let으로 변경, 루프 안에서 row나 composed를 재선언(shadow), row나 composed에 재대입.",
+        "singleFillProofs와 Map을 해석 전제로 둔다면, 같은 call 체인 scope 안에 로컬 binding으로 `singleFillProofs`나 `Map`을 shadow하는 코드를 거부하는 음성 테스트를 추가합니다. proofMap의 출처를 분류하는 기능은 넣지 않습니다.",
+        "BRIDGE_SHA256은 전체 64hex로 고정합니다. 1byte 변조 시 거부되어야 합니다. 9a66 접두만 비교하는 구현이 RED가 되는 테스트를 둡니다.",
+        "새 bridge에서 markerReplyPlan의 reason13이 정확히 1개이고 span이 일치하며 MARKER_GATES=13이 유지되는지 확인합니다. relation plan(composedFlags/glyphGroupFlags 할당 1회)이 계속 통과하는지 확인합니다.",
+        "평가식 문자열 검사: markerGlyphExpression과 markerGlyphRelationExpression을 parse한 결과에 CallExpression, NewExpression, 대입, `has`, `get`, `singleFillProofs` 식별자가 0개여야 합니다."
+      ],
+      "B_transform": [
+        "미존재 API RED: transform이 없을 때 read import는 실패해야 하고, 결과는 무효로 판정되어야 합니다.",
+        "raw SHA가 9a66 전체 64hex와 다르면 throw합니다. 정확한 resolved id 1개에서만 transform이 적용되어야 합니다. 다른 경로, query 변형, 다른 파일명, 같은 내용의 다른 파일에서는 미적용이고, 이 경우 read가 없으므로 무효로 판정됩니다.",
+        "anchor는 regex가 아니라 raw AST 노드로 찾고, 각 anchor는 유일해야 합니다. (1) `if (markerGroups.size) {` 블록 첫 문장 앞. (2) eligibleCount 합산 for 문 직후, `if (eligibleCount > 0)` 앞. (3) 선택 try 블록의 마지막 문장 뒤, 정상 완료 시에만 `singleFillObservations?.length ?? 0`을 합산. (4) final 단계 count 루프 직후, `if (count)` 앞. 각 삽입은 정확히 1회이고, 삽입 문자열을 역삭제하면 원문 byte와 일치해야 합니다.",
+        "삽입 식별자는 원문에 없는 고유 접두를 써야 합니다. `count`, `read` 같은 기존 이름과 충돌하지 않는지, 기존 export와 충돌하지 않는지 검사합니다(noexistingdiag 변조 포함). 원문에 이미 진단 식별자나 read export가 있으면 거부합니다.",
+        "삽입문 정적 검사: 함수 호출, visitMarker, reserve/release, Map/Set 사용, 배열 생성, 문자열 생성, throw, await가 0개여야 합니다. 허용되는 것은 module-level let 숫자 4개와 bool 1개에 대한 `+=`, 비교, 대입뿐입니다. 상한(예: Number.MAX_SAFE_INTEGER가 아닌 명시적 범위 상한) 초과나 safe integer 위반 시 valid=false로 두고 throw하지 않습니다.",
+        "역복원 테스트: transform 출력에서 삽입분을 제거한 결과의 SHA가 9a66과 같아야 합니다."
+      ],
+      "B_behavior": [
+        "read() 반환은 frozen 객체이며 정확한 key 집합 {markerPages, eligible, selected, contributed, valid}만 가집니다. 값은 비음수 safe integer와 boolean입니다. fault 주입(상한 초과, 진입 시 잔존 observations)이 있으면 valid=false입니다.",
+        "기존 edge 성공 fixture에서 selected는 1 이상, contributed는 1 이상이어야 합니다. opaque/clear 및 rear 없음(noR) 케이스에서는 selected=0입니다. no-marker는 4개 모두 0이면서 valid=true입니다. table fill에서 선정이 0이면 eligible은 0 이상, selected=0입니다. mode2에서는 eligible에서 제외되고 기존 composedFlags/glyphGroupFlags 기여는 불변입니다.",
+        "native off/on/off 비교: 3회 모두 전체 반환값의 deep-equal, 최종 RGBA hash, 기존 비용(markerVisits, reads, reserve 총량), 정리 후 상태(singleFillWorking=0, observations undefined, release 균형)가 동일해야 합니다. 기존 비용이 반환값에 노출되지 않으면 '비용 동일성 미검증'으로 명시합니다.",
+        "예외 페이지 fixture(선택 도중 resourceError): markerPages와 eligible은 증가하고 selected는 미증가해야 합니다. 이 결과는 partial로 보고되어야 합니다."
+      ]
+    },
+    "required_runtime": [
+      "browser와 실제 자료는 root만 다룹니다. 검토자에게는 공개 fixture 결과만 전달합니다.",
+      "counter 실행 조건: 새 navigation 1회, HMR off, CDP marker 진단 전부 off, transform은 default-off 플래그로 진단 script의 Vite config에서만 켭니다. 제품 vite config는 diff 0이어야 합니다.",
+      "실제 읽기가 정상 반환된 뒤에만 read()를 1회 호출하고, 숫자 4개와 valid만 출력합니다. 읽기가 실패하거나 일부만 집계된 경우 'partial'과 실패 사실을 함께 출력하고 통계로 해석하지 않습니다.",
+      "실제 적용은 최종 검토 이후에 합니다. remote CI, push, merge, deploy, 운영 변경은 하지 않습니다."
+    ],
+    "limits": [
+      "markerPages는 페이지 수가 아니라 '선택 블록에 진입한 bridge 호출 수'입니다. 같은 페이지에서 재시도나 다회 호출이 있으면 중복 집계됩니다.",
+      "합계 4개는 페이지, glyph, target에 귀속할 수 없습니다. 첫 row 원인, 독립 정확성, 전체 학생부 정상성의 근거가 되지 않습니다.",
+      "A의 composed=true는 제품이 계산한 boolean 관측값일 뿐입니다. proof의 유효성이나 출처를 분류한 것이 아닙니다. relation의 g/c는 종전처럼 composedFlags/glyphGroupFlags 존재 여부만 반영하고, proof 부재와 rear≠disturbedAt를 구분하지 못합니다. 새 항 때문에 composed=false 집합이 줄어들 수 있으므로 이전 실행 결과와 직접 비교할 수 없습니다.",
+      "AST와 SHA 고정은 Map.prototype이나 전역 런타임 변조를 막지 못합니다. 실제 자료 페이지가 정상이라는 attestation도 아닙니다.",
+      "contributed는 valid&&contributed count의 합일 뿐이며, 그 proof가 실제 판정에 쓰였는지는 말해 주지 않습니다."
+    ]
+  }
+}

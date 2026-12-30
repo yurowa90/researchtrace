@@ -1,0 +1,107 @@
+{
+  "date": "2026-10-27",
+  "cliVersion": "2.1.310",
+  "modelIds": [
+    "claude-opus-5-5"
+  ],
+  "effort": "medium",
+  "durationMs": 922722,
+  "numTurns": 1,
+  "isError": false,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 75060,
+    "cache_read_input_tokens": 1545,
+    "output_tokens": 103287,
+    "output_tokens_details": {
+      "thinking_tokens": 83210
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 75060,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 103287,
+        "cache_read_input_tokens": 1545,
+        "cache_creation_input_tokens": 75060,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 75060
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "authMethod": "claude.ai",
+  "provider": "firstParty",
+  "subscription": "max",
+  "weeklyBefore": 25,
+  "weeklyAfter": 25,
+  "usageCredits": "off",
+  "responseFormat": "Markdown despite requested JSON; verbatim preserved, only fenced JS extracted",
+  "inputManifest": {
+    "files": [
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+        "bytes": 127746
+      },
+      {
+        "path": "docs/P8_BACKDROP_POOL_INDEPENDENT_DESIGN_20261027.md",
+        "sha256": "367c35288c0e4033e0e348d968842bf4f33cab7505dcffaf34f4a8f7843e33b5",
+        "bytes": 32172
+      },
+      {
+        "path": "tests/browser/bridge-sparse-lifetime-budget.test.mjs",
+        "sha256": "5dedfdf78f87201a3df57311296c18c4d1eaee8f8d06fc4cbb19a7ef00ee626b",
+        "bytes": 22937
+      },
+      {
+        "path": "lib/trace/record-extract/page-support.ts",
+        "fullSha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+        "excerptRanges": [
+          [
+            1360,
+            1605
+          ],
+          [
+            2068,
+            2165
+          ],
+          [
+            2320,
+            2398
+          ]
+        ]
+      }
+    ],
+    "bytes": 202563,
+    "privateData": false
+  },
+  "responseSha256": "38657f8fc4ff5930310421a2b87792efd8180bbf7a7fd4d6a54d6daf358a0897",
+  "privateDataSent": false,
+  "officialGate": "Conditional pretest writing; product NO-GO until BP1-10 pass",
+  "rootBaselineAttempt": {
+    "tests": 6,
+    "pass": 0,
+    "fail": 6,
+    "genuineRED": 0,
+    "classification": "SETUP_FAIL / MISSING_PREMISE"
+  },
+  "rootHarnessChanges": [
+    "remove all maxPeak restoration; cap can only decrease",
+    "envDir:false"
+  ],
+  "independentFinding": "constructor incomplete does not establish cleanup; readiness gate required",
+  "productChanged": false
+}

@@ -1,0 +1,45 @@
+{
+  "productSHA": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "node": "24.19.0",
+  "chief": {
+    "server": {
+      "passed": 3390,
+      "failed": 0
+    },
+    "typecheck": "PASS",
+    "lint": "PASS after two minimal test bindings fixes",
+    "formatCheck": {
+      "status": "FAIL",
+      "files": 21,
+      "scope": "preexisting experiment/test formatting; not auto-mass-fixed"
+    },
+    "independentSafetyCandidate": {
+      "passed": 30,
+      "failed": 0
+    },
+    "independentSafetyOriginal": {
+      "nestedTotal": 30,
+      "passed": 10,
+      "failedLeafResourceContracts": 9,
+      "failedAncestorSubtests": 11
+    },
+    "prefixOriginal": 17,
+    "prefixUpdatedCandidate": 17,
+    "endpointOriginalAndUpdatedCandidate": 18
+  },
+  "changedLegacyExpectationRationale": [
+    "old prefix test assumed dense workspace rejection; now checks fallback literal pairs, bounded memory, full caller projection and insufficient-memory refusal",
+    "endpoint test now checks full 192-byte owned copy delta, exact peak success/-1 refusal, no retained caller arrays and valid bounded fallback"
+  ],
+  "sourceScope": "one product planner TS; default limits/native/source/RGBA unchanged",
+  "unverified": [
+    "candidate actual PDF acceptance",
+    "original25 independent field reconciliation",
+    "whole browser regression",
+    "school builds/artifacts",
+    "official final review",
+    "final HEAD remote CI",
+    "merge"
+  ],
+  "deployment": false
+}

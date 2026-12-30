@@ -1,0 +1,66 @@
+{
+  "sourceCommit": "401d63d",
+  "inputBytes": 310969,
+  "inputSha256": "dc317690a818f5e71c010c3b750a755612ac31df2c03e724b03a8d436c1843df",
+  "files": [
+    {
+      "path": "lib/trace/record-extract/page-support.ts",
+      "bytes": 155634,
+      "sha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1"
+    },
+    {
+      "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "bytes": 127746,
+      "sha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5"
+    },
+    {
+      "path": "tests/browser/page-support-row-mask-pretests.test.mjs",
+      "bytes": 15995,
+      "sha256": "da4072570062aad4e0de98fe1aa947569271cd76e8593ad2019de8828923476b"
+    },
+    {
+      "path": "docs/P8_ROW_READ_GROUPING_DESIGN.md",
+      "bytes": 2884,
+      "sha256": "f0decaecb001f0642907d79e0d8308e55b2caaf5915d5873eb1ff6a7e3e14831"
+    },
+    {
+      "path": "docs/P8_ROW_READ_OPPORTUNITY_20261023.json",
+      "bytes": 7014,
+      "sha256": "c6a940f5f88a3415b98dc15bacf66fe9b7272be1e85cf9b7e1a0aed3f71cf3d0"
+    }
+  ],
+  "preflight": {
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max",
+    "weeklyUsedPercent": 44,
+    "usageCredits": "off"
+  },
+  "scope": "bounded leaf row grouping design only, not whole P8",
+  "cliVersion": "2.1.309",
+  "requestedModel": "claude-opus-5-5",
+  "effort": "medium",
+  "isError": false,
+  "numTurns": 1,
+  "durationMs": 392914,
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 37635,
+      "cacheReadInputTokens": 1487,
+      "cacheCreationInputTokens": 114916,
+      "webSearchRequests": 0,
+      "costUSD": 1.6723334,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 26918,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "postflight": {
+    "weeklyUsedPercent": 44,
+    "usageCredits": "off"
+  }
+}

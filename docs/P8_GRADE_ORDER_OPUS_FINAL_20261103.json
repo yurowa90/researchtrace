@@ -1,0 +1,49 @@
+{
+  "kind": "trace.p8.grade-order.final-review.v1",
+  "reviewer": "official Claude Code / claude-opus-5-5",
+  "verdict": "PASS_SCOPED",
+  "blockers": [],
+  "auth": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "cliVersion": "2.1.317 (Claude Code)",
+  "effort": "medium",
+  "reviewedFiles": {
+    "lib/trace/record-extract/local-grade-order-receipt.ts": "373c76f9d8fd6d71d8a01a5e7c526082a30a1b059985dc44a1c9f915bf17f61d",
+    "lib/trace/record-extract/local-narrative.ts": "4c6b1495a5a2facdaf5e4f3c37ecd6d96aa4dded0784b69c8bf0346fae489cc9",
+    "tests/fixtures/record-extract/local-grade-order-corpus.mjs": "3e1efb7dbfb6a5235be95b395d834fcc741fcaf3124d9b01a02c1d2a4a6bef18",
+    "tests/trace-local-grade-order-receipt.test.mjs": "195c579cf2e2c151124cbfa85c12d521431bd0750fe4e3e1dbb8c155e0142291",
+    "tests/fixtures/record-extract/local-narrative-corpus.mjs": "bf79a01d3d46c0e86a329e2b50d7ff998bf368e72b3252ffccf4c0a4076449be",
+    "tests/fixtures/record-extract/local-semantic-corpus.mjs": "13217c5d866b22d2ef17cdd428d7a5c412577267536708eb26e23fd5704f9647"
+  },
+  "inputSha256": "191aef4359bf63db8cc5364e4b60fb00c3cf60b80ec6c55fd32f5c07d1803859",
+  "outputSha256": "b693ae93e6fb808df4f66985875d4d2d819e6edb39fd4be8147c97424471d77e",
+  "implementationUnchangedSinceReviewInput": true,
+  "scope": "new detached grade-order receipt; base source is reference only",
+  "executionByReviewer": false,
+  "sourceStudentMaterialSent": false,
+  "apiFallback": false,
+  "additionalCredits": "off in same official CLI; weekly used 67 percent before and after",
+  "chiefOnlyPostSubmissionChanges": [
+    "test local variable module renamed to receiptModule for lint",
+    "exactly-three-pair decoded duplicate context input added; assertions and implementation unchanged"
+  ],
+  "nonblockingLimits": [
+    "MARKER_UNRESOLVED defensive paths not reachable from current base without mocking",
+    "whitespace-only body has linkage while zero-length body does not",
+    "parent data digest binds canonical parsed object, not raw JSON bytes; raw source hashes are separately checked by chief",
+    "floating point boundary comparisons have no tolerance by design",
+    "semantic source and product imports not included for reviewer; chief separately ran semantic regression and checked no product import",
+    "same-key JSON input inherited base parsing semantics are unchanged"
+  ],
+  "remainingGates": [
+    "grade meaning and other human review",
+    "normal PDF reader and full P8 regression",
+    "persistent operational storage",
+    "remote CI on user release of hold"
+  ],
+  "held": ["remote CI", "push", "merge", "deploy", "operational changes"]
+}

@@ -1,0 +1,323 @@
+{
+  "date": "2026-11-01",
+  "scope": "Local candidate structured result display and extraction-input navigation; public code only",
+  "officialModelIds": ["claude-opus-5-5"],
+  "cliVersion": "2.1.316",
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "subscriptionTypeReportedByAuth": "max",
+  "usageBefore": {
+    "weeklyUsedPercent": 56,
+    "usageCredits": "off"
+  },
+  "studentDataSent": false,
+  "apiFallback": false,
+  "remoteCI": false,
+  "merge": false,
+  "deploy": false,
+  "initial": {
+    "effort": "high",
+    "durationMs": 182062,
+    "inputSha256": "611499c3d6d0eb2a54a977064c3134e404d149ee91cef6fed5df95ce2af855a5",
+    "outputSha256": "238126bdc358507eb03139f27fdc4273151a6e020a1092298ab92043526e8585",
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 18141,
+        "cacheReadInputTokens": 1569,
+        "cacheCreationInputTokens": 29775,
+        "webSearchRequests": 0,
+        "costUSD": 0.6013418,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 13064,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 29775,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "result": {
+      "verdict": "NEEDS_FIX",
+      "summary": "검토 범위는 로컬 후보 결과 UI 표시와 주소 이동입니다. 이 범위의 제품 코드(local-candidate-review.tsx, local-analysis-results.tsx, local-analysis-view.ts)에서는 차단 결함을 찾지 못했습니다. NEEDS_FIX로 판정한 이유는 신규 브라우저 선테스트 한 곳(학생 전환 이후)이 접힌 details 때문에 거의 확실히 시간 초과로 실패할 것으로 보이기 때문입니다. 이 실패는 제품 결함이 아니라 거짓 RED입니다. 진행 중인 Chromium 결과로 확정하세요. 해당 부분만 고치면 PASS_SCOPED로 볼 수 있습니다. 이는 P8 전체 검증이 아닙니다.",
+      "findings": [
+        {
+          "severity": "차단(조건부·테스트 전용)",
+          "file": "tests/browser/school.test.mjs",
+          "line": 9289,
+          "trigger": "'가상 학생 B'를 클릭하면 scope key가 바뀌어 LocalPanel이 다시 마운트되고, 새 <details>는 닫힌 상태로 시작합니다. 이후 9298행의 [data-local-summary].waitFor()는 기본값이 state:'visible'이고, 9305행의 getByRole('button', …)은 숨은 요소를 기본적으로 제외합니다.",
+          "expected": "학생 전환 후에도 새 파일을 읽고 요약 표시와 '다시 불러오기' 비활성 상태를 확인할 수 있어야 합니다.",
+          "fix": "전환 직후 닫힘을 먼저 단언하세요(격리 확인으로도 유용합니다. 예: assert.equal(await local.evaluate(e => e.open), false)). 그다음 local.locator('summary').first().click()으로 다시 열고 나머지 단계를 진행하세요. 다시 열지 않으려면 waitFor({state:'attached'})와 getByRole(…, {includeHidden:true})로 바꾸세요. 기존 테스트의 pre.waitFor를 attached로 바꾼 것과 같은 원인입니다."
+        },
+        {
+          "severity": "비차단·중",
+          "file": "lib/trace/record-extract/local-analysis-view.ts",
+          "line": 81,
+          "trigger": "표 블록인데 row/col과 start/end가 모두 없는 주소({blockId:'p1-b2'})를 넣으면 cellIndex 0으로 해석되어 첫 셀로 이동합니다.",
+          "expected": "설계 계약은 'row/col이 정확히 일치할 때만 셀 지정'입니다. 블록 단위 참조를 첫 셀 근거처럼 보여주면 대체 동작(fallback) 오인 위험이 있습니다.",
+          "fix": "표 블록에서 hasRow가 false이면 null을 반환하거나, 결과에 '블록 단위 참조' 플래그를 두어 셀 선택 없이 표시하세요. 어느 쪽이든 단위 테스트로 고정하세요. 현재 fixture 입력은 모두 row/col을 가진 것으로 보여 이번 범위에서는 비차단입니다."
+        },
+        {
+          "severity": "비차단·중(테스트 공백)",
+          "file": "tests/browser/school.test.mjs",
+          "line": 9228,
+          "trigger": "결과 이동 시 editor focus/scroll을 새로 추가했지만 이를 단언하는 곳이 없습니다.",
+          "expected": "이동 후 document.activeElement가 '추출 근거 입력' 컨테이너여야 합니다.",
+          "fix": "클릭 후 page.evaluate(() => document.activeElement?.getAttribute('aria-label'))이 '추출 근거 입력'인지 단언하세요."
+        },
+        {
+          "severity": "비차단·낮음(테스트 약함)",
+          "file": "tests/browser/school.test.mjs",
+          "line": 9208,
+          "trigger": "'학점' 포함 단언은 고정 문구 '학점·단위 원표 표제'만으로도 항상 통과합니다. 설계 선테스트 credit-vs-scale(학점 값이 등급 열에 나타나지 않음)은 검사하지 않습니다.",
+          "expected": "credits 열과 rank/scale 열이 분리되어 있고, 학점 3이 rank 칸에 나타나지 않아야 합니다.",
+          "fix": "row 2의 [data-local-field='credits']와 [data-local-field='rank'](또는 scale)의 [data-local-field-value]를 각각 단언하세요."
+        },
+        {
+          "severity": "비차단·낮음(테스트 공백)",
+          "file": "tests/trace-local-analysis-view.test.mjs",
+          "line": 130,
+          "trigger": "id-mapping 단위 테스트가 grade 행과 narrative segment 입력만 수집합니다. attendance, summary.credits, sourceRecordMarkers, narrative dl 입력은 빠져 있습니다.",
+          "expected": "설계 요구는 '모든 inputs/segments blockId가 candidate.blocks[].id에 속함'입니다.",
+          "fix": "attendanceTables[].rows[].fields, table.summary?.credits, narratives[].{grade,semester,subject}.inputs, sourceRecordMarkers[].input도 수집하세요. 브라우저 9226행에도 marker Source가 버튼(이동 가능)으로 렌더되는지 단언을 추가하세요."
+        },
+        {
+          "severity": "비차단·낮음",
+          "file": "app/school/local-candidate-review.tsx",
+          "line": 57,
+          "trigger": "scrollIntoView({block:'nearest'})의 대상이 편집기 컨테이너입니다. 긴 셀에서는 강조된 <mark>가 화면 밖에 남을 수 있습니다.",
+          "expected": "이동 후 강조 범위가 보여야 합니다.",
+          "fix": "focus는 컨테이너에 두되, [data-local-highlight]가 있으면 그 요소를 scrollIntoView({block:'nearest'})하세요. 필요하면 BlockEditor 마운트 후 effect에서 처리하세요."
+        },
+        {
+          "severity": "비차단·낮음(a11y)",
+          "file": "app/school/local-candidate-review.tsx",
+          "line": 282,
+          "trigger": "tabIndex=-1인 div에 role 없이 aria-label만 있어 일부 보조기술이 이름을 읽지 않습니다.",
+          "expected": "focus 이동 시 '추출 근거 입력'이 안내되어야 합니다.",
+          "fix": "role='region'(또는 'group')을 추가하세요."
+        },
+        {
+          "severity": "비차단·낮음",
+          "file": "app/school/local-candidate-review.tsx",
+          "line": 280,
+          "trigger": "navigationError는 navigate 성공 시와 perform 시작 시에만 초기화됩니다. context 변경, 블록 select 변경, dirty 편집 후에도 '이동 불가' 문구가 남습니다.",
+          "expected": "결과가 사라지면 이전 이동 실패 문구도 함께 사라져야 합니다.",
+          "fix": "setNavigation(null)을 호출하는 지점(207, 241, 290 onDirty(true))에서 setNavigationError(false)도 함께 호출하세요."
+        },
+        {
+          "severity": "비차단·낮음",
+          "file": "app/school/local-candidate-review.tsx",
+          "line": 63,
+          "trigger": "navigate는 렌더 시점 클로저의 busy/dirty만 확인합니다. perform이 running.current=true로 바꾼 직후, 다시 렌더되기 전 클릭이 들어오는 경합 구간이 이론상 존재합니다.",
+          "expected": "처리 중에는 이동하지 않아야 합니다.",
+          "fix": "가드에 running.current를 추가하세요: if (busy || dirty || running.current || !candidate) return."
+        },
+        {
+          "severity": "비차단·낮음",
+          "file": "lib/trace/record-extract/local-analysis-view.ts",
+          "line": 28,
+          "trigger": "state가 'value'인데 value가 null이거나 undefined이면 'null'/'undefined' 문자열을 표시합니다. 분포 Record 값이 객체이면 '[object Object]'를 표시합니다. raw가 실제로 '(빈 칸)'이면 빈 문자열과 구분되지 않습니다.",
+          "expected": "비정상 값도 원형을 알아볼 수 있게 표시되어야 합니다.",
+          "fix": "중첩 객체는 JSON.stringify를 쓰고, null/undefined는 명시 라벨로 표시하세요. 빈 raw 표기는 data 속성(data-empty)으로 구분하세요. 0과 누락의 구분, unknown state 보존은 현재 올바릅니다."
+        },
+        {
+          "severity": "비차단·낮음",
+          "file": "app/school/local-analysis-results.tsx",
+          "line": 86,
+          "trigger": "알 수 없는 state(shown.state), table.profile, entry.kind, association.rule, bodyState, field.rule은 localDisplayText를 거치지 않고 출력됩니다. React 텍스트 노드라 XSS는 없지만, 파서가 제어/양방향 문자를 내보내면 표시가 위장될 수 있습니다.",
+          "expected": "보존은 하되 제어 문자는 가시화되어야 합니다.",
+          "fix": "이 문자열들도 localDisplayText로 감싸세요. 원래 키·코드 보존 요구와는 충돌하지 않습니다."
+        },
+        {
+          "severity": "비차단·낮음(문구)",
+          "file": "app/school/local-candidate-review.tsx",
+          "line": 258,
+          "trigger": "분석 성공 메시지가 '로컬 후보를 불러왔습니다. 원문을 대조하세요.'입니다.",
+          "expected": "분석이 완료되었다는 사실을 미검증 맥락과 함께 안내해야 합니다.",
+          "fix": "예: '분석 후보를 표시했습니다. 원문과 대조하세요(미검증).' 기존 동작이면 별도 건으로 처리하세요."
+        }
+      ],
+      "confirmedOk": [
+        "describeLocalField는 0을 '0'으로 표시하고, 비값 state 5종은 value를 비우며 서로 다른 라벨을 씁니다. unknown state는 원문 그대로 표시합니다. 입력은 변조하지 않습니다.",
+        "unknown 필드 키는 Rows 열 합집합과 label 폴백으로, issue code는 Evidence JSON으로 보존됩니다. 필드가 없는 칸('필드 없음')과 '누락' state가 구분됩니다.",
+        "resolver는 getter와 상속 속성을 거부하고, blockId가 정확히 1개 일치할 때만 해석합니다. row/col과 start/end는 쌍으로 있어야 하며, 음수·NaN·소수·문자열·범위 초과를 거부합니다. 범위는 UTF-16 raw 오프셋 기준입니다.",
+        "BlockEditor의 cells 순서(행 우선 flatMap)가 resolver의 cellIndex와 일치합니다. key에 navigation.sequence가 들어 있어 같은 블록의 다른 셀로 이동하거나 같은 대상을 다시 클릭해도 재마운트됩니다.",
+        "강조는 raw value를 먼저 slice한 뒤 조각마다 localDisplayText를 적용하며, 읽기 전용 pre에만 표시합니다. 편집하면 range가 해제됩니다. textarea의 CRLF 정규화와는 분리되어 있습니다.",
+        "결과는 perform, context 변경, dirty 편집 때마다 지워져 stale 주소를 막습니다. 저장 후 다시 불러오면 최신 결과로 다시 계산합니다. scope key가 바뀌면 전체가 재마운트됩니다.",
+        "이동은 setSelected/setNavigation만 호출합니다. mark, store, contexts, results를 호출하거나 바꾸지 않습니다.",
+        "dangerouslySetInnerHTML과 I/O 추가가 없습니다. pre[data-local-analysis-results]는 JSON.stringify(results,null,2) 그대로입니다.",
+        "sourceRecordMarkers는 '(미검증)' 표기로만 표시하며 부재 확인으로 표현하지 않습니다. joint/links overlay는 '상세 JSON 참조'로 처리합니다."
+      ],
+      "limits": [
+        "정적 코드 검토만 했습니다. 도구, 테스트 실행, 모델 재호출은 하지 않았습니다. 진행 중인 Chromium 결과를 보지 못했으므로 첫 번째 finding은 Chromium 실행으로 확정해야 합니다.",
+        "localDisplayText, local-candidate, local-joint-analysis-store, local-narrative, 파서(kordoc 어댑터)의 구현은 제공되지 않아 검토하지 않았습니다. 9249행 기대 정규식이 localDisplayText의 실제 이스케이프 규칙과 같은지는 확인하지 못했습니다.",
+        "학생 전환 버튼이 클라이언트 라우팅으로 fetch를 일으키는지는 확인하지 못했습니다. 일으킨다면 __localViewIo.calls와 requests 단언이 거짓 실패할 수 있습니다.",
+        "제어 textarea에 CRLF 원문이 들어갈 때 생기는 dirty 판정과 커서 동작은 기존 동작이며 이번 범위 밖입니다.",
+        "PDF 파서, 권한, 저장소, 운영 승인, 원격 CI, merge, deploy는 검토하지 않았습니다. 이 판정은 로컬 후보 UI 표시와 주소 이동에 한정되며 P8 전체 검증이 아닙니다.",
+        "실제 학생 자료 없이 공개 합성 fixture만 전제로 했습니다."
+      ]
+    }
+  },
+  "status": "PASS_SCOPED for result view/navigation and rejected-edit repair; not full P8",
+  "billingNote": "costUSD returned is list-price estimate, not invoice or approval for paid usage",
+  "followup1": {
+    "effort": "medium",
+    "durationMs": 53932,
+    "inputSha256": "a57f25c139535afd6b546663ed702796337808bad71f9021e331e41a0ea31757",
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 5252,
+        "cacheReadInputTokens": 1569,
+        "cacheCreationInputTokens": 25978,
+        "webSearchRequests": 0,
+        "costUSD": 0.3131858,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 2806,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 25978,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "result": {
+      "verdict": "PASS_SCOPED",
+      "findings": [
+        {
+          "id": "F1",
+          "severity": "중간(비차단, 후속 권고)",
+          "file": "app/school/local-candidate-review.tsx:98, :289, :294-305",
+          "title": "근거 이동 후 수정 적용이 실패하면 편집 내용이 사라지고 패널 dirty 상태가 어긋남",
+          "detail": "흐름: navigate로 navigation.sequence=N이 설정됨 → 추출 내용을 편집해 onDirty(true) → '수정 적용' 클릭 → perform이 시작 시 setNavigation(null)을 호출(:98) → BlockEditor key가 '…:N'에서 '…:0'으로 바뀌어 다시 마운트되고 value가 원문으로 초기화됨. editLocalBlock이 실패하면(한도 초과, 형식 오류 등) catch는 메시지만 설정하고 setDirty(false)를 호출하지 않음. 그 결과 패널은 dirty=true, 편집기는 clean 상태가 됨. 이때 파일 입력·저장·블록 선택·문맥 fieldset·근거 이동이 모두 잠기고, 사용자의 미적용 편집은 사라짐. 편집기 쪽 dirty가 false라 '직접 확인 표시' 버튼만 활성화되어, 상태를 복구하는 유일한 우회로가 됨. CRLF 셀에서는 textarea가 개행을 정규화하므로 입력 후 되돌려도 clean으로 돌아오지 않아 복구 경로가 더 좁음. 이동하지 않은 상태(navigation=null)에서는 key가 바뀌지 않아 재현되지 않음.",
+          "why_not_blocking": "운영 자료, 권한, 원주소, 원시값은 변경되지 않음. 영향은 로컬 미적용 편집의 손실과 UI 잠김이며, 복구 경로가 존재함. 이번 범위(주소 fallback 제거와 이동 UX) 밖의 기존 perform 동작과 결합된 문제임.",
+          "suggested_fix": "다음 중 하나를 권장함. (a) BlockEditor가 마운트될 때 onDirty(false)를 호출함(useEffect, [] 의존). (b) perform의 catch에서 실패 시 setDirty(false)를 호출함. (c) apply/mark 경로에서는 setNavigation(null)을 생략해 key를 유지함. 회귀 테스트: 이동 → 121자 초과 등 실패 유도 편집 → 적용 실패 → 편집 값 유지 또는 컨트롤 잠김 해제를 단언함."
+        },
+        {
+          "id": "F2",
+          "severity": "낮음(확인 요청)",
+          "file": "app/school/local-analysis-results.tsx:187",
+          "title": "rawCaptions.map(localDisplayText)에 index·array 인자가 함께 전달됨",
+          "detail": "localDisplayText에 선택적 두 번째 매개변수가 있으면 index가 그 값으로 들어가 표시가 달라질 수 있음. 시그니처가 단일 인자라면 문제없음. 공개된 범위에서 시그니처를 확인할 수 없으므로 map((c) => localDisplayText(c))로 바꾸는 것을 권장함."
+        },
+        {
+          "id": "C1",
+          "severity": "확인(문제 없음)",
+          "title": "표 주소의 첫 셀 fallback 제거",
+          "detail": "local-analysis-view.ts:71에서 표 블록에 hasRow가 없으면 null을 반환함. :88에서 heading에 row가 있으면 null, heading 단독 주소는 허용함. row와 col, start와 end는 쌍으로만 허용함(:67). getter 접근자는 descriptor 검사로 거부하며 호출 횟수 0이 테스트됨. 단위 테스트 :100-103과 :64-68이 이 계약을 고정함."
+        },
+        {
+          "id": "C2",
+          "severity": "확인(문제 없음)",
+          "title": "이동, 포커스, 스크롤 경로",
+          "detail": "navigate는 running.current, busy, dirty, candidate가 없는 경우를 막고 재해석이 실패하면 오류만 표시함. 같은 commit에서 key에 sequence가 포함되어 편집기가 다시 마운트되므로, 부모 effect가 실행될 때 mark가 이미 DOM에 있어 mark가 우선 scrollIntoView됨. role=region에 tabIndex=-1과 focus(preventScroll)가 적용됨. 블록 선택, 문맥 변경, onDirty는 navigationError를 초기화함. Source 버튼은 target이 해석될 때만 렌더링되므로 :67의 col! 단언은 안전함."
+        },
+        {
+          "id": "C3",
+          "severity": "확인(문제 없음)",
+          "title": "브라우저 테스트 보강",
+          "detail": "학생 전환 시 details 닫힘 단언과 재열기(:9330-9331)는 key 재마운트 동작과 일치함. 학점 3, 등급 값 blank, 척도 rank5를 분리 단언함. 121자 미지원 행은 PREMISE로 전제를 확인함. marker 버튼은 1개, img는 0개, CANARY 미노출, 외부 요청과 IO 호출 0을 단언함. 다시 불러오기 후 highlight 0, 같은 ID의 새 후보에서 결과가 되살아나지 않음도 단언함."
+        }
+      ],
+      "limits": [
+        "공개된 3개 제품 파일과 가상 테스트 2개의 정적 읽기만으로 검토함. 도구 실행, 테스트 실행, 브라우저 결과 확인은 하지 않음. 6/6 통과와 진행 중인 최종 브라우저 결과는 보고받은 내용을 그대로 받아들인 것임.",
+        "localDisplayText, editLocalBlock, markLocalBlock, analyzeLocalJointDraft, store, parser의 구현은 보지 못함. F2와 F1의 실패 유도 조건은 시그니처와 한도를 가정한 것임.",
+        "value null, nested object, 분석 완료 메시지 문구는 사용자 지정에 따라 typed 계약 또는 기존 동작으로 보고 별도 후속으로 둠. 차단 사유로 다루지 않음.",
+        "전체 P8 완료, 원문 정확성, 운영 저장, CI, 병합, 배포는 승인하지 않음. 판정은 현재 최종 3개 제품 파일과 가상 테스트 범위에 한정됨(PASS_SCOPED)."
+      ]
+    }
+  },
+  "chiefDisposition": {
+    "testPanelClosed": "reproduced and repaired; six browser regressions passed",
+    "focusAndScale": "added assertions; rank5 remains a code, not converted grade",
+    "markerCount": "scoped to source marker section; base narrative may have another link",
+    "F1RejectedEdit": "public browser RED followed by preserved input/dirty and successful correction; final six UI tests PASS including parent dirty control assertions",
+    "F2MapArity": "no defect: localDisplayText has exactly one parameter, verified in local-candidate.ts:402"
+  },
+  "rejectedEditFollowup": {
+    "effort": "medium",
+    "durationMs": 35110,
+    "inputSha256": "fd622f25eff1e9b4bd140f8046d92ee41432e3131ca3de6d3cd684e63bab008d",
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 3571,
+        "cacheReadInputTokens": 1569,
+        "cacheCreationInputTokens": 24589,
+        "webSearchRequests": 0,
+        "costUSD": 0.26845379999999996,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 1429,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 24589,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "result": {
+      "verdict": "PASS_SCOPED",
+      "scope": "F1(근거 이동 후 거부된 수정의 입력 유실) 단일 쟁점. 제시된 diff, 파일 3개 발췌만 정적으로 검토했습니다.",
+      "findings": [
+        {
+          "id": "F1-root-cause",
+          "severity": "resolved",
+          "detail": "원인을 다시 확인했습니다. BlockEditor의 key는 contentDigest, selected, navigation.sequence를 합쳐 만듭니다(local-candidate-review.tsx:292). 근거 이동을 하면 navigation이 null이 아니게 됩니다. 이 상태에서 기존 perform이 시작 시점에 setNavigation(null)을 호출하면 sequence가 0으로 바뀌어 key가 달라집니다. 그 결과 BlockEditor가 다시 마운트되고, value가 original로 초기화되어 입력이 사라집니다. 부모의 dirty는 true로 남아 있어 상태도 서로 어긋납니다. 이동 이력이 없으면 navigation이 이미 null이므로 key가 바뀌지 않고 증상도 나타나지 않습니다. 따라서 이 결함은 '이동 후'에만 생기며, 원인 설명과 일치합니다."
+        },
+        {
+          "id": "F1-fix-failure-path",
+          "severity": "pass",
+          "detail": "retainEditorUntilSuccess가 true이면 시작 시점의 setNavigation(null)을 건너뜁니다(:100). 실패(catch)하거나 generation이 맞지 않으면 setCandidate, setDirty, setNavigation이 모두 호출되지 않습니다. 따라서 key의 세 요소가 그대로 유지되어 BlockEditor가 다시 마운트되지 않습니다. 로컬 value와 dirty(value !== original), 부모 dirty=true가 함께 보존됩니다. 입력을 버리고 dirty만 false로 바꾸는 경로는 없습니다."
+        },
+        {
+          "id": "F1-fix-success-path",
+          "severity": "pass",
+          "detail": "성공 guard(alive && generation === token) 안에서 setCandidate, setDirty(false), setNavigation(null)이 같은 비동기 연속 구간에서 호출됩니다. React 18 이상의 자동 배칭으로 한 번에 커밋됩니다. edit과 mark 모두 seenBlocks와 blocks가 core에 포함되어 contentDigest가 바뀌므로, navigation 초기화와 무관하게 다시 마운트됩니다. 그래서 오래된 range가 남지 않습니다."
+        },
+        {
+          "id": "F1-mark-option",
+          "severity": "pass-note",
+          "detail": "mark 버튼은 dirty일 때 비활성화되어 있으므로, mark 실패 시에는 원래 잃을 입력이 없습니다. 옵션을 적용해도 실패 시 하이라이트와 이동 위치가 유지될 뿐입니다. 성공하면 초기화되므로 해가 없습니다."
+        },
+        {
+          "id": "F1-other-paths-unchanged",
+          "severity": "pass",
+          "detail": "load, analyze, requery, save는 options 기본값({})을 쓰므로 시작 시점의 setNavigation(null) 동작이 그대로입니다. 작업 중 navigation을 바꿀 수 있는 다른 경로도 막혀 있습니다. navigate는 running, busy, dirty일 때 return합니다. 블록 select와 context fieldset은 busy 또는 dirty일 때 disabled입니다. setResults(null), running, generation, scope key(LocalCandidateReview) 동작도 바뀌지 않았습니다."
+        },
+        {
+          "id": "F1-test-premise",
+          "severity": "pass",
+          "detail": "'가'.repeat(100001)은 UTF-16 길이 100001, 약 300KB로 MAX_BYTES(1MiB) 이하입니다. 따라서 SIZE가 아니라 scan의 TEXT_LIMIT(local-candidate.ts:98)에서 거부되어 총괄 확인과 일치합니다. 테스트는 zero source를 클릭해 navigation을 설정한 뒤 실패를 유도하므로 결함 조건을 정확히 재현합니다. 입력 보존, 수정 적용 활성, 확인 표시 비활성, summary 불변을 단언한 다음 이어서 성공 수정 경로까지 검증합니다."
+        },
+        {
+          "id": "F1-test-gap-minor",
+          "severity": "non-blocking",
+          "detail": "실패 후 부모 dirty=true는 BlockEditor 버튼 상태로만 간접 확인됩니다. 부모 dirty를 직접 반영하는 '로컬 초안 저장' 또는 '검수 블록' select의 disabled 단언을 1줄 추가하면 '입력은 남았는데 dirty만 풀린' 회귀를 직접 잡을 수 있습니다. 코드상으로는 결함이 아닙니다."
+        }
+      ],
+      "limits": [
+        "도구 실행, 추가 모델, 파일 쓰기 없이 제시된 텍스트만 정적으로 검토했습니다. 테스트를 직접 실행하거나 재현하지 않았습니다.",
+        "브라우저 6개 최종 검사는 진행 중이므로 결과를 반영하지 않았습니다.",
+        "React 버전이 제시되지 않아 18 이상의 자동 배칭을 전제로 했습니다.",
+        "F2(localDisplayText 단일 매개변수)는 총괄 판정을 수용하며 범위 밖입니다.",
+        "코드 범위만 판정했습니다. 원격 CI, 운영 환경, 실제 원문 승인은 포함하지 않습니다."
+      ]
+    }
+  },
+  "usageAfter": {
+    "weeklyUsedPercent": 56,
+    "usageCredits": "off",
+    "observation": "separate official interactive /usage session in same review directory; rounded percentage is not zero consumption evidence"
+  },
+  "reviewedProductSha256": {
+    "app/school/local-candidate-review.tsx": "ad05c30f36c5b5fb5e6f6d4dba912e7e4e7962e63b405bb35f2a139279a0f52a",
+    "app/school/local-analysis-results.tsx": "df097d06b12a0e6f540805204d88db548b5d74930fa2b7020bd116360d736340",
+    "lib/trace/record-extract/local-analysis-view.ts": "b5ef9d96c4cb7284967a6967d7958f3001be5c09e1d5277dbab8bfb71ace0426"
+  },
+  "finalChecks": "4404 server, six scoped browser tests, Google/D1 builds and artifacts PASS; final actual existing IR 25/25 local UI/memory checks by chief only",
+  "combinedReviewScope": "initial and followup view/navigation review plus single F1 rejected-edit repair; not a single full P8 review"
+}

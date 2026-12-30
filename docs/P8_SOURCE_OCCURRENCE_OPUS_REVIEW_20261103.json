@@ -1,0 +1,334 @@
+{
+  "date": "2026-11-03",
+  "scope": "Offline generic occurrence diagnostic and synthetic tests only",
+  "actualStudentMaterialSent": false,
+  "reviews": [
+    {
+      "stage": "initial",
+      "execution": {
+        "auth": {
+          "loggedIn": true,
+          "authMethod": "claude.ai",
+          "apiProvider": "firstParty",
+          "subscriptionType": "max"
+        },
+        "cliVersion": "2.1.316",
+        "requestedModel": "claude-opus-5-5",
+        "effort": "medium",
+        "weeklyUsedPercentBefore": 66,
+        "additionalCredits": "prior user-confirmed off; no changes; not freshly reverified",
+        "apiFallback": false,
+        "exitCode": 0,
+        "durationSeconds": 114.115
+      },
+      "actualModelIds": ["claude-opus-5-5"],
+      "isError": false,
+      "turns": 1,
+      "inputFiles": {
+        "files": [
+          {
+            "path": "scripts/p8_occurrence_audit.py",
+            "sha256": "f0252f2292f14d0c44239e96ff59f621bf3badeb5d40030b5122db502f279ff5",
+            "bytes": 10274
+          },
+          {
+            "path": "scripts/p8_source_occurrence_audit.py",
+            "sha256": "752b1aadbfb2a73c0ffb4f8afd1aa9b5d54cb7b75189420264db16a0e41e7f51",
+            "bytes": 7891
+          },
+          {
+            "path": "tests/test_p8_occurrence_audit.py",
+            "sha256": "1ebda099e994c49230fb3b88bae620aa44748b6875f61cc2ea1e501a8e4693fe",
+            "bytes": 6267
+          },
+          {
+            "path": "tests/test_p8_source_occurrence_pipeline.py",
+            "sha256": "dd263ef0803c787be270f462ddd6e9d48d33cbcd467024a0c17c573be57800b9",
+            "bytes": 6709
+          }
+        ],
+        "packetSha256": "6fa15f6d96290747f582c6b54ab68b872f61a5d6b296324174daf2d3591d57bd",
+        "actualStudents": false,
+        "secrets": false,
+        "weeklyUsedPercentBefore": 66,
+        "authMethod": "claude.ai",
+        "additionalCredits": "prior user-confirmed off; no settings changed"
+      },
+      "result": {
+        "verdict": "PASS_SCOPED",
+        "blockers": [],
+        "nonblocking": [
+          {
+            "id": "NB1-silent-non-table-skip",
+            "area": "false uniqueness / canonical physical units",
+            "file": "scripts/p8_source_occurrence_audit.py:physical_units",
+            "detail": "Non-table blocks whose 'text' is missing or not a str are skipped silently, with no counter. If a malformed or unexpected block type (for example, list items stored under another key, or text stored as a list) holds a second copy of a source line, the hidden copy can turn a true 'ambiguous' into 'unique'. Table cells already reject non-str text. Non-table blocks are inconsistent with that.",
+            "suggestion": "Count skipped blocks by type in stats (for example 'nonTableBlocksWithoutText'). Reject when a 'text' key is present but is not a str. Optionally allowlist the expected text-free block types."
+          },
+          {
+            "id": "NB2-covered-cell-span-metadata-ignored",
+            "area": "canonical physical unit handling",
+            "file": "scripts/p8_source_occurrence_audit.py:physical_units",
+            "detail": "A covered cell that is empty but has its own rowSpan/colSpan > 1 (or invalid span values) is counted as coveredEmpty, and its span metadata is never validated. This adds no capacity, so it cannot cause false uniqueness. It does let contradictory grid geometry through silently.",
+            "suggestion": "Validate covered-cell spans as 1×1 (or absent), or count them separately."
+          },
+          {
+            "id": "NB3-whitespace-only-covered-cell",
+            "area": "canonical physical unit handling",
+            "file": "scripts/p8_source_occurrence_audit.py:physical_units",
+            "detail": "The covered-nonempty check uses raw text truthiness, so a covered cell containing only whitespace rejects the whole run even though norm() would make it empty. This is conservative, so it is a usability issue only.",
+            "suggestion": "Decide explicitly whether to keep this (and document it) or test norm(text) instead."
+          },
+          {
+            "id": "NB4-bool-page-number",
+            "area": "input validation",
+            "file": "scripts/p8_source_occurrence_audit.py:physical_units",
+            "detail": "block['pageNumber'] == True hashes to the same key as 1 and is accepted as page 1. Non-int page numbers are not type-checked. The core module is strict about type(x) is int, but the pipeline is not.",
+            "suggestion": "Require type(pageNumber) is int for both pages and blocks."
+          },
+          {
+            "id": "NB5-baseexception-and-argparse-stderr",
+            "area": "output privacy",
+            "file": "scripts/p8_source_occurrence_audit.py:__main__",
+            "detail": "The wrapper catches only Exception. argparse errors (SystemExit) and KeyboardInterrupt still write usage/argv fragments or a traceback with local paths to stderr. Synthetic tests cover stdout only. Exposure is limited to the operator's own terminal, but it falls outside the stated 'raw exceptions suppressed' claim.",
+            "suggestion": "Also catch KeyboardInterrupt, and/or document that the suppression scope covers post-parse Exception only."
+          },
+          {
+            "id": "NB6-assert-under-O",
+            "area": "count integrity",
+            "file": "scripts/p8_source_occurrence_audit.py:main",
+            "detail": "The denominator-consistency check is a bare assert, which disappears under python -O.",
+            "suggestion": "Raise SourceAuditError('COUNT_INVARIANT') explicitly."
+          },
+          {
+            "id": "NB7-page-input-limit-fails-whole-run",
+            "area": "cap misclassification (operational)",
+            "file": "scripts/p8_source_occurrence_audit.py:main -> audit_page",
+            "detail": "AuditInputError (for example INPUT_LIMIT when a page has more than 512 lines or a unit has more than 200k chars) aborts the entire run instead of producing a page-level outcome. This matches the stated 'input size limit rejects' contract and is not a correctness bug. Operators should still expect it.",
+            "suggestion": "Document it, or catch it per page and record a separate 'input_rejected' count kept outside the five-state denominator."
+          },
+          {
+            "id": "NB8-component-vs-page-solution-semantics",
+            "area": "false uniqueness (interpretation)",
+            "file": "scripts/p8_occurrence_audit.py docstring / aggregate interpretation",
+            "detail": "A 'unique' component can sit on the same page as a 'capacity_conflict' component, which means no joint allocation exists for the page. This is mathematically sound because components are independent, and the docstring states it. The aggregate 'interpretation' string does not say it explicitly.",
+            "suggestion": "Add a sentence saying uniqueness is per component and does not imply a full-page allocation exists."
+          },
+          {
+            "id": "NB9-test-gaps",
+            "area": "coverage",
+            "file": "tests/*",
+            "detail": "Missing cases: (a) a search cap in a later component while an earlier completed component stays unique, i.e. the 'completed components kept' claim; (b) a transitive overlap chain A~B~C where A and C do not overlap, checking they land in one component; (c) the cap reason 'interval_checks' from _components making the whole page unknown; (d) IR_CHANGED_DURING_RUN / SOURCE_CHANGED_DURING_RUN; (e) out-dir mode 0700; (f) non-table block with non-str text; (g) a covered empty cell carrying span metadata. Also, test_06 is named 'partial_overlap_is_not_capacity' but asserts capacity_conflict, which is confusing.",
+            "suggestion": "Add these synthetic cases and rename test_06."
+          },
+          {
+            "id": "NB10-oracle-provenance",
+            "area": "evidence",
+            "detail": "The 1200-case itertools.product oracle was reported by Sol and has not been reproduced independently by the chief. Static reading agrees with it, but there is no second executed confirmation.",
+            "suggestion": "Commit the oracle as a seeded synthetic test so it can be rerun."
+          }
+        ],
+        "covered": [
+          "Enumeration: overlapping matches via find(start=found+1); needle longer than haystack is skipped; empty sources rejected; empty units are harmless; matching is in code points.",
+          "Interval reuse: the DFS rejects any half-open overlap within the same unit, adjacency (end==start) is allowed, and different units are independent. LIFO pops on occupied[unit] are consistent with the stack discipline.",
+          "Components: the sorted sweep with a rightmost frontier gives exactly the interval-graph components per unit, and union-find across units via shared sources is correct. Zero-candidate sources are always singletons, so the 'absent' check on indices[0] is sound.",
+          "Classification: exhaustive 0 → capacity_conflict, exhaustive 1 → unique, reaching 2 → ambiguous (early stop, search_complete=False). A cap with ≤1 solution → unknown. No path found where a capped or truncated search yields 'unique'.",
+          "Caps: _WorkCap during enumeration or _components makes the whole page unknown, with the correct enumeration flag. Search caps are caught per component. The shared budget, once exhausted, makes all later non-absent components unknown (conservative). Absent stays valid because enumeration completed.",
+          "Limits: strict int/float type checks exclude bool; non-finite or huge max_seconds → fixed AuditInputError (OverflowError path closed). Non-callable, non-numeric or non-monotonic clock → AuditInputError. Error messages are fixed strings.",
+          "ID handling: empty or duplicate IDs are rejected per list; ID length is bounded before set insertion; no IDs, text or intervals appear in the returned structure.",
+          "Canonical units: row-major owner map, span bounds and overlap rejection, nonempty covered cells rejected, same-text distinct owners preserved, page-set equality enforced.",
+          "Source-first: all requested PDFs are hashed and their per-line norm/raw hash, chars, bbox, order and non-text count are compared to the frozen manifest before any IR read. PDFs are parsed from in-memory bytes. Source and IR hashes are rechecked after the audit.",
+          "Output privacy: umask 077, new out-dir with exist_ok=False, files opened with 'x' at 0600. Details and aggregate hold only aliases, file hashes, indices, counts and cap reasons. stdout carries counts only. The Exception path prints the type name only, with no traceback."
+        ],
+        "limits": [
+          "Static reading only; no code or tests executed; test PASS claims and the oracle are taken as reported.",
+          "The actual IR schema was not available, so the completeness of block-type handling (NB1) cannot be confirmed.",
+          "PyMuPDF get_text('dict') behavior and the frozen manifest's provenance were not inspected; manifest integrity is assumed.",
+          "No claims on OCR, visible ink, source position, field/subject/year attribution, semantic correctness or human approval, consistent with the stated diagnostic scope.",
+          "Cooperative time checks and logical find_work charges are not CPU, wall-clock or RSS guarantees; worst-case str.find cost was not analyzed beyond the conservative charge."
+        ]
+      },
+      "reviewMethod": "Static pasted-code review; no tool capabilities enabled; not blind source audit",
+      "responseFormat": "fenced JSON"
+    },
+    {
+      "stage": "followup1",
+      "execution": {
+        "auth": {
+          "loggedIn": true,
+          "authMethod": "claude.ai",
+          "apiProvider": "firstParty",
+          "subscriptionType": "max"
+        },
+        "cliVersion": "2.1.316",
+        "requestedModel": "claude-opus-5-5",
+        "effort": "medium",
+        "weeklyUsedPercentBefore": 66,
+        "additionalCredits": "prior user-confirmed off; no changes; not freshly reverified",
+        "apiFallback": false,
+        "exitCode": 0,
+        "durationSeconds": 84.331
+      },
+      "actualModelIds": ["claude-opus-5-5"],
+      "isError": false,
+      "turns": 1,
+      "inputFiles": [
+        {
+          "file": "scripts/p8_occurrence_audit.py",
+          "sha256": "f0252f2292f14d0c44239e96ff59f621bf3badeb5d40030b5122db502f279ff5",
+          "bytes": 10274
+        },
+        {
+          "file": "scripts/p8_source_occurrence_audit.py",
+          "sha256": "bdeac10e44ea792ca3ec230ee6c979d5b7de7ab102ccec5c9d87140c4e37a315",
+          "bytes": 8542
+        },
+        {
+          "file": "tests/test_p8_occurrence_audit.py",
+          "sha256": "335e0b24d5933cc50689e1f7ecff125f6b772cf3a3f7a651ce4b4443e5d45b88",
+          "bytes": 7224
+        },
+        {
+          "file": "tests/test_p8_source_occurrence_pipeline.py",
+          "sha256": "97709077249f6bdf2f3794243ae5599dc28b7a2db942b3c6febb08f08ebf95f2",
+          "bytes": 8665
+        },
+        {
+          "file": "tests/test_p8_occurrence_exhaustive.py",
+          "sha256": "ae04f3da0a4577779f452f03e84876b46b755c7720ee6285dab368c9b403e356",
+          "bytes": 3837
+        }
+      ],
+      "result": {
+        "verdict": "PASS_SCOPED",
+        "blockers": [],
+        "addressed": [
+          {
+            "id": "NB1",
+            "status": "addressed",
+            "detail": "The non-table branch now raises IR_TEXT_TYPE when block.get('text') is missing or not a str. This covers both a missing text key and non-str text. test_non_table_without_string_text_rejected covers a list-valued text and a missing text key with a hidden 'items' payload."
+          },
+          {
+            "id": "NB2",
+            "status": "addressed",
+            "detail": "Covered empty cells must have rowSpan/colSpan that are exactly int 1 (bool is excluded by the type() check). The check runs after the nonempty check, so either failure rejects. test_covered_cell_span_metadata_must_be_unit covers rs=2, rs=True and cs=0."
+          },
+          {
+            "id": "NB3",
+            "status": "accepted-conservative",
+            "detail": "Raw truthiness is kept, so a whitespace-only covered cell rejects the run. This fails closed and cannot create false uniqueness. It is not tested and not documented in the code."
+          },
+          {
+            "id": "NB4",
+            "status": "addressed",
+            "detail": "Page entries require type int and >= 1, and the sorted list must equal expected_pages, which also rejects duplicates. Blocks require type int and membership in the page set. The test covers True and 1.0 on both the page and block paths."
+          },
+          {
+            "id": "NB5",
+            "status": "addressed-by-documentation",
+            "detail": "The comment states that suppression is Exception-only and that SystemExit/KeyboardInterrupt fall outside the boundary. Exceptions from import fitz and from mkdir (FileExistsError) are inside the boundary and print the type name only. The phrase 'after parsing' is slightly imprecise, because pre-parse exceptions such as ImportError are also suppressed. This is a harmless wording issue."
+          },
+          {
+            "id": "NB6",
+            "status": "addressed",
+            "detail": "The bare assert is replaced by an explicit raise SourceAuditError('COUNT_INVARIANT'). No asserts remain in either source file. A test using a mocked inconsistent audit_page confirms the raise and that no aggregate file is written. -O execution is as reported."
+          },
+          {
+            "id": "NB7",
+            "status": "accepted",
+            "detail": "AuditInputError still aborts the whole run instead of producing a page-level unknown. This is fail-closed and consistent with the stated contract."
+          },
+          {
+            "id": "NB8",
+            "status": "addressed",
+            "detail": "The interpretation string now says 'Component-level unique does not prove a full-page allocation exists.'"
+          },
+          {
+            "id": "NB9",
+            "status": "mostly-addressed",
+            "detail": "Traced by hand: test_27 (z and a are separate components; component 0 is unique after 2 nodes; component 1 reaches 1 solution, then the 5th node exceeds max_search_nodes=4, giving unknown). test_28 (ab(0,2), bc(1,3), cd(2,4): A and C do not overlap but are unioned via B in the sweep, giving one component and capacity_conflict 3). test_29 (second interval_checks charge exceeds 1, so the page is unknown with enumeration_complete=True and cap_reason interval_checks). Output dir 0700 and file 0600 are asserted. (f) and (g) are covered. test_06 is renamed. IR/SOURCE_CHANGED_DURING_RUN fault tests are still absent."
+          },
+          {
+            "id": "NB10",
+            "status": "addressed",
+            "detail": "The seeded oracle (SEED 61103, 1200 cases) is committed. It is independent of the core: it uses slice equality instead of find, a pairwise source graph with DFS instead of sweep+DSU, and itertools.product with pairwise checks instead of the MRV DFS. Its component semantics match the core: source edges exist iff some intervals overlap; same-source overlaps are a no-op in both; zero-option sources are singletons. Component order (min pending) and sorted indices match the core's group[0] sort. Solution counts are capped at 2, matching ambiguous=2. The chief's execution is as reported."
+          }
+        ],
+        "residuals": [
+          {
+            "id": "R1-schema-hidden-text",
+            "area": "false uniqueness (schema-dependent)",
+            "detail": "Only block.text (non-table) and cell.text (table) contribute capacity. Two cases are accepted silently: a non-table block with str text plus another text-bearing field (for example text='' with items=[...]), and a table block carrying block-level text or cells with extra text fields. If the real IR holds a second physical copy there, a true ambiguous result could be reported as unique. Ignoring a table's block-level rendering is correct if it only duplicates the cells. This needs confirmation against the actual IR schema, which was not provided."
+          },
+          {
+            "id": "R2-text-free-blocks-abort",
+            "area": "operational",
+            "detail": "Under the NB1 fix, legitimate text-free non-table blocks (image or figure blocks without a text key) now abort the whole run with IR_TEXT_TYPE. This is fail-closed, but it may block real runs. If such blocks exist, consider an explicit allowlist of text-free types."
+          },
+          {
+            "id": "R3-mid-run-change-untested",
+            "area": "coverage",
+            "detail": "SOURCE_CHANGED_DURING_RUN and IR_CHANGED_DURING_RUN have no fault tests. Risk is low: both PDF and IR are parsed from the in-memory bytes already read, so a later change cannot alter results. It can only affect provenance. The checks run before any output file is saved."
+          },
+          {
+            "id": "R4-minor-untested-paths",
+            "area": "coverage",
+            "detail": "No tests for: SOURCE_BASELINE_HASH (only the LINES path is tested); MANIFEST_SHAPE or a missing alias (KeyError, fail-closed); the whitespace-only covered cell (NB3); stderr behavior for argparse/KeyboardInterrupt (documented as out of scope). test_27 does not assert cap_reason == 'search_nodes' for the second component."
+          },
+          {
+            "id": "R5-invariant-scope",
+            "area": "count integrity",
+            "detail": "COUNT_INVARIANT checks that the aggregate total equals the sum of the five states. It does not check that the total equals the number of normalized source lines passed in. A core regression that undercounts total consistently would not be caught. Optional: also assert totals['total'] == sum(len(lines))."
+          },
+          {
+            "id": "R6-oracle-scope",
+            "area": "evidence",
+            "detail": "The oracle uses only the alphabet {a,b}, at most 4 sources, at most 3 units and units of length <= 5. It does not exercise caps, time, non-ASCII code points or larger components. Handwritten tests cover those paths instead."
+          }
+        ],
+        "limits": [
+          "Static reading of the pasted source and tests only. Nothing was executed. The 29+14+1 PASS results, the -O PASS and the pretest failures at efbf887 are taken as reported.",
+          "The claim that the core file is unchanged (hash f0252f22...) is taken as reported. The core was re-read and nothing new was found.",
+          "The actual IR schema, the frozen manifest's provenance and PyMuPDF get_text('dict') behavior were not inspected.",
+          "No claims on OCR, visible ink, original position, semantic or attribution correctness, import approval, or CPU/wall/RSS bounds. Cooperative clock checks and logical find_work charges remain non-hard limits.",
+          "PASS_SCOPED applies only to this offline, chief-only text-layer occurrence diagnostic."
+        ]
+      },
+      "reviewMethod": "Static pasted-code review; no tool capabilities enabled; not blind source audit",
+      "responseFormat": "fenced JSON embedded in text; followup included literal plan-tool markup, not enabled tool execution"
+    }
+  ],
+  "chiefDisposition": {
+    "adopted": [
+      "Reject non-table missing/nonstring text",
+      "Validate covered empty span as exact int 1x1",
+      "Validate exact integer page numbers",
+      "Explicit count invariant under -O",
+      "Clarify component vs page feasibility",
+      "Add cap/component guards and executable independent oracle"
+    ],
+    "conservativeRetained": [
+      "Whitespace-only covered cells reject",
+      "Input shape/size rejection aborts whole run"
+    ],
+    "remaining": [
+      "Source and IR mid-run mutation fault tests absent",
+      "Count invariant checks five states sum, not independent source total",
+      "Other possible text-bearing schema fields outside named text/cell.text not generically validated",
+      "No hard runtime or RSS guarantee",
+      "No source meaning, ink or human approval"
+    ],
+    "actualSchemaMetadataCheck": {
+      "documents": 25,
+      "nonTableBlocksMissingStringText": 0,
+      "tableBlocksWithBlockText": 0,
+      "cellShapeKeys": ["colSpan", "rowSpan", "text"],
+      "unexpectedContentFieldsObserved": false,
+      "scope": "Current 25 inputs only; no future schema guarantee"
+    },
+    "remoteCI": "held",
+    "push": "held",
+    "merge": "held",
+    "deploy": "held"
+  }
+}

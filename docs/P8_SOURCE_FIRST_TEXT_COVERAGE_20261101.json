@@ -1,0 +1,91 @@
+{
+  "baseCommit": "d7da042",
+  "scope": "source-first text-layer containment diagnostic, not semantic or human approval",
+  "runtime": {
+    "python": "3.12.12",
+    "pymupdf": "1.26.5",
+    "network": "denied by macOS sandbox-exec"
+  },
+  "sourceFirst": true,
+  "kordocRerun": false,
+  "source": {
+    "documents": 25,
+    "pages": 269,
+    "rawLines": 23985,
+    "normalizationEmptyLinesExcluded": 75,
+    "nonemptyLines": 23910,
+    "normalizedCharacters": 371863,
+    "nontextImageBlocks": 25,
+    "marginsIncluded": true,
+    "normalization": "NFC and whitespace removal only; punctuation retained",
+    "documentsWithExactIRPageSet": 25,
+    "duplicateIRPageNumbers": 0,
+    "blocksWithOutOfSourcePage": 0,
+    "pdfHashesUnchangedDuringRun": 25,
+    "irHashesUnchangedDuringRun": 25,
+    "unrotatedZeroOriginMatchingMediaAndCropPages": 269
+  },
+  "containment": {
+    "irTextUnits": 16403,
+    "sourceLinesInSingleUnit": 23470,
+    "raw": 22128,
+    "nfcOnly": 0,
+    "whitespaceNormalizationOnly": 1342,
+    "oneMatchingUnit": 14403,
+    "multipleMatchingUnits": 9067,
+    "missingFromSingleUnit": 440,
+    "shortSourceLinesUnder4Characters": 10208,
+    "normalizationCollisionGroups": 75,
+    "sameRawRepeatedGroupsWithinPage": 1848,
+    "sameRawExtraOccurrencesWithinPage": 4848,
+    "occurrenceReusePrevented": false,
+    "semanticAttributionVerified": false
+  },
+  "residualDiagnosis": {
+    "bottom5PercentLines": 269,
+    "bottomCharacters": 10760,
+    "documentsWithOneRecurringBottomSignature": 25,
+    "crossUnitConcatenationCandidates": 171,
+    "uniqueSamePhysicalRowCandidates": 171,
+    "sourceLineOverlappingCandidateTableBox": 171,
+    "outsideBottomWithoutConcatenationMatch": 0,
+    "sourceCellBoxesVerified": false,
+    "bottomLinesRemovedFromDenominator": false,
+    "sourceCharacterMultisetDeficit": 10660,
+    "sourceCharacterMultisetSurplus": 225,
+    "secondaryNoBottomNoImageCharacterDeficit": 0,
+    "secondaryNoBottomNoImageCharacterSurplus": 0,
+    "reverseUnmatchedUnitsByType": { "image": 25 }
+  },
+  "sanityAssertions": {
+    "passed": 6,
+    "failed": 0,
+    "scope": "normalization, punctuation, boundary split, duplicate quantity and ambiguous units"
+  },
+  "privacy": {
+    "privateDirectoryMode": "0700",
+    "privateResultMode": "0600",
+    "trackedPrivateFiles": 0,
+    "studentContentSentToAgents": false,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0
+  },
+  "humanReview": { "confirmedPages": 1, "totalPages": 269, "complete": false },
+  "verification": {
+    "productCodeChanged": false,
+    "browserRerun": false,
+    "buildRerun": false,
+    "astra": "methodology review only; no actual data",
+    "sol": "public code scope audit only",
+    "officialOpusForUploadFix": "not run; specific private source transmission approval pending",
+    "remoteCI": "held",
+    "push": false,
+    "merge": false,
+    "deploy": false
+  },
+  "environment": {
+    "nestedSandboxAttempt": "denied before run",
+    "outsideSandboxNetworkDeniedRun": "exit 0",
+    "supplementalReadDelay": "own process observed in read; eventually exit 0; root cause unconfirmed"
+  }
+}

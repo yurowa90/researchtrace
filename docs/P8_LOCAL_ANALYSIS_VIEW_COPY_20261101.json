@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-01",
+  "provider": "official Antigravity CLI",
+  "requestedModel": "gemini-4-argon-medium",
+  "requestedEffort": "medium",
+  "availableModelConfirmed": true,
+  "responseModelId": "not provided by CLI output",
+  "status": "SUCCESS",
+  "durationSeconds": 8.268647,
+  "numTurns": 1,
+  "usage": {
+    "input_tokens": 7919,
+    "output_tokens": 386,
+    "thinking_tokens": 0,
+    "cache_read_tokens": 0,
+    "total_tokens": 8305
+  },
+  "input": "public UI labels and meaning constraints only; no student data",
+  "tools": "forbidden by prompt; detailed execution trace not supplied",
+  "approvedLabels": {
+    "heading": "추출 후보 대조 (미검증)",
+    "value": "추출값",
+    "missing": "누락",
+    "invalid": "형식 오류",
+    "ambiguous": "판별 유보",
+    "notApplicable": "해당 없음",
+    "notCalculated": "미산출",
+    "raw": "추출 원시값",
+    "inspect": "추출 근거 대조",
+    "sourceNotice": "추출 블록 참조 주소 (PDF 원본 위치 아님)",
+    "unable": "이동 불가 (참조 주소 미확인)",
+    "overlay": "복합 과목·연속 항목은 상세 데이터에서 대조하세요",
+    "advanced": "상세 데이터 (JSON)",
+    "marker": "추출 텍스트 내 '해당 사항 없음' 표기 (미검증)",
+    "partial": "일부 항목은 분석되지 않았습니다."
+  },
+  "coordinatorAdjustment": "partial was proposed as 일부 항목 미추출; retained 일부 항목은 분석되지 않았습니다. because raw content may be present but unassociated"
+}

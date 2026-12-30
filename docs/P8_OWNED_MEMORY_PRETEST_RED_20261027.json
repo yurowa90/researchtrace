@@ -1,0 +1,20 @@
+{
+  "date": "2026-10-27",
+  "baselineHead": "8b6b770",
+  "sourceSha256": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+  "tests": 33,
+  "pass": 19,
+  "expectedCapabilityFailures": 14,
+  "skipped": 0,
+  "setupFailures": 0,
+  "implementationStarted": false,
+  "realAccepted": 0,
+  "realFieldReconciliationStarted": false,
+  "merge": false,
+  "deployment": false,
+  "checks": [
+    "scoped eslint PASS",
+    "scoped prettier PASS",
+    "full typecheck PASS"
+  ]
+}

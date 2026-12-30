@@ -1,0 +1,248 @@
+{
+  "sourceCommit": "6e9a60e",
+  "node": "24.19.0",
+  "execution": "chief unrestricted local Chromium and Node",
+  "passedChecks": {
+    "pluginUnit": 7,
+    "numericCandidate": 12,
+    "nativeCandidate": 3,
+    "timerBaseline": 1,
+    "timerCandidate": 1,
+    "normalSyntheticReaderCandidate": 1
+  },
+  "nativeBoundaries": [
+    {
+      "limit": 16000000,
+      "atExact": 16000000,
+      "afterNext": 16000000,
+      "debtAfterNext": 16000000,
+      "heldAfter": 0,
+      "sharedTargetCalls": 0,
+      "sharedTargetUnchanged": true
+    },
+    {
+      "limit": 32000000,
+      "atExact": 32000000,
+      "afterNext": 32000000,
+      "debtAfterNext": 32000000,
+      "heldAfter": 0,
+      "sharedTargetCalls": 0,
+      "sharedTargetUnchanged": true
+    },
+    {
+      "limit": 64000000,
+      "atExact": 64000000,
+      "afterNext": 64000000,
+      "debtAfterNext": 64000000,
+      "heldAfter": 0,
+      "sharedTargetCalls": 0,
+      "sharedTargetUnchanged": true
+    }
+  ],
+  "normalSyntheticReader": {
+    "fresh": [
+      64000000,
+      64000000,
+      64000000,
+      64000000,
+      64000000,
+      64000000
+    ],
+    "accepted": true
+  },
+  "runtimeTargetFiles": [
+    "lib/trace/record-extract/browser.ts",
+    "lib/trace/record-extract/native-transform-recipe.ts",
+    "lib/trace/record-extract/two-pass-pixel-bridge.ts"
+  ],
+  "policyTransforms": [
+    {
+      "file": "lib/trace/record-extract/browser.ts",
+      "sourceSHA": "99917b23f4a0295fac47a3069c4311a346a760073664c861af4246154648579d",
+      "originalSHA": "99917b23f4a0295fac47a3069c4311a346a760073664c861af4246154648579d",
+      "transformedSHA": "c1bbf9b0891a55224affd8db16ccbfba84ce5f74c3ad36491f66851423c287ac",
+      "anchors": [
+        {
+          "before": "destroy(\"timeout\"), 60_000);",
+          "after": "destroy(\"timeout\"), 300_000);",
+          "count": 1
+        }
+      ],
+      "count": 1
+    },
+    {
+      "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "sourceSHA": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+      "originalSHA": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+      "transformedSHA": "7726bf10dee255093d225fb6e8d6932a8ce36492a9043e69236b91d0266e3bae",
+      "anchors": [
+        {
+          "before": "const READ_LIMIT = 768 * 2 ** 20,",
+          "after": "const READ_LIMIT = 1536 * 2 ** 20,",
+          "count": 1
+        },
+        {
+          "before": "const COMPOSITION_VISIT_LIMIT = 32_000_000,",
+          "after": "const COMPOSITION_VISIT_LIMIT = 128_000_000,",
+          "count": 1
+        },
+        {
+          "before": "bytes: Math.min(maxPeak, 128 * 2 ** 20),\n                  visits: 32_000_000,",
+          "after": "bytes: Math.min(maxPeak, 128 * 2 ** 20),\n                  visits: 64_000_000,",
+          "count": 1
+        }
+      ],
+      "count": 3
+    },
+    {
+      "file": "lib/trace/record-extract/native-transform-recipe.ts",
+      "sourceSHA": "3c2ebf29795d7ac01d63446b711f12846bb8979977947f16c6ed511bceebed02",
+      "originalSHA": "3c2ebf29795d7ac01d63446b711f12846bb8979977947f16c6ed511bceebed02",
+      "transformedSHA": "ef729a520b63ed2a5197794b9cc92e69346d5dc45121e23685840d18cd25cfca",
+      "anchors": [
+        {
+          "before": "integer(data<number>(limits, \"visits\"), 32_000_000);",
+          "after": "integer(data<number>(limits, \"visits\"), 64_000_000);",
+          "count": 1
+        }
+      ],
+      "count": 1
+    }
+  ],
+  "unchangedNonTargets": [
+    {
+      "file": "lib/trace/record-extract/observed-read.ts",
+      "sourceSHA": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa"
+    },
+    {
+      "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+      "sourceSHA": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64"
+    },
+    {
+      "file": "lib/trace/record-extract/page-support.ts",
+      "sourceSHA": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1"
+    }
+  ],
+  "servedPinnedPdfjsAssets": 202,
+  "servedAssetHashesMatch": true,
+  "timer": {
+    "baselineMs": 60000,
+    "candidateMs": 300000,
+    "registeredOnce": true,
+    "taskAndReaderCleanupOnce": true,
+    "rereadRejected": true,
+    "hardInterruptVerified": false
+  },
+  "plainRepeatedBuilds": {
+    "filesFirst": 396,
+    "filesSecond": 396,
+    "changedFiles": [
+      "client/.vite/manifest.json",
+      "client/_next/static/1be33eea-dc7c-4004-846e-7060f990c120/_buildManifest.js",
+      "client/_next/static/1be33eea-dc7c-4004-846e-7060f990c120/_ssgManifest.js",
+      "client/_next/static/91b62f5e-c220-48a9-a97c-52573f9fb2df/_buildManifest.js",
+      "client/_next/static/91b62f5e-c220-48a9-a97c-52573f9fb2df/_ssgManifest.js",
+      "client/_next/static/chunks/admin-portal-DJiMUI87.js",
+      "client/_next/static/chunks/admin-portal-Dn3I7iQT.js",
+      "client/_next/static/chunks/app-route-prefetch-policy-DMEKMe8D.js",
+      "client/_next/static/chunks/app-route-prefetch-policy-LbUvH6gE.js",
+      "client/_next/static/chunks/app-rsc-cache-busting-Cd3kiItF.js",
+      "client/_next/static/chunks/app-rsc-cache-busting-DvG0Asp_.js",
+      "client/_next/static/chunks/hybrid-client-route-owner-BhgSlL1p.js",
+      "client/_next/static/chunks/hybrid-client-route-owner-liv5yhmL.js",
+      "client/_next/static/chunks/index-B5BCD62v.js",
+      "client/_next/static/chunks/index-BURqgsBo.js",
+      "client/_next/static/chunks/layout-segment-context-6TULyXOX.js",
+      "client/_next/static/chunks/layout-segment-context-9ZUm2abk.js",
+      "client/_next/static/chunks/link-3c1NqjTC.js",
+      "client/_next/static/chunks/link-CGiueI5E.js",
+      "client/_next/static/chunks/portal-CVpQerza.js",
+      "client/_next/static/chunks/portal-Dh6oDcNe.js",
+      "client/_next/static/chunks/research-portal-BaO96Cqw.js",
+      "client/_next/static/chunks/research-portal-JOf-RQmD.js",
+      "client/_next/static/chunks/student-portal-DctGxKHb.js",
+      "client/_next/static/chunks/student-portal-aILM1qSc.js",
+      "client/_next/static/chunks/teacher-portal-Bd5iCaun.js",
+      "client/_next/static/chunks/teacher-portal-Ci__vLz2.js",
+      "client/vinext-client-entry-manifest.json",
+      "server/.vite/manifest.json",
+      "server/BUILD_ID",
+      "server/__vite_rsc_assets_manifest.js",
+      "server/_next/static/app-page-cache-B7e8VFJI.js",
+      "server/_next/static/app-page-cache-T5Fkar0T.js",
+      "server/_next/static/app-page-cache-finalizer-BOCketQB.js",
+      "server/_next/static/app-page-cache-finalizer-CUODRXWO.js",
+      "server/_next/static/app-page-cache-render-BetifFtq.js",
+      "server/_next/static/app-page-cache-render-DKqU-zHZ.js",
+      "server/_next/static/app-page-stream-5ARDAuM3.js",
+      "server/_next/static/app-page-stream-DWKxHrhJ.js",
+      "server/_next/static/app-route-handler-dispatch-BumGDoSS.js",
+      "server/_next/static/app-route-handler-dispatch-DkjNaCfG.js",
+      "server/_next/static/app-segment-config-BJUcyYAF.js",
+      "server/_next/static/app-segment-config-DIpCRCHJ.js",
+      "server/_next/static/cache-headers-BUZlhbNd.js",
+      "server/_next/static/cache-headers-DWAGeGcV.js",
+      "server/_next/static/implicit-tags-D9xcHoyO.js",
+      "server/_next/static/implicit-tags-DxVAVCNr.js",
+      "server/_next/static/isr-cache-Be3lANyf.js",
+      "server/_next/static/isr-cache-DXNoN5Ws.js",
+      "server/_next/static/navigation-runtime-BKGm8KK5.js",
+      "server/_next/static/navigation-runtime-DaPEOJgC.js",
+      "server/_next/static/text-stream-D099IG_L.js",
+      "server/_next/static/text-stream-c1_TbmjZ.js",
+      "server/index.js",
+      "server/ssr/__vite_rsc_assets_manifest.js",
+      "server/ssr/_next/static/admin-portal-BsR6Fy3v.js",
+      "server/ssr/_next/static/admin-portal-CImDFu0U.js",
+      "server/ssr/_next/static/hybrid-client-route-owner-BPXqtpNl.js",
+      "server/ssr/_next/static/hybrid-client-route-owner-C7kCQ_pG.js",
+      "server/ssr/_next/static/hybrid-client-route-owner-direct-ClGRIF6H.js",
+      "server/ssr/_next/static/hybrid-client-route-owner-direct-cc6BBdxx.js",
+      "server/ssr/_next/static/link-BC0PtJWt.js",
+      "server/ssr/_next/static/link-CVJKT6gC.js",
+      "server/ssr/_next/static/navigation-BU0Eb51e.js",
+      "server/ssr/_next/static/navigation-KMHCBtXj.js",
+      "server/ssr/_next/static/research-portal-BepzIY1P.js",
+      "server/ssr/_next/static/research-portal-DihLxXRm.js",
+      "server/ssr/_next/static/student-portal-Bw1G-pdo.js",
+      "server/ssr/_next/static/student-portal-C40aJvZU.js",
+      "server/ssr/_next/static/teacher-portal-BWKGIlsd.js",
+      "server/ssr/_next/static/teacher-portal-UUPhQxoe.js",
+      "server/ssr/index.js",
+      "server/ssr/vinext-client-assets.js",
+      "server/ssr/vinext-server.json",
+      "server/vinext-client-assets.js",
+      "server/vinext-server.json"
+    ],
+    "exactlyIdentical": false
+  },
+  "fixedIdBuildComparison": "Not established: build CLI did not honor ignored --config override. No product config changed.",
+  "real25RunStarted": false,
+  "fieldReconciliation": false,
+  "deployment": false,
+  "compiledDefaultPolicy": {
+    "nativeConstructorCaps": [
+      {
+        "file": "dist/client/_next/static/chunks/portal-DkdwvCf6.js",
+        "cap": 32000000
+      },
+      {
+        "file": "dist/server/ssr/_next/static/portal-CFJlTi9j.js",
+        "cap": 32000000
+      }
+    ],
+    "timeoutTimers": [
+      {
+        "file": "dist/client/_next/static/chunks/portal-DkdwvCf6.js",
+        "delay": 60000
+      },
+      {
+        "file": "dist/server/ssr/_next/static/portal-CFJlTi9j.js",
+        "delay": 60000
+      }
+    ],
+    "allNativeCapsBaseline": true,
+    "allTimeoutsBaseline": true
+  },
+  "buildIdentityLimitation": "Ordinary builds succeed but bytewise hashes differ; do not claim identical build. Source pins, serve-only rejection and actual compiled constructor/timer preserve baseline."
+}

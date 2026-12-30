@@ -1,0 +1,97 @@
+{
+  "scope": "pure unverified flat-cell narrative candidates; not full narrative extraction or UI",
+  "pretests": {
+    "commit": "fd54cf4",
+    "tests": 92,
+    "fixturePremisePass": 1,
+    "API_ABSENT": 91,
+    "behavioralRed": 0
+  },
+  "initialImplementationCheckpoint": "b0afa04",
+  "regressions": {
+    "commit": "57bca3c",
+    "genuineRed": 6,
+    "cases": [
+      "bounded child latency with valid normal/ready premises",
+      "literal parentheses course rejected",
+      "matched semester catalogue input missing",
+      "provided mismatched token without subject hints",
+      "provided mismatched token without individual hints",
+      "missing anchor position diagnostic"
+    ],
+    "weakTimingCase": "2401 characters finished within4s; not counted RED",
+    "boundedTimingRed": "4801 characters, baseline/target readiness passed; owned child killed after4s; explicit assertion failed"
+  },
+  "localTests": {
+    "pass": 98,
+    "fail": 0,
+    "skip": 0
+  },
+  "localServerSuite": {
+    "pass": 3929,
+    "fail": 0,
+    "skip": 0
+  },
+  "typecheck": "PASS including negative operational type contracts",
+  "scopedLint": "PASS",
+  "chiefChildRegressionDurationMs": 91.955,
+  "astraFollowup": {
+    "syntheticAssertions": 25,
+    "pass": 25,
+    "remainingBlockers": 0,
+    "reported100000CharacterTitleMs": 7,
+    "actualDataProvided": false
+  },
+  "actualLocalCandidateScenario": {
+    "context": "2022 sensitivity; auto line-prefix suggestions unverified, not source-approved anchors",
+    "documents": 25,
+    "selectedTables": 270,
+    "partitionCells": 540,
+    "suggestedHints": 377,
+    "entries": 561,
+    "associatedUnverified": 377,
+    "unassigned": 184,
+    "emptyBody": 0,
+    "excluded": 0,
+    "unsupported": 0,
+    "partitionMismatches": 0,
+    "segmentMismatches": 0,
+    "issues": {
+      "ANCHOR_HINT_MISSING": 97
+    },
+    "newOriginalPDFSemanticMappingAudit": "PENDING; current check is raw IR slice and partition conservation",
+    "extraHumanSignoffGenerated": false,
+    "operationalWrites": 0
+  },
+  "officialOpusFinal": "PASS_STATIC_SCOPE for B1 follow-up1; not UI, actual data or release approval",
+  "remaining": [
+    "original PDF semantic anchor and year/course association corroboration",
+    "cross-cell/page continuation for unassigned fragments",
+    "materialize edited blocks without stale original inputJson",
+    "local atomic candidate-context save/reload",
+    "UI integration and human visual signoff",
+    "held final CI"
+  ],
+  "remoteCI": "HELD_BY_USER",
+  "merge": false,
+  "deploy": false,
+  "operationalDataChanged": false,
+  "officialFinalReview": {
+    "initial": "BLOCKED_B1",
+    "followup1": "PASS_STATIC_SCOPE",
+    "model": "claude-opus-5-5",
+    "scope": "B1 in-cell API static only; not UI, actual-data, CI or release",
+    "regressionCommit": "2aafe68",
+    "rootChecks": {
+      "tests": 101,
+      "pass": 101,
+      "fail": 0
+    },
+    "remaining": [
+      "cross-cell continuation",
+      "manual source approval",
+      "UI independent final review"
+    ],
+    "sourceSHA256": "4c6b1495a5a2facdaf5e4f3c37ecd6d96aa4dded0784b69c8bf0346fae489cc9"
+  }
+}

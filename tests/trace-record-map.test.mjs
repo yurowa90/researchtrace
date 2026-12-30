@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { fixture } from "./trace-fixture.mjs";
 import { d1Fixture } from "./trace-d1-fixture.mjs";
+import { catalog, rankActivities } from "../lib/trace/inquiry-links.ts";
 import { RecordMapService } from "../lib/trace/record-map-service.ts";
 import { ReviewService } from "../lib/trace/review-service.ts";
 import { emptyReviewData } from "../lib/trace/review-model.ts";
@@ -75,7 +76,7 @@ const chain = (extra = {}) =>
     edges: [edge()],
     ...extra,
   });
-async function setup(store) {
+async function setup(store, data = source()) {
   const f = await fixture(store),
     a = await f.register("map-student-a"),
     b = await f.register("map-student-b"),
@@ -85,7 +86,7 @@ async function setup(store) {
   const sid = a.student.id,
     r = new RecordMapService(f.store, f.secret),
     review = new ReviewService(f.store, f.secret);
-  await review.write(f.admin.id, randomUUID(), sid, "saveData", { revision: 0, data: source() });
+  await review.write(f.admin.id, randomUUID(), sid, "saveData", { revision: 0, data });
   const write = (actor, action, input, id = randomUUID()) =>
     r.write(actor.account?.id || actor.id, id, sid, action, input);
   const save = (actor, value, revision = 0, id = randomUUID()) =>
@@ -492,6 +493,7 @@ test("D1 HTTP endpoints require sessions, enforce origin and role scope, and per
   assert.equal((await GET(req(studentToken, undefined, ""))).status, 403);
   assert.equal((await GET(req(token, undefined, f.b.student.id))).status, 404);
   const body = {
+    viewerId: f.t.account.id,
     requestId: randomUUID(),
     studentId: f.sid,
     action: "saveLayer",
@@ -524,6 +526,8 @@ test("D1 HTTP endpoints require sessions, enforce origin and role scope, and per
     ).status,
     400,
   );
+  assert.equal((await POST(req(token, { ...body, viewerId: f.u.account.id }))).status, 403);
+  assert.equal((await POST(req(token, { ...body, viewerId: undefined }))).status, 400);
   assert.equal((await POST(req(token, body))).status, 200);
   const response = await GET(req(token));
   assert.equal(response.status, 200);
@@ -565,4 +569,116 @@ test("immutable audit snapshots are never overwritten if a history key already e
   await assert.rejects(() => f.save(f.t, layer({ id, title: "다음 관점" }), 1), status(409));
   assert.deepEqual((await f.store.get(key)).value, snapshot);
   assert.equal((await f.store.get("review-map/" + f.sid)).revision, 1);
+});
+
+const judgment = (extra = {}) => ({
+  evidenceId: "evidence-a",
+  activityId: catalog[0].id,
+  verdict: "hold",
+  reason: "비교 기준을 확인해야 함",
+  question: "",
+  ...extra,
+});
+
+test("G12 judgments alone can be shared explicitly without bypassing author or node checks", async () => {
+  const f = await setup(),
+    id = randomUUID(),
+    draft = layer({
+      nodes: [],
+      judgments: [judgment({ reason: "  관찰 확인  ", question: "  왜? " })],
+    });
+  await assert.rejects(() => f.save(f.a, draft), status(403));
+  await f.save(f.t, draft, 0, id);
+  assert.deepEqual((await f.r.view(f.u.account, f.sid)).layers, []);
+  const stored = [judgment({ reason: "관찰 확인", question: "왜?" })];
+  assert.deepEqual((await f.r.view(f.admin, f.sid)).layers[0].judgments, stored);
+  const shared = { ...draft, id, status: "shared" };
+  for (const actor of [f.u, f.admin])
+    await assert.rejects(() => f.save(actor, shared, 1), status(403));
+  await assert.rejects(() => f.save(f.t, { ...shared, nodes: [node({ note: "" })] }, 1));
+  await assert.rejects(() =>
+    f.save(
+      f.t,
+      chain({
+        id,
+        judgments: shared.judgments,
+        status: "shared",
+        edges: [edge({ rationale: "" })],
+      }),
+      1,
+    ),
+  );
+  await f.save(f.t, shared, 1);
+  assert.deepEqual((await f.r.view(f.u.account, f.sid)).layers[0].judgments, stored);
+});
+
+test("G12 judgments use the current subject and the displayed top five, including rank six as missed", async () => {
+  const item = {
+    ...row(),
+    text: catalog
+      .slice(0, 10)
+      .map((a) => a.concepts)
+      .join(" "),
+  };
+  const ranked = rankActivities(item);
+  assert.ok(ranked.length >= 6);
+  const choose = (rank, verdict) => judgment({ activityId: ranked[rank - 1].activity.id, verdict });
+  const f = await setup(undefined, {
+    ...source(),
+    activities: [item, { ...row("creative"), kind: "creative", area: "자율" }],
+  });
+  for (const bad of [
+    choose(5, "missed"),
+    choose(6, "fit"),
+    choose(6, "reject"),
+    judgment({ evidenceId: "creative" }),
+    judgment({ evidenceId: "unknown" }),
+    judgment({ activityId: "99-99" }),
+  ])
+    await assert.rejects(() => f.save(f.t, layer({ judgments: [bad] })), status(400));
+  const judgments = [choose(1, "fit"), choose(2, "hold"), choose(5, "reject"), choose(6, "missed")];
+  await f.save(f.t, layer({ judgments }));
+  assert.deepEqual((await f.r.view(f.t.account, f.sid)).layers[0].judgments, judgments);
+});
+
+test("G12 strict judgments reject note metadata, duplicates, unsupported verdicts and excess length", async () => {
+  const f = await setup();
+  const many = catalog.slice(0, 81).map(({ id }) => judgment({ activityId: id }));
+  for (const judgments of [
+    [judgment(), judgment({ verdict: "missed" })],
+    [judgment({ noteId: "private" })],
+    [judgment({ body: "비교용 본문" })],
+    [judgment({ title: "비교용 제목" })],
+    [judgment({ verdict: "approved" })],
+    [judgment({ reason: "   " })],
+    [judgment({ reason: "가".repeat(601) })],
+    [judgment({ question: "가".repeat(301) })],
+    many,
+  ])
+    await assert.rejects(() => f.save(f.t, layer({ judgments })), { name: "ZodError" });
+  const limit = many.slice(0, 79);
+  limit.push(
+    judgment({ evidenceId: "evidence-b", reason: "가".repeat(600), question: "나".repeat(300) }),
+  );
+  await f.save(f.t, layer({ judgments: limit }));
+  assert.deepEqual((await f.r.view(f.t.account, f.sid)).layers[0].judgments, limit);
+});
+
+test("G12 omitted judgments cannot erase a saved review or change it during old-version withdrawal", async () => {
+  const f = await setup(),
+    id = randomUUID(),
+    original = layer({ judgments: [judgment()] });
+  await f.save(f.t, original, 0, id);
+  await assert.rejects(() => f.save(f.t, layer({ id }), 1), status(409));
+  await f.save(f.t, { ...original, id, status: "shared" }, 1);
+  await f.review.write(f.admin.id, randomUUID(), f.sid, "saveData", {
+    revision: 1,
+    data: { ...source(), sourceVersion: "v2" },
+  });
+  for (const judgments of [undefined, [], [judgment({ question: "다른 질문" })]]) {
+    await assert.rejects(() => f.save(f.t, layer({ id, judgments }), 2), status(409));
+  }
+  await f.save(f.t, { ...original, id }, 2);
+  assert.deepEqual((await f.r.view(f.u.account, f.sid)).layers, []);
+  assert.deepEqual((await f.r.view(f.t.account, f.sid)).layers[0].judgments, original.judgments);
 });

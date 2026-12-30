@@ -1,0 +1,51 @@
+.inq-perspectives {
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.inq-perspectives article {
+  margin: 12px 0;
+  border: 1px solid var(--map-line);
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.inq-perspectives header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--map-line);
+  padding-bottom: 10px;
+}
+.inq-perspectives h6 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.inq-perspectives header button {
+  max-width: 100%;
+  white-space: normal;
+}
+.inq-perspectives p,
+.inq-perspectives dl {
+  margin: 6px 0;
+}
+.inq-perspectives dt {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.inq-perspectives dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.inq-perspectives strong {
+  color: var(--map-teal);
+}
+.inq-perspectives .inq-prompt {
+  margin-top: 10px;
+  border-radius: 8px;
+  background: #eef6f1;
+  padding: 12px;
+}

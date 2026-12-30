@@ -1,0 +1,77 @@
+{
+  "state": "ACTUAL_FRAME_ADMISSION_STILL_PENDING",
+  "adjacentNarrativeGaps": {
+    "documents": 25,
+    "unassignedPairs": 134,
+    "adjacent": 0,
+    "publicOnlyGaps": 0,
+    "otherGaps": 134,
+    "types": {
+      "paragraph": 251,
+      "table": 255
+    },
+    "tableShapes": {
+      "1x3": 115,
+      "1x6": 115,
+      "8x6": 25
+    },
+    "paragraphEmpty": 0,
+    "paragraphGrade": 0,
+    "paragraphPublicHeader": 0,
+    "paragraphOther": 251,
+    "interveningKnownNarrativeTables": 0,
+    "linksCreated": 0
+  },
+  "originalBandDiagnostic": {
+    "documents": 25,
+    "pairs": 134,
+    "footerProfilePairs": 109,
+    "otherPairs": 25,
+    "frameBlocks": 432,
+    "topBandTextMatches": 17,
+    "bottomBandTextMatches": 432,
+    "shortPageTokenParagraphs": 214,
+    "otherParagraphs": 0,
+    "endpointBoxesOutsideBottom80": 57,
+    "frameBoxesInsideBottom80": 432,
+    "endpointBoxesAboveActualFrames": 109,
+    "linksCreated": 0,
+    "scope": "private geometry and original-page band text diagnostic; not skip authorization"
+  },
+  "allPageFrameShape": {
+    "tables": 538,
+    "cells": 2421,
+    "cellKeys": {
+      "colSpan,rowSpan,text": 2421
+    },
+    "spanMissing": 0,
+    "spanNotOne": 0,
+    "maxCellLength": 11,
+    "maxTableLength": 19,
+    "paragraphNumber": 269,
+    "paragraphSlash": 269,
+    "paragraphOther": 0
+  },
+  "v1ActualTrial": {
+    "documents": 25,
+    "suggestedLinks": 97,
+    "acceptedLinks": 0,
+    "rejectedLinks": 97,
+    "completeDocuments": 0,
+    "partialDocuments": 25,
+    "issues": {
+      "LINK_INTERVENING_CONTENT": 25
+    },
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0,
+    "scope": "automatic positional suggestions only; not approved continuation"
+  },
+  "limits": [
+    "Original-band token correspondence is not pixel or source-box accuracy proof.",
+    "A caller may mark same-shaped content as frame; all associations stay unverified.",
+    "Same-coordinate relative disjointness is not cross-page coordinate comparison.",
+    "Frame profile is not implemented or approved by these aggregate diagnostics."
+  ],
+  "operationalWrites": 0,
+  "newHumanApproval": false
+}

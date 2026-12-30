@@ -1,0 +1,296 @@
+{
+  "scope": "Official design review of public code and synthetic pretests only; no actual student data or diagnostics submitted",
+  "inputManifest": {
+    "inputSha256": "d2a213bc2c77d47b159e39749868a6bba5546509a4c01e3ae0b5e47f393d5021",
+    "files": [
+      {
+        "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+        "ranges": [
+          [
+            1,
+            180
+          ],
+          [
+            250,
+            420
+          ],
+          [
+            530,
+            666
+          ],
+          [
+            805,
+            865
+          ],
+          [
+            1608,
+            1735
+          ]
+        ]
+      },
+      {
+        "file": "lib/trace/record-extract/observed-read.ts",
+        "sha256": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+        "ranges": [
+          [
+            400,
+            445
+          ],
+          [
+            650,
+            711
+          ],
+          [
+            1060,
+            1140
+          ],
+          [
+            1580,
+            1723
+          ],
+          [
+            1880,
+            1912
+          ]
+        ]
+      },
+      {
+        "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+        "ranges": [
+          [
+            135,
+            164
+          ],
+          [
+            490,
+            535
+          ],
+          [
+            750,
+            825
+          ],
+          [
+            1540,
+            1567
+          ],
+          [
+            1855,
+            1880
+          ],
+          [
+            3220,
+            3246
+          ]
+        ]
+      },
+      {
+        "file": "scripts/p8-source-font-byte-candidate.mjs",
+        "sha256": "43d0ac22f85ff3200085903790e97d98c4a536c2f2589bf85f3df8ce0ca7bd9a",
+        "ranges": [
+          [
+            1,
+            143
+          ]
+        ]
+      },
+      {
+        "file": "scripts/p8-marker-byte-candidate.mjs",
+        "sha256": "5fc1cba491e22276eaa68510ad30ab7c21a22d2021c153a616e9cc5783d45b12",
+        "ranges": [
+          [
+            1,
+            267
+          ]
+        ]
+      },
+      {
+        "file": "tests/fixtures/record-extract/source-font-byte-proposal.mjs",
+        "sha256": "430e23e7d41257759b6204d49f03e1376c9ddb5c0887fe60c5623b8d48bd30a6",
+        "ranges": [
+          [
+            1,
+            77
+          ]
+        ]
+      },
+      {
+        "file": "tests/browser/semantic-font-key-reservation-pretests.test.mjs",
+        "sha256": "a8d01e5d01f8157e8359148c9861a32e63b9186bd45666a3af189ab43ee59454",
+        "ranges": [
+          [
+            1,
+            120
+          ],
+          [
+            421,
+            490
+          ]
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before this design review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 191.2
+  },
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "review": {
+    "verdict": "CHANGES_REQUIRED",
+    "summary": "A와 B 모두 즉시 패치로 승인하지 않습니다. A는 이득이 작고 실제 할당 제거가 입증되지 않았습니다. B는 producer 권한, 수명, 메타데이터 재설계가 필요해 이번 범위를 넘습니다. 다음 단계는 제품 수정이 아니라, 실용 목표를 고정한 공개 behavioral RED와 비용 모델 및 binding-cap premise를 커밋하는 것입니다.",
+    "decision_A": {
+      "result": "REJECT_FOR_IMMEDIATE_PATCH",
+      "reasons": [
+        "이득 상한: 키 k개 객체 하나의 closed-path 예약은 64+8k(keys) + 64e(source for-in descriptor, e≥k) + 64k(2차 descriptor)입니다. A는 64+8k만 제거합니다. glyph 객체(k≈9) 기준 1288B가 1152B로 줄어 약 10.6% 감소에 그칩니다.",
+        "실제 할당 제거가 입증되지 않았습니다: snapshot()의 Object.create(null) 객체는 V8에서 dictionary-mode일 가능성이 높습니다. 이 경우 for-in 자체가 매번 내부 key FixedArray를 생성합니다. 따라서 Object.keys를 2차 for-in으로 바꿔도 JSArray 래퍼 정도만 줄 수 있습니다. 예약 64+8k를 없애는 것은 실제 제거가 아니라 회계 재해석에 가깝고, 이는 금지된 방향입니다.",
+        "안전성 자체는 성립합니다. owned는 closure 내부 private 객체이고 callback/proxy trap이 도달할 수 없습니다. null-prototype이므로 for-in 순서는 Object.keys와 동일합니다(OrdinaryOwnPropertyKeys). 다만 안전성은 정당화의 일부일 뿐, 효과와 회계 정직성이 부족합니다.",
+        "flag 전파 함정: same()에 전달되는 것은 1661행의 wrapper accounting이며 closed brand가 없습니다. 따라서 isClosedSourceAccounting(accounting)은 항상 false입니다. flag는 1641행 직후 requested에서 계산해 명시적 인자로 넘겨야 합니다. 대상은 328/365 재귀와 1677/1678/1681/1696/1697/1700의 여섯 호출입니다. 이 호출들은 first/verification × before/after의 네 guard 실행에서 매번 실행됩니다.",
+        "B8 marker guard는 markerCounter(reserve=bridge page reserve)를 requested로 넘깁니다. 이 경로에서는 같은 변경이 문서 64MiB가 아니라 bridge 예산에 영향을 줍니다. 두 예산 영향은 별도로 측정해야 합니다."
+      ]
+    },
+    "decision_B": {
+      "result": "REJECT_AND_DEFER_TO_ARCHITECTURE_ISSUE",
+      "reasons": [
+        "할당 없이 descriptor를 대체하려면 accessor와 proxy를 배제해야 하는데, 표준 JS에는 할당 없는 proxy 판별 수단이 없습니다. hasOwn, propertyIsEnumerable, __lookupGetter__, isFrozen 모두 proxy trap을 실행합니다. 이후 값 읽기 [[Get]]도 trap을 호출하므로 getter 회피가 깨집니다. 결국 producer brand가 필수입니다.",
+        "bridge owned()는 proof producer로 부적합합니다. 136-164행은 {}에 result[key]=를 대입합니다. 그 결과 own '__proto__' 키는 prototype 설정으로 바뀌거나(값이 객체/null일 때) 조용히 사라지고(primitive일 때), 상속된 enumerable 키가 생깁니다. 또 전역 Object.prototype에 정의된 setter나 enumerable 오염이 copy 결과에 개입합니다. Object.freeze는 이 중 무엇도 배제하지 않습니다.",
+        "올바른 B에는 다음이 필요합니다. owned()를 null-proto와 defineProperty 기반으로 재작성(하위 equal/JSON.stringify/소비자 영향), freeze 전 brand 등록, 최대 1M 객체의 brand 메타데이터를 생성 전에 bridge 예산에 예약, 페이지 scope token으로 폐기와 임의 등록 차단, observer에는 export되지 않는 private channel 제공. 이는 권한과 수명의 재설계이므로 즉시 패치 범위가 아닙니다.",
+        "B가 완성되어도 visit 상한이 먼저 걸릴 수 있습니다. 아래 비용 모델을 보세요."
+      ]
+    },
+    "alternative_C_single_pass_merge": {
+      "result": "NOT_SELECTED",
+      "note": "source for-in 안에서 descriptor.value로 즉시 재귀하고, count 일치는 루프 끝에서 확인하는 방식입니다. descriptor 할당이 절반이 되어 약 47% 감소하며 할당이 실제로 줄어듭니다. 그러나 closed-path의 callback 순서와 first-failure provenance가 바뀝니다. 키 집합 검증이 재귀 뒤로 밀리고 LIMIT 위치가 이동하기 때문입니다. 'descriptor 2회 유지' 전제와도 충돌합니다. 무엇보다 아래 산식상 이것으로도 실용 목표에 미달합니다. 별도 승인 없이는 채택하지 않습니다."
+    },
+    "cost_model_premise_unverified": {
+      "traversals_per_semantic_query": "hasUnsupportedSemanticAnchor(1705/1707) 2회 × outputs(first, verification) 2 × same(sourceInput)(1677, 1696) 2 = 전체 operator graph 8회 순회 (OPS와 transform도 각 8회)",
+      "bytes_per_glyph_object_k9": "baseline 1288B / A 1152B / C 712B / B(keys 유지) 136B",
+      "example_5k_glyphs_per_page": "baseline 쿼리당 약 51.5MB로 문서 64MiB에서 쿼리 1회만 가능, A 약 46MB, C 약 28.5MB, B 약 5.4MB",
+      "visits": "glyph당 약 45 visit × 8 순회 기준, 5k glyph에서 쿼리당 약 1.8M, 페이지당 8M이므로 약 4쿼리/페이지. fnArray 200k이면 쿼리당 약 3.2M visit",
+      "conclusion": "지배 항은 '순회 횟수 × graph 크기 × 누적 예산'입니다. 객체당 미세 절감으로는 다페이지·다쿼리 실용 추출에 도달할 수 없습니다. 어떤 상한이 먼저 걸리는지는 측정으로 확정해야 합니다."
+    },
+    "selected_next_scope": "제품 코드 변경 0. (1) 실용 목표(페이지 수, 페이지당 glyph 밀도, parseRecord의 실제 semantic query 수)를 수치로 고정한 공개 합성 behavioral RED. (2) 비용 모델, flag identity, binding-cap premise 테스트. (3) A 상한 투영으로 불충분성을 기록. (4) B를 'bridge branded owned-graph producer' 아키텍처 이슈로 분리(위 요구사항 포함). 이후 구현안은 측정된 binding cap에 따라 다시 리뷰합니다.",
+    "safety_invariants": [
+      "reserveSource는 문서 전체 단조 누적 64MiB입니다. refund, reset, high-water 해석을 금지합니다.",
+      "모든 상한(2048/4096 키, 8M sourceChecks, bridge marker 8M, 32MiB guard metadata)을 유지합니다.",
+      "매 guard마다 live source/OPS/viewport, font binding/bytes, FontFace, renderer, cleanupSucceeded 검사를 전량 수행합니다. 결과 캐시는 금지합니다.",
+      "generic(비 closed) 분기(371-380행)와 accounting 없는 경로는 바이트 단위로 동일하게 유지합니다.",
+      "getter와 proxy 값 읽기를 회피합니다. descriptor 기반 값 획득만 허용합니다.",
+      "reentrancy latch(1641/1650/1659), abort 검사, callbackFailure 기반 LIMIT 원인 보존, sourceGuardFailed 영구 latch를 유지합니다.",
+      "owned snapshot은 private 상태로 유지하며 외부 노출과 동결 가정에 의존하지 않습니다.",
+      "flag나 brand는 requested identity에서만 도출합니다. wrapper나 임의 객체 등록은 금지합니다."
+    ],
+    "source_anchors": [
+      "lib/trace/record-extract/glyph-ink-observer.ts:277-311 snapshot() null-proto, Object.keys",
+      "lib/trace/record-extract/glyph-ink-observer.ts:312-381 same() closed 분기 338-369, 재귀 328/365, generic 371",
+      "lib/trace/record-extract/glyph-ink-observer.ts:1630-1722 assertSourceFonts: latch 1641, requested.reserve 1645, wrapper 1661, same 호출 1677/1678/1681/1696/1697/1700",
+      "lib/trace/record-extract/two-pass-pixel-bridge.ts:136-164 owned() {} 및 __proto__ 처리",
+      "lib/trace/record-extract/two-pass-pixel-bridge.ts:764-770 operators/OPS/viewport copyOwned",
+      "lib/trace/record-extract/two-pass-pixel-bridge.ts:3228-3244 assertCurrentSourceFonts가 두 output 호출",
+      "lib/trace/record-extract/observed-read.ts:420-424 reserveSource, 681-686 step/sourceFontAccounting, 1703-1709 쿼리당 guard 2회",
+      "scripts/p8-marker-byte-candidate.mjs:63 markerCounter(reserve=bridge), 72-86 fontGuard",
+      "tests/browser/semantic-font-key-reservation-pretests.test.mjs:35 기존 keys 예약 anchor (A 적용 시 깨짐)"
+    ],
+    "pretests": [
+      {
+        "id": "R1",
+        "type": "GENUINE_RED",
+        "desc": "고정된 실용 목표의 공개 합성 문서(ruledRecordFixture 확장, N페이지 × G glyph, 실제 parseRecord 쿼리 흐름)가 모든 semantic query를 완료하고 결과를 publish하는지 검증",
+        "baseline_expected": "PDF_INK_GEOMETRY_LIMIT. 첫 실패 attempt가 same() descriptor reserve(64) 경로에 귀속됨(readonly hook stage 기록). 목표 수치는 구현 전에 커밋"
+      },
+      {
+        "id": "P1",
+        "type": "PREMISE",
+        "desc": "단일 assertCurrentSourceFonts 동안 reserveSource attempt 합이 산식 Σobj(64+8k+64e+64k)+고정항과 정확히 일치",
+        "baseline_expected": "GREEN (산식 확인)"
+      },
+      {
+        "id": "P2",
+        "type": "PREMISE",
+        "desc": "semantic query 1회당 same(sourceInput) 진입 8회. requested identity는 두 output 모두 closed brand이고, 1661 wrapper는 brand 없음",
+        "baseline_expected": "GREEN"
+      },
+      {
+        "id": "P3",
+        "type": "PREMISE",
+        "desc": "R1 목표에서 reserveSource 64MiB, sourceChecks 8M, bridge marker 8M 각각의 소진 시점 기록. 바이트를 0으로 가정한 투영에서도 visit이 먼저 걸리는지 판정",
+        "baseline_expected": "측정값 기록 (assert는 binding cap 식별만)"
+      },
+      {
+        "id": "P4",
+        "type": "PREMISE",
+        "desc": "P1 기록에서 객체당 64+8k를 뺀 A 투영과 C 투영 계산. 두 경우 모두 R1이 RED로 남는지 확인",
+        "baseline_expected": "투영 RED (A/C 불충분성 증거)"
+      },
+      {
+        "id": "G1",
+        "type": "REGRESSION_GREEN",
+        "desc": "createGlyphCandidateDocument 직접 호출에 hostile source 입력: proxy, getter, own '__proto__', Object.prototype enumerable 오염, non-enumerable 추가 키, 삭제 키, 재진입 callback, abort. 모두 기존과 동일한 첫 실패 원인으로 거부되고 getter 호출 0회",
+        "baseline_expected": "GREEN, 향후 패치에서도 GREEN 유지"
+      },
+      {
+        "id": "G2",
+        "type": "REGRESSION_GREEN",
+        "desc": "기존 short-one/exact-envelope key 예약 테스트의 anchor와 기대값이 그대로 유지됨",
+        "baseline_expected": "GREEN"
+      },
+      {
+        "id": "P5",
+        "type": "PREMISE",
+        "desc": "bridge copyOwned에 own '__proto__' 키를 defineProperty한 입력을 주면 결과에 own 키가 없고 prototype이 변경됨. Object.prototype setter 주입 시 copy 결과에 개입함. B의 proof 불가 근거",
+        "baseline_expected": "GREEN (결함 존재 확인)"
+      }
+    ],
+    "test_skeleton_R1": "test('practical source-font guard capacity', async () => {\n  const target = Object.freeze({ pages: N, glyphsPerPage: G, minQueries: Q }); // 구현 전 고정·커밋\n  const page = await browser.newPage(); /* 외부 origin abort, /work/ abort */\n  const r = await page.evaluate(async (target) => {\n    const { createObservedRecordReader } = await import('/lib/trace/record-extract/observed-read.ts');\n    const attempts = []; globalThis.__KEY_RESERVE_ATTEMPT__ = (b, res) => attempts.push([b, res, globalThis.__STAGE__]);\n    const pdf = buildPublicSyntheticRecord(target); // ruledRecordFixture 확장, 실데이터 없음\n    try { const out = await read(pdf); return { ok: true, queries: out.queryCount }; }\n    catch (e) { return { ok: false, error: e.message, firstOver: attempts.find(([b, res]) => b > 64 * 2 ** 20 - res) }; }\n  }, target);\n  assert.equal(r.ok, true, 'baseline 기대: false / PDF_INK_GEOMETRY_LIMIT / firstOver.stage===\"same-descriptor\"');\n  assert.ok(r.queries >= target.minQueries);\n  /* revoked, canvasesReleased, repeatRejected 확인 */\n});",
+    "native_requirements": [
+      "실제 Chromium(Playwright headless)과 실제 Canvas2D, FontFace, document.fonts 사용",
+      "Vite createServer(configFile:false), 후보 레이어는 HMR off, 제품 Vite 설정 미변경",
+      "외부 네트워크 차단, 공개 합성 fixture만 사용",
+      "readonly hook은 anchor 1회 일치를 assert하며 제품 의미를 바꾸지 않음"
+    ],
+    "prohibited_shortcuts": [
+      "상한 상향, 예약 환불·리셋·high-water 해석",
+      "검증 결과·identity·frozen 여부 캐시나 순회 생략",
+      "Object.freeze, isFrozen, closed accounting brand를 source 권한으로 간주",
+      "wrapper accounting으로 flag 판정, 전역 또는 임의 등록 가능한 brand",
+      "실제 할당 제거 증거 없이 예약만 삭제",
+      "generic 분기, callback 순서, first-failure 원인의 묵시적 변경",
+      "제품 기본값이나 Vite 설정 수정, 실데이터 사용"
+    ],
+    "remaining_uncertainty": [
+      "candidateInput.operators가 bridge의 owned copy인지 여부(제공된 범위 밖 코드)",
+      "parseRecord의 페이지당 실제 semantic query 수와 실제 glyph 객체 키 수",
+      "V8 dictionary-mode for-in의 내부 할당 크기(A 정당성의 핵심, 측정 필요)",
+      "binding cap이 바이트인지 visit인지 (P3로 확정)",
+      "B8 marker 경로에서의 bridge 예산 영향"
+    ],
+    "approval_scope": "RED와 premise 커밋 범위만 PASS 가능합니다. 제품 구현, release, 실데이터 전송은 승인하지 않습니다."
+  },
+  "verbatim_result": "```json\n{\n  \"verdict\": \"CHANGES_REQUIRED\",\n  \"summary\": \"A와 B 모두 즉시 패치로 승인하지 않습니다. A는 이득이 작고 실제 할당 제거가 입증되지 않았습니다. B는 producer 권한, 수명, 메타데이터 재설계가 필요해 이번 범위를 넘습니다. 다음 단계는 제품 수정이 아니라, 실용 목표를 고정한 공개 behavioral RED와 비용 모델 및 binding-cap premise를 커밋하는 것입니다.\",\n  \"decision_A\": {\n    \"result\": \"REJECT_FOR_IMMEDIATE_PATCH\",\n    \"reasons\": [\n      \"이득 상한: 키 k개 객체 하나의 closed-path 예약은 64+8k(keys) + 64e(source for-in descriptor, e≥k) + 64k(2차 descriptor)입니다. A는 64+8k만 제거합니다. glyph 객체(k≈9) 기준 1288B가 1152B로 줄어 약 10.6% 감소에 그칩니다.\",\n      \"실제 할당 제거가 입증되지 않았습니다: snapshot()의 Object.create(null) 객체는 V8에서 dictionary-mode일 가능성이 높습니다. 이 경우 for-in 자체가 매번 내부 key FixedArray를 생성합니다. 따라서 Object.keys를 2차 for-in으로 바꿔도 JSArray 래퍼 정도만 줄 수 있습니다. 예약 64+8k를 없애는 것은 실제 제거가 아니라 회계 재해석에 가깝고, 이는 금지된 방향입니다.\",\n      \"안전성 자체는 성립합니다. owned는 closure 내부 private 객체이고 callback/proxy trap이 도달할 수 없습니다. null-prototype이므로 for-in 순서는 Object.keys와 동일합니다(OrdinaryOwnPropertyKeys). 다만 안전성은 정당화의 일부일 뿐, 효과와 회계 정직성이 부족합니다.\",\n      \"flag 전파 함정: same()에 전달되는 것은 1661행의 wrapper accounting이며 closed brand가 없습니다. 따라서 isClosedSourceAccounting(accounting)은 항상 false입니다. flag는 1641행 직후 requested에서 계산해 명시적 인자로 넘겨야 합니다. 대상은 328/365 재귀와 1677/1678/1681/1696/1697/1700의 여섯 호출입니다. 이 호출들은 first/verification × before/after의 네 guard 실행에서 매번 실행됩니다.\",\n      \"B8 marker guard는 markerCounter(reserve=bridge page reserve)를 requested로 넘깁니다. 이 경로에서는 같은 변경이 문서 64MiB가 아니라 bridge 예산에 영향을 줍니다. 두 예산 영향은 별도로 측정해야 합니다.\"\n    ]\n  },\n  \"decision_B\": {\n    \"result\": \"REJECT_AND_DEFER_TO_ARCHITECTURE_ISSUE\",\n    \"reasons\": [\n      \"할당 없이 descriptor를 대체하려면 accessor와 proxy를 배제해야 하는데, 표준 JS에는 할당 없는 proxy 판별 수단이 없습니다. hasOwn, propertyIsEnumerable, __lookupGetter__, isFrozen 모두 proxy trap을 실행합니다. 이후 값 읽기 [[Get]]도 trap을 호출하므로 getter 회피가 깨집니다. 결국 producer brand가 필수입니다.\",\n      \"bridge owned()는 proof producer로 부적합합니다. 136-164행은 {}에 result[key]=를 대입합니다. 그 결과 own '__proto__' 키는 prototype 설정으로 바뀌거나(값이 객체/null일 때) 조용히 사라지고(primitive일 때), 상속된 enumerable 키가 생깁니다. 또 전역 Object.prototype에 정의된 setter나 enumerable 오염이 copy 결과에 개입합니다. Object.freeze는 이 중 무엇도 배제하지 않습니다.\",\n      \"올바른 B에는 다음이 필요합니다. owned()를 null-proto와 defineProperty 기반으로 재작성(하위 equal/JSON.stringify/소비자 영향), freeze 전 brand 등록, 최대 1M 객체의 brand 메타데이터를 생성 전에 bridge 예산에 예약, 페이지 scope token으로 폐기와 임의 등록 차단, observer에는 export되지 않는 private channel 제공. 이는 권한과 수명의 재설계이므로 즉시 패치 범위가 아닙니다.\",\n      \"B가 완성되어도 visit 상한이 먼저 걸릴 수 있습니다. 아래 비용 모델을 보세요.\"\n    ]\n  },\n  \"alternative_C_single_pass_merge\": {\n    \"result\": \"NOT_SELECTED\",\n    \"note\": \"source for-in 안에서 descriptor.value로 즉시 재귀하고, count 일치는 루프 끝에서 확인하는 방식입니다. descriptor 할당이 절반이 되어 약 47% 감소하며 할당이 실제로 줄어듭니다. 그러나 closed-path의 callback 순서와 first-failure provenance가 바뀝니다. 키 집합 검증이 재귀 뒤로 밀리고 LIMIT 위치가 이동하기 때문입니다. 'descriptor 2회 유지' 전제와도 충돌합니다. 무엇보다 아래 산식상 이것으로도 실용 목표에 미달합니다. 별도 승인 없이는 채택하지 않습니다.\"\n  },\n  \"cost_model_premise_unverified\": {\n    \"traversals_per_semantic_query\": \"hasUnsupportedSemanticAnchor(1705/1707) 2회 × outputs(first, verification) 2 × same(sourceInput)(1677, 1696) 2 = 전체 operator graph 8회 순회 (OPS와 transform도 각 8회)\",\n    \"bytes_per_glyph_object_k9\": \"baseline 1288B / A 1152B / C 712B / B(keys 유지) 136B\",\n    \"example_5k_glyphs_per_page\": \"baseline 쿼리당 약 51.5MB로 문서 64MiB에서 쿼리 1회만 가능, A 약 46MB, C 약 28.5MB, B 약 5.4MB\",\n    \"visits\": \"glyph당 약 45 visit × 8 순회 기준, 5k glyph에서 쿼리당 약 1.8M, 페이지당 8M이므로 약 4쿼리/페이지. fnArray 200k이면 쿼리당 약 3.2M visit\",\n    \"conclusion\": \"지배 항은 '순회 횟수 × graph 크기 × 누적 예산'입니다. 객체당 미세 절감으로는 다페이지·다쿼리 실용 추출에 도달할 수 없습니다. 어떤 상한이 먼저 걸리는지는 측정으로 확정해야 합니다.\"\n  },\n  \"selected_next_scope\": \"제품 코드 변경 0. (1) 실용 목표(페이지 수, 페이지당 glyph 밀도, parseRecord의 실제 semantic query 수)를 수치로 고정한 공개 합성 behavioral RED. (2) 비용 모델, flag identity, binding-cap premise 테스트. (3) A 상한 투영으로 불충분성을 기록. (4) B를 'bridge branded owned-graph producer' 아키텍처 이슈로 분리(위 요구사항 포함). 이후 구현안은 측정된 binding cap에 따라 다시 리뷰합니다.\",\n  \"safety_invariants\": [\n    \"reserveSource는 문서 전체 단조 누적 64MiB입니다. refund, reset, high-water 해석을 금지합니다.\",\n    \"모든 상한(2048/4096 키, 8M sourceChecks, bridge marker 8M, 32MiB guard metadata)을 유지합니다.\",\n    \"매 guard마다 live source/OPS/viewport, font binding/bytes, FontFace, renderer, cleanupSucceeded 검사를 전량 수행합니다. 결과 캐시는 금지합니다.\",\n    \"generic(비 closed) 분기(371-380행)와 accounting 없는 경로는 바이트 단위로 동일하게 유지합니다.\",\n    \"getter와 proxy 값 읽기를 회피합니다. descriptor 기반 값 획득만 허용합니다.\",\n    \"reentrancy latch(1641/1650/1659), abort 검사, callbackFailure 기반 LIMIT 원인 보존, sourceGuardFailed 영구 latch를 유지합니다.\",\n    \"owned snapshot은 private 상태로 유지하며 외부 노출과 동결 가정에 의존하지 않습니다.\",\n    \"flag나 brand는 requested identity에서만 도출합니다. wrapper나 임의 객체 등록은 금지합니다.\"\n  ],\n  \"source_anchors\": [\n    \"lib/trace/record-extract/glyph-ink-observer.ts:277-311 snapshot() null-proto, Object.keys\",\n    \"lib/trace/record-extract/glyph-ink-observer.ts:312-381 same() closed 분기 338-369, 재귀 328/365, generic 371\",\n    \"lib/trace/record-extract/glyph-ink-observer.ts:1630-1722 assertSourceFonts: latch 1641, requested.reserve 1645, wrapper 1661, same 호출 1677/1678/1681/1696/1697/1700\",\n    \"lib/trace/record-extract/two-pass-pixel-bridge.ts:136-164 owned() {} 및 __proto__ 처리\",\n    \"lib/trace/record-extract/two-pass-pixel-bridge.ts:764-770 operators/OPS/viewport copyOwned\",\n    \"lib/trace/record-extract/two-pass-pixel-bridge.ts:3228-3244 assertCurrentSourceFonts가 두 output 호출\",\n    \"lib/trace/record-extract/observed-read.ts:420-424 reserveSource, 681-686 step/sourceFontAccounting, 1703-1709 쿼리당 guard 2회\",\n    \"scripts/p8-marker-byte-candidate.mjs:63 markerCounter(reserve=bridge), 72-86 fontGuard\",\n    \"tests/browser/semantic-font-key-reservation-pretests.test.mjs:35 기존 keys 예약 anchor (A 적용 시 깨짐)\"\n  ],\n  \"pretests\": [\n    {\"id\": \"R1\", \"type\": \"GENUINE_RED\", \"desc\": \"고정된 실용 목표의 공개 합성 문서(ruledRecordFixture 확장, N페이지 × G glyph, 실제 parseRecord 쿼리 흐름)가 모든 semantic query를 완료하고 결과를 publish하는지 검증\", \"baseline_expected\": \"PDF_INK_GEOMETRY_LIMIT. 첫 실패 attempt가 same() descriptor reserve(64) 경로에 귀속됨(readonly hook stage 기록). 목표 수치는 구현 전에 커밋\"},\n    {\"id\": \"P1\", \"type\": \"PREMISE\", \"desc\": \"단일 assertCurrentSourceFonts 동안 reserveSource attempt 합이 산식 Σobj(64+8k+64e+64k)+고정항과 정확히 일치\", \"baseline_expected\": \"GREEN (산식 확인)\"},\n    {\"id\": \"P2\", \"type\": \"PREMISE\", \"desc\": \"semantic query 1회당 same(sourceInput) 진입 8회. requested identity는 두 output 모두 closed brand이고, 1661 wrapper는 brand 없음\", \"baseline_expected\": \"GREEN\"},\n    {\"id\": \"P3\", \"type\": \"PREMISE\", \"desc\": \"R1 목표에서 reserveSource 64MiB, sourceChecks 8M, bridge marker 8M 각각의 소진 시점 기록. 바이트를 0으로 가정한 투영에서도 visit이 먼저 걸리는지 판정\", \"baseline_expected\": \"측정값 기록 (assert는 binding cap 식별만)\"},\n    {\"id\": \"P4\", \"type\": \"PREMISE\", \"desc\": \"P1 기록에서 객체당 64+8k를 뺀 A 투영과 C 투영 계산. 두 경우 모두 R1이 RED로 남는지 확인\", \"baseline_expected\": \"투영 RED (A/C 불충분성 증거)\"},\n    {\"id\": \"G1\", \"type\": \"REGRESSION_GREEN\", \"desc\": \"createGlyphCandidateDocument 직접 호출에 hostile source 입력: proxy, getter, own '__proto__', Object.prototype enumerable 오염, non-enumerable 추가 키, 삭제 키, 재진입 callback, abort. 모두 기존과 동일한 첫 실패 원인으로 거부되고 getter 호출 0회\", \"baseline_expected\": \"GREEN, 향후 패치에서도 GREEN 유지\"},\n    {\"id\": \"G2\", \"type\": \"REGRESSION_GREEN\", \"desc\": \"기존 short-one/exact-envelope key 예약 테스트의 anchor와 기대값이 그대로 유지됨\", \"baseline_expected\": \"GREEN\"},\n    {\"id\": \"P5\", \"type\": \"PREMISE\", \"desc\": \"bridge copyOwned에 own '__proto__' 키를 defineProperty한 입력을 주면 결과에 own 키가 없고 prototype이 변경됨. Object.prototype setter 주입 시 copy 결과에 개입함. B의 proof 불가 근거\", \"baseline_expected\": \"GREEN (결함 존재 확인)\"}\n  ],\n  \"test_skeleton_R1\": \"test('practical source-font guard capacity', async () => {\\n  const target = Object.freeze({ pages: N, glyphsPerPage: G, minQueries: Q }); // 구현 전 고정·커밋\\n  const page = await browser.newPage(); /* 외부 origin abort, /work/ abort */\\n  const r = await page.evaluate(async (target) => {\\n    const { createObservedRecordReader } = await import('/lib/trace/record-extract/observed-read.ts');\\n    const attempts = []; globalThis.__KEY_RESERVE_ATTEMPT__ = (b, res) => attempts.push([b, res, globalThis.__STAGE__]);\\n    const pdf = buildPublicSyntheticRecord(target); // ruledRecordFixture 확장, 실데이터 없음\\n    try { const out = await read(pdf); return { ok: true, queries: out.queryCount }; }\\n    catch (e) { return { ok: false, error: e.message, firstOver: attempts.find(([b, res]) => b > 64 * 2 ** 20 - res) }; }\\n  }, target);\\n  assert.equal(r.ok, true, 'baseline 기대: false / PDF_INK_GEOMETRY_LIMIT / firstOver.stage===\\\"same-descriptor\\\"');\\n  assert.ok(r.queries >= target.minQueries);\\n  /* revoked, canvasesReleased, repeatRejected 확인 */\\n});\",\n  \"native_requirements\": [\n    \"실제 Chromium(Playwright headless)과 실제 Canvas2D, FontFace, document.fonts 사용\",\n    \"Vite createServer(configFile:false), 후보 레이어는 HMR off, 제품 Vite 설정 미변경\",\n    \"외부 네트워크 차단, 공개 합성 fixture만 사용\",\n    \"readonly hook은 anchor 1회 일치를 assert하며 제품 의미를 바꾸지 않음\"\n  ],\n  \"prohibited_shortcuts\": [\n    \"상한 상향, 예약 환불·리셋·high-water 해석\",\n    \"검증 결과·identity·frozen 여부 캐시나 순회 생략\",\n    \"Object.freeze, isFrozen, closed accounting brand를 source 권한으로 간주\",\n    \"wrapper accounting으로 flag 판정, 전역 또는 임의 등록 가능한 brand\",\n    \"실제 할당 제거 증거 없이 예약만 삭제\",\n    \"generic 분기, callback 순서, first-failure 원인의 묵시적 변경\",\n    \"제품 기본값이나 Vite 설정 수정, 실데이터 사용\"\n  ],\n  \"remaining_uncertainty\": [\n    \"candidateInput.operators가 bridge의 owned copy인지 여부(제공된 범위 밖 코드)\",\n    \"parseRecord의 페이지당 실제 semantic query 수와 실제 glyph 객체 키 수\",\n    \"V8 dictionary-mode for-in의 내부 할당 크기(A 정당성의 핵심, 측정 필요)\",\n    \"binding cap이 바이트인지 visit인지 (P3로 확정)\",\n    \"B8 marker 경로에서의 bridge 예산 영향\"\n  ],\n  \"approval_scope\": \"RED와 premise 커밋 범위만 PASS 가능합니다. 제품 구현, release, 실데이터 전송은 승인하지 않습니다.\"\n}\n```",
+  "coordinatorDisposition": {
+    "productImplementation": "not approved by review; not implemented",
+    "selectedImmediateWork": "Public full-parser capacity RED and source-derived cost premises; no changed ceilings or refund/reset",
+    "unverifiedReviewerClaims": [
+      "V8 dictionary-mode internal allocation behavior is a reviewer hypothesis, not measured here.",
+      "5k glyph/8 traversals capacity examples are projections; not current PDF measurements.",
+      "Exact query count and binding budgets require native evidence."
+    ],
+    "noReleaseApproval": true
+  }
+}

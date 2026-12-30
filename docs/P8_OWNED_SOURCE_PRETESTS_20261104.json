@@ -1,0 +1,53 @@
+{
+  "status": "PRETESTS_FROZEN_BEFORE_DEFAULT_OFF_IMPLEMENTATION",
+  "sourceCommit": "d4d8fed73ec5e3307137ee6d5a946ea26ef690c0",
+  "files": {
+    "tests/trace-owned-source-producer.red.mjs": "fa7913e31106757409db8317bc950af964f27bac472104dcebbb123aac5c9271",
+    "tests/trace-owned-source-producer.test.mjs": "993e88c3be925e17d823a430659ea7a2c41572e37d6e070481006c7842e8e17f",
+    "tests/trace-owned-source-comparison.test.mjs": "992f5a4d82c729a674aae4f0cdd52da89957f5ad64ae6f395a8b7bb12f539885",
+    "tests/browser/owned-source-authority.test.mjs": "70f82ab7496517820ce51988e65299a126bdd76c39f12633d13f702b7c716a85",
+    "tests/browser/owned-source-candidate.test.mjs": "3ce4fad692e4f3ab5edd8952ea8952df82c78d94ae2781e6ac273a0b16315907"
+  },
+  "rootValidation": {
+    "rawProducer": {
+      "pass": 4,
+      "intentionalRed": 4,
+      "todo": 0,
+      "failureKinds": [
+        "null prototype",
+        "own __proto__ rejection",
+        "getter zero calls",
+        "inherited array index rejection"
+      ]
+    },
+    "pureContracts": {
+      "pass": 8,
+      "fail": 0,
+      "todoAPIAbsent": 34
+    },
+    "nativeContracts": {
+      "pass": 0,
+      "fail": 0,
+      "todoAPIAbsent": 2,
+      "browserLaunched": false,
+      "executionEnvironment": "outside Codex sandbox, local loopback only"
+    },
+    "eslint": "PASS",
+    "prettier": "PASS"
+  },
+  "scope": [
+    "Genuine behavior RED uses actual pinned raw owned function, not missing candidate imports.",
+    "Future private producer tests execute actual candidate AST and actual pixel region budget.",
+    "Native bodies cover pre-core admission and public three-page original/off/on/off normal reader.",
+    "Authority after enrollment, closed versus generic path, C4 dispose fault and full lifetime remain mandatory implementation/final gates.",
+    "No candidate code implemented at this checkpoint; no native or real-PDF success claimed."
+  ],
+  "withheld": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "production mutation",
+    "real student data or secrets sent to models"
+  ]
+}

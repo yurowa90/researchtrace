@@ -70,6 +70,8 @@ export default defineConfig(async ({ command, mode }) => {
         config: school
           ? {
               name: schoolD1 ? "researchtrace-school-d1-preview" : "researchtrace-school",
+              // Keep previous versions from reaching the live school store through alias URLs.
+              ...(!schoolD1 ? { preview_urls: false } : {}),
               main: "vinext/server/fetch-handler",
               compatibility_date: "2026-05-15",
               compatibility_flags: ["nodejs_compat"],

@@ -1,0 +1,122 @@
+{
+  "inputSha256": "47de69fe52efde3662f1bc86cd9a506e23a96d0e562990d38bf69558f40bdc6d",
+  "scope": "public code and synthetic pretest design only",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off freshly checked immediately before design review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 120.277
+  },
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 31710,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 11752,
+    "output_tokens_details": {
+      "thinking_tokens": 7478
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 31710,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 11752,
+        "cache_read_input_tokens": 1511,
+        "cache_creation_input_tokens": 31710,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 31710
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "review": {
+    "verdict": "조건부 승인(설계만). 아래 blockers를 RED 테스트로 먼저 고정하기 전에는 구현하지 않는다. 범위는 기존 reason13 reply 중단점 하나와 mask17 한정 추가 evaluate 1회로 제한하며, 새 중단점·엔진·제품 가드를 추가하지 않는다.",
+    "blockers": [
+      "B1 disturbedAt 의미가 고정되지 않음: disturbedAt의 의미(최초 후속 paintId이고 text prior에만 기록됨)는 sparse-pixel-provenance.ts가 정한다. 이 파일은 현재 MANIFEST와 해시 pin에 없다. SPARSE_SHA256 원문 pin을 추가하고, AST로 `assessments[prior].disturbedAt ??= row.paintId`가 유일하며 text(prior) 가드 안에 있고 `verified=false`와 같은 블록에 있음을 확인해야 한다. served 모듈은 검증 범위가 아니다.",
+      "B2 Source.kind 열거값 미확정: geometry-fill, geometry-stroke, image의 실제 리터럴과 glyphOrdinal의 비glyph 표현(null 또는 undefined)을 pinned Source 타입에서 확정해야 한다. 미확정 kind는 'other' 분류가 아니라 -1로 처리한다.",
+      "B3 클로저 결속 미검증: composedFlags와 glyphGroupFlags에 대해 다음을 plan에서 AST로 확인해야 한다. 각각 유일한 `let` 선언이고 초기값이 없을 것, 선언 위치가 call 조상 scope이며 call보다 앞일 것, 중간 scope에 같은 이름의 shadow가 없을 것, 비undefined 대입이 각각 `new Uint8Array(paints.length)` 하나뿐일 것. 이 변수들이 V8 context에 남는다는 근거는 composed 초기식에서 참조된다는 점 하나다. `paints`, `support`, `witnessGroups`, `sourceSlots`는 참조 보장이 없으므로 식에서 금지한다.",
+      "B4 index 결속 방식 미명시: for-of에는 index가 없다. i=row.paintId로 두고 정수, 0≤i<assessments.length, `assessments[i]===row`, `row.source.paintId===i`를 모두 만족해야 한다. 이웃과 disturber 행도 각자 `paintId`와 `source.paintId`가 자기 index와 같아야 한다. disturbedAt은 `>i`이고 `<assessments.length`여야 한다.",
+      "B5 mask17과 모순되는 flag를 분류값으로 두면 안 됨: groupFlag==1이거나, fill 행에서 composedFlag==1이면 composed=false와 모순이므로 -1이다. stroke 행의 composedFlag 1은 모순이 아니므로 보존한다.",
+      "B6 V8 근거 미확보: Uint8Array 정수 index 읽기가 throwOnSideEffect에서 예외 없이 통과하는지 V8 선시험 전에는 가정할 수 없다. 통과하지 않으면 설계를 중단한다."
+    ],
+    "requiredPretests": {
+      "NodeRED": [
+        "옵션: markerGlyphRelations는 boolean, 기본 false이며 markerGlyphDetails가 필요하다. 비boolean이거나 의존 옵션 없이 켜면 PREMISE.",
+        "off 동일성: off일 때 evaluateOnCallFrame 호출 수, 중단점 수, report 키가 기존과 완전히 같다. markerGlyphRelations 키는 없다.",
+        "추가 비용: on일 때 mask≠17이면 추가 evaluate가 0회, mask17이면 정확히 1회. 새 setBreakpoint는 없다.",
+        "원자성(mock session): 관계 evaluate가 -1, 예외, 범위 밖 정수, 비정수, timeout 중 하나면 reply[13], mask[17], relation 세 카운터가 모두 불변이고 valid=false이며 오류는 MARKER_GLYPH_RELATION_SHAPE_UNKNOWN 하나.",
+        "종료 일치: stop drain 뒤 sum(relations)≠masks[17]이면 MARKER_GLYPH_RELATION_INCONSISTENT. event2000, 조건64, 종료 drain 경계는 기존과 같다.",
+        "식 AST 금지: Call, New, TaggedTemplate, 대입, ++/--, delete, in, instanceof, spread, Array/Object literal, 함수/arrow, comma가 없어야 한다.",
+        "식 AST 허용 식별자: row, composed, assessments, composedFlags, glyphGroupFlags만. `.length` 수신자는 assessments만. ElementAccess 수신자는 위 3개만이고 index는 row.paintId, row.source.paintId, row.disturbedAt, row.paintId±1만.",
+        "plan 반례: glyphGroupFlags/composedFlags 중복 선언, shadow, const로 바뀜, 추가 대입, sparse의 `??=`가 `=`로 바뀜, sparse 해시 불일치. 각각 PREMISE.",
+        "분류 표: 0..335 전 범위에서 decode 왕복이 성립한다. 범위 밖 값은 거부."
+      ],
+      "V8합성프레임": [
+        "harness 변경: 내부 함수에서 `let composedFlags, glyphGroupFlags`를 composed 계산으로 참조하고 `for (const row of assessments)` 구조를 쓴다. frozen plain 행 배열을 사용한다.",
+        "Uint8Array 원소 0/1 읽기는 exceptionDetails가 없다. 범위 밖 index는 -1.",
+        "flags가 undefined이면 absent 분류.",
+        "경계값: i=0일 때 이전 이웃 없음, i=length-1일 때 다음 이웃 없음.",
+        "-1 사례: disturbedAt≤i, disturbedAt≥length, disturber의 paintId 불일치, `assessments[i]!==row`(복제 행).",
+        "kind 전수: 자기 glyph fill/stroke, 다른 glyph fill/stroke, geometry-fill/stroke, image 각각, 그리고 미지 kind는 -1.",
+        "mask17이 아닌 행(clipLoss>0 등), composed=true, groupFlag=1, fill+composed=1은 모두 -1.",
+        "참조되지 않는 바깥 변수는 frame에서 읽을 수 없음을 보이는 한계 고정 테스트. 식이 그런 변수에 의존하지 않음을 증명한다.",
+        "부수효과 getter는 exceptionDetails 발생. pure getter는 통과하며, 이것은 한계 고정이지 getter 안전 증명이 아니다.",
+        "typed array의 length/buffer/byteLength에는 접근하지 않음을 AST로 함께 고정."
+      ],
+      "총괄로컬": [
+        "샌드박스 밖 로컬 V8에서 기존 covered 가상 원문으로 off/on/off 실행. 전체 결과, RGBA, 정리 상태, 기존 카운터가 세 실행에서 동일해야 한다.",
+        "그 다음 승인된 실제1건만 실행한다. 정상 추출 전25건으로 확대하지 않는다."
+      ]
+    },
+    "implementationContract": {
+      "식_전제(하나라도 거짓이면 -1)": "기존 mask 전제 + `row.verified===false&&row.disturbedAt!==null&&composed===false&&row.clipLoss===0&&row.occludedSameColor===0&&row.boundaryContact===false` + B4의 결속 조건 + kind별 operatorOrder/glyphOrdinal 정수 검사(text kind 한정)",
+      "분류(혼합기수, 최대 335)": "v=((((own*2+pair)*7+dc)*2+adj)*2+g)*3+c",
+      "own": "0=text-fill, 1=text-stroke",
+      "pair": "fill 행이면 [i+1]이, stroke 행이면 [i-1]이 반대 kind이고 같은 operatorOrder·glyphOrdinal이면 1, 아니면 0. 이것은 fill→stroke 모양일 뿐 PDF mode가 아니다.",
+      "dc": "d=assessments[row.disturbedAt]. 0=자기 glyph fill, 1=자기 glyph stroke, 2=다른 glyph fill, 3=다른 glyph stroke, 4=geometry-fill, 5=geometry-stroke, 6=image. '자기 glyph'는 같은 operatorOrder·glyphOrdinal을 뜻한다.",
+      "adj": "row.disturbedAt===i+1이면 1",
+      "g": "0=glyphGroupFlags undefined, 1=원소 0, 그 외 -1",
+      "c": "0=composedFlags undefined, 1=원소 0, 2=원소 1(stroke 행만), 그 외 -1",
+      "식_작성규칙": "중간 바인딩 없이 반복 부분식으로 작성하고 모든 접근 앞에 typeof 가드를 둔다. 예: `(typeof glyphGroupFlags===\"undefined\"?0:(typeof glyphGroupFlags===\"object\"&&glyphGroupFlags!==null&&glyphGroupFlags[row.source.paintId]===0)?1:-1)`",
+      "진단_코드_발췌": "if (markerGlyphRelations && mask===17) { rel = await readCause(siteFrame, markerGlyphRelationExpression, 335, 'MARKER_GLYPH_RELATION_SHAPE_UNKNOWN'); if (rel===null) return; } replyCauseCounters[value]++; glyphMasks[mask]++; if (rel!==undefined) glyphRelations[rel]++; // 세 카운터 갱신 사이에 await 없음",
+      "보관과_report": "고정 크기 `new Uint32Array(336)`만 보관한다. report는 on일 때만 `markerGlyphRelations:{classes:[...]}`를 포함한다.",
+      "불변": "원문, Unicode, font, 좌표, paint/order/glyph 주소를 반환하지 않는다. 2초 한도와 기존 한도·소스·native·정리 경로는 변경하지 않는다. CI·push·merge·deploy 없음."
+    },
+    "evidenceLimits": [
+      "pair=1은 fill→stroke 인접 모양일 뿐이다. 실제 PDF text rendering mode 2를 뜻하지 않는다.",
+      "g=0이나 g=absent는 비대상·실패·전파·미관측을 구분하지 못한다. 정확한 omission0이나 source/native 결속 실패로 해석하지 않는다.",
+      "disturbedAt은 처음 기록된 하나의 후속 변화일 뿐이다. 전체 가림 이력, 픽셀 수, 면적은 알 수 없다.",
+      "'자기 glyph'는 같은 operatorOrder·glyphOrdinal 키를 뜻한다. 시각적으로 같은 글자임을 증명하지 않는다.",
+      "call-free 식과 throwOnSideEffect는 임의 getter나 Proxy가 안전함을 인증하지 않는다. 전제는 pinned producer가 만든 frozen owned 행이다.",
+      "원문 해시 pin은 브라우저가 실제로 제공한 sparse 모듈을 증명하지 않는다. bridge만 getScriptSource로 대조한다.",
+      "histogram은 reply 이벤트 수를 센다. 고유 glyph나 행의 수가 아니며, 각 group의 첫 거부 행만 반영한다.",
+      "실제 1건의 분류는 다음 가상 반례를 고르는 근거로만 쓴다. 진단 성공은 정상 추출 성공이 아니며, 25건 일반화도 아니다."
+    ]
+  }
+}

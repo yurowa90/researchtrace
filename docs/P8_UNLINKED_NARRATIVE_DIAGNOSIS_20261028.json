@@ -1,0 +1,37 @@
+{
+  "scope": "private local source classification; aggregate only; no new mappings",
+  "aggregate": {
+    "documents": 25,
+    "baseUnassigned": 184,
+    "linkedFollowers": 64,
+    "unlinked": 120,
+    "firstLineColon": 54,
+    "noFirstLineColon": 66,
+    "anyColon": 83,
+    "firstLabelExactCatalogue": 0,
+    "firstLabelWhitespaceOnlyUnique": 0,
+    "firstLabelWhitespaceAmbiguous": 0,
+    "firstLabelMissingCatalogue": 54,
+    "firstLabelComposite": 54,
+    "firstSemesterPrefix": 0,
+    "publicIndividualToken": 2,
+    "publicSchoolAutonomyToken": 0,
+    "compositeParts": {
+      "2": 54
+    },
+    "compositeAllPartsExact": 54,
+    "compositeAllPartsWhitespaceUnique": 0,
+    "compositeSomeUnknown": 0,
+    "compositeUniqueGroupKind": 54,
+    "compositeGroupKindUnresolved": 0,
+    "newMappingsCreated": 0,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0
+  },
+  "interpretation": [
+    "54 two-component labels match both exact same-grade catalogue names and a unique common group/table kind.",
+    "66 other fragments have no first-line label; they require separate interpretation.",
+    "No single-subject guess, compound mapping, or human approval was created."
+  ],
+  "next": "separate unverified compound-subject overlay design; existing base remains frozen"
+}

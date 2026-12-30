@@ -1,0 +1,112 @@
+{
+  "date": "2026-11-01",
+  "branch": "codex/p8-local-context-ui",
+  "parentBaseline": "aa495f0",
+  "productCommit": "4a69ec4",
+  "pretestCommits": [
+    "b35d7d2",
+    "79e7c54",
+    "09a50e3"
+  ],
+  "status": "local implementation and scoped validation complete; whole P8 incomplete",
+  "scope": "existing administrator local-review area; component-lifetime memory only",
+  "implementation": [
+    "explicit grade curriculum and table-kind selection",
+    "explicit attendance table selection",
+    "raw advanced input preserved on unsupported/no-op edits; reset confirmation bound to prior raw",
+    "five contexts merge synchronously and survive save/requery; no automatic narrative curriculum propagation",
+    "async cancellation and render interaction generations separated for StrictMode and stale-event protection"
+  ],
+  "checks": {
+    "pure": {
+      "tests": 35,
+      "pass": 35
+    },
+    "browserForms": {
+      "tests": 7,
+      "pass": 7,
+      "fail": 0,
+      "durationMs": 5095.223,
+      "environment": "macOS outside sandbox"
+    },
+    "browserExistingPanel": {
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "durationMs": 16009.219209,
+      "environment": "macOS outside sandbox"
+    },
+    "server": {
+      "tests": 4439,
+      "pass": 4439,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "durationMs": 18126.733375,
+      "environment": "macOS outside sandbox; local workerd/Miniflare with synthetic outbound services"
+    },
+    "initialRestrictedServerAttempt": {
+      "status": "interrupted with exit130; incomplete, not PASS",
+      "observation": "D1 store / edge Drive / edge OAuth test processes remained waiting with no completion in restricted execution",
+      "disposition": "same full pnpm test rerun outside sandbox completed 4439/4439; no product changes"
+    },
+    "lint": "PASS full repository",
+    "typecheck": "PASS full repository",
+    "format": "PASS two product/two test files",
+    "googleBuild": "PASS",
+    "googleArtifact": "PASS",
+    "d1Build": "PASS",
+    "d1Artifact": "PASS",
+    "buildWarning": "large minified chunk warning remains",
+    "wholeBrowserSuite": "not run for child; parent baseline had9 failures, parent test-only fix914feac not merged into this child"
+  },
+  "existingActualIR25": {
+    "documents": 25,
+    "analysisExactMatches": 25,
+    "reloadExactMatches": 25,
+    "contextExactMatches": 25,
+    "malformedJointRollbackChecks": 25,
+    "sourceRecordMarkers": 25,
+    "joints": 54,
+    "acceptedLinks": 105,
+    "chains": 95,
+    "nonLocalRequestsBlocked": 0,
+    "nonLocalRequestsForwarded": 0,
+    "privateApiWrites": 0,
+    "operationalWrites": 0,
+    "storeMutations": 0,
+    "humanApprovalsAdded": 0,
+    "renderedFieldMatches": 11428,
+    "addressMatches": 10854,
+    "navigationMatches": 75,
+    "structuredDocumentMatches": 25,
+    "sourceVerification": "unverified",
+    "scope": "actual existing private IR in synthetic local TRACE identity; not operational roster matching or visual PDF approval"
+  },
+  "existingActualIR25DurationMs": 188920.583417,
+  "originalPdfReread": false,
+  "sourceAccuracyVerified": false,
+  "humanApprovalsAdded": 0,
+  "humanManualReviewPreviouslyObserved": "1/269 pages; no new approval by this work",
+  "curriculumConfirmation": "pending; UI setting is not approval",
+  "officialReview": "APPROVE_WITH_NONBLOCKING, static only, one CLI invocation reported four internal turns",
+  "privateFilesTracked": 0,
+  "productSha256": {
+    "app/school/local-candidate-review.tsx": "0eb006fb937f51be9ae6e5efef3e108b02503ffbc66a5c2ee2324e1314ce2e0d",
+    "lib/trace/record-extract/local-context-form.ts": "87280db2b24afcc1ce0806d349a456cc9a4ab54ead9173ff971bc184ecf62b4a"
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes",
+    "paid/API fallback"
+  ],
+  "remaining": [
+    "source-first human original-page review and curriculum/real identity confirmation",
+    "durable local/operational storage not implemented by this memory-only candidate",
+    "normal PDF reader and legacy browser-test migration",
+    "nonblocking review notes and final whole-P8 review/CI when separately unblocked"
+  ]
+}

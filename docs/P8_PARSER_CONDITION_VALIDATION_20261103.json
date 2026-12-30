@@ -1,0 +1,83 @@
+{
+  "baseCommit": "5a1c31f1e50eb08866a54a849e9ab3f0cac9e31b",
+  "productChanged": false,
+  "sourceHashes": {
+    "scripts/p8-parser-breakpoint-diagnostic.mjs": "81987754cc714dc904c61db5fd87f577ca68df280ed85d8c4d57651a6377db6b",
+    "tests/browser/parser-breakpoint-native.test.mjs": "4045cfdc6fa9f88bb1b05fc0f1d86142bed6b36bdb915b4202ef39484ba38119",
+    "tests/browser/parser-condition-diagnostic.test.mjs": "102e8c4df64741d66a95be7b94bccd34771769d1a2373249bd5eebbf8810620c",
+    "tests/trace-parser-condition-probe.test.mjs": "a06ee8e23803f29989ace66a82229a2143755d834e982e68674d7348a805f44d"
+  },
+  "officialReview": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "verdict": "PASS_SCOPED",
+    "scope": "static code and synthetic tests only",
+    "studentMaterialProvided": false,
+    "helperUnchangedAfterReview": true,
+    "recommendations": "partial flags documented; independent one-flag and undefined-parent cases added"
+  },
+  "astraReview": "PASS_SCOPED; static only",
+  "checks": {
+    "nodeConditionProbe": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    "chromiumExistingDiagnostic": {
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    "chromiumConditions": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "chromiumNative": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    "browserEnvironment": "outside Codex sandbox local Chromium; synthetic only",
+    "targetedLint": "PASS",
+    "targetedFormat": "PASS",
+    "fullServerSuite": "not run",
+    "fullBrowserSuite": "not run",
+    "build": "not run"
+  },
+  "privateLocalRead": {
+    "documents": 1,
+    "pages": 10,
+    "durationMs": 135833.14012499998,
+    "diagnosticEvents": 287,
+    "diagnosticValid": true,
+    "fullResultEqualToPrevious": true,
+    "normalExtraction": false,
+    "originalProductUnchanged": true,
+    "outsideRequests": 0,
+    "writes": 0,
+    "pageErrors": 0,
+    "summaryBlankPaintRefusals": 6,
+    "semanticAnchorRefusalFamily": "hazard",
+    "specificNativeHazardCause": "not established"
+  },
+  "sourceGeometryCensus": {
+    "sourceOnly": true,
+    "nativeVerification": false,
+    "diagonalHazards": 7,
+    "otherHazards": 0,
+    "pagewideHazards": 7,
+    "simpleSingleSourcePaths": 7,
+    "outsideRequests": 0,
+    "writes": 0,
+    "pageErrors": 0,
+    "originalProductUnchanged": true
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ]
+}

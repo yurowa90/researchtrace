@@ -1,0 +1,78 @@
+{
+  "verdict": "CONDITIONAL — pretest contract ACCEPTED as amended below; product implementation NOT approved. The four P1 general-leaf cases stay RED (unimplemented). This is a follow-up to the Oct23 conditional design given the new P11/current-source facts. It is not a final implementation review, not approval of P8 as a whole, and not approval of any real student extraction (no real data was provided; real25Accepted/fieldReconciliation status is unchanged). The current P11 constants and code (page-support.ts:1171–1226) are NOT automatically valid for P1. Each P1 cost and admission rule below is either an explicitly adopted normative choice or a derived count, and each is labeled. The author audit was used only as a list of claims; every derived formula below was re-derived from the read helper (1021–1057), visit/close (790–840) and recordLeaf/store (1087–1117). No new parser API, no limit changes, no change to existing product hash or quotas.",
+  "blockingFindings": [
+    {
+      "id": "F1-byte-rate",
+      "class": "normative, must fix before implementation",
+      "detail": "P11 admits h with floor(room/(12*w)), which is correct only for private 8B/pixel storage. General recordLeaf stores 8B/pixel in pass 0, and in pass 1 it stores results[1] plus at most one of results[2]/[3] (1104–1116), i.e. ≤16B. The required per-pixel rate is therefore q = 4 + s: q = 12 for pass 0 and q = 20 for pass 1 (clippedOnly keeps 12). Copying 12 into pass 1 lets the peak rise above the baseline high-water. The frozen expectedLeaves already encodes 20 (store = pass===1 && !clippedOnly ? 16 : 8). The pretest must prove this is discriminating: a pass-1 q=12 mutant must be RED on the frozen data. If no frozen leaf discriminates, a boundary fixture must be added."
+    },
+    {
+      "id": "F2-no-P1-cost-table",
+      "class": "normative gap",
+      "detail": "The P1 test asserts no visit counts. The Oct23 'visit(1) per lookahead' and the P11 T0/T1/T2 = 4/16/24 are different contracts. The P11 planner deliberately rejects non-clippedOnly input (eligibility alpha && clippedOnly; fixed 12B). Before any product edit, a P1-specific table, ordering and independent planner must be frozen (see contract.costTable)."
+    },
+    {
+      "id": "F3-trailing-close-vs-read-callback",
+      "class": "normative choice",
+      "detail": "The per-row source guard (close) exists in the baseline only when consumeReadBytes is present (visit.read → close, 829–840). In visits-only mode the baseline has no inter-row descriptor guard; descriptor tampering is caught only by the final close (1655). P11 calls close() unconditionally after a last grouped read. If P1 copied that, visits-only runs would gain a new guard point. That changes the visit stream and can turn a later LIMIT into an earlier PDF_PIXEL_INK_NOT_VERIFIED, which violates error-provenance preservation. Decision: in P1, T3 runs only when lastGrouped && visit.read !== undefined. P11 stays unchanged."
+    },
+    {
+      "id": "F4-safety-gates-unexecuted",
+      "class": "test gap",
+      "detail": "The P1 file has throw/dispose/reenter/visits/negative-index hooks (377–415), but every registered test passes fault=''. The hooks also target the global second consumeReadBytes call, which is not guaranteed to fall in a grouped leaf. Faults must be addressed by frozen coordinates (pass, leaf index, group ordinal, callback ordinal, cumulative bytes)."
+    },
+    {
+      "id": "F5-row-mask-conflict",
+      "class": "existing assertion conflict (Oct23 B1 still open)",
+      "detail": "page-support-row-mask-pretests.test.mjs requires partial.every(h===1) in the sparse test, plus the 4-box set, and the mixed test also requires h===1. Grouping breaks both. These assertions must be revised in the same pretest commit and not deleted: parent probes stay exactly h1 in the same order, and leaf boxes are compared against the coalesce of the frozen baseline. The debt formula 2*101*83*4 + 2*129*14*4 = 81512 must remain asserted."
+    },
+    {
+      "id": "F6-frozen-coverage",
+      "class": "test gap",
+      "detail": "The frozen baseline has only sparse/tall × accounting {off, on(both callbacks)}. Missing: visits-only mode; explicit readbackRows (e=1) including rb=4 and rb=1; the pass-1 erased path (clearRect, alpha 0 → results[3]); copy/AA/clip-time CTM (mixed); and the no-merge kinds (gap, widthStep, twin, intervening run, fragmented). collect mode asserts that the current checkout hash equals 6d6ff…, but the current source is 84d4d…. Additional cases therefore need a separate hash-verified reference module built from the frozen source, written to a NEW fixture file (the existing gz has flag 'wx' and must not be overwritten)."
+    },
+    {
+      "id": "F7-visit-growth-disclosure",
+      "class": "accepted risk, must be stated and tested, not a limit change",
+      "detail": "With accounting enabled, P1 can increase total visits. Worked example for sparse per leaf-pass with L=1: overhead T0 + 3·T1 + 2·T2 = 4+48+48+6L, versus savings 2·((4+C)+5L) plus T3 (2+C+L). The net is positive. Under a shared visit quota a previously accepted document can therefore be refused. Quotas stay unchanged. The main bridge call has no accounting, so the effect there is 0. The exact delta must be asserted per fixture, never estimated."
+    }
+  ],
+  "acceptedPretestContract": {
+    "eligibility_normative": "Inside the walk leaf branch (end-start===1), after raster(), and as a separate branch that leaves P11 text 1171–1226 byte-identical: !clippedOnly && partitionStrategy==='bounded-replay' && tiles!==full && (readbackRows===undefined || readbackRows>=2). Evaluating this predicate costs nothing, so ineligible leaves (reference, adaptive, full root, rb=1, P11) have an event stream identical to frozen. k = min(16, readbackRows ?? 16). Because h ≤ k ≤ readbackRows, every group is a single chunk.",
+    "ordering_normative": [
+      "1. raster(all[start], clipped) — unchanged.",
+      "2. T0: visit(4) before reading tiles.length. Then n = tiles.length, k, and q = (pass===1 ? 20 : 12), each computed once per leaf.",
+      "3. For i < n: tile = tiles[i]; r = 1. If tile.height===1: while r<k && i+r<n { T1: visit(16) BEFORE reading tiles[i+r]; compare height===1, x, width, and y===tile.y+r; break or r++ }.",
+      "4. If r≥2: T2: visit(24), then room = peak − resident − 64 (historical peak, never peakBytes). h = room<0 ? 1 : max(1, min(r, floor(room/(q·tile.width)))).",
+      "5. If h≥2: reserve(64); try { local Tile {x,y,width,height:h}; original read(canvas, groupedTile, erased, cb) } finally { unreserve(64) }. Otherwise call read(canvas, tiles[i], …) with the original object. No catch, no retry, no h=1 re-read, no refund.",
+      "6. lastGrouped = h≥2; i += h. tiles is never written, and indices are read only after i+r<n.",
+      "7. T3: after the loop, inside the try that frees the canvas, and outside the 64B finally: if (lastGrouped && visit.read) close(). close() self-prepays visit(2+C), then runs pure guards.",
+      "8. finally free(canvas). No sortPixels (order is preserved because groups are contiguous rows with the same x/w)."
+    ],
+    "costTable": {
+      "normative": "T0=4 per eligible leaf-pass, T1=16 per lookahead comparison, T2=24 per run with r≥2, T3=close() (2+C) only under F3. Each consumeVisits call also adds the existing +L (leases.size). These numbers are deliberately ADOPTED for P1 based on the inventory below; they are not inherited from P11. Any lower value needs a separate review.",
+      "inventory_derived_lower_bounds": "T0 ≥ 4 (length, cap, per-pass q selection, cursor init). T1 ≥ 8 (2 bounds, own-index read, 4 field compares incl. y+r, increment). T2 ≥ 9 (subtract×2, sign test, q·w, divide/floor, min, max, h≥2 test, Tile build). All are covered by 4/16/24.",
+      "savings_derived": "Per group of height h, (h−1) read headers disappear. Row and width visit sums, readBytes and debt are unchanged. With both callbacks: (h−1)·((4+e+C)+(5+e)L). With visits only: (h−1)·((2+e)+(4+e)L). With no accounting: 0. Here e=1 when readbackRows is explicit and 0 when absent. consumeReadBytes calls drop by h−1 while the byte sum is unchanged.",
+      "comparisons_derived": "For each group start: c = (r−1) + [r<k ∧ i+r<n]. If h<r, the remainder is rescanned and charged again.",
+      "net_formula": "V_cand = V_frozen + Σ_eligible leaf-pass [(4+L) + Σc(16+L) + Σ_{r≥2}(24+L) + [lastGrouped∧read](2+C+L) − Σ_groups savings]",
+      "LC_source": "Derive L and C from the frozen charge trace, never assume them: a read entry visit has amount 1+L, and the post-consumeReadBytes close has amount 2+C+L. Do not set L=129 or L=1 by assumption."
+    },
+    "peak_derived_proof_to_assert": "Stores are permanent (retained, never unreserved). Within a group, the peak is resident + 64 + 4wh + actualStores ≤ resident + 64 + q·w·h ≤ the current historical peak. The baseline's rows peak at ≤ resident + 4w + actualStores ≤ that same historical peak. After the group, resident matches the baseline exactly, so all later reserves are identical. Therefore stats.peakBytes, retainedBytes, readBytes and drawCalls equal frozen byte-for-byte. The read-limit admission for a whole group can only succeed when the baseline would also succeed, so no new LIMIT appears on success.",
+    "gates": [
+      "P1 (existing four, unchanged): RED now, GREEN only via product. Preserve all positive()/neutrality/frozen/hash/Chromium assertions; never edit expectedLeaves or the admissions.",
+      "P2 manifest: an independent sidecar planner (no product import, no P11 planner reuse) transforms the frozen per-case charge event stream into the expected candidate stream: insert T0/T1/T2/T3 and fold h headers into one, with pixel recordLeaf/store callbacks keeping identity and order. Assert deepEqual of the full {type,n} sequence for both callbacks and for visits-only. Assert zero events when accounting is off. For no-merge kinds, leaf boxes equal frozen and Δ = overhead only. For ineligible paths (reference, adaptive, rb=1, full), the stream equals frozen exactly.",
+      "P3 row-mask revision (F5), in the same commit.",
+      "P4 peak: a static check over frozen admissions must show discriminating instances for these mutants: pass-1 q=12, missing 64, peakBytes used instead of historical peak, ceil, cap ignoring readbackRows. If any instance is missing, add a fixture. At runtime: peakBytes P accepts with identical stats, P−1 gives LIMIT with no smaller re-read. Include pass-1 two-store fixtures for opaque source-over and for erased clearRect alpha 0.",
+      "P5 mixed: AA, clip-time CTM, clear sentinel and nonempty copy match the reference across all four channels, and every channel is strictly increasing.",
+      "P6 faults at frozen coordinates: V*−1 at T0, T1 (before the element read), T2 and T3; throw/dispose/swallowed-reenter at the group read callback; in-group pixel visit on the first and last row of a group; descriptor/source-size tamper in a mid group and in the last group. In read-callback mode the tamper must be refused before the next leaf allocate/paint; in visits-only mode refusal must match the frozen point and no extra close is allowed. A grouped getImageData throw must be addressed at the group-start leaf/row. Assertions: LIMIT is the same thrown object (identity); other errors map to PDF_PIXEL_INK_NOT_VERIFIED; the first error is never overwritten; after the fault there is no read, paint, createElement or raster (width/height=0 release only); values and receipt are undefined; scratch is released.",
+      "P7: off / visits-only / both callbacks give identical leaf boxes, values and stats. Every charge has the exact receiver and one safe integer argument. consumeReadBytes count equals native reads, each with n = 4wh. No native paint occurs between rows of a leaf.",
+      "P8: Array.prototype getters at '-1' and at the actual n of a grouped leaf produce 0 calls. A frozen-source control must also show 0, otherwise the result is SETUP, not PASS.",
+      "P9: shared tiles and Tile fields stay unmutated. Sibling leaves of the same parent (identified via frozen role/parent) read the same coalesced boxes. No global 'all leaves identical' claim.",
+      "P10: no receipt after failure, activeSupportObservations released, a fresh valid observation succeeds, and the success receipt is revoked after dispose. Do not copy P11's permanent witness refusal.",
+      "P11 regression: existing P11 tests, the independent planner and the manifest pass unchanged on the same source.",
+      "Mutant battery (must be RED): q=12 in pass 1; missing 64; T1 charged after the element read; missing T3 in read mode; unconditional T3 in visits-only mode; in-place height mutation; retry h=1 after a group failure; lookahead without the i+r<n check."
+    ],
+    "notClaimed": "Identity of the accounting callback count and ordering; the identity of the failure point; the native count before failure (≤ only); visit reduction (visits may increase, F7); real-world time savings."
+  },
+  "nextAction": "Chief only (no product edits until then): (1) Commit this contract, F1–F7 and the cost-table decision as a design doc. (2) Build the sidecar planner, collect the additional frozen cases from a hash-verified 6d6ff reference module into a new fixture file (same Chromium 151.0.7922.34), add the P2–P11 gates, and make the row-mask revision. (3) Run natively on the current 84d4d source: confirm the four P1 cases are RED for the grouping reason only, that new gates are either GREEN-as-safety or RED-for-missing-grouping, and that the mutant battery is RED. Label any unaddressable fault as SETUP. (4) Commit the tests. Only after that, implement the separate general leaf branch exactly per ordering_normative, then submit for independent implementation review. Real-25 extraction, field reconciliation, full P8 review and final HEAD CI remain separate and are not advanced by this review."
+}

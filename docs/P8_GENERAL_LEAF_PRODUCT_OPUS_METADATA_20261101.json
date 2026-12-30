@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-01",
+  "scope": "57 added product lines, not full P8 or native approval",
+  "cli": "2.1.316",
+  "requestedModel": "claude-opus-5-5",
+  "effort": "medium",
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "numTurns": 1,
+  "durationMs": 61878,
+  "usageBeforePercent": 55,
+  "usageCredits": "off observed in official /usage",
+  "auth": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "apiOverrideVariablesPresent": false,
+  "tools": [],
+  "mcpServers": {},
+  "safeMode": true,
+  "outputTokenLimit": 16000,
+  "requestRetrySetting": 0,
+  "productSha256": "f0d229c85c20c8a0577a27dd7d6a5249c51134ab4e2be66e38a632cb7c861751",
+  "inputSha256": "930bb4222421979cd45f22e9014c24e94ac42c7213290aee3433355cfabcdc23",
+  "outputSha256": "b17c97d7f2aa9c2a3c3d84a58cd692c746b8715334431aa4712de41e2a5af07e",
+  "verdict": "PASS_STATIC_SCOPE",
+  "blockingFindings": 0,
+  "nativeTests": "running at review time; recorded separately",
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ]
+}

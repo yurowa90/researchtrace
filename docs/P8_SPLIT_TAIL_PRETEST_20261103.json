@@ -1,0 +1,69 @@
+{
+  "scope": "split-table and following flat text block diagnostic pretests; no product changes",
+  "baselineHead": "ba67a2f816c038b5e3a18ef1eb86f93849609cb6",
+  "reviewer": {
+    "requestedModel": "claude-opus-5-5",
+    "actualModel": [
+      "claude-opus-5-5"
+    ],
+    "cliVersion": "2.1.317 (Claude Code)",
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "effort": "medium",
+    "weeklyUsedPercentBefore": 67,
+    "creditsBefore": "off",
+    "durationSeconds": 391.664,
+    "inputFiles": {
+      "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+      "scripts/p8_narrative_catalogue_binding.py": "812ac2ba34fa8c514758249843d874b919a6382c34536c7c839e3902422b7bac",
+      "scripts/p8_narrative_catalogue_audit.py": "0140737f1c2733984d6bee058d445c4ade1d30ae25c0b344f8171a8b39b3bc62",
+      "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+      "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c",
+      "tests/test_p8_narrative_catalogue_audit.py": "998c22e4309780ea2958ea120234cb04a4aa524395f817ae426ac506184578fb"
+    },
+    "outputSha256": "c4be8a4dabb23a6a1ef2fee19fb214a6e09e0e4d823a2f4dd9f33e622860a27d",
+    "actualDataSent": false,
+    "apiFallback": false,
+    "status": "design conditions and unexecuted synthetic proposals; not final approval"
+  },
+  "adoptedFindings": {
+    "B1": "All source split prefixes compete before following content is inspected. Unique split with invalid/missing following is unresolved and exposes no subject location.",
+    "B3": "Physical row includes text or geometry; no geometry-only rows before header or after tail, body required.",
+    "B4": "Intersecting y-band rectangle set exactly equals two distinct owners and each multiplicity equals one.",
+    "B5": "Tail literals use NFC and JS outer trim only, preserving internal whitespace.",
+    "B6": "Following id derived by audit index+1; reuse guard is an invariant, not a reachable separate behavioral case."
+  },
+  "geometryRevisionAfterOpusProposal": {
+    "reason": "Astra synthetic counterexample: header merged over two physical columns while tail divides them; either owner order can preserve full row.",
+    "contract": "Use all original rect x boundaries to verify physical column indices and covered None/None cells before canonical removal. Two owner union tiles header width and exclusive y band; do not require the split to be a header-owner boundary.",
+    "requiresFinalOpusReview": true
+  },
+  "preliminaryIntegrationRed": {
+    "methodsRun": 62,
+    "behavioralAssertionFailures": 30,
+    "failedMethodCount": 6,
+    "apiAbsentErrors": 2,
+    "apiAbsenceIsBehavioralRed": false
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational data writes"
+  ],
+  "sourceFlatPretests": {
+    "testMethods": 32,
+    "initialResult": "module absent; one import error",
+    "behavioralRed": false
+  },
+  "testHashes": {
+    "tests/test_p8_catalogue_split_tail.py": "2da09fe9d4c7b62c6e1355890c7942211409e4d92fe535d90e19609e04963411",
+    "tests/test_p8_narrative_catalogue_audit.py": "e512d82e01007156cc0a9dc11444cb7ab151d2d8d9c5506585717aa46674eaae",
+    "tests/test_p8_narrative_catalogue_binding.py": "a957074f368c50daf7ffb51c4062abeb95bcf0128fa8ef1348c578536ec6543c"
+  }
+}

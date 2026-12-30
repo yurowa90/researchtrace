@@ -1,0 +1,76 @@
+{
+  "date": "2026-11-03",
+  "scope": "disconnected public synthetic test fixture only",
+  "productionImports": 0,
+  "productionCodeChanged": false,
+  "sourceBytesReviewedUnchanged": true,
+  "checks": {
+    "newSyntheticNode": {
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    },
+    "existingRuntimeBoundaryNode": {
+      "passed": 109,
+      "failed": 0
+    },
+    "localContextChromium": {
+      "passed": 11,
+      "failed": 0
+    },
+    "sourceFontNaturalRepeatChromium": {
+      "passed": 1,
+      "failed": 0,
+      "scope": "normal synthetic/native premises then expected budget rejection and revocation"
+    }
+  },
+  "pretests": {
+    "initialCommit": "f2beb31",
+    "apiAbsentFailures": 17,
+    "currentFunctionBaseline": {
+      "bytes": 4099,
+      "currentVisits": 4100,
+      "proposedVisits": 514
+    },
+    "typedArrayFailureCommit": "c10c884",
+    "typedArrayBehaviorFailures": 2
+  },
+  "review": {
+    "requestedModel": "claude-opus-5-5",
+    "observedModel": "claude-opus-5-5",
+    "cliVersion": "2.1.317 (Claude Code)",
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "effort": "medium",
+    "usageCredits": "observed off",
+    "designVerdict": "NEEDS_CONTRACT_CHANGE",
+    "firstCandidateVerdict": "BLOCK",
+    "blockingIssue": "non-byte typed array prototype disguise",
+    "followupVerdict": "PASS_SCOPED",
+    "blockers": 0,
+    "astraFixReview": "PASS_SCOPED_STATIC",
+    "scope": "provided source and tests; not product integration or PDF validation",
+    "testOnlyChangesAfterReview": "two tests for unsupported initial charge and cross-realm byte arrays; source unchanged"
+  },
+  "sha256": {
+    "tests/fixtures/record-extract/source-font-byte-proposal.mjs": "430e23e7d41257759b6204d49f03e1376c9ddb5c0887fe60c5623b8d48bd30a6",
+    "tests/trace-source-font-byte-proposal.test.mjs": "34e763bdf153e1ec8f69bedfd6869f63639f9346582415d16829adc7603d37af"
+  },
+  "reviewedTestSha256": "7befcbc29238c0609d09991673415b1bef60f81341d442d92ba88ed4b4c88c38",
+  "approvalNeeded": "changing source-font work unit permits up to eight times byte comparisons; not enabled",
+  "notRun": [
+    "actual PDF reread with proposal",
+    "production reader integration",
+    "full server/browser suite",
+    "school build",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ]
+}

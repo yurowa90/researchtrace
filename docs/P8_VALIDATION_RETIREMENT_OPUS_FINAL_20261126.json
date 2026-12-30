@@ -1,0 +1,115 @@
+{
+  "date": "2026-11-26",
+  "candidateCommit": "9895788e1d30f60a468b5c2262981700b152d4dc",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 166.713
+  },
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "inputSHA256": "87c699244cf58063c27c2c0b646e0ba21500886abdc2c3d3f892644e21559406",
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "scope": "Static read-only review of the packet only. Covers: scripts/p8-planner-compact-candidate.mjs (4461c201…) retireValidationOnly edits; tests/trace-planner-validation-retirement.test.mjs (6413b186…); work/planner-validation-native-20261126.test.mjs (1b6f1be8…); work/planner-validation-stage-20261126.test.mjs (b167441e…); work/private/validation-memory-observer-20261126.mjs (6ac5517e…) and its test (5cc842a4…); the frozen planner text-composition-plan.ts (f2132478…) as raw oracle. Nothing was executed and no hash was recomputed by this reviewer. All run results cited here come from the root's report in docs/P8_VALIDATION_RETIREMENT_LOCAL_VALIDATION_20261126.json.",
+    "blockers": [],
+    "nonblockers": [
+      {
+        "id": "NB1",
+        "ref": "tests/trace-planner-validation-retirement.test.mjs: checkPeak",
+        "issue": "RETIREMENT_PRESERVES_A_PREVIOUS_PEAK (charges.some(c => c.peak === event.peak)) and event.resident <= event.peak are tautological. peak only changes inside charge(), so these assertions cannot fail. The meaningful peak evidence is stats.peakBytes === max(charge.resident) together with the exact/one-short single-text caps. Consider asserting peakBytes against an independently derived pre-retirement projection resident, or remove the label so it does not imply extra coverage."
+      },
+      {
+        "id": "NB2",
+        "ref": "tests/trace-planner-validation-retirement.test.mjs: checkLedger",
+        "issue": "The loop iterates actual.completed.length without asserting actual.completed.length === oracle.completed.length. In the current success-only call sites, preserves() guarantees full completion, so this is not a false PASS today. Add an explicit length equality anyway."
+      },
+      {
+        "id": "NB3",
+        "ref": "tests/trace-planner-validation-retirement.test.mjs: 'pair peak caps are re-evaluated under their own raw-selected branch'",
+        "issue": "This test checks available, row count, threw === false and peak, but never calls preserves(actual, oracle). At caps 10085/10086/11307/11308 raw should succeed, so outcome and visit parity against raw is cheap to add."
+      },
+      {
+        "id": "NB4",
+        "ref": "work/planner-validation-stage-20261126.test.mjs: ONE_RELEASE_PER_PAINT",
+        "issue": "whole + partial === retirementCount only proves that BEFORE and AFTER hooks pair up. It does not prove one retirement per projected paint. Cross-check retirementCount against the sum of completed planner-input n for successful planner calls (e.g., record n at the n*128 charge)."
+      },
+      {
+        "id": "NB5",
+        "ref": "tests/trace-planner-validation-retirement.test.mjs: 'nine downstream guards…' property filter",
+        "issue": "The post-loop scan for clipped/fullyClearedPixels only matches PropertyAccessExpression. Element access (p['clipped']) and destructuring would escape it. This is not a present risk, because the frozen raw source has neither form and the edit set is anchor-pinned, but the check is narrower than its name."
+      },
+      {
+        "id": "NB6",
+        "ref": "tests/…: 'late global/typed/inherited length tampering…'",
+        "issue": "Tampering is installed only on the first retirePaint call, and for single() that call is the partial path. The whole-path retirePaint under tamper is not exercised in this file. It relies on earlier prefix-retirement coverage, which was not supplied in this packet."
+      },
+      {
+        "id": "NB7",
+        "ref": "tests/…: 'negative virtual available remains valid…'",
+        "issue": "This is the supplemental test added after implementation, so it is not RED-first evidence. Its oracle is the previous prefix candidate, not raw, which is correct because raw would already have failed by resource at that cap. Record this provenance explicitly; the validation JSON already does."
+      },
+      {
+        "id": "NB8",
+        "ref": "work/planner-validation-native-20261126.test.mjs: __PREFIX_RETIRE_COUNT__/__PREFIX_RETIRE_BYTES__",
+        "issue": "These names now count all retirements, as acknowledged. The native gate asserts partial > 0 but never whole > 0. The stage gate covers both paths. A rename or a whole-count assertion would avoid misreading. In addition, native on mode always couples all four flags, so a native 'on with retireValidationOnly=false' control is not re-run here."
+      },
+      {
+        "id": "NB9",
+        "ref": "docs/P8_VALIDATION_PROJECTION_RETIREMENT_DESIGN_20261126.md status line; work/planner-validation-harness-manifest-20261126.json \"status\"",
+        "issue": "Both documents are stale. One still says implementation and pretest have not been done; the other says 'prepared only; not run; implementation pending'. Both conflict with the validation JSON and should be updated so the record is not self-contradictory."
+      },
+      {
+        "id": "NB10",
+        "ref": "retirePaint residual accounting",
+        "issue": "After retirement, a compact list keeps 32 + L*borrowed charged, while an ordinary list keeps L*borrowed with no 32-byte header. This asymmetry is conservative (over-retains) and was inherited from the reviewed prefix design. It is documented as temporary descriptor accounting and is not an invariant violation."
+      }
+    ],
+    "invariantAssessment": {
+      "defaultOffByteIdentity": "HOLDS. retireValidationOnly defaults to false. All edits sit under `if (retireValidationOnly)`, and the manifest key is spread only when the flag is true. The pretest pins code and manifest hashes for omitted, undefined and false across all four prior configurations, and asserts no manifest key. Non-boolean values and each missing prerequisite reject via need() before readFile; a nonexistent root proves the rejection happens before file access.",
+      "editIntegrity": "HOLDS by construction. Every edit requires a unique `before` and a unique `after`. The inverse replay of all edits in reverse must reproduce the raw bytes exactly. Parse diagnostics must be 0. transform() applies once and only to the exact id and pinned input.",
+      "sourceLifetime": "HOLDS. retirePaint(p, prefixOpen) is the final statement of the validation loop body. It runs after subsets(), the safe/strict-slot checks (which read clipped.length and clear.length) and the mode0/hasCandidate update. The raw source has no post-loop consumer of clipped or fullyClearedPixels. support and opaqueOverwritePixels remain live on the partial path and are still guarded by the nine unchanged livePixels reads. Only owned projection copies on the planner-owned Paint object are nulled; caller lists, sourceSlot, signature, source and order are untouched. The alias/descriptor/prototype test covers this for both Array and Uint32Array inputs.",
+      "noExtraStepOrLookup": "HOLDS. retirePaint performs no step() and no data()/getOwnPropertyDescriptor lookups on caller objects. It reads only own fields of owned values: an ordinary Array's own length, or the own non-configurable data property `length` defined on the compact Float32Array at projection time, which shadows tampered inherited getters. Raw visit counts are asserted equal in every preserves() case.",
+      "atomicity": "HOLDS. livePixels checks on all targeted fields, the amount computation (including the whole-only support/opaque terms) and the safe-integer, amount <= resident and R + amount checks all complete before any mutation. After that come only null assignments, resident -= amount and retiredBytes += amount, none of which can fail. Repeat retirement in any of the four whole/partial orders rejects at livePixels(clipped) before any mutation, so no second credit is granted. Injected overflow and small-resident faults leave fields at [64,64,0,0] with no retirement event. The reported debit-before-guard mutant was caught (3286 vs 3670).",
+      "wholePartialExclusivity": "HOLDS. Exactly one retirePaint call per completed paint, with whole = prefixOpen evaluated after the text check closes the prefix. Prefix non-text paints retire all four lists; the first text paint and everything after retire two. The first-text-variants test (empty/unsafe/stroke/mode1/boundary, plus a later image with live opaque) covers the boundary.",
+      "rawEquivalenceAndSelection": "HOLDS. At each completed-paint boundary, candidateResident + D + R = rawResident. The arithmetic checks: compact 128 + L(4+b) + (4L-96) = 32 + 8L + Lb. After retiring 96+4L, 32 + Lb + D + R yields the same value. available = peakLimit - resident - D - R therefore equals raw available, so the dense/band choice and rows are raw-identical. This includes negative virtual available, where rows = 1 in both. Every later charge succeeds whenever raw's would, because candidate resident <= raw-equivalent resident. Outcomes and visits match raw on all raw-success inputs. Peak is the true historical maximum of actual reservations and may be lower than raw's. Raw-failing inputs are not promised the same first error, as the design states.",
+      "cumulativeBound": "HOLDS. Per list, D + R <= 32 + 8L, so D + R <= 4n(32 + 8*area) = 102400012800000. That plus 128 MiB is below MAX_SAFE_INTEGER, as the pretest checks with BigInt.",
+      "peakAndCapEvidence": "ADEQUATE. Exact and one-short caps use branch-invariant single-text inputs: 3670/3669, 3158/3157 and 1942/1941. At one short, failure occurs during projection before any retirement. The previous candidate fails at the new exact cap, which shows a real resource-domain advance rather than relabeling. Pair caps are checked under their own raw-selected branch, so the dense high-cap peak is not misused as an exact cap.",
+      "observerCopy": "By visual comparison of the two supplied texts, work/private/validation-memory-observer-20261126.mjs differs from scripts/p8-owned-source-memory-observer.mjs only in the COMPACT_PLANNER constant, now 2d00dc8f… This matches outputSHA256 in the validation JSON. The observer logic, anchors and inverse discipline are unchanged. Hashes were not recomputed by this reviewer.",
+      "harnessDerivatives": "The native and stage edits match their manifest records. The stage `if (whole) {` anchor sits after the guard, so the BEFORE hook sees all four lists still live. The stage ledger formula owned(clipped) + owned(clear) + (whole ? owned(support) + owned(opaque) : 0) matches the candidate, and it is additionally tied to the cumulative charged - retired resident. That formula is re-derived from runtime lengths, not computed from input independently. The native gate is RGBA- and full-reader-field parity only. Neither derivative loosens a limit: the bridge ceiling assertion stays [128 MiB], and the document 64 MiB cap is asserted."
+    },
+    "limitations": [
+      "No tests, typecheck, lint, native runs or hashes were executed or recomputed by this reviewer. All pass counts (28 pretests, 175 pure + 1 observer, native off/on/off, genuine glyph control, type delta 21/21) are taken from the root's report.",
+      "The fixture declarations reused from tests/trace-planner-prefix-retirement.test.mjs (pair, prefixPair, geometry, paint, range, capture, frozen, fields, nativeF32) were not supplied and were not reviewed. The expected numeric constants are only internally cross-checked: for example, 3990 - 320 - 384 = 3286, raw branch resident 7980 = 6572 + 640 + 768, and the dense threshold 7980 + 3328 = 11308.",
+      "two-pass-pixel-bridge.ts, observed-read.ts, glyph-ink-observer.ts, the owned-source and B8 candidates, and pdf.mjs were not supplied. Their pinned hashes and behavior were taken on trust.",
+      "Below-cap native variants, full P8 regression, remote CI and full-project typecheck have not been run (fullProjectPass = false). Logical bytes are not RSS, and no RSS reduction is claimed.",
+      "No actual-input or normal-reader success on real documents is established or predicted by this review.",
+      "This PASS_SCOPED does not authorize remote CI, push, merge, deploy, production writes, external data transfer or any loosening of limits. The main/default product path stays unchanged under default-off."
+    ]
+  },
+  "coordinatorNotes": [
+    "PASS_SCOPED covers static source/derivative review; root performed all executions.",
+    "checkPeak decisive evidence is max observed charged resident plus independent exact/one-short single-text formulas; previous-peak label is not additional independent evidence.",
+    "Native ONE_RELEASE_PER_PAINT label currently proves paired BEFORE/AFTER hooks, not number of original input paints; per-paint once-only checks belong to the pure input-derived ledger.",
+    "Post-loop AST scan currently covers property accesses; frozen raw pin and edit-set constrain other syntax.",
+    "Root will verify raw cap preconditions before adopting NB3; raw success at a cap must not be assumed.",
+    "Design/harness status metadata will be updated; no actual input has been sent to the reviewer.",
+    "NB3 raw-cap premise was executed with public synthetic inputs: raw fails at10085/10086/11308 and succeeds at11307 with10384B/1187visits. Do not assert success parity at raw-failing caps. The test now compares direct parity only on raw success and compares semantic outcomes to a sufficient-cap raw reference otherwise.",
+    "Post-review pure-test strengthening adds completed-count equality, checks both whole and partial late tampering, narrows the peak label, and implements the conditional raw-cap check. Production/candidate bytes are unchanged; the modified tests were not in the official review packet.",
+    "NB4 hook-pair-count limitation and NB5 property-access-only AST limitation remain explicit; pure input-derived ledger separately checks one retirement per completed paint."
+  ]
+}

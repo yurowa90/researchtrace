@@ -68,6 +68,7 @@ test("D1 school route reads and changes metadata with no Google storage configur
     f.request("/api/trace/school", f.adminToken, {
       requestId: crypto.randomUUID(),
       action: "saveEntry",
+      viewerId: f.admin.id,
       input: {
         studentId: student.student.id,
         revision: 0,

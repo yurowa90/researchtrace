@@ -1,0 +1,73 @@
+{
+  "review": {
+    "reviewDate": "2026-11-26",
+    "model": "claude-opus-5-5",
+    "review_type": "implementation recheck 1, static source review of the A1 correction only (prior PASS_SCOPED scope carried forward, not re-derived)",
+    "reviewerExecutedTests": false,
+    "executed_by_reviewer": "Nothing. The 21/21 result is implementer-reported. Root full202, static/type and native reruns are pending and are not assumed to pass.",
+    "verdict": "PASS_SCOPED",
+    "blockers": [],
+    "change_validated": {
+      "location": "scripts/p8-planner-charge-observer.mjs, createPlannerChargeObserver.transform, edit 'guard and original body'",
+      "what_changed": "`let p8ChargeRefused = false, p8ChargeResidentUpdated = false;` is declared before the try. `p8ChargeResidentUpdated = true;` is the statement immediately after the original `resident += bytes;` and before `peak = Math.max(peak, resident);`. failKind is now `refused ? 1 : residentUpdated ? 2 : 3`. The comparison of resident/peak values is gone.",
+      "correctness": [
+        "The marker is execution-phase based. `resident` is a closure-local number, and `bytes` has already passed `Number.isSafeInteger`, so `resident += bytes` cannot throw. The only statement that can throw between the resident update and the end of the try is the `Math.max` call. failKind 2 therefore exactly means 'foreign throw after the resident statement completed', including zero-byte charges.",
+        "Path enumeration: (a) original guard reached, Error constructed → refused=true → 1. (b) foreign throw from Number.isSafeInteger or from the Error constructor → both flags false → 3. (c) foreign throw from Math.max → updated=true → 2, whatever the byte count. (d) a throw while evaluating an argument happens before charge is entered, so the row stays STARTED with no bit 4 (checkArgumentException still holds).",
+        "Original semantics are preserved. The guard predicate, LIMIT, the order of `resident +=` and `peak = Math.max`, the single argument evaluation, and rethrowing the identical p8ChargeError are all unchanged. The only addition is a local boolean assignment with no observable side effect. The new marker is never passed to the sink, and the sink still receives the numeric failKind only.",
+        "Inverse/bindings: the `after` text stays unique, and the input precheck `!input.includes('p8Charge')` still applies. `p8ChargeResidentUpdated` is a VariableDeclaration with a 'p8' prefix, so checkBindings registers it in insertedSymbols and resolves it. The `before` text is byte-identical to the previously reviewed anchor, so inverse equality with the input is unaffected.",
+        "TS: this is the same `let x = false` / try-assign / catch-ternary pattern already accepted for p8ChargeRefused. No new diagnostic category is expected, but the root type/multiset rerun must confirm this."
+      ],
+      "regression_check_of_existing_tests": [
+        "checkForeignChargeException (Math.max throws on the first charge, 128 B) still yields 2, and value[13]=0 / value[22]=128 are unchanged.",
+        "'foreign exception before charge mutation' (armed Number.isSafeInteger) still yields 3.",
+        "'exception constructing the limit Error' still yields 3 with value[13]===value[22].",
+        "Original-guard tests (exact/one-short, validation, mid-B, band refusal, sentinel identity) still yield 1.",
+        "Success-path buckets, op4 and the sample arguments are unchanged."
+      ],
+      "new_regression_test": {
+        "location": "tests/trace-planner-charge-observer.test.mjs, 'zero-byte charge foreign exception after resident statement keeps its execution phase'",
+        "assessment": "The test discriminates: old code gives 3, new code gives 2. Its arithmetic is consistent with the frozen formulas for geometry(0) with n=1: envelope 128, paint object 288 (416), source object 192 (608), kind 'geometry-fill' 26 (634), then signature '' 0 B on the 5th Math.max call. The anchor is self-checking through calls===5, role SIGNATURE, value[11]=0, value[13]=value[22]=634 and baseline identity, so a shifted call count would fail rather than pass vacuously. It covers both variants because all pre-pixel charges are the same in each."
+      }
+    },
+    "advisories": [
+      "R1 The A1 advisory is resolved in code, and the design doc wording now matches it: failKind 2 = 'after resident statement', 3 = 'before it', and the doc states that position is not inferred from value change. docs/P8_PLANNER_CHARGE_OBSERVER_OPUS_FINAL_20261126.json C2 still describes the old value-change expression. Keep that file as the historical record, and add a separate recheck record with the new source SHA rather than editing the old one.",
+      "R2 The regression test sits below the comment 'Supplemental assertions added after the observer implementation; not RED-first'. Label this test as RED-first (RED 20/21) so its provenance is not misread.",
+      "R3 failKind 2 does not say whether `peak` was updated, because Math.max is the throwing step. Consumers should read value[23] as 'peak at failure time', not as post-charge peak.",
+      "R4 The prior advisories A2–A10 remain in force unchanged."
+    ],
+    "scope_limits": [
+      "Applies only to the reviewed bytes of the three pasted source/test files and the two pinned planner inputs (raw f2132478…, validation-retirement 2d00dc8f…). It does not cover the intermediate candidates.",
+      "PASS_SCOPED depends on the pending root reruns: full 202 tests, the static/type diagnostic multiset check, and the native observed and absent runs, with result parity on the new bytes. A failure in any of them voids this verdict. The earlier native parity was shown on the previous bytes only.",
+      "This is a trusted same-realm local diagnostic only. It makes no RSS, overhead, stack-depth, security or source-correctness claim.",
+      "No actual-data run has been reviewed or approved. Actual-run output must stay limited to the Float64 buffer and the header health values, kept as private local artifacts.",
+      "No production, CI, push, merge or deploy approval."
+    ],
+    "privateDataSent": false
+  },
+  "inputSHA256": "f034b3c3fe7691b740a409c3583d2922af93051a1f4927396146d2c39b014f83",
+  "files": [
+    {
+      "path": "scripts/p8-planner-charge-observer.mjs",
+      "sha256": "750868633d66fff5ce6c5cc77ea2cd295de13514d59f15ae41467f9585e3ddef"
+    },
+    {
+      "path": "tests/trace-planner-charge-observer.test.mjs",
+      "sha256": "5024b4c314b87c49503d1b4f375fc64a16df261f8d262b3636e9f1ab297079e0"
+    },
+    {
+      "path": "tests/trace-planner-charge-direct-roles.test.mjs",
+      "sha256": "67c14ec961dd3e94e8e3cdeba5e1f1776c439f9f89a2c3af124d7459acf3ca54"
+    },
+    {
+      "path": "docs/P8_PLANNER_CHARGE_OBSERVER_DESIGN_20261126.md",
+      "sha256": "de84a6e7c732b9529b13313bb391d3c4896f822d1af0e2fe5e574f3fcb28ceb3"
+    },
+    {
+      "path": "docs/P8_PLANNER_CHARGE_OBSERVER_OPUS_FINAL_20261126.json",
+      "sha256": "e9ec9c8259ba310fc57342bfb54f1b0c4e87bb529aab5d998e453f1bdf31a904"
+    }
+  ],
+  "sourceSHA256": "750868633d66fff5ce6c5cc77ea2cd295de13514d59f15ae41467f9585e3ddef",
+  "privateDataSent": false,
+  "rootDisposition": "Zero-byte phase defect fixed and RED-first comment clarified. Full202, exact type multiset and both final native observed/absent runs passed; full result, all frames and original counters match across three modes. Prior final review retained as historical record."
+}

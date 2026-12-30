@@ -1,0 +1,28 @@
+{
+  "date": "2026-10-27",
+  "scope": "public caller-contract VM counterexample, not native leak demonstration",
+  "reproduction": "node tests/fixtures/record-extract/backdrop-unready-refund-counterexample.mjs",
+  "originalProposalSha256": "b9c5141a50f21b59cba965121603b27970f56f689c286544126147e9ed463572",
+  "exactCloseBodySha256": "33ebca02604e6235bcb9ae7b150c4872e0c31e3d6a7507ae3b15543bf11b4445",
+  "fixtureSha256": "702bf2939a984b676a4ba1f17b802fb058f2a1167777ae896a1f5a363ea712b1",
+  "rootReran": true,
+  "scenarios": 4,
+  "closesPerScenario": 2,
+  "unreadySuppliedContract": {
+    "helperReferencesAbsent": true,
+    "resourceLive": true,
+    "heldP": 80
+  },
+  "proposalOutcome": {
+    "disposalCalls": 0,
+    "refund": 80,
+    "resourceLive": true,
+    "Pdebt": 0
+  },
+  "readinessGuardModelOutcome": {
+    "refund": 0,
+    "PdebtStranded": 80
+  },
+  "normalReadyControl": "two disposals in original order; refund80 only once",
+  "implementationApproval": false
+}

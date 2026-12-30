@@ -1,0 +1,67 @@
+{
+  "kind": "trace.p8.grade-order.validation.v1",
+  "scope": "detached supplied-box receipt; no product integration",
+  "pretests": [
+    "070485a9d0f7f07fcec1be04cddf639cd6ebe272",
+    "97987511970f244b48efea7ee30628bcca2c1359"
+  ],
+  "codeSha256": {
+    "lib/trace/record-extract/local-grade-order-receipt.ts": "373c76f9d8fd6d71d8a01a5e7c526082a30a1b059985dc44a1c9f915bf17f61d",
+    "tests/trace-local-grade-order-receipt.test.mjs": "6c5efb8d7a00930a944fc87907d57c489346bde5f78f47d6528fbb8cef853dd0",
+    "tests/fixtures/record-extract/local-grade-order-corpus.mjs": "3e1efb7dbfb6a5235be95b395d834fcc741fcaf3124d9b01a02c1d2a4a6bef18"
+  },
+  "localChecks": {
+    "node": "24.19.0",
+    "packageManager": "pnpm@11.25.0",
+    "relatedNodeTests": {
+      "total": 532,
+      "pass": 532,
+      "fail": 0
+    },
+    "receiptAfterTestVariableRename": {
+      "total": 33,
+      "pass": 33,
+      "fail": 0
+    },
+    "typecheck": "PASS",
+    "scopedEslint": "PASS after renaming test-local module variable; no assertions changed",
+    "astraReview": "key collision blocker resolved; static only"
+  },
+  "privateLocalChecks": {
+    "network": "sandbox-exec deny network",
+    "documents": 25,
+    "pages": 269,
+    "coordinatePremise": "original PDFs rotation 0, zero origin, compatible matrix; whole merged content not certified",
+    "selectedBlocks": 270,
+    "observedInversions": 25,
+    "inversionNotObserved": 27,
+    "unassessedDifferentPages": 218,
+    "allPreviousConflictBlockMarkerPairsPreserved": 25,
+    "sourceIrContextCaptureUnchanged": true,
+    "baseResultsUnchanged": true,
+    "operationalWrites": 0,
+    "semanticApproval": false,
+    "humanReviewMarksCreated": 0
+  },
+  "privacy": {
+    "originalStudentFilesSentToModel": false,
+    "sourceValuesInReceipt": false,
+    "privateOutputsGitIgnored": true
+  },
+  "notRun": ["full server suite", "browser suite", "school builds", "remote CI"],
+  "held": ["push", "merge", "deploy", "operational data change"],
+  "pending": [
+    "semantic grade attribution",
+    "other human document review",
+    "normal PDF reader and whole P8 validation",
+    "persistent operational storage"
+  ],
+  "officialReview": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "actualModel": "claude-opus-5-5",
+    "implementationMatchesReviewedBytes": true,
+    "testOnlyPostReviewAddition": "exactly-three-key duplicate decoded context; final receipt33PASS"
+  },
+  "notRunReason": "Pure detached helper is not imported by app/product code; no UI or storage changes."
+}

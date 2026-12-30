@@ -1,0 +1,67 @@
+{
+  "state": "IMPLEMENTED_V1_STATIC_REVIEW_PASS_ACTUAL_FRAMES_UNSUPPORTED",
+  "officialModel": "claude-opus-5-5",
+  "officialVerdict": "DECISIONS NEEDED; no hard blocker; GO_FOR_PRETESTS once D1-D6 fixed and D7-D11 recorded",
+  "decisionsRecorded": "P8_LOCAL_NARRATIVE_LINK_DESIGN_20261028.md",
+  "implemented": true,
+  "behavioralTestsPassed": true,
+  "frozenNarrativeSHA256": "4c6b1495a5a2facdaf5e4f3c37ecd6d96aa4dded0784b69c8bf0346fae489cc9",
+  "remoteCI": "HELD",
+  "merge": false,
+  "deploy": false,
+  "operationalWrites": 0,
+  "pretestResults": {
+    "fixturePremisePass": 1,
+    "apiAbsent": 24,
+    "behavioralRed": 0
+  },
+  "rootTargeted": {
+    "tests": 28,
+    "pass": 28
+  },
+  "fullServerBeforeAdditionalBoundaries": {
+    "tests": 4011,
+    "pass": 4011
+  },
+  "officialFinal": "PASS_STATIC_SCOPE; unknown frames and actual attribution remain unsupported",
+  "independentCodeReview": "No concrete blocker; three missing boundaries added and root-rerun PASS",
+  "actualLocalTrial": {
+    "documents": 25,
+    "suggestedLinks": 97,
+    "accepted": 0,
+    "rejected": 97,
+    "reason": "LINK_INTERVENING_CONTENT",
+    "newHumanApproval": false,
+    "operationalWrites": 0
+  },
+  "next": "explicit source-frame hints with independently checked relative nonoverlap; not automatic content skipping",
+  "fullServer": {
+    "tests": 4014,
+    "pass": 4014,
+    "fail": 0,
+    "skip": 0
+  },
+  "typecheck": "PASS",
+  "scopedLint": "PASS",
+  "indexedFollowup": "PASS_STATIC_SCOPE: official Opus scope A",
+  "sourceSHA256": "262874266ca0e551a6860cbbdf449340e06c0b6860a64d64107fdb668685d708",
+  "v1Golden": {
+    "capturedCalls": 70,
+    "uniqueCases": 66,
+    "pass": 66,
+    "includesFrameKeyRejection": true,
+    "includesReachableLargeShape": true,
+    "purpose": "exact v1 output and error equivalence before shared engine refactor"
+  },
+  "largeSmoke": {
+    "tests": 2,
+    "pass": 2,
+    "segments": 320,
+    "hints": 256,
+    "selectedTables": 64,
+    "validLinks": 63,
+    "requested128": "semantic duplicate reject at index63",
+    "requested129": "structural throw",
+    "timingAssertion": false
+  }
+}

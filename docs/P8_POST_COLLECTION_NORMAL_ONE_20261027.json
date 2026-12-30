@@ -1,0 +1,25 @@
+{
+  "sparseSourceSHA": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+  "documents": 1,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_RASTER_LIMIT": 1
+  },
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "fieldReconciliation": false,
+  "normalSingleRead": true,
+  "comparisonProfile": "local1536-native64-shared128-deadline300",
+  "date": "2026-10-27",
+  "elapsedMs": 98867,
+  "environment": "outside-sandbox local Chromium",
+  "instrumented": false,
+  "firstSetupAttempt": "generic local preparation failed before public preflight; missing pinned PDF.js assets prepared and public preflight rerun successfully",
+  "real25Complete": false,
+  "operationalChange": false,
+  "deployment": false
+}

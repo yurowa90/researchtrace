@@ -1,0 +1,156 @@
+{
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "additionalCredits": "off observed via official same-directory CLI /usage this turn",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 78.596
+  },
+  "input": {
+    "files": [
+      {
+        "path": "scripts/p8-owned-source-candidate.mjs",
+        "sha256": "6ae0a726692511332dd308e7eff09ca5b7201429b852a5949916dac6deae3b42",
+        "bytes": 26234
+      },
+      {
+        "path": "tests/trace-owned-source-leaf-retention.test.mjs",
+        "sha256": "bce1a9b07dbef9027abbf903511ba482e126c52b0c384d311d6791fa31d22661",
+        "bytes": 21915
+      },
+      {
+        "path": "tests/trace-owned-source-producer.test.mjs",
+        "sha256": "61ced87f6d98e0675cd982391f0e9cd72cbc4e416204ee24ee79c8ce1bfe42fc",
+        "bytes": 14874
+      },
+      {
+        "path": "tests/trace-owned-source-lifecycle.test.mjs",
+        "sha256": "1bba2ab05831af432341ff646e962529db4edbb969468249c4e97bc34305e288",
+        "bytes": 10268
+      },
+      {
+        "path": "tests/trace-owned-source-comparison.test.mjs",
+        "sha256": "992f5a4d82c729a674aae4f0cdd52da89957f5ad64ae6f395a8b7bb12f539885",
+        "bytes": 23676
+      },
+      {
+        "path": "lib/trace/record-extract/pixel-region-index.ts",
+        "sha256": "d3f0f3a2ef98b352389123c1b4de3e789277e7cf2c631c70e8664a2881177f05",
+        "bytes": 11569
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts L251-400",
+        "sha256": "a39cd6eb33edfc18ac4c74ef92f742ac0543fdc074b355945e8ddc11d848082b",
+        "bytes": 5680
+      }
+    ],
+    "diffSHA256": "c4fbcfc6382d5f4e43c62f80bbc5502d792de375f4941d70ba7797c6a736dd2b",
+    "realStudentData": false,
+    "secrets": false,
+    "inputBytes": 122337,
+    "inputSHA256": "e51f3c1c01498f69aa39667f23fc595f34cf50426cd1e26ea6b505f034bd4340",
+    "candidateSHA256": "6ae0a726692511332dd308e7eff09ca5b7201429b852a5949916dac6deae3b42"
+  },
+  "actualModelKeys": [
+    "claude-opus-5-5"
+  ],
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "blockers": [],
+    "nonBlockingNotes": [
+      "SCOPE OF THIS REVIEW: Static reading only. I executed nothing. The coordinator's JSON (164/0 pure, 3/0 browser, 21→21 typecheck, ESLint, public memory) is treated as reported evidence and was not independently reproduced. Nothing here establishes private full-PDF acceptance, the full P8 suite, persistent operations, or any real-record success.",
+      "NOMINAL M RECOMPUTED INDEPENDENTLY (fixture: operators{fnArray:[1],argsArray:[[7]]}, OPS{show:1}, viewport{width,height,transform[6]}).",
+      "Envelope is 384. The template's 64 is released before the lease.",
+      "Objects (192 + 16K): operators K=2 → 224; OPS K=1 → 208; viewport K=3 → 240. Total 672.",
+      "Arrays (128 + 8L): fnArray 136; argsArray 136; argsArray[0] 136; transform 176. Total 584.",
+      "M0 = 384 + 672 + 584 = 1640.",
+      "Only OPS has no composite child, so D = 64 + 8·1 = 72 and M1 = 1568. This matches L1, the producer test (1568) and lifecycle C5.",
+      "The 192 object header decomposes as 128 base + 64 children-vector header, and the per-key 16 as 8 keys + 8 children. The released 64 + 8K is therefore exactly the precharged children vector. It never touches the keys vector or the node itself, so no over-refund and no underflow.",
+      "NOMINAL PEAK RECOMPUTED. The peak occurs at the last transform index. Contributions:",
+      "- template 64 + envelope 384",
+      "- operators subtree 632 (224 + 3·136)",
+      "- OPS after drop 136 (old: 208)",
+      "- viewport node 240",
+      "- transform 176",
+      "- three nested live descriptors 192 (root, key, index)",
+      "New peak = 1824; old = 1896 (+72). The transform length descriptor (1584) and the OPS subtree peak (≤1544) are lower.",
+      "Visits remain 41, because release() performs no visit. This is consistent with L1 and the producer formula.",
+      "PUBLIC MEMORY ARITHMETIC IS INTERNALLY CONSISTENT, but this is reported data, not verified by me.",
+      "Page deltas: 645280−569960 = 75320; 441000−389072 = 51928; 151344−120360 = 30984.",
+      "Cumulative: 75320 → 127248 → 158232.",
+      "The metadataReserved on/off difference (1,472,160 vs 7,835,808) belongs to the owned-source layer as a whole and is not attributable to this repair alone.",
+      "DESCRIPTOR FIRST-ERROR (prerequisite 1) is satisfied.",
+      "A separate `failed` flag carries thrown undefined.",
+      "A consume error always wins over a release(64) error.",
+      "When consume succeeds and release throws, the release error is thrown and the result is discarded.",
+      "Nested wrappers compose correctly: each outer wrapper sees only the inner first error as its consume error. L12b (OPS 72 and nested 80 = 64 + 16·2) and L12c exercise this with both undefined and sentinel values.",
+      "RELEASE LEDGER ORDER IS INHERITED BEHAVIOUR, unchanged. release() decrements `held` before calling accounting.release.",
+      "If the callback throws before updating its own ledger, the outer catch releases only the remaining `held`. The caller's working then retains the failed amount (L12a 'before' expects working 72).",
+      "This is the existing single-attempt, no-double-release contract, and it matches revoke's 'dead state precedes release error' test. Accepted, but documented here as a deliberate divergence of the caller ledger after a caller-side release fault.",
+      "ABORT. release() has no abort check, but every path after a leaf drop reaches a check() before the lease is issued:",
+      "- the parent descriptor charge/visit, or",
+      "- the next root descriptor charge, or",
+      "- the final visit() before reservePixelRegionRetained.",
+      "L13 covers the leaf release and the final template release. A gap between reservePixelRegionRetained returning and `issued = true` is pre-existing and unchanged by this diff.",
+      "LEAF-DROP CORRECTNESS.",
+      "compositeChild is derived from lastNode, which every non-throwing copy() return path assigns: undefined for primitives, the node for objects/arrays/typed. So it is never stale.",
+      "Typed views become owned arrays and are excluded by `!array && !typed`. Arrays always keep their vectors (L4/L5).",
+      "Empty objects become null-children leaves with keys [] (L3 'object first').",
+      "The vector is frozen, then its only reference is replaced via the writable data property installed by put(), so the release reflects real unreachability.",
+      "If release throws after `node.children = null`, clear() still nulls all node fields.",
+      "CONSUMER HANDLING (prerequisite 2). sameOwnedSource now:",
+      "- rejects children === undefined (cleared/forged);",
+      "- rejects children === null when the source is an array, or when keys are missing;",
+      "- then performs the live and abort checks, in the same order as before;",
+      "- skips the children length check only for null;",
+      "- recurses with node undefined.",
+      "For a genuine null leaf, every frozen source value is primitive, so node is never consulted.",
+      "If null is tampered onto a composite node, the first object child reaches `node && …` with undefined, which gives state undefined and reject() rather than a TypeError. A key-order mismatch may return false earlier, which is safe (L9 'nonleaf null' allows reject|false).",
+      "Array-null, leaf-undefined, leaf-missing-keys, cross-root, cross-page and revoked cases all reject (L9).",
+      "Per the stated scope, the tamper claim is limited to independent raw snapshots as used by the actual guards.",
+      "FAST PATHS PRESERVED.",
+      "The authority checks for object sources still precede `source === owned`.",
+      "String length and per-character visits come first.",
+      "Numbers use Object.is, so -0/+0 are distinguished.",
+      "Visit counts and mismatch prefixes are unchanged (23; 7/15/19/21/23), with zero keys/descriptor allocations and zero reservations (L6–L8, P3).",
+      "HIDDEN STRUCTURAL DEPENDENCY. The guard edit hard-codes `ownedSourceBinding.metadata.viewport.children[2]`.",
+      "This is safe only because the bridge always builds viewport with `transform: Array.from(...)`, which is a composite child, so viewport's vector is retained.",
+      "If viewport ever became primitive-only, this would throw a TypeError instead of reject().",
+      "Not reachable today, and raw bridge bytes are unchanged. Suggest a future assertion or test pinning viewport.children to an array. Not a blocker.",
+      "Node objects (keys/children/source fields) remain mutable, as before. Broader metadata-tamper hardening, such as freezing nodes, is out of scope and was not demanded.",
+      "L13 'template' uses a visits===40 / second-64-release trigger. It is correct for this fixture but brittle to future visit changes."
+    ],
+    "pretestCoverage": {
+      "formulaReclassification": "L1/L2 derive M, peak, visits and the full signed charge trace from an independent nominal() model with drop=false/true. They do not use candidate AST or output. This satisfies prerequisite 3. L2 covers K=0,1,9 with -0/''/null/undefined values; at K=9 the stated values are M 1632 and peak 1888.",
+      "compositeRetention": "L3 covers object-first, array-middle, typed-last and empty-array-only, with exact child-index correspondence. L4/L5 cover primitive, empty, sparse, typed and mixed arrays, which keep frozen vectors.",
+      "comparison": "L6–L8 cover the null-leaf path reached in an actual comparison, 23 visits, all five mismatch prefixes, key-order rejection and snapshot independence. P3 repeats this with zero allocations.",
+      "authority": "L9 covers seven forgeries, each requiring reject() rather than a TypeError.",
+      "caps": "L10 confirms exact retained cap 1568 passes and 1567 fails with PDF_RASTER_LIMIT, with zero residue.",
+      "failureSemantics": "L12a/b/c cover early-release faults before and after the ledger, nested cleanup faults, and reserve-first faults, each with both undefined and sentinel. L13 covers abort at leaf and template release. The producer tests cover undefined at reserve/visit and at lease-stats reservation.",
+      "lifecycle": "C5/C4 check refresh exclusion of M, a single return of M, and pageRegion.dispose fault preservation, using M=1568.",
+      "gaps": [
+        "No test pins the viewport.children[2] dependency against a primitive-only viewport.",
+        "Native two-pass guard coverage of the null-leaf path relies solely on the coordinator's reported three-page browser run.",
+        "No private-PDF or full P8 coverage."
+      ]
+    },
+    "allowedNextStep": "Keep the candidate default-off and unmerged. The coordinator may proceed to the next scoped local gate: private full-PDF acceptance and the full P8 suite under the existing data-handling rules. Optionally add the viewport.children shape pin first. No merge, deployment or remote CI is authorized by this review."
+  },
+  "coordinatorCorrections": [
+    "Review note that Object.is distinguishes -0/+0 is incorrect for this function: preceding source===owned returns true; raw and candidate semantics remain identical and were explicitly preserved.",
+    "Nested D=80 is 64+8*2, not the review parenthetical 64+16*2.",
+    "L9 nonleaf null intentionally permits reject or false with an independent snapshot; it does not claim all cases must throw.",
+    "The source L1 assertion already observes viewport.children[2] as an array for the public fixture; no general primitive-only malformed viewport guarantee is claimed."
+  ],
+  "coordinatorDecision": "Accept scoped no-blocker verdict after comparing code and tests; do not adopt inaccurate commentary or infer actual PDF success."
+}

@@ -1,0 +1,124 @@
+{
+  "scope": "public-code and synthetic-fixture design only; not product acceptance",
+  "baseCommit": "0f21966c00a92a4a60585dec6dd1aaf7f784642f",
+  "bridgeSHA256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+  "inputSHA256": "a94b62c8b87e0d5378e197b5026f789c43e34c99a08e966913b5c28384050940",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "officialSubscription": true,
+  "creditsOffConfirmed": true,
+  "actualDataIncluded": false,
+  "review": {
+    "verdict": {
+      "판정": "CONDITIONAL-GO (설계만 해당). 별도 Vite local candidate(default off)에서 사전검증을 진행하는 것에 한정합니다. 제품 이식, 기존 diagnostic pin 변경, 원격 CI/push/merge/deploy는 HOLD입니다.",
+      "근거": [
+        "현재 선정 루프는 F보다 앞선 paint라도 opaqueOverwritePixels나 fullyClearedPixels가 F support와 겹치면 isolated=false로 처리합니다. support만 겹쳐도 other.id<=front 분기에서 거부합니다. 그래서 흰 배경 fill이 앞에 있으면 무조건 탈락합니다.",
+        "런타임 beforeSingleFill은 id===front 시점에 F의 모든 support pixel이 0xffffffff인지 이미 검사합니다. 따라서 이번 완화는 '선정 시 거부'를 '발급 시 동일-noop 증명'으로 옮기는 것뿐입니다. 색 문자열 비교는 추가하지 않습니다.",
+        "제안한 noop 증명(effects[id].changedPixels===0, intersectsEarlierTextSupport===false, 선정 시 support/clipped 원소 단위 일치, fullyCleared 비어 있음)은 sparse의 noop 정의(unchanged, support.length===clipped.length, !intersectsEarlierText)와 같거나 더 엄격합니다. 즉 '단순 색 완화'가 아닙니다.",
+        "native를 아직 실행하지 않았으므로 positive fixture가 실제로 proof를 받는지는 미검증입니다. 실험이 pass해도 제품 완료로 세지 않습니다."
+      ],
+      "검토범위한계": "제공된 발췌만 검토했습니다. createSingleFillTileCandidates, backdropCandidates 산출 위치, geometry-fill로 분류되는 method 문자열 집합, throw 경로에서 closeSingleFillWork/singleFillRetained가 해제되는지, effects가 verification pass에서만 push되는지는 직접 확인하지 못했습니다. 이 항목들은 pretest로 확정해야 합니다."
+    },
+    "blockers": [
+      {
+        "id": "B1-effects-global-check-order",
+        "내용": "proof 발급 블록(sparse.finish 직후)이 effects의 전역 검사(effects.length===paints.length, row.paintId===paints[index].source.paintId)보다 앞에 있습니다. 그래서 dep 검사가 읽는 effects[id]는 아직 전역 인증 전 상태입니다.",
+        "해소조건": "전역 검사 위치는 옮기지 않습니다(first-error 불변). dep 검사는 자기 행만 국소적으로 결속합니다. 조건은 effects[id]!==undefined, effects[id].paintId===id, paints[id].source.paintId===id이며, 불일치하면 observation.valid=false만 설정하고 reject/throw하지 않습니다. 이후 전역 검사가 실패해 reject되는 경로에서 singleFillProofs와 singleFillRetained가 노출·누수되지 않음을 pretest로 확인해야 합니다(아래 P-tamper 계열)."
+      },
+      {
+        "id": "B2-issuance-visit-preadmission",
+        "내용": "기존 주석대로 proof 발급 시 visitMarker는 사전 admission에 포함되지 않습니다. dep 검사 visit을 발급 시점에 추가로 쓰면, cap 경계에서 resourceError가 선정 단계가 아닌 발급 단계에서 터질 수 있습니다. 이 경우 first-error 위치가 바뀝니다.",
+        "해소조건": "선정 시 minimumVisits에 관측 1건당 (1 + |E|)를 더해 사전 admission합니다. 8M cap 자체는 확대하지 않습니다."
+      },
+      {
+        "id": "B3-fixture-hash-not-frozen",
+        "내용": "dc31fad2…3371은 기존 'edge' fixture의 SHA입니다. 흰 rect를 추가한 새 fixture의 SHA는 아직 없습니다. 기존 정책상 hash 누락은 skip이 아니라 hard prerequisite failure입니다.",
+        "해소조건": "새 상수 집합(예: SINGLE_FILL_BG_CASES/SHA256)을 native 실행 전에 별도로 생성·커밋합니다. 기존 SINGLE_FILL_CASES와 SINGLE_FILL_EDGE_CASES iteration은 변경하지 않습니다. 생성기는 table-fill 생성기 패턴을 따릅니다: 원 object 1..9 바이트 불변 assert, content의 앞 prefix가 정확히 1회, 원 content가 suffix로 바이트 동일, 'xb' 모드 기록."
+      },
+      {
+        "id": "B4-raw-pin-precision",
+        "내용": "'9a66'은 4자리 축약입니다. 실험 candidate의 raw pin으로 쓰기에는 충돌 여지가 있습니다.",
+        "해소조건": "전체 40-hex commit과 복사한 각 파일의 sha256을 candidate manifest에 고정합니다. 로드 시 불일치하면 즉시 실패합니다."
+      },
+      {
+        "id": "B5-paintId-shift",
+        "내용": "bg fill이 content 앞에 삽입되므로 F/R의 paintId가 edge fixture 대비 +1 이동합니다. paintId로 baseline과 대조하면 거짓 불일치나 거짓 일치가 생깁니다.",
+        "해소조건": "교차 fixture 비교는 source identity로 결속합니다. 기준은 operatorOrder(prefix 오프셋 보정), glyphOrdinal, callOrdinal, kind입니다."
+      }
+    ],
+    "pretests": {
+      "전제(native 실행 전·후 순서)": [
+        "P0-hash: 새 bg fixture의 SHA가 커밋된 상수와 일치하는지 확인합니다. 누락 시 hard fail입니다.",
+        "P0-geometry(source 산술만): rect [25,890,70,935]가 outline union [32.28,898.28,62.68,925.56]을 strict하게 포함하는지 확인합니다(F 30+40·0.057=32.28, R 45+40·0.442=62.68, y 900−1.72/900+25.56). device는 [25,115,70,160], area 2025입니다. marker y 493.5..540.75와 분리되어 있고, 페이지 경계 750×1050에 닿지 않습니다(pageBoundaryContact=false 예상).",
+        "P0-render: TRACE import 전에 bg fixture와 edge fixture의 원본 렌더 fullRGBA가 바이트 동일한지 확인합니다. F와 R 각각에 대해 exact-omission 기여(fullalpha 포함)도 edge와 동일해야 합니다. 이것은 native 사실 확인이며, 선정 로직 입력이나 좌표 튜닝에 쓰지 않습니다."
+      ],
+      "flag-off parity": [
+        "P1: candidate를 flag off로 두고 기존 전 fixture(apart/partial/covered/edge*/negative*/dense/table-fill)를 돌립니다. 출력, 에러 코드, first-error 위치, ledger(reads/markerVisits/effectVisits/peak/retained)가 raw 9a66 baseline과 정확히 일치해야 합니다. 각각 별도 cold navigation으로 실행하고 모듈을 혼합하지 않습니다."
+      ],
+      "positive": [
+        "P2-bg: flag on 상태에서 bg fixture의 F에 대해 proof(front→rear)가 발급되는지 확인합니다. 단 이것은 가정이며 native 결과로 검증해야 합니다. 이때 bg의 effects 행은 changedPixels===0, intersectsEarlierTextSupport===false, E=[bgId]여야 합니다. sparse·public effects·composed flags·assessments·다른 witness 출력은 edge fixture와 source-identity 기준으로 동일해야 합니다(B5).",
+        "P2-diag: diagnostic 전용 검사입니다. bg의 sparse assessment가 noop에 상응하는 상태(origin 미생성)인지 관측하여 effects 기반 판정과 일치하는지 교차 확인합니다. 판정 입력으로는 쓰지 않습니다."
+      ],
+      "negative(각각 의도한 술어로 거부됨을 대조 control과 함께 입증)": [
+        "N1-gray: 기존 edge-earlier-nontext(0.5 gray [30,880,4,70])를 flag on에서도 그대로 거부해야 합니다. 거부 경로는 dep 술어(changedPixels>0)이거나 기존 경로입니다. 추가로 bg와 같은 rect에 0.5 gray를 쓴 변형을 둡니다. 이 경우 before-F 0xffffffff 검사와 dep changedPixels>0이 모두 실패해야 합니다.",
+        "N2-tint 경계: 'r g b'가 1 미만인 미세 tint(예: 0.999, 0.997)는 사전에 결과를 고정하지 않습니다. 단언은 쌍조건입니다: proof 발급 ⇔ (dep changedPixels===0 ∧ 나머지 조건). native 양자화(반올림이냐 절단이냐)로 255가 되면 noop이므로 허용되고, 254 이하이면 거부됩니다. 색 문자열은 판정에 쓰지 않으며, native 결과로 tint 값을 고르지 않습니다.",
+        "N3-earlier-text-erased: rect를 [25,890,120,45]로 확장하고 F/R보다 앞에 H(x=80, 0.07 gray)를 둡니다. intersectsEarlierTextSupport===true이므로 거부되어야 합니다. control은 같은 H를 rect 밖에 둔 변형이며, 이쪽은 proof가 발급되어야 합니다.",
+        "N4-white-on-white earlier text: N3과 같되 earlier H를 '1 1 1 rg' Tr0로 둡니다. changedPixels===0이어도 intersectsEarlierTextSupport===true이므로 거부되어야 합니다. 이 테스트는 support pass가 색과 독립인지를 함께 검증합니다. 통과(=proof 발급)하면 설계 blocker입니다.",
+        "N5-partial-noop: F와 겹치지 않는 earlier gray [75,890,5,45]를 먼저 두고, 그다음 흰 rect [25,890,60,45]를 둡니다. F 교집합은 불변이지만 바깥이 변하므로 changedPixels>0이 되어 거부되어야 합니다. control은 gray를 rect 밖에 둔 변형입니다.",
+        "N6-white-image: 앞선 흰 image XObject(geometry 아님)는 기존 경로대로 거부되어야 합니다.",
+        "N7-clear: fullyClearedPixels가 비어 있지 않은 earlier paint는 선정 시 dep 불허로 거부되어야 합니다.",
+        "N8-clip-loss: W n 등으로 support≠clipped인 흰 rect는 선정 시 dep 불허로 거부되어야 합니다(sparse의 length 비교보다 엄격한 원소 비교).",
+        "N9-기존 거부 유지: invisible-front, later-same-color-inside-core, later-third-text, covered, no-marker 각각에 bg prefix를 붙인 변형도 거부되어야 합니다. 뒤쪽 opaque/clear, text/image/stroke는 완화하지 않습니다.",
+        "N10-boundary: v1에서 bg의 pageBoundaryContact=true(예: 0 0 750 1050 full-page white)는 거부됩니다. 이 fixture는 v2 '유한 page 범위 계약'의 대기 positive로만 보관합니다. text F/R의 boundary 거부는 그대로 유지합니다.",
+        "N11-table-fill-308: dense-apart 계열이므로 positive로 계상하지 않습니다. 결과는 기록만 하고 pass 집계에서 제외합니다."
+      ],
+      "가상/주입 테스트(candidate 전용 seam, 순수 helper 단위)": [
+        "V1-budget-exact/short: 입력 기반 minimumVisits·requiredReads가 정확히 맞으면 성공해야 합니다. 1 unit 부족하면 선정 단계에서 resourceError가 나야 하며, 발급 단계에서 터지면 안 됩니다. cap 값 자체는 변경하지 않고 seam으로 기존 소비량만 조정합니다.",
+        "V2-fault-abort: E 할당 직전 reserve에서 throw하거나 issuance 중 throw하면 ledger(working/retained/peak)가 진입 전 값으로 복귀하고, 원래 first error가 보존되어야 합니다.",
+        "V3-depID-tamper: effects[bgId].paintId를 변조하면 해당 observation은 valid=false가 되고, 이어서 전역 검사 reject로 기존 에러 코드가 나야 합니다. proofs/retained는 노출되지 않아야 합니다.",
+        "V4-missing: effects 행이 누락(length 부족)되면 valid=false가 되고 이후 전역 reject입니다.",
+        "V5-restore-after-tamper: dep 검사 시점에만 변조하고 전역 검사 전에 복원합니다. 전역 검사는 통과하지만 해당 F에는 proof가 없어야 하고, 나머지 출력은 flag-off와 동일해야 합니다.",
+        "V6-kind/method tamper: paints[bgId].source.kind를 'image'로 바꾸면 dep 검사 실패, valid=false여야 합니다."
+      ]
+    },
+    "implementationContract": {
+      "범위": "Vite local candidate 모듈에만 적용합니다(raw 9a66 전체 SHA pin, flag 기본 off, 별도 entry URL, cold navigation). 원 lib/trace 파일, 기존 fixture 상수, diagnostic pin은 수정하지 않습니다.",
+      "선정(첫 native/support pass 산출만 사용)": [
+        "depAllowed[id]는 paint별로 최대 1회만 lazy precompute하여 Uint8Array(paints.length)에 tri-state로 저장합니다. 허용 조건은 다음과 같습니다.",
+        "  • paints[id].source.paintId===id 이고 support.paints[id].id===id",
+        "  • source.kind==='geometry-fill' 이고 method가 기존에 geometry-fill로 분류되는 집합에 속함(새 문자열 추가 금지)",
+        "  • glyph, imageTicket, geometry(stroke)가 모두 undefined",
+        "  • fullyClearedPixels.length===0",
+        "  • support.length>0 이고 clipped가 support와 원소 단위로 동일(인증된 배열 참조 그대로 사용)",
+        "  • pageBoundaryContact===false (v1. 유한 page 범위 계약은 v2로 분리하며 HOLD)",
+        "  • backdropCandidates에 없음",
+        "  • plan.eligiblePaintIds, witnessGroups.paintIds, marker group members에 없음",
+        "tileCandidates.forEach 분기 순서: id===front이면 기존대로 return합니다. other.id<front ∧ depAllowed[other.id]이면, overlaps(pixels, other.support)일 때만 E scratch에 push하고 return합니다(opaque/clear/support 검사 생략). 그 밖의 모든 경우는 기존 코드를 순서 그대로 실행합니다. 뒤쪽 paint에 대한 opaque/clear 거부와 text/image/stroke 거부는 변경하지 않습니다.",
+        "E scratch는 page당 1회 Int32Array(paints.length)로 scratchBytes에 포함해 미리 reserve합니다. F마다 길이 카운터를 0으로 리셋하며, 탈락한 F는 개별 할당 자체가 없습니다(즉시 해제와 동치).",
+        "F가 채택되면 reserveSingleFill(64 + 8·|E|) 후 observation.dependencies = 복사본(Int32Array)으로 둡니다. reserve가 할당보다 먼저 일어나며, 실패 시 기존 throw 경로를 탑니다.",
+        "minimumVisits에 관측 1건당 (1 + |E|)를 추가합니다. requiredReads 식은 그대로 둡니다(bg 추가 native read 0)."
+      ],
+      "런타임 관측": "변경하지 않습니다. beforeSingleFill의 front 시점 0xffffffff 검사, afterSingleFill의 own 비공유 기여, R-only 후속 변화, backdrop 대조를 그대로 유지합니다. dep paint는 front보다 앞이므로 `id < observation.front` 분기에서 이미 skip됩니다.",
+      "발급(sparse.finish + finalFrameVerified 이후, count 루프 이전)": [
+        "valid ∧ contributed인 observation마다 visitMarker 1회를 쓰고, E의 각 id에 대해 visitMarker 1회와 다음 검사를 수행합니다.",
+        "  row=effects[id]; row!==undefined ∧ row.paintId===id ∧ paints[id].source.paintId===id ∧ paints[id].source.kind==='geometry-fill' ∧ row.changedPixels===0 ∧ row.intersectsEarlierTextSupport===false",
+        "하나라도 실패하면 observation.valid=false로 둡니다. reject/throw는 하지 않습니다(first-error 불변). sparse, public effects, composed flags, assessments, 다른 witness는 읽기 전용이며 변경하지 않습니다.",
+        "그다음에 기존 count, reserve(64+count·48), reservePixelRegionRetained, singleFillProofs 발급을 순서 그대로 수행합니다. proof 내용(front→rear)과 retained 크기는 불변이며, E는 retained로 승격하지 않습니다.",
+        "기존 effects 전역 검사는 원래 위치에 유지합니다."
+      ],
+      "E 수명": "선정 시 할당(working 계상) → 발급 검증에서 읽기 전용 사용 → closeSingleFillWork에서 singleFillObservations와 함께 해제됩니다. 선정, 런타임, 발급 중 어떤 throw가 나더라도 singleFillWorking 경로로 전액 release되어야 하며, 이는 V2로 확인합니다. 해제 후 접근은 없습니다.",
+      "불변식": "Before-F 모든 support가 불투명 white, own 비공유 기여, 후속 변화 R-only, chain과 full-final closure, 기존 whole-page marker의 모든 glyph 검사를 그대로 유지합니다. sourcebbox/support 예외는 HOLD입니다.",
+      "이식": "candidate가 pass해도 제품 완료가 아닙니다. 제품 파일 이식, 회귀 재실행, pin 갱신은 별도 단계이며, 원격 CI/push/merge/deploy와 함께 승인 전까지 HOLD입니다."
+    },
+    "costRequirements": {
+      "추가 native background read": "0. bg는 effects 행을 재사용하며 observation 대상이 아닙니다(id<front skip).",
+      "증가분(새로 선정된 F)": "기존 witness 비용이 그대로 늘어납니다. reads는 tileBytes·(paints.length−front)·2, visits는 events·(2+2·tiles+2·pixels)+1+pixels이며, 둘 다 기존 READ_LIMIT−reads와 8M−markerVisits로 사전 admission합니다. 상한은 확대하지 않습니다.",
+      "선정 scratch": "scratchBytes = 128 + paints.length·(49 + 1(depAllowed) + 4(E scratch)). page당 1회 reserve하고 finally에서 release합니다.",
+      "depAllowed precompute": "geometry-fill paint별 최대 1회, visit은 support.length(원소 비교) + 상수이며 visitMarker로 계상합니다. 메모리는 위 scratch에 포함됩니다. 픽셀 bitmap이 필요한 변형이라면 ceil(W·H/8)를 별도 reserve하고 page당 1개를 공유합니다.",
+      "채택 F당 working": "기존 256+pixels·10, 타일 128/개, 인덱스 8/개에 dependencies 64+8·|E|가 추가됩니다. 모두 reserveSingleFill로 계상되고 closeSingleFillWork에서 해제됩니다.",
+      "발급": "visit은 Σ(1+|E|)이며 선정 시 minimumVisits에 선반영합니다. retained는 기존 64+count·48 그대로입니다.",
+      "검증 비용 증거": "P1 flag-off ledger 완전 일치, P2 flag-on ledger 증가분이 위 식과 정확히 일치, V1 경계 ±1 unit 결과를 모두 기록해야 합니다.",
+      "과금": "공식 구독 환경 내 로컬 실행만 허용합니다. API 호출, 추가 과금, 원격 실행은 없습니다."
+    }
+  }
+}

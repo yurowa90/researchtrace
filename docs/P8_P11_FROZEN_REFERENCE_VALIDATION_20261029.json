@@ -1,0 +1,122 @@
+{
+  "scope": "preimplementation public frozen-source oracle, leaf byte faults and independent grouping/visit prediction; not product completion",
+  "baselineCommit": "7aee260",
+  "orchestration": {
+    "chief": "source freeze, native scenes, runtime assertions, integration and audit",
+    "Sol": "v2 frozen source and byte offset options, actual trace probes",
+    "Astra": "independent pure calculator and hand-derived unit cases",
+    "officialOpus": "previous conditional design/pretest proposal; no new final review"
+  },
+  "frozenNativeReference": {
+    "sourceSHA256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "observedLeafVisitStates": [
+      {
+        "L": 1,
+        "C": 160
+      }
+    ],
+    "originalOuterVisits": 1912109,
+    "predictedDeltaVisits": -8514,
+    "predictedOuterVisits": 1903595,
+    "originalLeafReads": 1560,
+    "predictedLeafReads": 1161,
+    "removedReadCalls": 399,
+    "visitEvents": 832508,
+    "visitTraceSHA256": "cc96d814d63ba1e926981ec8b8b9350cf5fa26cdfbb133bf2628329fad24dad6",
+    "planSHA256": "eda8c18822a65d174f8bf6c421705b7eb3afebdb6c06aad51ea7de3945506f6a",
+    "selectedGroup": {
+      "x": 8,
+      "y": 11,
+      "w": 3,
+      "h": 2,
+      "byteStart": 34216,
+      "peakFallback": false,
+      "contextId": 8,
+      "pass": 0,
+      "index": 0,
+      "id": "8:0:0"
+    },
+    "readBytes": 89248,
+    "peakBytes": 89504,
+    "scope": "frozen-source derived preimplementation prediction; no candidate calibration"
+  },
+  "sourceHashes": {
+    "tests/fixtures/record-extract/p11-independent-leaf-plan.mjs": "b346bc74d9541faa87923d9ea9035723c1af442f612382fb9dca346ed15682b3",
+    "tests/fixtures/record-extract/p11-witness-fault-browser-harness.mjs": "fbbf8590fa9c98fc82d06642f87e12762d2bdf56ea58168a98bd108211c76454",
+    "tests/browser/fixtures/p11-page-support-frozen-6d6ff3a2.ts.gz": "21bfb116e5a4dff86601d4c6bc81dae3991a29856c434833efd7578037588f57"
+  },
+  "peerDependency": {
+    "path": "lib/trace/record-extract/native-transform-recipe.ts",
+    "sha256": "3c2ebf29795d7ac01d63446b711f12846bb8979977947f16c6ed511bceebed02",
+    "scope": "same current peer module for frozen and candidate; full historical dependency graph is not independently frozen"
+  },
+  "independentUnit": {
+    "passed": 10,
+    "failed": 0,
+    "command": "fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-p11-independent-leaf-plan.test.mjs",
+    "notNativeProof": true
+  },
+  "native": {
+    "environment": "outside sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/captured-group-witness-frozen-reference.test.mjs tests/browser/captured-group-witness-leaf-fault-controls.test.mjs tests/browser/p11-native-scene-premises.test.mjs",
+    "passed": 15,
+    "failed": 1,
+    "skipped": 0,
+    "failure": "P11_EXACT_FROZEN_PLAN_RED:1560 actual vs1161 predicted leaf reads",
+    "passedComponents": {
+      "samePlatformFrozenSourceOracle": 1,
+      "startAndInteriorByteFaultsBothBuilds": 6,
+      "existingTupleAndNeutralControls": 4,
+      "nativeStrokeAndClipPremises": 4
+    },
+    "faultExecutions": 12,
+    "firstResourceErrorIdentityPreserved": true,
+    "additionalProductionNativeAfterRefusal": 0,
+    "retainedBytesAfterDispose": 0,
+    "newPageRecoveryAfterEveryByteFault": true,
+    "sourceRGBAImmutability": "unknown"
+  },
+  "correctedReviewAssumption": {
+    "originalOpusNarrative": "L equals162 capture count",
+    "actualObserved": {
+      "L": 1,
+      "C": 160
+    },
+    "reason": "track uses Map keyed by shared capture.active lease, not each paint token",
+    "calculatorUsedMeasuredLCFromFirstRun": true,
+    "chiefTestInitialFailure": "initial integrated14PASS/2FAIL included incorrect L162 assertion; corrected to measured shared-lease premise, product untouched",
+    "originalReviewerReturnPreserved": true
+  },
+  "traceOverhead": "832508 actual visit callback events recorded only when collectVisitTrace=true; default faults retain per-row L/C without serializing full trace",
+  "gateState": {
+    "G1": "original P11 test body unchanged; implementation remains RED",
+    "G2": "original harness AST remains unchanged; new tuple controls4PASS",
+    "G3": "exact reference-derived group count RED; later address/visit assertions not reached",
+    "G4": "original/current ungrouped baseline start/interior12actual injections PASS; must rerun after grouped implementation",
+    "G5": "pending trailing descriptor tamper",
+    "G6": "V* prediction1912109-8514=1903595; full cutoff manifest and exact/short runtime pending",
+    "G7": "read/peak exact and one-short pending",
+    "G8_G9": "native drawing premises4PASS only; witness parent-mask integration pending",
+    "R1": "no production grouping diff yet"
+  },
+  "unchanged": {
+    "productCode": true,
+    "limits": true,
+    "studentDataUsed": false,
+    "operationalWrites": 0,
+    "remoteCI": false,
+    "push": false,
+    "merge": false,
+    "deployment": false
+  },
+  "remaining": [
+    "complete remaining mandatory P11 pretests before production grouping",
+    "remaining glyph/planner semantic test seams",
+    "full local browser suite",
+    "human source visual review1/269 and teacher curriculum approval",
+    "final P8 official review and exact HEAD remote CI; user hold maintained"
+  ]
+}

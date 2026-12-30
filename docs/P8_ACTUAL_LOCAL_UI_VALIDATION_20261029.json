@@ -1,0 +1,88 @@
+{
+  "scope": "actual existing local kordoc IR through TRACE component with synthetic identity; not operational data migration or independent PDF oracle",
+  "head": "682bc67",
+  "environment": "outside sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+  "command": "fnm exec --using=.node-version node --test --test-name-pattern='private local actual 25 candidate UI roundtrip' work/private/kordoc-comparison/actual-ui-audit-private.test.mjs",
+  "browserTest": {
+    "passed": 1,
+    "failed": 0,
+    "documents": 25
+  },
+  "actualUi": {
+    "documents": 25,
+    "analysisExactMatches": 25,
+    "reloadExactMatches": 25,
+    "contextExactMatches": 25,
+    "malformedJointRollbackChecks": 25,
+    "sourceRecordMarkers": 25,
+    "joints": 54,
+    "acceptedLinks": 105,
+    "chains": 95,
+    "nonLocalRequestsBlocked": 0,
+    "nonLocalRequestsForwarded": 0,
+    "privateApiWrites": 0,
+    "operationalWrites": 0,
+    "storeMutations": 0,
+    "humanApprovalsAdded": 0,
+    "sourceVerification": "unverified",
+    "scope": "actual existing private IR in synthetic local TRACE identity; not operational roster matching or visual PDF approval"
+  },
+  "comparison": {
+    "expectedResults": "existing shared pure helper; original field correspondence remains separate preceding private source audits",
+    "contextTextarea": "DOM CRLF normalization only; separate store validation proves exact original strings",
+    "identity": "synthetic local scope; real roster binding not tested",
+    "rawStudentValuesPublished": false,
+    "externalAiReceivedActualData": false,
+    "nonLocalHttpGuard": "abort non-loopback HTTP routes; observed external requests0; not an OS network sandbox claim",
+    "reviewedProductUnchanged": true
+  },
+  "unmount": {
+    "candidateGone": true,
+    "reloadDisabled": true
+  },
+  "sourceHashes": {
+    "lib/trace/record-extract/local-joint-analysis-store.ts": "ad3a659519a2275d2ab8529e3e359b2b1fcda908860727e3ca033eadbe07c267",
+    "app/school/local-candidate-review.tsx": "7a2a92790475e2329a0fae4564b784fcf1b74ad3b9257a71369aabaaf7584323"
+  },
+  "pending": [
+    "human original visual review1/269",
+    "teacher curriculum approval",
+    "final P8 review/remote CI/PR merge held by latest user instruction"
+  ],
+  "operationalWrites": 0,
+  "strictNfcGradeOriginalRecheck": {
+    "orderedNonemptyRows": {
+      "documents": 25,
+      "documentsAllCheckedRowsExact": 25,
+      "checkedRows": 603,
+      "exactOrderedRows": 603,
+      "unmatchedRows": 0,
+      "scope": "nonempty cell order preserved; original blank-cell column provenance not fully approved"
+    },
+    "fullMeaningfulTableGrids": {
+      "documents": 25,
+      "gradeTables": 111,
+      "fullMeaningfulGridExact": 111,
+      "unresolvedGrids": 0,
+      "scope": "full row/column grids after only wholly empty column removal and source row window; unresolved not approved"
+    },
+    "normalization": "NFC, HTML entity decoding and whitespace removal; full grid removes wholly empty columns and selects source row window only; no NFKC compatibility folding",
+    "coverageLimit": "603 numeric ordered-row predicate cases; full111 selected grade table grids checked separately; not claiming603 equals all752 parsed course rows"
+  },
+  "scopeDisposalSyntheticBrowser": {
+    "environment": "outside sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-name-pattern='local (joint scope disposal|joint analysis|continuation analysis|analysis saves and restores|kordoc candidate)' tests/browser/school.test.mjs",
+    "passed": 5,
+    "failed": 0,
+    "scope": "populated five-context v1; student-only change, viewer-only change, old scope return and same-file reimport never revive saved draft",
+    "operationalApiRequests": 0,
+    "testRouteOnly": true,
+    "productChanges": 0,
+    "limits": [
+      "no claim of physical heap erasure",
+      "no in-flight scope-change test",
+      "not an auth or real-roster permission audit"
+    ],
+    "initialFailure": "upload before explicit disposable wrapper mount premise; summary absent; no page errors; after effect readiness checkpoint passes; exact event timing cause not independently proven"
+  }
+}

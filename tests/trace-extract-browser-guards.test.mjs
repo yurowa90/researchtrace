@@ -73,7 +73,7 @@ test("PDF client rejects zero-sized or oversized metadata without starting a req
   const fetch = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("TEST ONLY request must not start");
   });
-  for (const bytes of [0, -1, 1_000_000, 1_000_001]) {
+  for (const bytes of [0, -1, 16_777_217, 20_971_520]) {
     const session = browserRecordSession(context.studentId, { ...file, bytes });
     await assert.rejects(session.read(context));
     await session.destroy();
@@ -134,6 +134,11 @@ for (const timedOut of [false, true]) {
         timedOut ? "PDF_TIMEOUT" : "PDF_CANCELLED",
       ]);
       assert.equal(error.message.includes("TEST_ONLY_PRIVATE_ABORT"), false);
+      if (timedOut) {
+        assert.match(error.message, /60초/);
+        assert.match(error.message, /저장하지 않았/);
+        assert.match(error.message, /모의 서류평가.*CSV/);
+      }
       return true;
     });
     if (timedOut) t.mock.timers.tick(60_000);
@@ -142,29 +147,36 @@ for (const timedOut of [false, true]) {
   });
 }
 
-test("PDF client stops an oversized stream and cancels the reader", async (t) => {
-  const { context, file } = fixture();
-  let cancelled = false;
-  t.mock.method(
-    globalThis,
-    "fetch",
-    async () =>
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(new Uint8Array(1_000_000));
-          },
-          cancel() {
-            cancelled = true;
-          },
-        }),
-        { headers: { "Content-Type": "application/pdf" } },
-      ),
+for (const sizes of [[1_000_000], [999_999, 1], [16_777_216, 1]])
+  test(
+    "PDF client stops an oversized stream and cancels the reader: " + sizes.join("+"),
+    async (t) => {
+      const { context, file } = fixture();
+      let cancelled = false;
+      t.mock.method(
+        globalThis,
+        "fetch",
+        async () =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                for (const size of sizes) controller.enqueue(new Uint8Array(size));
+              },
+              cancel() {
+                cancelled = true;
+              },
+            }),
+            { headers: { "Content-Type": "application/pdf" } },
+          ),
+      );
+      const session = browserRecordSession(context.studentId, {
+        ...file,
+        bytes: sizes[0] === 16_777_216 ? 16_777_216 : 999_999,
+      });
+      await assert.rejects(session.read(context), /크기나 형식/);
+      assert.equal(cancelled, true);
+    },
   );
-  const session = browserRecordSession(context.studentId, file);
-  await assert.rejects(session.read(context), /1MB/);
-  assert.equal(cancelled, true);
-});
 
 test("PDF client rejects size, magic and digest mismatches before loading the PDF engine", async (t) => {
   const { context, file } = fixture();
@@ -185,4 +197,42 @@ test("PDF client rejects size, magic and digest mismatches before loading the PD
     await assert.rejects(session.read(context), expected);
     fetch.mock.restore();
   }
+});
+
+test("PDF preview cannot steal an active extraction render slot", async (t) => {
+  const { context, file } = fixture();
+  let rejectFetch;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    () =>
+      new Promise((_, reject) => {
+        rejectFetch = reject;
+      }),
+  );
+  const session = browserRecordSession(context.studentId, file),
+    reading = session.read(context);
+  try {
+    await assert.rejects(session.render({}, 1), /PDF_READ_PENDING/);
+  } finally {
+    rejectFetch(new Error("synthetic transport cancellation"));
+    await assert.rejects(reading);
+    await session.destroy();
+  }
+});
+
+test("G34 timeout and raster limits explain the unsaved result and safe alternative", async (t) => {
+  const { context, file } = fixture();
+  // Produce an internal resource refusal without reading any real document.
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("PDF_RASTER_LIMIT");
+  });
+  const session = browserRecordSession(context.studentId, file);
+  await assert.rejects(session.read(context), (e) => {
+    assert.match(e.message, /원문.*검증/);
+    assert.match(e.message, /저장하지 않았/);
+    assert.match(e.message, /모의 서류평가.*CSV/);
+    assert.match(e.message, /PDF_RASTER_LIMIT/);
+    return true;
+  });
 });

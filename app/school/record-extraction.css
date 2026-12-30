@@ -1,0 +1,41 @@
+.trace-extraction-summary ul {
+  list-style: none;
+  padding: 0;
+}
+.trace-extraction-summary li {
+  border-top: 1px solid #d8e8e3;
+  padding: 0.5rem 0;
+}
+.trace-extraction-summary .trace-toolbar {
+  margin: 0 0 0.25rem;
+  justify-content: space-between;
+}
+.trace-extraction-grid {
+  align-items: start;
+  container-type: inline-size;
+}
+.trace-extraction-preview {
+  min-width: 0;
+  position: sticky;
+  top: 12px;
+  max-height: 80vh;
+  overflow: auto;
+  background: white;
+  z-index: 1;
+}
+.trace-extraction-issue {
+  overflow-wrap: anywhere;
+}
+.trace-extraction-grid label:has(:focus) {
+  background: #fff3ce;
+}
+@media (max-width: 600px) {
+  .trace-extraction-preview {
+    max-height: 36vh;
+  }
+}
+@container (max-width: 451px) {
+  .trace-extraction-preview {
+    max-height: 36vh;
+  }
+}

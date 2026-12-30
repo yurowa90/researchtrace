@@ -1,0 +1,96 @@
+{
+  "date": "2026-11-26",
+  "scope": "public-code only opt-in compact selection preservation; no prefix retirement implementation reviewed",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 46.762
+  },
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "packetSHA256": "27be4b3f6a6258cadcd4ec89e4721055853e56771a26ae9d6f40d6548e555c46",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 16919,
+    "cache_read_input_tokens": 649,
+    "output_tokens": 4467,
+    "output_tokens_details": {
+      "thinking_tokens": 2942
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 16919,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4467,
+        "cache_read_input_tokens": 649,
+        "cache_creation_input_tokens": 16919,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 16919
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "review": {
+    "verdict": "PASS_DESIGN",
+    "scope": "opt-in preserveSelection on createPlannerCompactCandidate only; prefix-lifetime idea not reviewed",
+    "reasoning": [
+      "Only pixels() charges differ before the branch. Raw charges 32+L(8+b). Compact charges 128+L(4+b), so D=4L-96 per compact list (L>=64, area<=2^24), independent of borrowed. Then resident_new+ΣD = resident_raw exactly at `const available`, so the dense/band choice and rows are identical to raw.",
+      "After the branch, every charge amount is identical and resident_new <= resident_raw, so any raw success stays a success. Step counts are identical: the pixel loop does 2 steps/element in both, and the indexed loops already mirror the for-of steps. Pairs, eligible IDs and visits match raw.",
+      "Negative available is harmless. It only arises when raw already failed projection. Dense is false, then rows=max(1,...)=1, then a real charge. This is an extra success, not a fidelity change.",
+      "Anchors are unique and invertible: '  let resident = 0,' and 'const available = peakLimit - resident;' each occur once. The new 'after' strings do not contain their 'before', and inverse===raw still holds.",
+      "ΣD < resident <= 2^27, so it is a safe integer. Counter is a closure-local scalar declared inside planTextCompositions, so it resets per call."
+    ],
+    "required_clarifications_nonblocking": [
+      "need(typeof preserveSelection === 'boolean') and need(!preserveSelection || enabled). Reject enabled=false with preserveSelection=true BEFORE readFile/hash work, or at least before returning.",
+      "Default bytes: with preserveSelection=false, both output code AND manifest must deep-equal the existing candidate. Add the manifest key only when true, or state explicitly that false omits it.",
+      "Do not assert stats.peakBytes equal to raw. New peak <= raw peak, and it equals an independently computed value. 'Result frozen' means Object.isFrozen everywhere plus pairs/eligible/visits equality.",
+      "Add D only inside `if (compact)`, after the loop and before `return out`. Lists under 64 elements, or area > 2^24, contribute 0.",
+      "The figures 9744/1187, 10766/1161 and 11843/3468 are not verifiable here. The D arithmetic is consistent (640=4×160, 12000-10412-1664=-76). The RED commit must produce them from raw/existing/new runs, not hardcode them unseen."
+    ],
+    "blockers": [],
+    "pretest_assertions": [
+      "await rejects(createPlannerCompactCandidate({root, enabled:false, preserveSelection:true})); also rejects a non-boolean preserveSelection value of 1",
+      "deepEqual({code,manifest} of enabled:true,preserveSelection:false, existing enabled:true candidate); default enabled:false output === raw",
+      "new manifest.preserveSelection===true; new outputSHA256 differs from existing; inverseSHA256===PIN; edits invert to raw",
+      "pair128x2 caps 10668..10853 (186): raw.ok ⇒ new.ok; deepEqual(pairs,eligible) and visits equal raw; -0 preserved via Object.is; frozen(result)",
+      "cap10900: new pairs equal raw, visits=1187, peak=9744; existing=10854/1176; visit limit 1176 rejects raw+new, 1187 passes both",
+      "disjoint64 cap11406: raw dense 11406/1161, new 10766/1161 (Δ=640=4·(4·64-96)), identical pairs",
+      "disjoint128 cap12000: raw throws LIMIT in projection; new succeeds band 11843/3468; independent D=1664, resident 10412, available -76",
+      "D=0 cases (L<64, area>2^24, empty, mixed typed/array, fallback): new output equals existing candidate and raw on results, visits and peak",
+      "validation failure mid-list (non-ascending, fractional, out of area) rejects ERROR identically; two sequential calls produce identical stats (call-local reset)",
+      "200 raw seeds: raw.ok ⇒ new.ok with equal pairs/eligible/visits; new.peak <= raw.peak; branch choice equal; independent ΣD matches resident difference"
+    ]
+  },
+  "coordinatorNotes": [
+    "Reviewed output was received; earlier interrupted request handle and temporary result absent on resume, no earlier verdict claimed.",
+    "D=0 mixed typed case applies only when no eligible compact lists; mixed eligible lists still contribute D.",
+    "Numeric figures independently reproduced from frozen raw + manual charge arithmetic, not accepted solely from reviewer."
+  ]
+}

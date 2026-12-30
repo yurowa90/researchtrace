@@ -1,0 +1,35 @@
+{
+  "rootBaseline": {
+    "tests": 25,
+    "pass": 20,
+    "diagnosticCapabilityRED": 5,
+    "exitCode": 1
+  },
+  "rootCandidate": {
+    "tests": 41,
+    "pass": 41,
+    "fail": 0,
+    "skipped": 0,
+    "exitCode": 0
+  },
+  "testFiles": [
+    {
+      "name": "helpers.mjs",
+      "sha256": "ae8646dd376b86623650abf7d9a8c9c6d851d3a8e68162000f7eb78dd6bd8d15"
+    },
+    {
+      "name": "behavior.test.mjs",
+      "sha256": "5761940905fc05e1bd3fb8d0218fc941e29c0b2007f22215d6f0f0dcd0622ae0"
+    },
+    {
+      "name": "contracts.test.mjs",
+      "sha256": "de0f8b7e51f1c35fce91275a7be2049b0f3d47d15cfbbfb206a26788e64f2131"
+    }
+  ],
+  "publicBrowser": "PASS2variants x2cases; actual Vite/namespace; outside sandbox localChromium",
+  "harnessCorrection": "Initial harness accessed result getters after dispose. Copy before dispose fixed the harness only; rerun PASS.",
+  "exactInverseSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+  "sourceAuthority": "none; diagnostic is a local dev-only helper, never imported by app",
+  "reproducibility": "Verified public module/pretests/browser helper preserved in ignored work/owned-diagnostic-verified; hashes fixed. No private PDFs copied.",
+  "productChange": false
+}

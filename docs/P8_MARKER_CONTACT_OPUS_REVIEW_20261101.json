@@ -1,0 +1,81 @@
+{
+  "initial": {
+    "verdict": "PASS_STATIC_SCOPE",
+    "findings": [
+      {
+        "severity": "medium",
+        "area": "negative oracle",
+        "issue": "Reason ∈ {native-group-not-verified, global-glyph-support-contact}. group.reason (:2779) returns before textOverlap (:2809), so the observed pass shows refusal only. It does not show the global-glyph guard ran, nor that the contact caused the refusal. A regression in the textOverlap computation (:2372-2376) or the :2809 branch would not be detected.",
+        "recommendation": "Pin the assertion to the observed native-group-not-verified so a change of reason shows up. Add a later case that actually reaches :2809. Do not describe this test as guard coverage."
+      },
+      {
+        "severity": "low",
+        "area": "provenance wording",
+        "issue": "nativeCalls come from the bridge's own afterNative event, not from an independent canvas interception. The call.glyph vs output.glyphs check is likely a self-join of bridge-owned records. Only call.args[0] === fontChar touches native call arguments, and only if event.args is the literal Reflect.apply argument list (not verified).",
+        "recommendation": "Describe these as bridge-reported native calls."
+      },
+      {
+        "severity": "low",
+        "area": "callback robustness",
+        "issue": "Any non-'fill' kind is mapped to text-stroke. The callback assumes event.glyph is always present. Failure is safe only implicitly: an error is caught and surfaces as contactObservationError.",
+        "recommendation": "Map 'stroke' explicitly and record unknown kinds or a missing glyph as an error."
+      },
+      {
+        "severity": "info",
+        "area": "throw/reentry/return/args/lifecycle/privacy",
+        "issue": "No defect found. The callback catches its own errors, its return value is ignored, it does not mutate the event, and it does not reenter the bridge. It is inert (optional chaining) when the probe is off. The new parameter defaults to false. The global is deleted in finally and each run uses a fresh page. The positive control has the same shape as the negative. Logged data is public synthetic only. Note: the :512 transform does alter the instrumented bridge code for every test, though it is inert when the probe is off."
+      }
+    ],
+    "limitations": [
+      "Static review of the provided excerpts only. I did not rerun the tests; the timing and pass/skip counts are as you reported.",
+      "Not verified: the __MARKER_PACKETS__ producer and whether its alpha indices match group.footprint, where native-group-not-verified is assigned, and the exact shape of the afterNative event.",
+      "Not verified: the claim that the 285 existing assertion bodies are byte-identical.",
+      "This addition only. No claim of full P8 or original160x128 migration. Public synthetic fixtures only."
+    ]
+  },
+  "followup": {
+    "verdict": "PASS_STATIC_SCOPE",
+    "scope_note": "Static re-review of the three prior findings and of regressions this diff could introduce. Native execution (2/2 PASS, 0 skipped/cancelled, 105372.9835ms, reason native-group-not-verified, globalGlyphGuardReached:false, alphaIntersection 6) is the coordinator's report. The reviewer did not rerun it. This is not production approval or a P8 completion claim.",
+    "prior_findings_status": [
+      {
+        "id": 1,
+        "prior_severity": "medium",
+        "status": "resolved",
+        "evidence": "tests/browser/p8-marker-observation-pretests.test.mjs:2651-2655 replaces the two-reason includes() with assert.equal(value.inspection.reason, \"native-group-not-verified\"). The comment at 2656-2657 and the log flag at 2596 keep the earlier refusal separate from the later global-glyph-support-contact branch. The test no longer claims that branch executed."
+      },
+      {
+        "id": 2,
+        "prior_severity": "low",
+        "status": "resolved",
+        "evidence": "The comment at :1579-1582 and the assertion message at :2622 now describe these as bridge-reported afterNative events, not independent canvas-call interception, and state that the records confer no marker authority."
+      },
+      {
+        "id": 3,
+        "prior_severity": "low",
+        "status": "resolved_conditionally",
+        "evidence": ":807-809 throws on a missing glyph or on a kind other than fill/stroke before the unicode filter, so non-'M' events are also checked. The throw is caught into report.contactObservationError, which stays set once written, so the error is not lost. The stroke mapping at :817 is now reachable only for an explicit 'stroke'. Whether the sideband actually fails the test depends on contactNativePrerequisites asserting contactObservationError === undefined, and that helper is not in the provided excerpt."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "info",
+        "file_line": "tests/browser/p8-marker-observation-pretests.test.mjs:821-823 (enforcement site not shown)",
+        "reason": "The new glyph/kind checks only record an error. They fail the test only if contactNativePrerequisites (called at :2572, :2582, :2602) asserts that contactObservationError is undefined. That helper is outside the excerpt, so the fix for finding 3 is only verified up to the catch.",
+        "fix": "Confirm, or add, assert.equal(value.contactObservationError, undefined) in contactNativePrerequisites. No change is needed if it is already there."
+      },
+      {
+        "severity": "info",
+        "file_line": "tests/browser/p8-marker-observation-pretests.test.mjs:803,805,1596",
+        "reason": "Identifiers still say 'native' (contactNative, __MARKER_GLYPH_CONTACT_NATIVE__, nativeCalls) while the comments now say bridge-reported. This is a residual naming inconsistency, not a correctness issue. The comments and messages carry the corrected provenance.",
+        "fix": "Optional: rename to bridgeContactCalls or similar, or leave as is. Not required for this scope."
+      }
+    ],
+    "regressions": "None identified. The new early checks run on every hook event, including non-'M' events. If the bridge ever sends glyph-less or non-fill/stroke events through this hook, the probe would now flag them, which is the intended, stricter behavior. The reported 2/2 rerun shows this did not happen in the exercised cases. The other changes are limited to comments, messages, and a narrowed assertion, so they do not affect control-case (union-corners) behavior.",
+    "limitations": [
+      "Static review of a partial excerpt only. contactNativePrerequisites, prerequisites, acceptedReader, the bridge implementation, and the full runPublic flow were not visible.",
+      "Native results come from the coordinator's report and test log. The reviewer did not execute or observe them.",
+      "Pinning to native-group-not-verified means the global-glyph-support-contact guard is still unexercised by this test. That is correctly documented, but it remains open beyond this scope.",
+      "No tools were used, per instruction."
+    ]
+  }
+}

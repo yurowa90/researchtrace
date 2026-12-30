@@ -1,0 +1,214 @@
+{
+  "scope": "B7 default-off local candidate; no release or field accuracy conclusion",
+  "pretestCommits": [
+    "6170aaab694170c2b76112368d1876f035c308e8",
+    "deb8a9811ffbe5f3c1e22e8c2c662b77f2c08878"
+  ],
+  "fileHashes": {
+    "scripts/p8-marker-support-candidate.mjs": "18eaa48e915136d6315399605055fc211db1d0b57602651c0d37f282a63e78cc",
+    "tests/trace-marker-support-candidate.test.mjs": "7ede82a12bf73381f076816025698d2861753803cc640fcf8e0b492e0fd60863",
+    "tests/trace-marker-support-owner.test.mjs": "5cdaaa6be7a272669fd98eae5f2ebec9ab9283384837f6f93b6e02344ede823c",
+    "tests/trace-marker-support-veto.test.mjs": "d2045f303c458a4f29ec5678166aa5f4d3a06333a0e80f4f44cf1aa48bd3eb9b",
+    "tests/browser/marker-support-candidate.test.mjs": "2b92e9be77e246032869b5106ed5777253c57244223f4cff609e55f11a797d76",
+    "tests/browser/marker-support-lifetime.test.mjs": "b5d4b2d7c996c82fcc9df60c7d5b24f145c526afa74182db87dc979ed84972a5"
+  },
+  "review": {
+    "file": "P8_MARKER_SUPPORT_FINAL_REVIEW_20261104.json",
+    "actualModel": "claude-opus-5-5",
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "candidateCodeUnchangedSinceReview": true,
+    "nativeTestCorrectionsAfterReview": [
+      "split source bbox premise corrected against pre-candidate independent original oracle"
+    ]
+  },
+  "localTests": {
+    "b7AndB4Node": {
+      "pass": 44,
+      "fail": 0
+    },
+    "sourceByteNode": {
+      "pass": 39,
+      "fail": 0
+    },
+    "nativeCandidate": {
+      "pass": 4,
+      "fail": 0,
+      "durationMs": 226577.723375
+    },
+    "nativeLifetime": {
+      "pass": 3,
+      "fail": 0,
+      "durationMs": 60279.821333
+    },
+    "nativeExecution": "Outside Codex sandbox; sandbox-exec denies outbound except localhost; Playwright Chromium",
+    "typecheckB7VirtualActualTsconfig": {
+      "rawDiagnostics": 0,
+      "candidateDiagnostics": 0
+    },
+    "typecheckComposedVirtualActualTsconfig": {
+      "rawDiagnostics": 0,
+      "byteOnlyDiagnostics": 21,
+      "bytePlusB7Diagnostics": 21,
+      "exactDiagnosticDelta": [],
+      "reason": "Existing JS proposal embedded in glyph TypeScript; diagnostics compared by file, code, start and message; not a full composed typecheck pass"
+    },
+    "targetLint": "PASS",
+    "targetFormat": "PASS"
+  },
+  "limits": [
+    "Native lifetime tests cover caught reentry, abort after first query, reserve/callback sentinel and undefined identity; not every font guard abort/failure position",
+    "Full transformed-module lint and all many-marker/font resource regressions not complete",
+    "Standalone candidate not composed with separate background-fill candidate",
+    "Positive registration does not prove final parser field accuracy",
+    "Source fonts in B7 bridge guards retain generic byte accounting; no new cap increase"
+  ],
+  "actualSingleRecord": {
+    "status": "NORMAL_EXTRACTION_FAILED",
+    "durationMs": 137137.548416,
+    "sourceDocuments": 1,
+    "pagesObserved": 10,
+    "nativeFrames": 20,
+    "bridgeEntries": 10,
+    "bridgeReturns": 10,
+    "readError": "PDF_PARSE",
+    "readStage": "after PARSE before PARSE_RETURN",
+    "readReturned": false,
+    "fieldReconciliation": false,
+    "fieldCountsAvailable": false,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "originalsUnchanged": true,
+    "productUnchanged": true,
+    "cleanupPassed": true,
+    "comparisonWithPreviousFrozenB4Run": {
+      "freshOffOnOff": false,
+      "fullFrameHashesEqual": true,
+      "pageAssessmentAndEffectHashesEqual": true,
+      "previousReadReturned": true,
+      "previousFinalFields": {
+        "grades": 0,
+        "attendance": 0,
+        "activities": 0,
+        "blocking": 283
+      }
+    },
+    "diagnosis": {
+      "firstObservedFailure": "ORIGIN:two-pass-pixel-bridge.ts:777",
+      "generatedBridgeSha256": "7da9b4fe3d509b474a2771ec6232ebf94f3f0ef8fbf6d61a45e5e95b356dd152",
+      "mappedSource": "visitMarker rejects n > 8_000_000 - markerVisits",
+      "markerVisitLimit": 8000000,
+      "parseCatchObservedCode": "PDF_OBSERVED_READ_NOT_VERIFIED",
+      "finalBrowserCode": "PDF_PARSE",
+      "staticErrorPath": [
+        "markerAccounting.visit -> PDF_RASTER_LIMIT",
+        "glyph font guard preserves PDF_INK_GEOMETRY_LIMIT only -> generic glyph verification failure",
+        "reader scrub -> PDF_OBSERVED_READ_NOT_VERIFIED",
+        "parse catch -> PDF_OBSERVED_PARSE_FAILED"
+      ],
+      "distinction": "First resource location and final/parse-catch code observed; intermediate error mapping inferred from current code, not separately instrumented",
+      "candidateAccountingLimitation": "B7 bridge font guards use generic per-byte accounting; approved closed unit-8 reader accounting does not cover these guards",
+      "rootCauseRemainsUnfixed": true,
+      "capsIncreasedThisStep": false
+    },
+    "expandedTo25": false,
+    "diagnosticReplay": {
+      "durationMs": 136273.92724999998,
+      "sameRefusalAndFullObservation": true,
+      "nativeFrames": 20,
+      "externalRequests": 0,
+      "writeRequests": 0,
+      "pageErrors": 0,
+      "originalsAndProductUnchanged": true
+    },
+    "errorSiteReplay": {
+      "durationMs": 136434.28687500002,
+      "sites": [
+        {
+          "file": "observed-read.ts",
+          "line": 132,
+          "column": 9
+        },
+        {
+          "file": "observed-read.ts",
+          "line": 563,
+          "column": 13
+        },
+        {
+          "file": "observed-read.ts",
+          "line": 1288,
+          "column": 14
+        },
+        {
+          "file": "neis-parser.ts",
+          "line": 1039,
+          "column": 44
+        },
+        {
+          "file": "neis-parser.ts",
+          "line": 1071,
+          "column": 2
+        },
+        {
+          "file": "parse.ts",
+          "line": 64,
+          "column": 61
+        },
+        {
+          "file": "observed-read.ts",
+          "line": 1403,
+          "column": 13
+        },
+        {
+          "file": "observed-read.ts",
+          "line": 1462,
+          "column": 12
+        },
+        {
+          "file": "browser.ts",
+          "line": 163,
+          "column": 20
+        }
+      ],
+      "sameRefusalAndFullObservation": true,
+      "firstResourceSite": "ORIGIN:two-pass-pixel-bridge.ts:777",
+      "externalRequests": 0,
+      "writeRequests": 0,
+      "pageErrors": 0,
+      "originalsAndProductUnchanged": true,
+      "sitesAreTransformedRuntimeLocations": true
+    }
+  },
+  "remoteCI": "HELD_BY_USER",
+  "push": "HELD",
+  "merge": "HELD_BY_USER",
+  "deploy": "HELD_BY_USER",
+  "operationalWrites": false,
+  "localCompositionSynthetic": {
+    "modes": ["off", "on", "off-after"],
+    "fullRGBAFramesEach": 6,
+    "fullRGBAEqual": true,
+    "offBeforeAfterReaderJSONEqual": true,
+    "sourceOracleGradesExact": 3,
+    "rawGradeFieldsExact": true,
+    "emittedCounts": {
+      "grades": 3,
+      "attendance": 2,
+      "activities": 7
+    },
+    "onBlocking": 4,
+    "external": 0,
+    "writes": 0,
+    "errors": 0,
+    "productAndOriginalsUnchanged": true,
+    "cleanup": true,
+    "notFullFieldAccuracyApproval": true
+  },
+  "nextSteps": [
+    "Add public failing test for marker-budget error propagation through font guard",
+    "Design byte-comparison accounting for the new bridge guard without increasing existing limits or skipping bytes",
+    "Repeat opt-in local single-record test and reconcile fields before considering 25 records",
+    "Final Opus and full local checks remain required; remote CI, merge, deployment stay held"
+  ]
+}

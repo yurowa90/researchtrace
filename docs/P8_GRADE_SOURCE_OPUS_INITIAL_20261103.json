@@ -1,0 +1,112 @@
+{
+  "date": "2026-11-03",
+  "scope": "generic grade source diagnostic code only; actual data not provided",
+  "review": {
+    "verdict": "CHANGES_REQUIRED",
+    "blockers": [
+      {
+        "id": "B1_FIELD_COLUMN_BINDING",
+        "where": "expanded_fields.py: value 분기(subject/subjectGroup/semester/rank/enrollmentCount/score/achievement/distribution), INHERIT의 cc.index(2)",
+        "issue": "credits만 헤더(sg[start][ci])를 확인합니다. 나머지 필드는 IR이 준 주소의 원문 literal과 IR value가 서로 일치하는지만 봅니다. 그래서 parser가 열을 잘못 귀속해도 주소와 값이 서로 맞으면 통과합니다. 예를 들어 rank가 수강자수 열을 가리키거나, subjectGroup이 과목 열을 가리키는 경우입니다. 또 subject 열을 IR 원시 col 2로 하드코딩했기 때문에, 앞쪽 열이 하나 더 있거나 빈 열 압축이 일어나면 다른 열을 기준 rect로 씁니다.",
+        "fix": "헤더 행에서 필드명→기대 헤더 라벨 집합을 열 인덱스로 한 번 해석하고, 각 ref의 압축 col이 그 열과 같은지 assert하세요. 이때 같은 헤더 라벨이 중복되면 실패시켜야 합니다. subject 열도 헤더 '과목'으로 찾으세요. score 계열은 '원점수/과목평균(표준편차)' 같은 헤더 패턴으로 고정하세요."
+      },
+      {
+        "id": "B2_FIELD_ROW_BINDING",
+        "where": "expanded_fields.py: 모든 field ref",
+        "issue": "한 과목 행 r의 필드 ref 행이 그 과목 행과 같은지 검사하지 않습니다. 이웃 행의 숫자를 참조해도 원문 숫자와 같으면 통과합니다. 상속(2-ref)에서도 child 행이 해당 과목 행과 같은지 확인하지 않습니다.",
+        "fix": "행별 anchor row를 정하세요(credits ref 행 또는 subject ref 행). 1-ref 필드는 ref.row==anchor, 2-ref 필드는 child.row==anchor 및 owner.row<anchor를 요구하세요. 또 owner와 child 사이 모든 원문 행에서 해당 col 셀이 None인지 확인하세요."
+      },
+      {
+        "id": "B3_NONVALUE_ZERO_FILL_UNCHECKED",
+        "where": "expanded_fields.py: if field['state']!='value': ... continue",
+        "issue": "주장 범위에 '누락/비적용을 0으로 채우지 않음'이 들어 있는데, rank not-calculated를 제외하면 non-value 상태에서 value가 None인지 검사하지 않습니다. 따라서 state='missing', value=0이 통과합니다. 원문 셀이 실제로 비어 있는지(또는 허용 표식인지)도 확인하지 않으므로, 원문에 숫자가 있는데 missing으로 표시된 경우도 놓칩니다.",
+        "fix": "모든 non-value 상태에 대해 field['value'] is None을 assert하세요. ref가 있으면 원문 literal ∈ {'', 허용 표식}인지 확인하고, 상태별 카운터를 따로 집계하세요. 필드 키 자체가 없는 경우도 기대 필드 집합과 비교해 카운트하세요."
+      },
+      {
+        "id": "B4_RANGE_COMPLETENESS",
+        "where": "source_first.py 매칭 조건; expanded_fields.py 부분범위 매칭; ranges.py extras",
+        "issue": "(a) source_first의 src['grid'][start:start+len(c)]==c['grid']는 IR이 원문의 접두부이기만 하면 일치로 처리합니다. 그래서 IR이 원문 끝쪽 과목 행을 누락해도 'unique match'가 됩니다. (b) expanded_fields도 원문 표 안의 임의 연속 부분범위와 일치하는지만 보고, 원문 범위의 끝 경계(다음 머리글, 합계행, 표 끝)를 확인하지 않습니다. (c) ranges.py의 'represented' 판정은 all(t in vals)입니다. 같은 페이지의 아무 블록에서 위치와 무관하게 토큰 집합만 포함되어도 인정하므로, '1', '3', '2' 같은 흔한 숫자 때문에 거짓 양성이 쉽게 생깁니다.",
+        "fix": "원문 쪽에서 머리글부터 범위 끝(다음 정형 머리글 직전, 표 끝, 또는 명시적 합계행)을 먼저 확정하세요. 그 다음 IR 범위의 끝이 같은지, 또는 잔여 원문 행이 다른 IR 블록의 연속 행 범위와 순서대로 정확히 일치하는지 확인하세요. 잔여 행 수는 별도 카운터로 보고하세요. ranges.py의 representedness는 행 단위 위치 일치로 바꾸거나, 증거에서 제외한다고 명시하세요."
+      },
+      {
+        "id": "B5_WHITESPACE_COLLAPSE_EQUIVALENCE",
+        "where": "N() = 모든 공백 제거; 숫자/정수/점수 비교",
+        "issue": "셀 내부의 줄바꿈이나 공백까지 제거해서 서로 다른 토큰이 합쳐집니다. 예를 들어 PyMuPDF가 가로선을 놓쳐 '1\\n2'를 한 셀로 추출하면 '12'가 되고, IR이 semester=12를 내면 INTEGER_FIELD를 통과합니다. 점수 셀 '85\\n/70.2(12.3)' 같은 경우도 구분이 사라집니다.",
+        "fix": "행렬 일치에는 N을 써도 됩니다. 다만 숫자와 점수 필드 검증에는 strip 후 내부 공백이 없는지 확인하는 별도 정규화를 쓰세요. 예: re.sub(r'\\s+',' ',s).strip()을 쓰고 내부 공백이 있으면 실패 처리합니다. 숫자 정규식도 [0-9] 또는 re.ASCII로 제한하세요(현재 \\d는 전각/기타 유니코드 숫자를 허용하고 int()/Decimal도 이를 받아들입니다)."
+      },
+      {
+        "id": "B6_SOURCE_FIRST_ALIGNMENT_AND_REUSE",
+        "where": "source_first.py candidate/used",
+        "issue": "(a) IR 쪽 머리글 위치 c['start']를 무시하고 IR 그리드를 0행부터 원문 머리글 행에 맞춥니다. IR 블록에서 머리글 앞에 행이 있으면 항상 missing이 됩니다. (b) 한 IR 블록에 머리글이 둘 있으면 같은 grid를 가진 candidate가 둘 생기고, 이 경우 항상 ambiguous로 끝납니다. (c) 재사용 검사가 unique hit에만 적용됩니다. 어떤 candidate가 한 원문 머리글에서는 ambiguous 집합에 속하고 다른 머리글에서는 unique로 쓰여도 탐지되지 않습니다.",
+        "fix": "비교 단위를 (block, headerStart) 범위로 바꾸고 머리글 대 머리글로 정렬하세요. 범위는 헤더 행부터 다음 헤더나 블록 끝까지입니다. ambiguous hit에 포함된 candidate도 별도 집합으로 기록하고, unique 사용과 교차하면 보고하세요."
+      },
+      {
+        "id": "B7_PROVENANCE_BINDING",
+        "where": "expanded_fields.py: prior/after JSON, IR",
+        "issue": "원문 PDF만 frozen hash와 대조합니다. prior 'after' JSON의 blockId와 row/col은 IR 배열 인덱스에 직접 의존하는데, 그 JSON이 현재 IR 바이트에서 생성됐는지 바인딩이 없습니다. IR 버전이 다르면 다른 블록이나 셀을 참조하게 됩니다. prior 파일은 INPUT_CHANGED 검사 대상도 아닙니다.",
+        "fix": "prior JSON 안의 IR sha256(없다면 별도 manifest)을 rawir 해시와 대조하세요. prior 바이트 해시도 실행 전후로 확인하고 aggregate에 기록하세요."
+      },
+      {
+        "id": "B8_RAGGED_IR_TRUNCATION",
+        "where": "canon(): cc는 len(rows[0])까지만 생성",
+        "issue": "IR 셀 행이 ragged이고 0행보다 긴 행이 있으면 초과 열 내용이 조용히 잘린 채 일치 판정됩니다. 짧은 행이 있으면 IndexError가 납니다.",
+        "fix": "IR 그리드가 직사각형인지 assert하거나, 최대 폭으로 패딩한 뒤 '패딩 발생'을 카운트하세요. 병합 셀 표현 방식(IR이 span 내부를 반복 텍스트로 채우는지, 빈칸으로 두는지)도 명시적으로 확인하세요."
+      }
+    ],
+    "nonblocking": [
+      "expanded_fields: summary가 None이거나 peer 중 rows가 빈 표가 있으면 TypeError/IndexError로 중단되고, credits 비-value 행은 CREDIT_VALUE assert로 전체 실행이 중단됩니다. fail-closed라는 점은 괜찮지만 원인별 카운터로 분리하는 것이 진단에 유리합니다.",
+      "학점 합계에 float를 씁니다. 다른 필드처럼 Decimal로 통일하는 것을 권장합니다.",
+      "INHERIT_PHYSICAL_SPAN의 bbox 비교에 허용오차가 없습니다. 부동소수 경계에서 거짓 실패가 날 수 있으니 작은 epsilon을 권장합니다. 가로 정렬(x0/x2 포함 관계)도 함께 확인하면 더 엄격해집니다.",
+      "creditUnit ref가 실제로 credits 열의 헤더 셀(같은 ci, start 행)인지 확인하지 않습니다.",
+      "len(grid)==0이면 모든 시작 위치가 hit가 되어 ambiguous로 집계됩니다. 빈 그리드는 별도 카운트로 처리하세요.",
+      "int(blockId.split('-b')[1])는 blockId 형식에 취약합니다. rsplit 또는 정규식 fullmatch를 권장합니다.",
+      "결과는 실행이 끝날 때만 기록됩니다. 중단되면 이전 실행의 *-private.json이 남아 현재 결과로 오인될 수 있습니다. 시작 시 기존 산출물을 제거하거나 run id와 입력 해시를 포함하세요. write_text 후 chmod 사이에 umask 권한 창이 있으므로 os.open(...,0o600)을 권장합니다.",
+      "find_tables 결과는 PyMuPDF 버전과 전략에 의존합니다. fitz.VERSION과 find_tables 파라미터를 aggregate에 기록하세요.",
+      "ranges.py에는 frozen hash와 INPUT_CHANGED 검사가 없고, 출처가 다른 details-private.json에 의존합니다. 다른 두 스크립트와 같은 무결성 기준을 적용하세요.",
+      "source_first의 머리글 탐지는 정확한 접두 ['학기','교과','과목',학점류]만 인정합니다. '학년' 선행 열, '교과(군)', 다행 머리글, 선이 없는 표(find_tables 미검출)는 조용히 빠집니다. 주장 범위가 '정형머리글 발견범위 내'로 한정되어 있어 blocker로 보지는 않았습니다. 다만 근접 머리글 카운터(같은 행에 '학기'와 '과목'이 있으나 형식 불일치)와 페이지 텍스트 기반 '과목' 출현 페이지 수를 함께 보고하면 분모 누락을 드러낼 수 있습니다.",
+      "점, 가운뎃점 변형(·, ., ∙, ㆍ, •)과 U+200B 같은 비-\\s 문자는 정규화되지 않습니다. 현재는 거짓 실패 방향이지만 허용 집합을 명시하세요."
+    ],
+    "limitations": [
+      "원문과 IR이 같은 PDF 텍스트 레이어에서 나오므로, ToUnicode 오류나 숨김/겹침 텍스트 같은 공통 결함은 이 비교로 드러나지 않습니다. 사람의 시각 검증이 필요합니다.",
+      "find_tables가 독립 reader로서 정확하다는 것은 가정일 뿐 검증되지 않았습니다.",
+      "학년 귀속, 교육과정 선택, 누계범위 승인, 비-value 정책의 적정성, 배포 성공은 이 진단의 범위 밖입니다. peer 합계 일치는 scopeApproved=false인 관찰값일 뿐입니다.",
+      "검증은 assert에 의존하므로 python -O에서는 무효입니다. 정상 모드 실행 전제를 산출물에 기록하는 것을 권장합니다.",
+      "본 검토는 코드 정적 읽기만 했습니다. 실제 25건이나 실행 결과는 검증하지 않았습니다."
+    ],
+    "suggested_hypothetical_tests": [
+      {
+        "name": "T1_column_and_row_misbinding",
+        "setup": "가상 표: 헤더 [학기,교과,과목,학점,원점수/과목평균(표준편차),성취도,수강자수,석차등급], 과목 행 2개. IR row0의 rank.inputs가 row0의 '수강자수' 열(원문 '120')을 가리키고 value=120이다. 또 row0의 rawScore ref가 row1 셀을 가리키며, 값은 그 셀과 일치한다.",
+        "expected": "CHANGES_REQUIRED 관점에서 실패해야 함(열·행 귀속 오류). 현재 코드는 통과."
+      },
+      {
+        "name": "T2_truncated_ir_range",
+        "setup": "가상 원문 표: 머리글 + 과목 5행. IR 블록: 같은 머리글 + 앞 4행만 있고 5번째 행은 어떤 IR 블록에도 없다.",
+        "expected": "원문 잔여 1행이 미표현으로 보고되어야 함. 현재 source_first와 expanded_fields는 unique match로 집계."
+      },
+      {
+        "name": "T3_whitespace_join_and_zero_fill",
+        "setup": "(a) 원문 학기 셀 추출 텍스트가 '1\\n2'(선 누락)이고 IR semester state=value, value=12, text '12'. (b) 다른 행의 enrollmentCount가 state='missing', value=0이고 원문 셀은 빈칸.",
+        "expected": "(a) 내부 공백 포함 숫자 셀이므로 실패, (b) non-value에 value≠None이므로 실패. 현재 코드는 두 경우 모두 통과."
+      }
+    ]
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.316",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 66,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "prior user-confirmed off; no changes; not freshly reverified",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 176.539
+  },
+  "inputSha256": "c1b388180f0a2a57d7c52836fada576d9d0817b2d15c270220e423f8025cfbbe"
+}

@@ -1,0 +1,38 @@
+{
+  "date": "2026-10-27",
+  "sourceSha256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+  "fullServer": {
+    "total": 3519,
+    "pass": 3519,
+    "skip": 0
+  },
+  "relatedImplementationAgent": {
+    "total": 199,
+    "pass": 199,
+    "skip": 0
+  },
+  "fullTypecheck": "PASS",
+  "fullLint": "PASS",
+  "fullFormat": "PASS",
+  "builds": {
+    "google": "PASS",
+    "googleArtifact": "PASS",
+    "d1Preview": "PASS",
+    "d1Artifact": "PASS",
+    "legacy": "PASS"
+  },
+  "relatedBrowser": {
+    "total": 6,
+    "pass": 6,
+    "skip": 0,
+    "environment": "outside-sandbox local Chromium",
+    "command": "node --test --test-concurrency=1 tests/browser/bridge-sparse-lifetime-budget.test.mjs tests/browser/sparse-finish-reservation-native-pretests.test.mjs"
+  },
+  "wholeBrowser": "NOT_RUN_UNRESOLVED_PRIOR_DEBT",
+  "officialFinal": "PASS_SCOPED_STATIC_REVIEW",
+  "ci": "PENDING_FREE_USAGE_CONFIRMATION",
+  "realAccepted": 0,
+  "merge": false,
+  "deployment": false,
+  "realNextRefusal": "bridge read reserve for afterRGBA; separate location diagnostic"
+}

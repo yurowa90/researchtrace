@@ -1,0 +1,415 @@
+{
+  "scope": "public synthetic page 3; local only; no product edits",
+  "baselineHead": "073cfa15efbb5ed90b1344a2567eca4777cb3279",
+  "pins": {
+    "tests/fixtures/record-extract/pdf/synthetic-source-capacity.pdf": "7da9b278dbb5dc9d1c86d2fa89c01244ace0ebda30c1a2d90660e18fe11ec528",
+    "tests/fixtures/record-extract/source-capacity-corpus.mjs": "6eb31330bfd303cf5e4844fe14d20449699bcf5b164dd838222bf3e6c5265135",
+    "scripts/p8-marker-byte-candidate.mjs": "5fc1cba491e22276eaa68510ad30ab7c21a22d2021c153a616e9cc5783d45b12",
+    "lib/trace/record-extract/observed-read.ts": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+    "lib/trace/record-extract/two-pass-pixel-bridge.ts": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+    "lib/trace/record-extract/glyph-ink-observer.ts": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+    "lib/trace/record-extract/neis-parser.ts": "09d25629ce9e23d1fa45315305a1aa26ebb064cb417dd9e7b78356ef32a08c41"
+  },
+  "baselinePure": {
+    "passed": 9,
+    "failed": 0,
+    "command": "fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-source-capacity-layout.test.mjs tests/trace-source-capacity-rejection-probe.test.mjs",
+    "setupFailureBeforeCorrectCommand": "Missing TypeScript extension-resolution test loader; no product changes; corrected command above passed."
+  },
+  "controlNative": {
+    "environment": "outside Codex sandbox, outbound network denied except localhost",
+    "testsPassed": 1,
+    "cases": [
+      {
+        "kind": "apart",
+        "omissions": [262, 262],
+        "negativeHarnessChecks": [true, true, true],
+        "cleanup": {
+          "retainedBytes": 0,
+          "released": true,
+          "inspectionRevoked": true,
+          "contextsRestored": true
+        }
+      },
+      {
+        "kind": "partial",
+        "omissions": [236, 240],
+        "negativeHarnessChecks": [true, true, true],
+        "cleanup": {
+          "retainedBytes": 0,
+          "released": true,
+          "inspectionRevoked": true,
+          "contextsRestored": true
+        }
+      },
+      {
+        "kind": "covered",
+        "omissions": [0, 58],
+        "negativeHarnessChecks": [true, true, true],
+        "cleanup": {
+          "retainedBytes": 0,
+          "released": true,
+          "inspectionRevoked": true,
+          "contextsRestored": true
+        }
+      },
+      {
+        "kind": "edge",
+        "omissions": [262, 262],
+        "negativeHarnessChecks": [true, true, true],
+        "cleanup": {
+          "retainedBytes": 0,
+          "released": true,
+          "inspectionRevoked": true,
+          "contextsRestored": true
+        }
+      },
+      {
+        "kind": "edge-earlier-nontext",
+        "omissions": [262, 262],
+        "negativeHarnessChecks": [true, true, true],
+        "cleanup": {
+          "retainedBytes": 0,
+          "released": true,
+          "inspectionRevoked": true,
+          "contextsRestored": true
+        }
+      },
+      {
+        "kind": "edge-later-cover",
+        "omissions": [204, 262],
+        "negativeHarnessChecks": [true, true, true],
+        "cleanup": {
+          "retainedBytes": 0,
+          "released": true,
+          "inspectionRevoked": true,
+          "contextsRestored": true
+        }
+      }
+    ]
+  },
+  "status": "PUBLIC_CHARACTERIZATION_PASS_PRODUCT_NOT_FIXED",
+  "date": "2026-11-04",
+  "harness": {
+    "file": "tests/browser/source-row-contribution.test.mjs",
+    "sha256": "e16d4cfc44a0d65908670662f3605f527395a7d3fbf049d5cccec0a899490e6e"
+  },
+  "nativeRuns": [
+    {
+      "run": "A1",
+      "harnessSha256": "ff55f43a2b7d09f860a817130f80464e355b04cfd87f3e16061d2b46aede837c",
+      "passed": 0,
+      "failed": 1,
+      "durationMs": 28352.823083,
+      "cause": "After exact full RGBA, strict text-state hash differed: original LTR/start versus product LTR/left. Harness premise mismatch; no product edit."
+    },
+    {
+      "run": "A2",
+      "harnessSha256": "f3e40f3a2c68b86731c54d0a3d95f0df62fd280131f1c96e26852a7265f32bbd",
+      "passed": 1,
+      "failed": 0,
+      "durationMs": 28304.531041,
+      "scope": "Unwrapped default-start reference preserved; observation context default-left exact full RGBA; single omissions; no joint oracle yet."
+    },
+    {
+      "run": "A3",
+      "harnessSha256": "c99feac87833e78dc0fddb3e72bf5c7d48ed4fe12dae07ac862ed47f82667034",
+      "passed": 1,
+      "failed": 0,
+      "durationMs": 28344.570875,
+      "scope": "Unique F/D joins, exact one/one/two native text omissions, original repeat, three negative address/hash checks."
+    },
+    {
+      "run": "A4-final",
+      "harnessSha256": "7fe907b30387ae482ba6e17f556ece8bc7c25ba14d3f89da5139fd8709f1e409",
+      "passed": 1,
+      "failed": 0,
+      "durationMs": 28515.229375,
+      "scope": "Full runtime source/assets pinned before and after, exact font token, observed alignment counters, non-vacuous cleanup, six negative address/hash/kind cases, omission and union invariants."
+    },
+    {
+      "run": "A5-formatted-final",
+      "harnessSha256": "e16d4cfc44a0d65908670662f3605f527395a7d3fbf049d5cccec0a899490e6e",
+      "passed": 1,
+      "failed": 0,
+      "durationMs": 28687.861333,
+      "scope": "Formatting-only manifest and corresponding hash literal; parsed manifest and other test bytes identical to reviewed A4. Final native rerun on exact formatted bytes."
+    }
+  ],
+  "result": {
+    "page": 3,
+    "runtimeManifestSha256": "ff12165ebc6eb8c74c9c2b05acb196763b0fe2b2992e4ed3bd921ae84b85d785",
+    "frozenRuntimeFiles": 327,
+    "servedProductModules": [
+      "lib/trace/record-extract/font-cmap.ts",
+      "lib/trace/record-extract/fontface-capture.ts",
+      "lib/trace/record-extract/glyph-ink-observer.ts",
+      "lib/trace/record-extract/image-source-authority.ts",
+      "lib/trace/record-extract/internal-resource-error.ts",
+      "lib/trace/record-extract/layout.ts",
+      "lib/trace/record-extract/native-geometry-owner.ts",
+      "lib/trace/record-extract/native-transform-recipe.ts",
+      "lib/trace/record-extract/page-support.ts",
+      "lib/trace/record-extract/pdf-structure.ts",
+      "lib/trace/record-extract/pdf-text-layout.ts",
+      "lib/trace/record-extract/pinned-page-replay.ts",
+      "lib/trace/record-extract/pixel-region-index.ts",
+      "lib/trace/record-extract/read-adapter.ts",
+      "lib/trace/record-extract/rect-clip-observer.ts",
+      "lib/trace/record-extract/sparse-pixel-provenance.ts",
+      "lib/trace/record-extract/text-composition-plan.ts",
+      "lib/trace/record-extract/two-pass-pixel-bridge.ts"
+    ],
+    "fixtureSHA": "7da9b278dbb5dc9d1c86d2fa89c01244ace0ebda30c1a2d90660e18fe11ec528",
+    "sourceGlyphs": 1609,
+    "bodyRows": 1144,
+    "disturbedRows": 9,
+    "passes": 2,
+    "framesExact": true,
+    "correspondenceUnknown": true,
+    "alignmentControl": {
+      "observationContextOnly": true,
+      "requiredDirection": "ltr",
+      "initialTextAlign": "start",
+      "explicitTextAlign": "left",
+      "initialDirections": ["ltr", "ltr"],
+      "nativeForwardingStateChanges": 0,
+      "originalStartVsObservedLeftFullRGBAExact": true,
+      "repeatFullRGBAExact": true,
+      "setupStages": {
+        "baseline": {
+          "initialDirection": "ltr",
+          "initialTextAlign": "start",
+          "requestedTextAlign": "left"
+        },
+        "repeat": {
+          "initialDirection": "ltr",
+          "initialTextAlign": "start",
+          "requestedTextAlign": "left"
+        }
+      },
+      "nativeVerifiedCalls": {
+        "baseline": 1223,
+        "repeat": 1223
+      },
+      "nativeForwardingStateChangesEvidence": "by-construction code inspection, not a measured mutation counter"
+    },
+    "selected": [
+      {
+        "paintId": 363,
+        "operatorOrder": 289,
+        "glyphOrdinal": 1,
+        "callOrdinal": 1,
+        "kind": "text-fill",
+        "fontIndex": 0,
+        "callHash": "665a018999d0e85af523a5e8c6c5af0d58442ac137a9134587905b2f8da5c49a",
+        "sourceHash": "6a19ae92194a03330baafed02a739a97db66e8a2db73a20e00c14d45d76d6fca",
+        "verified": false,
+        "disturbedAt": 364,
+        "clipLoss": 0,
+        "occludedSameColor": 0,
+        "boundaryContact": false,
+        "composed": false,
+        "glyphGroupContribution": false
+      },
+      {
+        "paintId": 387,
+        "operatorOrder": 319,
+        "glyphOrdinal": 2,
+        "callOrdinal": 1,
+        "kind": "text-fill",
+        "fontIndex": 0,
+        "callHash": "dd7dcfac490f9ff92cacbce92697b1879d01c3667802717efa1708df2e1aaa5b",
+        "sourceHash": "d32a6a1d55f70ed975a3f9530ff7b0a5dbe158c7e9223ecdc552f1e9a90bad0d",
+        "verified": false,
+        "disturbedAt": 388,
+        "clipLoss": 0,
+        "occludedSameColor": 0,
+        "boundaryContact": false,
+        "composed": false,
+        "glyphGroupContribution": false
+      },
+      {
+        "paintId": 696,
+        "operatorOrder": 715,
+        "glyphOrdinal": 0,
+        "callOrdinal": 0,
+        "kind": "text-fill",
+        "fontIndex": 0,
+        "callHash": "f5bb5357f34b49d314c403edb4797587010bb0c010ac0b7e7ba473ae0d5bca66",
+        "sourceHash": "daa97f4a296743c516e9232d483c2cf344492a4732cf9a9c50db272e59429422",
+        "verified": false,
+        "disturbedAt": 697,
+        "clipLoss": 0,
+        "occludedSameColor": 0,
+        "boundaryContact": false,
+        "composed": false,
+        "glyphGroupContribution": false
+      },
+      {
+        "paintId": 111,
+        "operatorOrder": 144,
+        "glyphOrdinal": 0,
+        "callOrdinal": 0,
+        "kind": "text-fill",
+        "fontIndex": 0,
+        "callHash": "b4a398b89bd2db660f150bf2364bcb6c0c757245eaae6768d2a038e53ba2affc",
+        "sourceHash": "0e9dd9de2b8d52d0c601203b8016f8362f22cc70699076598a2bea987d501efb",
+        "verified": true,
+        "disturbedAt": null,
+        "clipLoss": 0,
+        "occludedSameColor": 0,
+        "boundaryContact": false,
+        "composed": false,
+        "glyphGroupContribution": false
+      }
+    ],
+    "firstPair": {
+      "front": 363,
+      "selectionLabel": "firstDisturbedNonComposedBodyPair",
+      "rear": 364,
+      "rearSource": {
+        "paintId": 364,
+        "operatorOrder": 292,
+        "callOrdinal": 0,
+        "glyphOrdinal": 0,
+        "kind": "text-fill"
+      },
+      "rearVerified": true,
+      "sourceOrderLater": true,
+      "internalPlan": "unobserved-private",
+      "markerSingleFillProof": "unobserved-private",
+      "rearTarget": {
+        "paintId": 364,
+        "operatorOrder": 292,
+        "glyphOrdinal": 0,
+        "callOrdinal": 0,
+        "kind": "text-fill",
+        "fontIndex": 1,
+        "callHash": "8ac6e037aa1c63f1c9e23cc6fb7e77ef61f19060c253600bdd92619339d9a6e8",
+        "sourceHash": "3ffd240449ef46afa88576df8d1a8fc145086a11c13c3c024f59febf6a4d675c"
+      }
+    },
+    "afterNegatives": {
+      "frameHash": "e58827b60de69a289a45556388b08fd87c73f2a1b69c6a811ee953d6838d7d55",
+      "textCallHistoryExact": true,
+      "operatorOrderExact": true,
+      "skippedCalls": 0
+    },
+    "pair": {
+      "front": 363,
+      "rear": 364,
+      "changedPixels": {
+        "front": 49,
+        "rear": 48,
+        "joint": 96
+      },
+      "union": 96,
+      "overlap": 1,
+      "jointOutsideUnion": 0,
+      "unionOutsideJoint": 0,
+      "skippedCalls": [1, 1, 2],
+      "repeatFrameHash": "e58827b60de69a289a45556388b08fd87c73f2a1b69c6a811ee953d6838d7d55",
+      "repeatFullRGBAExact": true,
+      "textCallHistoryExact": true,
+      "operatorOrderExact": true,
+      "nontextCallAudit": "not-observed",
+      "productSupportInsideOutside": "unverified-no-public-pixel-enumerator"
+    },
+    "omissions": [
+      {
+        "paintId": 363,
+        "changedPixels": 49,
+        "textCallHistoryExact": true,
+        "laterOperatorOrderExact": true,
+        "nontextCallAudit": "not-observed",
+        "productSupportInsideOutside": "unverified-no-public-pixel-enumerator"
+      },
+      {
+        "paintId": 387,
+        "changedPixels": 33,
+        "textCallHistoryExact": true,
+        "laterOperatorOrderExact": true,
+        "nontextCallAudit": "not-observed",
+        "productSupportInsideOutside": "unverified-no-public-pixel-enumerator"
+      },
+      {
+        "paintId": 696,
+        "changedPixels": 26,
+        "textCallHistoryExact": true,
+        "laterOperatorOrderExact": true,
+        "nontextCallAudit": "not-observed",
+        "productSupportInsideOutside": "unverified-no-public-pixel-enumerator"
+      },
+      {
+        "paintId": 111,
+        "changedPixels": 14,
+        "textCallHistoryExact": true,
+        "laterOperatorOrderExact": true,
+        "nontextCallAudit": "not-observed",
+        "productSupportInsideOutside": "unverified-no-public-pixel-enumerator"
+      }
+    ],
+    "omissionStop": "product-support partition and actual query/owner binding remain unverified",
+    "stats": {
+      "readBytes": 335609616,
+      "peakBytes": 134217728,
+      "accounting": "observer-working-buffers-reserved-pool",
+      "regionRetainedBytes": 438776
+    },
+    "cleanup": {
+      "retainedBytes": 0,
+      "pixelsRevoked": true,
+      "contextCount": 2,
+      "contextsRestored": true,
+      "bridgeCanvasesReleased": true,
+      "prototypeRestored": true,
+      "loadingDestroyed": true,
+      "errors": []
+    }
+  },
+  "negativeCases": [
+    "wrong operatorOrder",
+    "wrong callOrdinal",
+    "wrong callHash",
+    "wrong sourceHash",
+    "wrong fontIndex",
+    "nontext kind"
+  ],
+  "externalRequests": 0,
+  "writesToService": 0,
+  "pageErrors": 0,
+  "sourcePinsUnchangedAfterExecution": true,
+  "visualInspection": "Coordinator viewed the frozen synthetic page3 PNG. This is not a real student-page visual check or a legibility certificate.",
+  "review": "Official Opus 5.5 initial and bounded follow-up PASS_SCOPED, blocking0; final manifest formatting equivalence checked and exact final native rerun passed. This is not product or release approval.",
+  "remaining": [
+    "Whole-reader first rejected glyph and actual query/owner correspondence",
+    "Product source-support inside/outside partition and nontext native call auditing",
+    "Private plan/single-fill proof eligibility not observed",
+    "Source metadata allocation design still unapproved; normal one-record browser extraction not completed",
+    "No fresh real student read in this turn; existing kordoc reconciliation remains separate",
+    "Remote CI, push, merge, deployment and production mutation held"
+  ],
+  "runtimeManifest": {
+    "file": "tests/fixtures/record-extract/source-row-runtime-pins.json",
+    "sha256": "ff12165ebc6eb8c74c9c2b05acb196763b0fe2b2992e4ed3bd921ae84b85d785",
+    "frozenFiles": 327,
+    "transitiveProductModules": 28,
+    "servedProductModules": 18,
+    "limits": "Node/browser binaries and installed external dependency bytes are not certified by this manifest; package and lockfile are pinned.",
+    "checkedByCoordinator": {
+      "uniqueProductModules": 28,
+      "allProductModulesPinned": true,
+      "actualModulesSubsetOfManifest": true,
+      "directImportsAndGlyphObserverActuallyServed": true
+    }
+  },
+  "reviewToFinalFormattingEquivalence": {
+    "manifestParsedValueUnchanged": true,
+    "testOnlyManifestHashLiteralChanged": true,
+    "reviewedTestSha256": "7fe907b30387ae482ba6e17f556ece8bc7c25ba14d3f89da5139fd8709f1e409",
+    "finalTestSha256": "e16d4cfc44a0d65908670662f3605f527395a7d3fbf049d5cccec0a899490e6e",
+    "priorManifestSha256": "7b1dbf9f8453e8bac7eabb37a172d8ccc9e2309e38e8aaa649ea907ab3ef4098",
+    "finalManifestSha256": "ff12165ebc6eb8c74c9c2b05acb196763b0fe2b2992e4ed3bd921ae84b85d785"
+  }
+}

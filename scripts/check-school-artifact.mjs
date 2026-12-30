@@ -9,6 +9,8 @@ export function checkSchoolArtifact(config) {
     config.vars?.TRACE_AUTH_MODE !== "google"
   )
     errors.push("Google school build required");
+  if (!d1 && config.preview_urls !== false)
+    errors.push("Disable version and alias URLs for the live school Worker");
   if (config.r2_buckets?.length) errors.push("Unexpected R2 binding");
   if (d1) {
     const bindings = config.d1_databases || [];

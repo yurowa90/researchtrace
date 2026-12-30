@@ -1,0 +1,282 @@
+{
+  "date": "2026-11-02",
+  "scope": "N2 replacement-file failure retains current applied draft; static review only",
+  "productCommit": "9de07917c10909941c62bda4df76357999c4cff6",
+  "reviewedSourceCommit": "a1c4f9cec5c1ad00f980269bc29ce6596d0d900c",
+  "userTransmissionApproved": true,
+  "studentDataSent": false,
+  "credentialsSent": false,
+  "input": {
+    "sourceCommit": "a1c4f9cec5c1ad00f980269bc29ce6596d0d900c",
+    "productCommit": "9de07917c10909941c62bda4df76357999c4cff6",
+    "packetBytes": 49487,
+    "packetSha256": "d066a62672c8fe6a7badedf34ece782457a427c622b5417b32d98f4043bd899d",
+    "files": [
+      {
+        "path": "app/school/local-candidate-review.tsx",
+        "scope": "complete"
+      },
+      {
+        "path": "tests/browser/local-context-form.test.mjs",
+        "ranges": [
+          [1, 272],
+          [313, 326],
+          [868, 998]
+        ]
+      }
+    ],
+    "studentDataIncluded": false,
+    "credentialsIncluded": false,
+    "regexFindings": [],
+    "userTransmissionApprovalDate": "2026-11-02",
+    "independentSourceScan": "Sol read-only; no suspicious values found in selected files",
+    "reviewScope": "N2 failed replacement retains current applied draft U; not whole P8"
+  },
+  "execution": {
+    "cliVersion": "2.1.316 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "actualModelIds": ["claude-opus-5-5"],
+    "effort": "medium",
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "interactiveAccountLabel": "Claude Ultra account",
+    "interactiveStatusSeparateFromPrintSession": true,
+    "weeklyUsedBeforePercent": 65,
+    "weeklyUsedAfterPercent": 65,
+    "additionalCreditSetting": "previous user-confirmed off; current menu requested login and web was logged out, so not freshly reverified; no settings changed",
+    "apiFallback": false,
+    "durationMs": 45950,
+    "turns": 1,
+    "exitCode": 0,
+    "isError": false,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 21709,
+      "cache_read_input_tokens": 649,
+      "output_tokens": 4441,
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "fallback_credit": null
+    }
+  },
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "scope_note": "Static source review of commit 9de0791 (stated byte-identical at a1c4f9c) against the N2 goal only. I executed nothing. All test counts cited are the chief's historical reports, not my own runs.",
+    "blockers": [],
+    "nonblocking": [
+      {
+        "id": "NB1",
+        "where": "app/school/local-candidate-review.tsx:191-198 (new hunk +188,14)",
+        "issue": "Behaviour change during an in-flight upload. Before the patch, contexts were emptied and selected=0 before the await. Now the old U contexts, block selection and navigation highlight stay visible while busy, and reset only on success. All mutating controls are gated by busy/running.current/canAct: the file input, the block select, the fieldset, the BlockEditor textarea, context-form buttons and navigation. So I see no write path, but users may briefly see stale context during a slow read.",
+        "suggestion": "Optional. The busy status text already signals processing, so no change is required."
+      },
+      {
+        "id": "NB2",
+        "where": "tests/browser/local-context-form.test.mjs:243-254 (upload helper) and the N2 test 870-998",
+        "issue": "The success-path reset requirement has no visible direct assertion after this patch. In the excerpt, no test uploads a valid replacement over a populated U and then asserts: the five raw contexts are empty, the block select is 0, the cell is 0, and navigation is cleared. It may be covered in the unshown parts of the 8/8 suite; I cannot confirm that.",
+        "suggestion": "Add a sibling test. Populate contexts and select block 2, cell 24. Upload a valid different fixture. Assert allRaw equals five empty strings, block select '2'→'0', cell select '0', results count 0."
+      },
+      {
+        "id": "NB3",
+        "where": "local-candidate-review.tsx perform() catch branch",
+        "issue": "The failure-path proof uses only malformed JSON ('{'). The code catches any synchronous throw or rejection from action(), because action() is invoked inside try. That covers NotReadableError, size, scope and version rejections the same way, but only by inspection. A never-settling read would leave running=true and busy forever. This is pre-existing and not introduced by N2.",
+        "suggestion": "Optional extra case: an oversize or unsupported-version payload, if the fixtures allow it."
+      },
+      {
+        "id": "NB4",
+        "where": "local-candidate-review.tsx upload onChange / revision state",
+        "issue": "Out of N2 scope and pre-existing. A successful replacement upload does not reset revision, so the summary still shows v1, and 'reload' would restore the saved draft over the new candidate. Not changed by this patch.",
+        "suggestion": "Track separately if not intended."
+      }
+    ],
+    "covered": [
+      "Failure retains U by construction. setSelected(0) and replaceContexts(emptyContexts()) now sit only inside accept, which perform calls only when alive.current && generation.current === token after a resolved action. The catch path touches only the message.",
+      "Editor state is retained. retainEditorUntilSuccess:true skips the up-front setNavigation(null), so the BlockEditor key (digest:selected:navigation.sequence) is unchanged on failure. The cell (24) and the textarea value stay mounted. The test asserts this at 959-969.",
+      "All five context strings are retained exactly, including whitespace. On failure, no publishContexts/replaceContexts call happens. The test asserts deepEqual with the whitespace-distinct contextsU at 970-974, and contextsS ≠ contextsU is asserted at 898.",
+      "Candidate, seen marks and revision are unchanged on failure. setCandidate/setRevision are not reached. The test asserts summary equality at 975.",
+      "The analysis-cache discard is unchanged. perform still calls setResults(null) unconditionally at start. The test asserts at 976.",
+      "No phantom dirty state. live.current.dirty and dirty state are untouched on failure, and the save button stays enabled (977-981). The save→v2→reload round-trip proves the stored candidate and contexts are U, not S (983-995).",
+      "Success path still resets. In order: candidateDigest updated, setCandidate, setDirty(false), setNavigation(null), message, then accept → setSelected(0) + replaceContexts(empty). This runs after the await in one React 18 automatic batch, so no intermediate render pairs the new candidate with the old selection or contexts. replaceContexts updates live.current.contexts synchronously and clears results, navigation and navigationError.",
+      "Dirty-input upload blocking is unchanged: input disabled={busy||dirty} and canAct(stamp) without allowDirty, both still evaluated before perform.",
+      "Generation, scope and StrictMode guards are unchanged. The token/alive checks in perform are untouched. A stale or unmounted resolution cannot invoke accept. The LocalPanel key per viewer/student scope is untouched.",
+      "Still component-lifetime memory only. The patch adds no storage or network calls, and the test's clean() asserts no fetch/XHR/beacon/storage IO (318-326)."
+    ],
+    "limits": [
+      "No runtime execution by me. RED→GREEN and the 8/8, 6/6, 83/83, type/lint and build results are reported history only.",
+      "Not provided, so not verified: readLocalKordocFile, adaptLocalKordoc, analyzeLocalJointDraft, the draft store, the fixtures (localFiveContextFixture, semanticRawFixture), LocalAnalysisResults navigation, and lib helpers. Assertions depending on oracle equality or on data-local-* result selectors are trusted as reported.",
+      "The test excerpt is partial (lines 273-312 and 327-867 not shown). I cannot confirm whether other tests cover success-path reset after this change (see NB2).",
+      "The failure path is demonstrated only with malformed JSON. Other read-failure kinds are covered by code inspection, not by tests.",
+      "Real-data accuracy and the wider TRACE product are out of scope. Remote CI, push, merge and deploy are held and not assessed."
+    ]
+  },
+  "chiefDisposition": {
+    "NB1": "No patch: busy controls guard the old visible context while replacement is pending.",
+    "NB2": "Implemented one sibling synthetic browser regression; final component suite9/9, both single-reset deletion mutants rejected at their literal assertions. Test-only Opus follow-up PASS_SCOPED.",
+    "NB3": "Other read failure modes and non-settling File reads are not newly proven by this N2 review; no scope expansion.",
+    "NB4": "Revision describes the last saved memory snapshot. Reload intentionally restores the saved snapshot; no revision/storage policy change in N2."
+  },
+  "limits": [
+    "Not whole-P8 or release approval.",
+    "No raw student data or source-accuracy judgement supplied to reviewer.",
+    "No remote CI, push, merge, deploy or operational writes."
+  ],
+  "nb2Followup": {
+    "input": {
+      "files": [
+        {
+          "path": "app/school/local-candidate-review.tsx",
+          "ranges": null,
+          "sourceSha256": "42c686c26ebec0f953b7f8d7bb24ea3f2053aa88e8e9e6663733ea5264a73207"
+        },
+        {
+          "path": "tests/browser/local-context-form.test.mjs",
+          "ranges": [
+            [1, 326],
+            [1000, 1168]
+          ],
+          "sourceSha256": "e033d495b0631e35bd309595dbd530de6656fb681ebad544fde93fc7e5c39b92"
+        },
+        {
+          "path": "tests/fixtures/record-extract/local-semantic-corpus.mjs",
+          "ranges": null,
+          "sourceSha256": "13217c5d866b22d2ef17cdd428d7a5c412577267536708eb26e23fd5704f9647"
+        },
+        {
+          "path": "tests/fixtures/record-extract/local-five-context-corpus.mjs",
+          "ranges": null,
+          "sourceSha256": "b5e0cb4dfb3fc4a1ae004fb30091b94a5a80b49fb422f0e606f6014abf288422"
+        },
+        {
+          "path": "lib/trace/record-extract/local-analysis-view.ts",
+          "ranges": null,
+          "sourceSha256": "b5ef9d96c4cb7284967a6967d7958f3001be5c09e1d5277dbab8bfb71ace0426"
+        },
+        {
+          "path": "app/school/local-analysis-results.tsx",
+          "ranges": [[42, 76]],
+          "sourceSha256": "df097d06b12a0e6f540805204d88db548b5d74930fa2b7020bd116360d736340"
+        },
+        {
+          "path": "lib/trace/record-extract/local-semantic.ts",
+          "ranges": [
+            [1, 25],
+            [605, 637],
+            [739, 753]
+          ],
+          "sourceSha256": "aa3b65089dcd6dfb3f13cb254b9c9494d79747d297101d050a89158b1aec1beb"
+        }
+      ],
+      "basePacketSha256": "59c6e1cd214650fce50de7c5af870e5bf03913a5a7fb501507fee7f71c96f440",
+      "byteCount": 66706,
+      "actualStudents": false,
+      "secrets": false,
+      "selectedCodeOnly": true,
+      "packetSha256": "e0a8c01536ac993ff9fff8e1bc9bfc5ee35e719af2818095ffe63aede8efef0d",
+      "packetBytes": 67668
+    },
+    "execution": {
+      "auth": {
+        "loggedIn": true,
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty",
+        "subscriptionType": "max"
+      },
+      "cliVersion": "2.1.316 (Claude Code)",
+      "requestedModel": "claude-opus-5-5",
+      "effort": "medium",
+      "maxTurns": 1,
+      "packetSha256": "e0a8c01536ac993ff9fff8e1bc9bfc5ee35e719af2818095ffe63aede8efef0d",
+      "apiFallback": false,
+      "weeklyUsedPercentLastObserved": 65,
+      "additionalCredits": "previous user-confirmed off; fresh menu recheck unavailable; no changes",
+      "exitCode": 0,
+      "durationSeconds": 65.581,
+      "actualModelIds": ["claude-opus-5-5"],
+      "durationMs": 64913,
+      "turns": 1,
+      "isError": false,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 28735,
+        "cache_read_input_tokens": 1488,
+        "output_tokens": 5996,
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "fallback_credit": null
+      }
+    },
+    "review": {
+      "verdict": "PASS_SCOPED",
+      "blockers": [],
+      "nonblocking": [
+        {
+          "id": "NB-SYNC-AMBIGUOUS-SUCCESS-TEXT",
+          "where": "tests/browser/local-context-form.test.mjs:1113 via upload() at :243-254",
+          "issue": "The analyze action uses the same success string as file load ('로컬 후보를 불러왔습니다. 원문을 대조하세요.'). U's analyze at :1063 left that exact text in the status region, and `summary` was already attached. So upload()'s two waitFor calls can resolve on stale DOM if the setInputFiles change event has not yet flushed busy/'' into the status.",
+          "impact": "This is a flakiness risk, not a false-pass risk. All later assertions are non-retrying literal reads, so a premature read fails with U values instead of passing. The reported mutation results (block actual 2; contexts RED) show the post-load state was reached in those runs.",
+          "suggestion": "After the replacement upload, add a discriminating wait before the snapshot assertions. Examples: waitForFunction on the editor value === firstCell, or on the 표 항목 option count === 2. Alternatively, first wait for the status to leave the stale text."
+        },
+        {
+          "id": "NB-NAV-CLEAR-NOT-DISCRIMINATED",
+          "where": ":1127-1131 cell zero; product success branch `if (options.retainEditorUntilSuccess) setNavigation(null)`",
+          "issue": "Cell index 0 after replacement follows from selected=0 alone. A stale navigation would have blockIndex 2, and 2 !== 0 already forces initialCell=0 and range=null. Also, the BlockEditor key changes with contentDigest, so a remount happens whether or not navigation is cleared.",
+          "impact": "Removing only the success-path setNavigation(null) would likely still pass this test. The cell-zero and old-editor-detached assertions are true outcomes, but they are not independent evidence of navigation clearing. Only setSelected(0) and replaceContexts were mutation-verified, which matches what is claimed.",
+          "suggestion": "Either state this as a limit, or add a separate case whose navigated target is block index 0 in both U and the replacement. Not required for the scoped goal."
+        },
+        {
+          "id": "NB-RESULTS-CLEAR-NOT-SUCCESS-SPECIFIC",
+          "where": ":1155-1159",
+          "issue": "perform() calls setResults(null) unconditionally at start, before the action resolves. results.count()===0 therefore proves the analysis is discarded on any upload attempt, not specifically on success. replaceContexts also clears results, which is redundant here.",
+          "impact": "The assertion is correct and literal, but it does not discriminate success-path logic. This is acceptable given the N2 malformed path is covered separately."
+        },
+        {
+          "id": "NB-NULL-VS-EMPTY",
+          "where": ":1115-1120",
+          "issue": "The textarea renders `contexts[kind] ?? \"\"`, so an all-\"\" snapshot cannot distinguish null from an empty string in state.",
+          "impact": "Product code maps \"\" to null on edit, so either value is semantically empty. Save remaining enabled shows no phantom dirty state. Minor."
+        },
+        {
+          "id": "NB-U-NARRATIVE-DIGEST",
+          "where": ":1055-1063",
+          "issue": "contextsU keeps narrative/narrativeJoint/narrativeLinks parentDataDigest values computed for S. After the 0→1 cell edit those contexts are likely stale for U, so their analysis likely yields mismatch/error states.",
+          "impact": "Irrelevant to the reset goal, because the premise only needs five distinct non-empty literal strings plus an analysis result present. It is worth noting so nobody reads oracleU as a valid five-context analysis."
+        }
+      ],
+      "covered": [
+        "Saved S is reached: the five normalized literal contexts are filled, analyze equals the oracle, the save success text appears, and the summary matches /^초안 v1/.",
+        "Applied-but-unsaved U is distinct from S and reaches the nondefault state. The literal precondition cell '0/61.2' is edited to '1/61.2' and applied (success text). Five whitespace-padded pretty-printed contexts are filled. Each is asserted typeof string, non-empty and !== S, and allRaw deepEquals contextsU as literals.",
+        "Analysis is not checked by oracle equality alone. A direct literal check (oracleU rawScore.value === 1) runs before the UI deepEqual, and results.count===1 shows a prior result exists to be cleared.",
+        "Source navigation is a real nondefault state. After apply, the editor key changes (new digest, navigation null), which resets the cell to 0. The source click then yields block '2', cell '24' (row 2 × 10 cols + col 4) and editor '1/61.2'. These are literal reads, so the click actually navigated.",
+        "The source-address premise is pinned to the product contract. A literal deepEqual of rawScore.inputs to [{blockId:'p1-b2',row:2,col:4}] is consistent with SemanticInput (local-semantic.ts:5) and read(4).inputs (:745). The rejected character-range premise is correctly withdrawn without a product patch.",
+        "The replacement is a valid, different document. It is a structuredClone (shared corpus not mutated). Block 0 is replaced with a 1×2 table whose literal first cell is checked through the real adaptLocalKordoc admission. JSON differs from both S and U, and block count, and therefore IDs, are preserved.",
+        "Post-replacement checks are direct literals, independent of the analyzer: all five raw strings are '', the block select is '0', one cell selector exists with value '0' and exactly 2 options, the editor shows firstCell, the old editor handle is detached, the highlight count is 0, there are 0 results, and save is enabled (no phantom dirty state).",
+        "Memory-only guard is kept: clean() asserts no page errors, no forbidden routes, and an io audit count of 0 for fetch/XHR/beacon/setItem/IDB open.",
+        "Reported mutation discrimination fits the code. Removing setSelected(0) leaves selected at 2. Removing replaceContexts leaves the five U strings, because the contexts state lives in LocalPanel and survives the digest-keyed section remount."
+      ],
+      "limits": [
+        "Static read only. No execution, and the chief's suite, SHA and mutation results are accepted as reported evidence, not reproduced.",
+        "localJointContinuationFixture source was not provided. Block index 2 = grade table 'p1-b2' and the 10-column layout are trusted through the in-test literal premises (:1013, the click locator, cell '24').",
+        "readLocalKordocFile is not shown. It is assumed to admit the same input as adaptLocalKordoc, as the successful upload text and new grid suggest.",
+        "A highlight count of 0 after replacement shows no residual highlight. It does not show that a previously displayed character mark was removed, because no character-range navigation is reachable for rawScore. This is stated explicitly in the test.",
+        "Success-path navigation clearing and success-specific results clearing are not mutation-discriminated (see nonblocking items).",
+        "Scope guards (viewer/student key remount, canAct digest/generation stamps) are not exercised by this test beyond normal flow. Revision/summary after replacement is not asserted.",
+        "Not reviewed: the 999-line prefix (stated byte-identical), the N2 malformed test, product correctness, actual student data, the wider P8 project, CI/push/merge/deploy."
+      ]
+    },
+    "chiefDisposition": {
+      "NB-SYNC-AMBIGUOUS-SUCCESS-TEXT": "Retain as a known potential false-negative/flakiness risk; subsequent direct snapshots cannot falsely pass old U. No extra synchronization or helper change in this bounded patch.",
+      "NB-NAV-CLEAR-NOT-DISCRIMINATED": "Limit accepted: tests prove rendered block/cell reset, not isolated internal navigation clearing.",
+      "NB-RESULTS-CLEAR-NOT-SUCCESS-SPECIFIC": "Limit accepted: cache discard applies on any upload attempt and remains existing policy.",
+      "NB-NULL-VS-EMPTY": "UI emptiness is the asserted contract, not hidden null-versus-empty representation.",
+      "NB-U-NARRATIVE-DIGEST": "Nonempty contexts are preservation/reset operands; do not claim that U has valid five-domain semantic analysis."
+    }
+  }
+}

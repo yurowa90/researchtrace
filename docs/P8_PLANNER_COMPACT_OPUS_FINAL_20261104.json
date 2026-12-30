@@ -1,0 +1,91 @@
+{
+  "commitReviewed": "329b6fbb77286117648b3bc34947d12ba2db441d",
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "additionalCredits": "off observed via official same-directory CLI /usage this turn",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 190.83
+  },
+  "inputManifest": [
+    {
+      "file": "scripts/p8-planner-compact-candidate.mjs",
+      "sha256": "077a6521316276722999a051e202eab179efd6bff084566539ca5225238a479d",
+      "bytes": 5797
+    },
+    {
+      "file": "lib/trace/record-extract/text-composition-plan.ts",
+      "sha256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+      "bytes": 25501
+    },
+    {
+      "file": "tests/trace-planner-compact-projection.test.mjs",
+      "sha256": "d798c634c2d6bcded26093f8602cfa8bf2b847d36b3d910b01166c09f7caaa75",
+      "bytes": 19476
+    },
+    {
+      "file": "tests/trace-planner-compact-oracle.test.mjs",
+      "sha256": "dc517f0e0303ebdcab0d7db09fdf9364994ec054b27f5d0158a541879edf65f9",
+      "bytes": 6609
+    },
+    {
+      "file": "tests/trace-planner-compact-observer.test.mjs",
+      "sha256": "e95523780bba35f947d857b72e9b1faf1b88f991adda7f4607a17dc73facf317",
+      "bytes": 3330
+    },
+    {
+      "file": "docs/P8_PLANNER_COMPACT_LOCAL_VALIDATION_20261104.json",
+      "sha256": "632a1a48c46166da483adf58046914b452b4fe338cbce229c1284555c1c1be9f",
+      "bytes": 3083
+    },
+    {
+      "file": "work/planner-compact-native-20261104-transform.json",
+      "sha256": "dc28dbe772f5a8ecf2972153cca169639fb2eeef865ff23a15947f765349b07b",
+      "bytes": 2629
+    },
+    {
+      "file": "work/planner-compact-stage-20261104-transform.json",
+      "sha256": "a3862c3b585de581a49a5faeb56b41a6fae0eb4ef633a660270459db4e789631",
+      "bytes": 2087
+    }
+  ],
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "blockers": [],
+    "notes": [
+      "SCOPE OF THIS REVIEW: Static reading of the attached text only. Nothing was executed and no hashes were recomputed. I cannot confirm the attachments are the bytes of commit 329b6fbb or that the stated counts (90/90, 110/111, 21/21) are accurate. Every claim below depends on those premises.",
+      "NON-BLOCKING DEFECT (deterministic, fail-closed, inherited from raw, must be resolved or explicitly accepted before any promotion): the candidate can raise PDF_RASTER_LIMIT on inputs and caps where raw succeeds. Cause: the dense guard `area * 13 <= available` (text-composition-plan.ts, the `if (area * 13 <= available)` branch) ignores the dense tail charges, so raw is already non-monotone in cap. The compact projection lowers resident by D, which behaves like running raw at cap + D and moves inputs into the failure window. Derivation from your own test numbers for pair(128,2,cap): D = 4 lists x (4*64 - 96) = 640. Candidate resident before branch = 10854 - 3328 - 186 = 7340, where the dense tail is shared16 + n*8 16 + n 2 + pair 72 + final 80 = 186. Raw resident before branch = 7980. Candidate dense is selected for cap >= 10668 but only completes for cap >= 10854. Raw at those caps has available < 3328, takes the band path (rowSpan = 1), and completes at peak 10384. Reproducer to add: `run(pair(128,2,10700))`. Raw should return pair 41/7 {peakBytes:10384, visits:1187}. Candidate should throw PDF_RASTER_LIMIT at charge(n) after charge(n*8) leaves resident = 10700. Current caps 20000, 10400 and 10900 all sit outside the 10668..10853 window. The 200-seed oracle uses BIG cap only and never selects band, so it cannot detect this. Why it does not block the retry: no output ever differs; the run only refuses, and a refusal is observable. The window is only tail-sized (tens to hundreds of bytes) at the real cap. Consequence: the claim 'complete results preserved' must be qualified to 'when both complete'. A PDF_RASTER_LIMIT in the real retry must not be read as a compact-specific regression or a raw-equivalent failure until the cause is classified.",
+      "OWNERSHIP AND INTRINSICS: Verified by reading. The compact list is created with the captured Float32Array constructor (CompactFloat32). Its prototype comes from CompactFloat32.prototype, which is non-writable, and its buffer from %ArrayBuffer%, so there are no species or caller hooks. The `length` property is an own data property defined through a null-prototype descriptor. `length` is not a canonical numeric string, so OrdinaryDefineOwnProperty applies and the property is non-writable, non-enumerable and non-configurable. No typed array reaches the result: pairs.pixels are plain arrays built by spreading `shared`, so freezing a non-empty typed array (which would throw a TypeError) never happens. Late caller mutation cannot affect the owned copy.",
+      "PRECHARGE BEFORE ALLOCATION: Correct. charge((compact ? 128 : 32) + L*((compact ? 4 : 8) + borrowed)) runs before `new CompactFloat32` or `new Array`. L is bounded by area (at most 32,000,000), so the product is a safe integer. The descriptor object falls inside the nominal 128-byte charge. Your correction is accepted: the fixed 128 bytes are nominal accounting, not RSS. A compact list never costs more than raw, because 128 + 4L < 32 + 8L for every L > 24, and the threshold is L >= 64.",
+      "-0, FLOAT PRECISION AND AREA THRESHOLD: Correct. Stored pixels are integers in [0, area - 1] with area <= 2^24, so every value is exactly representable in float32. float32 keeps the sign of -0. Comparisons and `===` treat -0 like raw, and typed indexing with -0 resolves to index 0. The 2^24 boundary tests (4095x4097, 4096x4096, 16384x1024 compact versus 16384x1025 not compact) and the 16777215 / 16777217 pixel cases match the formula.",
+      "ALL 5 LOOPS: Confirmed. The five rewritten loops are subsets/clipped, strict-slot support, dense support history, dense text classification and the pair opaque loop. Each loads the pixel before the body's existing step(). Your correction is accepted: for-of performs IteratorNext before the body runs. The `need(!code.includes('for (const pixel of'))` guard stops any pixel for-of from surviving. Owned lists have no holes, so in-bounds reads never consult a prototype. Visit counts are unchanged: in the projection, step() runs per element and the scalar step happens inside number(), in the same order as raw array()+item.",
+      "NO NEW TYPED GETTER OR ITERATOR: Confirmed. Your correction is accepted: `for (const p of [a, b])`, the STATE_SCALARS loop and the tjBefore loop still use the global ArrayIterator, unchanged from raw and never over a Float32 list. Only new Float32 length and iterator access needs to be zero, and the intrinsic-replacement test covers that. Out-of-bounds reads on a compact list (for example `support[source]` at source === length in subsets) return undefined without a prototype lookup. Pre-existing and out of scope: plain owned lists under 64 elements, in both raw and candidate, still read Array.prototype at out of bounds. A same-realm Array.prototype index getter could return a matching pixel and defeat the subset check. This needs prior realm compromise and was not introduced here; do not describe it as fixed.",
+      "BRANCH SELECTION AND VISITS: Because resident is lower, the candidate can choose dense where raw chose band, and the bands/rows split can change. Results stay equal through the pre-existing dense/band equivalence, but visits and peak are branch-specific, as the cap 10900 row shows (raw band visits 1187, candidate dense 1176). Do not claim that visits are identical for every cap.",
+      "200-SEED ORACLE: Sound for its scope. Raw is checked against the frozen fixture, and the candidate is checked against the fixture with only peakBytes reduced by D. D is computed from generator-input list lengths, not from candidate output. Peak - D is exact because charge never decreases resident, so peak equals final resident. The `width*height <= 2**24` condition exists only inside the VM. The outer recomputation omits it but asserts equality, which implicitly confirms the oracle dimensions are under the threshold. Coverage is limited to BIG cap, dense or early path, never band.",
+      "RETAINED 1/111 FAILURE: Acceptable for local scope only, as the frozen-old-peak equality. It blocks any product promotion until the frozen fixture is revised under its own review.",
+      "PLUGIN: The transform is single-shot (`!applied`), matches the exact id with no query, and pins the input hash. The manifest inverse reproduces raw bytes, and enabled=false yields byte-identical raw. In the owned-source native harness, configResolved is never called on plannerCompact, so the hmr:false guard is not exercised there. A re-transform would still throw through `!applied`, so the run fails closed. In that harness 'default-off' passes enabled:false explicitly, so the omitted-argument default is covered only by the pure test.",
+      "NATIVE EVIDENCE CAVEAT: Both native runs executed an instrumented variant (an extra counter or event line after the compactDefine anchor), not the exact dc60eb35... bytes. That is acceptable as observation, but it is not evidence that the exact pinned output ran natively.",
+      "OBSERVER DIFF: Minimal and correct. compactPlanner defaults to false. It still requires the on-disk raw planner to match RAW, and it pins the planner input to the candidate output hash. Raw and compact modes cannot cross: tests show raw->candidate, candidate->raw and candidate+'\\n' all fail on the premise check. The corrected expectations are consistent with the charge arithmetic: on refusal of the final 64-byte charge, the last successful charge was the fullyCleared header at visit 7+128+128 = 263, and resident 2490 = 2554 - 64. Visit 392 at completion is also consistent. This is a test-expectation correction, not a production change.",
+      "NOT CLAIMED: No full product audit, no whole-PDF success, no production persistence or roles, no native authority or caps change, no CI/push/merge/deploy."
+    ],
+    "allowedNextStep": "Yes, with conditions: exactly one local retry of the same single previously approved real PDF, on this machine only, with the planner compact candidate enabled solely for that run (default-off elsewhere). Before running: (1) confirm the raw planner equals f2132478..., the transformed output equals dc60eb35..., and the script equals 077a6521... (recompute them; I could not); (2) set server.hmr=false and call assertApplied() after the run; (3) use the exact pinned output, or the pinned observer mode, rather than an ad-hoc instrumented variant if you want results attributable to dc60eb35. Treat any PREMISE error as an abort. If PDF_RASTER_LIMIT occurs, record branch, resident and cap, and classify it against the dense-tail non-monotonicity above before drawing conclusions. Keep all student-derived inputs and outputs local: no upload, paste or transmission, and no CI/push/merge/deploy. Report only what that single run observed. Fixing the dense tail-headroom guard and adding the pair(128,2,10700) reproducer is required before any promotion beyond local validation, not before this retry."
+  },
+  "coordinatorActions": [
+    "Recomputed raw, candidate output and script hashes and matched all reviewer conditions.",
+    "Reproduced cap10700 raw success versus candidate dense-tail refusal in a separate known-limitation test. No promotion/full-success claim.",
+    "Actual local retry will use explicit pinned observer mode and tail verifier; additional planner resource probe disabled."
+  ]
+}

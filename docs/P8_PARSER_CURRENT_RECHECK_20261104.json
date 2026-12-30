@@ -1,0 +1,76 @@
+{
+  "baseCommit": "4ec87c7445479e863741dda531030a34e79a000f",
+  "scope": "Approved separate local candidate, one frozen document; parser-only CDP, no added marker breakpoints",
+  "productChanged": false,
+  "limitsChangedInThisRecheck": false,
+  "profile": {
+    "timeoutMs": 300000,
+    "nativeVisits": 64000000,
+    "sharedVisits": 128000000,
+    "sourceByteUnit": 8,
+    "productionDefaultsUnchanged": true
+  },
+  "checks": {
+    "localChromium": {
+      "environment": "outside Codex sandbox; local-only requests",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 121412.310833
+    },
+    "syntheticHost": {
+      "passed": true,
+      "resultEqualToUnobserved": true,
+      "framesEqualToUnobserved": true,
+      "diagnosticValid": true,
+      "diagnosticErrors": 0
+    }
+  },
+  "privateLocalRead": {
+    "documents": 1,
+    "pages": 10,
+    "nativeFrames": 20,
+    "durationMs": 136369.416459,
+    "readerReturned": true,
+    "normalExtraction": false,
+    "diagnosticValid": true,
+    "diagnosticEvents": 286,
+    "diagnosticErrors": 0,
+    "finalFail": {
+      "publicSource": "lib/trace/record-extract/neis-parser.ts",
+      "line": 1817,
+      "code": "UNSUPPORTED_CONTENT",
+      "count": 1
+    },
+    "beforeFinalClear": {
+      "grades": 0,
+      "attendance": 2,
+      "activities": 6
+    },
+    "finalCounts": {
+      "grades": 0,
+      "attendance": 0,
+      "activities": 0
+    },
+    "gradeRequiredSiteCount": 1,
+    "gradeSummarySiteCount": 6,
+    "continuationSiteCount": 193,
+    "currentConditionFlagsReobserved": false,
+    "resultEqualToUnobserved": true,
+    "framesEqualToUnobserved": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "originalsUnchanged": true,
+    "productUnchanged": true,
+    "cleanupFailed": false
+  },
+  "interpretation": [
+    "Reader completion is not successful field extraction or a save approval.",
+    "Issue counts are not independent defect counts.",
+    "Prior condition flags are historical; this run observed only parser sites and pre-clear array lengths.",
+    "Improved marker inspection does not prove reader hazard registration or consumption."
+  ],
+  "next": "Freeze and characterize a synthetic single-owner bbox-overreach source; preserve existing bbox refusal until all original owner, coverage and bridge contracts are met.",
+  "holds": ["remote CI", "push", "merge", "deployment", "operational writes"]
+}

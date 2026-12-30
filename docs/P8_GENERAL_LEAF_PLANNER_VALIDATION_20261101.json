@@ -1,0 +1,79 @@
+{
+  "date": "2026-11-01",
+  "contractCommit": "4f49321",
+  "scope": "public independent arithmetic oracle only; not a product optimization or full native manifest",
+  "sourceFiles": {
+    "tests/fixtures/record-extract/p1-independent-leaf-plan.mjs": "c0aff1f2386c592edf7598cd99e248d1d22eaa8be466ecfc83942676ac207cc9",
+    "tests/trace-p1-independent-leaf-plan.test.mjs": "2bb190723a4832852893be5e3110cefa4849c2271741f5e74ddcda9f3a328057"
+  },
+  "chiefValidation": {
+    "node": "24.19.0",
+    "combinedUnitCommand": "fnm exec --using=.node-version node --test tests/trace-p1-independent-leaf-plan.test.mjs tests/trace-p11-independent-leaf-plan.test.mjs tests/trace-p11-independent-visit-manifest.test.mjs",
+    "newP1UnitTests": 16,
+    "existingP11UnitTests": 21,
+    "passed": 37,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 380.122,
+    "targetESLint": "PASS",
+    "targetPrettier": "PASS"
+  },
+  "independentReview": {
+    "reviewer": "GPT-6 Astra",
+    "scope": "P1 pure planner and unit tests",
+    "blockingFindings": 0,
+    "handCalculatedExamples": 5,
+    "deltaVisits": [-601, -592, 56, 47, 0],
+    "addedVisitCalls": [6, 6, 5, 5, 0],
+    "removedReadCalls": [3, 3, 3, 3, 3],
+    "initialAuxiliaryIssue": "reviewer-only minus-zero assertion; auxiliary summation fixed, reviewed source unchanged"
+  },
+  "frozenInputs": {
+    "sourceSha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+    "fixtureSha256": "bd87f6618040969b09a01b8ccea4812e0c3818385e5ec2efce1e05437612fd1f",
+    "cases": ["sparse:off", "sparse:on", "tall:off", "tall:on"],
+    "sparseLeafReadsBefore": 1032,
+    "sparsePredictedAfter": 516,
+    "tallLeafReadsBefore": 5418,
+    "tallPredictedAfter": 3436,
+    "geometryAndByteAddressMatches": true,
+    "candidateNativeMeasurements": false
+  },
+  "f7Correction": {
+    "originalReviewPreserved": true,
+    "firstSparseLeafMeasuredL": 1,
+    "firstSparseLeafMeasuredC": 160,
+    "newVisitAmount": 269,
+    "savedVisitAmount": 338,
+    "delta": -69,
+    "wholeManifestDelta": null
+  },
+  "originalNativeP1": {
+    "environment": "outside sandbox macOS local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/page-support-leaf-grouping-pretests.test.mjs",
+    "snapshotBase": "733a016",
+    "tests": 4,
+    "passed": 0,
+    "expectedUnimplementedRed": 4,
+    "assertion": "P1_LEAF_COALESCE_RED",
+    "line": 667,
+    "durationMs": 19959.521541,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "remaining": [
+    "new frozen coverage and full visit manifest",
+    "addressed native faults and memory boundaries",
+    "reviewed row-mask assertions",
+    "product implementation and official final review",
+    "actual-source extraction and human review",
+    "whole final suite and CI"
+  ],
+  "productChanged": false,
+  "privateStudentDataIncluded": false,
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false
+}

@@ -1,0 +1,167 @@
+{
+  "scope": "all mandatory public P11 pretests before production grouping; not P8 completion",
+  "baselineCommit": "86dfb78",
+  "native": {
+    "environment": "outside sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/captured-group-witness-frozen-reference.test.mjs tests/browser/captured-group-witness-leaf-fault-controls.test.mjs tests/browser/captured-group-witness-native-scenes.test.mjs tests/browser/p11-native-scene-premises.test.mjs",
+    "tests": 27,
+    "passed": 22,
+    "failed": 5,
+    "skipped": 0,
+    "redCases": [
+      "exact grouped coverage1560 versus1161",
+      "exact V* success1903595 (short branch not reached before implementation)",
+      "T2 callback cutoff",
+      "T3 callback cutoff",
+      "tall18 witness2322 versus258"
+    ]
+  },
+  "unit": {
+    "passed": 21,
+    "failed": 0,
+    "command": "fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-p11-independent-leaf-plan.test.mjs tests/trace-p11-independent-visit-manifest.test.mjs"
+  },
+  "completeVisitConversion": {
+    "sourceSHA256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+    "totalVisits": 1903595,
+    "deltaVisits": -8514,
+    "originalEventCount": 832508,
+    "predictedEventCount": 832749,
+    "predictedTraceSHA256": "62b05802c3f8451644197219afda1a50d641cf847ff15eea865087843d6af4b7",
+    "firstPrep": {
+      "amount": 25,
+      "alpha": true,
+      "leaf": {
+        "pass": 0,
+        "index": 0,
+        "full": 0,
+        "clippedOnly": 1
+      },
+      "count": 24,
+      "L": 1,
+      "C": 160,
+      "tag": "T2",
+      "rowIndex": 1,
+      "contextId": 8,
+      "byteStart": 34216,
+      "ordinal": 91482,
+      "acceptedBefore": 178306,
+      "requestedTotal": 178331
+    },
+    "lastTrailing": {
+      "amount": 163,
+      "alpha": true,
+      "leaf": {
+        "pass": 0,
+        "index": 159,
+        "full": 0,
+        "clippedOnly": 1
+      },
+      "count": 162,
+      "L": 1,
+      "C": 160,
+      "tag": "T3",
+      "rowIndex": 9,
+      "contextId": 320,
+      "byteStart": 88880,
+      "ordinal": 174458,
+      "acceptedBefore": 1095154,
+      "requestedTotal": 1095317
+    },
+    "outerPeak": 419522
+  },
+  "nativeWitnessScenes": [
+    {
+      "scene": "tall18",
+      "captures": 129,
+      "originalLeafReads": 2322,
+      "predictedLeafReads": 258,
+      "actualLeafReads": 2322,
+      "readBytes": 411648,
+      "peakBytes": 444936
+    },
+    {
+      "scene": "gap",
+      "captures": 129,
+      "originalLeafReads": 258,
+      "predictedLeafReads": 258,
+      "actualLeafReads": 258,
+      "readBytes": 395264,
+      "peakBytes": 443912
+    },
+    {
+      "scene": "widthStep",
+      "captures": 129,
+      "originalLeafReads": 258,
+      "predictedLeafReads": 258,
+      "actualLeafReads": 258,
+      "readBytes": 396288,
+      "peakBytes": 443912
+    },
+    {
+      "scene": "intervening",
+      "captures": 129,
+      "originalLeafReads": 516,
+      "predictedLeafReads": 516,
+      "actualLeafReads": 516,
+      "readBytes": 397312,
+      "peakBytes": 444040
+    }
+  ],
+  "sourceDescriptorPremise": {
+    "target": "lease.context own save descriptor guarded by the captured-state lease",
+    "timing": "first consumeVisits after a successful native read inside the last predicted grouped chunk",
+    "restoredInTestCleanup": true,
+    "frozenAndCurrentUngroupedNoLaterNative": "PASS",
+    "initialWrongTarget": "actual page context save belongs to native transform tracker, not the capture-state close guard; test corrected rather than weakening no-later-native assertion"
+  },
+  "budgetChecks": {
+    "alphaReadCap": {
+      "exact": 89248,
+      "oneShort": 89247,
+      "planningLimitsUnchanged": true,
+      "refusalBeforePhysicalRead": true,
+      "resourceErrorIdentityPreserved": true
+    },
+    "outerPeak": {
+      "exact": 419522,
+      "oneShort": 419521,
+      "bothFrozenAndCurrent": "PASS",
+      "notClaimed": "a private leaf allocation-site overflow proof; exact outer limit only",
+      "internalErrorNotForgedAsInjectedIdentity": true
+    }
+  },
+  "sceneSetup": {
+    "width": 512,
+    "height": 192,
+    "captures": 129,
+    "font": "96px monospace",
+    "lineWidth": 192,
+    "nativePaint": "strokeText",
+    "purpose": "fixed original full-root read high-water funds16+2 across each leaf; no product quota increase",
+    "allFrozenParentMasksMatchIndependentNativeOracle": true
+  },
+  "static": {
+    "changedLint": "PASS",
+    "changedFormat": "PASS",
+    "originalP11BodyAndHarnessAst": "PASS"
+  },
+  "unchanged": {
+    "productSourceSHA256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+    "productCode": true,
+    "limits": true,
+    "studentDataUsed": false,
+    "operationalWrites": 0,
+    "remoteCI": false,
+    "push": false,
+    "merge": false,
+    "deployment": false
+  },
+  "remaining": [
+    "scope-corrobate actual pretest manifest then implement narrow private grouping",
+    "run all gates after implementation and official review",
+    "remaining semantic glyph/planner seams and full browser suite",
+    "human original review1/269 and curriculum decision",
+    "final CI/merge user holds"
+  ]
+}

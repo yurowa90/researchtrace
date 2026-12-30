@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { portfolioOverview } from "./portfolio-overview";
+import "./portfolio-overview.css";
+import { PortfolioQuestions } from "./portfolio-questions";
 import { StudentGradeDisplay, parseStudentGradePublication } from "./student-grades";
 
 export type StudentPortfolioData = {
@@ -336,10 +339,7 @@ export function StudentPortfolio({
 }) {
   const [year, setYear] = useState("");
   const [kind, setKind] = useState("");
-  const years = [...new Set(data.entries.map((entry) => entry.year))].sort((a, b) => b - a);
-  const entries = data.entries.filter(
-    (entry) => (!year || String(entry.year) === year) && (!kind || entry.kind === kind),
-  );
+  const { years, groups, entries } = portfolioOverview(data.entries, year, kind);
 
   return (
     <section
@@ -376,6 +376,51 @@ export function StudentPortfolio({
       ) : (
         <p>성적 자료는 아직 공개되지 않았습니다.</p>
       )}
+      <PortfolioQuestions key={data.sourceVersion} entries={data.entries} disabled={printBusy} />
+      {groups.length > 0 && (
+        <section className="portfolio-overview portfolio-controls" aria-label="학년도별 탐구 기록">
+          <h3>학년도별 탐구 기록</h3>
+          <p>
+            선택한 학년도의 모든 종류를 집계했어요. 날짜는 종류별 최근 작성일(한국 시간)이에요.
+            건수를 누르면 아래 목록과 인쇄 범위가 바뀌어요. 이 요약은 인쇄되지 않아요.
+          </p>
+          {groups.map((group) => (
+            <div key={group.year} className="portfolio-overview-year">
+              <h4>{group.year}학년도</h4>
+              <ul>
+                {(Object.keys(labels) as (keyof typeof labels)[]).map((type) => {
+                  const selected = year === String(group.year) && kind === type;
+                  const count = group.counts[type];
+                  return (
+                    <li key={type}>
+                      {count ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={`${group.year}학년도 ${labels[type]} ${count}건`}
+                            aria-pressed={selected}
+                            disabled={printBusy}
+                            onClick={() => {
+                              setYear(String(group.year));
+                              setKind(selected ? "" : type);
+                            }}
+                          >
+                            {labels[type]} {count}건
+                          </button>
+                          <small>{group.latest[type]}</small>
+                        </>
+                      ) : (
+                        <span>{labels[type]} 0건</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p>{group.prompt}</p>
+            </div>
+          ))}
+        </section>
+      )}
       <div className="trace-toolbar portfolio-controls">
         <label>
           학년도{" "}
@@ -386,6 +431,7 @@ export function StudentPortfolio({
             onChange={(event) => setYear(event.target.value)}
           >
             <option value="">전체 학년도</option>
+            {year && !groups.length && <option value={year}>{year}학년도 (현재 기록 없음)</option>}
             {years.map((value) => (
               <option key={value} value={value}>
                 {value}학년도
@@ -409,6 +455,19 @@ export function StudentPortfolio({
             ))}
           </select>
         </label>
+        {(year || kind) && (
+          <button
+            type="button"
+            className="trace-button"
+            disabled={printBusy}
+            onClick={() => {
+              setYear("");
+              setKind("");
+            }}
+          >
+            전체 기록 보기
+          </button>
+        )}
         <button type="button" disabled={printBusy} onClick={onPrint ?? (() => window.print())}>
           포트폴리오 인쇄
         </button>
@@ -426,7 +485,7 @@ export function StudentPortfolio({
       <p className="portfolio-controls">
         현재 선택한 기록을 인쇄합니다. 인쇄 창에서 미리보기와 저장 위치를 확인하세요.
       </p>
-      <p>
+      <p aria-live="polite" aria-atomic="true">
         선택 범위: {year ? `${year}학년도` : "전체 학년도"} ·{" "}
         {kind ? labels[kind as keyof typeof labels] : "전체 종류"} · {entries.length}건
       </p>

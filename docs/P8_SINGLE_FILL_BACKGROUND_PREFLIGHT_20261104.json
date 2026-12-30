@@ -1,0 +1,207 @@
+{
+  "stage": "original-source prerequisites, not candidate or product acceptance",
+  "sourceCommit": "ff30c24a76884adc5c825f41bca2181a0d00a2bb",
+  "testFile": "tests/browser/single-fill-background-preflight.test.mjs",
+  "testSHA256": "22a5f51a37286479945de90c7edb998d1be45ba5409a401c948e242ffb0bf450",
+  "environment": "local Chromium outside Codex sandbox",
+  "command": "fnm exec --using=.node-version node --test --test-reporter=tap --test-concurrency=1 tests/browser/single-fill-background-preflight.test.mjs",
+  "passed": 7,
+  "failed": 0,
+  "traceImportsAllowed": false,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "sourceAndProductUnchanged": true,
+  "observations": [
+    {
+      "kind": "white",
+      "sourceGlyphCount": 2,
+      "backgroundCount": 1,
+      "alphaSizes": [262, 262],
+      "shared": 29,
+      "rearSharedAllAA": true,
+      "beforeFWhite": true,
+      "omissions": [
+        {
+          "total": 262,
+          "own": 233
+        },
+        {
+          "total": 262,
+          "own": 233
+        }
+      ],
+      "bgChanged": 0,
+      "bgChangedOnPair": 0,
+      "priorBackground": 0,
+      "priorPair": 0,
+      "bgSupport": 2025,
+      "bgContainsPair": true,
+      "sha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed"
+    },
+    {
+      "kind": "gray",
+      "sourceGlyphCount": 2,
+      "backgroundCount": 1,
+      "alphaSizes": [262, 262],
+      "shared": 29,
+      "rearSharedAllAA": true,
+      "beforeFWhite": false,
+      "omissions": [
+        {
+          "total": 262,
+          "own": 233
+        },
+        {
+          "total": 262,
+          "own": 233
+        }
+      ],
+      "bgChanged": 2025,
+      "bgChangedOnPair": 495,
+      "priorBackground": 0,
+      "priorPair": 0,
+      "bgSupport": 2025,
+      "bgContainsPair": true,
+      "sha256": "434f88acdf62d7d4c036c711959551527009132dd6a80501952e05d1b824a717"
+    },
+    {
+      "kind": "earlier-text",
+      "sourceGlyphCount": 3,
+      "backgroundCount": 1,
+      "alphaSizes": [262, 262],
+      "shared": 29,
+      "rearSharedAllAA": true,
+      "beforeFWhite": true,
+      "omissions": [
+        {
+          "total": 262,
+          "own": 233
+        },
+        {
+          "total": 262,
+          "own": 233
+        }
+      ],
+      "bgChanged": 262,
+      "bgChangedOnPair": 262,
+      "priorBackground": 262,
+      "priorPair": 262,
+      "bgSupport": 2025,
+      "bgContainsPair": true,
+      "sha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed"
+    },
+    {
+      "kind": "white-on-white-earlier-text",
+      "sourceGlyphCount": 3,
+      "backgroundCount": 1,
+      "alphaSizes": [262, 262],
+      "shared": 29,
+      "rearSharedAllAA": true,
+      "beforeFWhite": true,
+      "omissions": [
+        {
+          "total": 262,
+          "own": 233
+        },
+        {
+          "total": 262,
+          "own": 233
+        }
+      ],
+      "bgChanged": 0,
+      "bgChangedOnPair": 0,
+      "priorBackground": 262,
+      "priorPair": 262,
+      "bgSupport": 2025,
+      "bgContainsPair": true,
+      "sha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed"
+    },
+    {
+      "kind": "partial-noop",
+      "sourceGlyphCount": 2,
+      "backgroundCount": 1,
+      "alphaSizes": [262, 262],
+      "shared": 29,
+      "rearSharedAllAA": true,
+      "beforeFWhite": true,
+      "omissions": [
+        {
+          "total": 262,
+          "own": 233
+        },
+        {
+          "total": 262,
+          "own": 233
+        }
+      ],
+      "bgChanged": 4,
+      "bgChangedOnPair": 0,
+      "priorBackground": 0,
+      "priorPair": 0,
+      "bgSupport": 2025,
+      "bgContainsPair": true,
+      "sha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed"
+    },
+    {
+      "kind": "earlier-text-outside-pair",
+      "sourceGlyphCount": 3,
+      "backgroundCount": 1,
+      "alphaSizes": [262, 262],
+      "shared": 29,
+      "rearSharedAllAA": true,
+      "beforeFWhite": true,
+      "omissions": [
+        {
+          "total": 262,
+          "own": 233
+        },
+        {
+          "total": 262,
+          "own": 233
+        }
+      ],
+      "bgChanged": 3,
+      "bgChangedOnPair": 0,
+      "priorBackground": 3,
+      "priorPair": 0,
+      "bgSupport": 2025,
+      "bgContainsPair": true,
+      "sha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed"
+    },
+    {
+      "kind": "white-on-white-earlier-text-outside-pair",
+      "sourceGlyphCount": 3,
+      "backgroundCount": 1,
+      "alphaSizes": [262, 262],
+      "shared": 29,
+      "rearSharedAllAA": true,
+      "beforeFWhite": true,
+      "omissions": [
+        {
+          "total": 262,
+          "own": 233
+        },
+        {
+          "total": 262,
+          "own": 233
+        }
+      ],
+      "bgChanged": 0,
+      "bgChangedOnPair": 0,
+      "priorBackground": 3,
+      "priorPair": 0,
+      "bgSupport": 2025,
+      "bgContainsPair": true,
+      "sha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed"
+    }
+  ],
+  "notValidated": [
+    "candidate behavior",
+    "global budget faults",
+    "actual normal extraction",
+    "persistent save",
+    "remote CI",
+    "merge",
+    "deployment"
+  ]
+}

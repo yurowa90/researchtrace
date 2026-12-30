@@ -1,0 +1,109 @@
+{
+  "scope": "B4 default-off local candidate; product and real source unchanged",
+  "pretestCommit": "f9198a702c1eed96cafb9985f9b290bd8eba1921",
+  "files": {
+    "scripts/p8-marker-source-proof-candidate.mjs": "d51aa4b1ff3de0e31656ced470d54c32dc1d79a35f7bd3f9f444ae2cb6fff65f",
+    "tests/trace-marker-source-proof-candidate.test.mjs": "1b33166282975820131abff82b9c05f316e615f0f10fbd1fd9fe6a7f47718457",
+    "tests/browser/marker-source-proof-parity.test.mjs": "d154b07274f6c513f490e5c5d6a5b0c4d497016c960f9cfefbab204ee1d6fa0f"
+  },
+  "preimplementation": {
+    "node": {
+      "tests": 10,
+      "pass": 0,
+      "fail": 10,
+      "classification": "API_ABSENT premise only"
+    },
+    "native": {
+      "tests": 13,
+      "pass": 7,
+      "fail": 6,
+      "duration_ms": 7547.903209
+    },
+    "nativeFailures": "six raw mismatches actually accepted before final RP6 rejection assertion; remaining seven controls/legacy refusals passed"
+  },
+  "final": {
+    "node": {
+      "tests": 10,
+      "pass": 10,
+      "fail": 0,
+      "duration_ms": 504.092833
+    },
+    "native": {
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "duration_ms": 7533.313084
+    },
+    "browserEnvironment": "outside Codex sandbox, local Playwright Chromium, OS outbound network denied except localhost",
+    "command": "fnm exec --using=.node-version node --test tests/browser/marker-source-proof-parity.test.mjs",
+    "lintFormatDiff": "passed on targeted files; no full-suite or product build claim"
+  },
+  "syntheticHost": {
+    "offOnResultEqual": true,
+    "offOnFramesEqual": true,
+    "publicObservationEqual": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0
+  },
+  "actualOne": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "sourceProofCandidateApplied": true,
+    "hostCompletion": [
+      {
+        "status": "complete",
+        "cleanupFailed": false,
+        "queryModuleRequests": 0,
+        "canonicalModuleMatched": true
+      }
+    ],
+    "bridgeCompletion": [
+      {
+        "entered": 10,
+        "returned": 10,
+        "readerErrors": 0,
+        "traceOverflow": false
+      }
+    ],
+    "durationMs": 132649.068916,
+    "blocking": 283,
+    "frames": 20,
+    "fullResultEqualToPreviousOff": true,
+    "framesEqualToPreviousOff": true,
+    "publicObservationEqual": true,
+    "comparisonScope": "previous frozen same-host baseline; not a fresh current-turn off/on/off",
+    "extraHostReadBytesOutsideProductLedger": 40079200,
+    "sourceAndProductNotModified": true,
+    "interpretation": "Reader returned with blocking issues; not successful field extraction. Original source and private results were not sent to reviewers."
+  },
+  "review": {
+    "file": "P8_SOURCE_PROOF_PARITY_REVIEW_20261104.json",
+    "verdict": "PASS_WITH_ADVISORIES",
+    "blockers": 0,
+    "implementationMatchesReviewedBytes": true,
+    "postReviewTestChanges": "explicit original-control premise and isolated malformed-shape rejection probes; implementation unchanged"
+  },
+  "notDone": [
+    "B7 owner and whole-tile support intersection",
+    "normal-reader successful real field extraction",
+    "normal-reader 25-document reconciliation",
+    "full local suite and product builds",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ]
+}

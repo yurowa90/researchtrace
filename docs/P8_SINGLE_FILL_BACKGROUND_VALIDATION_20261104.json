@@ -1,0 +1,297 @@
+{
+  "stage": "official scoped review passed and local one-input comparison complete; normal field extraction still blocked",
+  "implementationCommit": "a28a51882489e3487e78b553db930fe3372af257",
+  "sourceFreezeCommit": "ff30c24a76884adc5c825f41bca2181a0d00a2bb",
+  "redCommit": "b9098c2138e959305146af8f36a34fdd5ddb0e06",
+  "candidateSHA256": "7368c22b0dea1bf022f1918d2dd6043fda9aaaee731f26fe11be1a36c84f9388",
+  "productBridgeSHA256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+  "tests": {
+    "node": {
+      "passed": 39,
+      "failed": 0,
+      "durationMs": 4299.073583,
+      "command": "fnm exec --using=.node-version node --test --test-reporter=tap tests/trace-single-fill-background.test.mjs tests/trace-single-fill-counter-diagnostic.test.mjs tests/trace-single-fill-selection-diagnostic.test.mjs",
+      "environment": "sandboxed Node",
+      "logSHA256": "a93d289b6df98c33567bd5169d13693db8748023e502492dbc13ed738d5c800f"
+    },
+    "originalOnlyPreflight": {
+      "passed": 7,
+      "failed": 0,
+      "durationMs": 3043.600292,
+      "command": "fnm exec --using=.node-version node --test --test-reporter=tap --test-concurrency=1 tests/browser/single-fill-background-preflight.test.mjs",
+      "environment": "local Chromium outside sandbox",
+      "logSHA256": "0cc6d874e510a227915d8a6ab07b5adf1b80937457fde73173397fa28e9c3886"
+    },
+    "candidateBehavior": {
+      "passed": 10,
+      "failed": 0,
+      "durationMs": 21658.665916,
+      "command": "fnm exec --using=.node-version node --test --test-reporter=tap --test-concurrency=1 tests/browser/single-fill-background-candidate.test.mjs",
+      "environment": "local Chromium outside sandbox",
+      "logSHA256": "a0b8c2994aaece2c810e57a0daa2e10ac8f88ac6c888784a81a2acde6ad730b3"
+    },
+    "candidateFaults": {
+      "passed": 7,
+      "failed": 0,
+      "durationMs": 3541.957083,
+      "command": "fnm exec --using=.node-version node --test --test-reporter=tap --test-concurrency=1 tests/browser/single-fill-background-fault.test.mjs",
+      "environment": "local Chromium outside sandbox",
+      "logSHA256": "407e91e8e036aaf649f5ae32573405ce648914de9de55084b2846c64089d506d"
+    },
+    "candidateBehaviorAfterAdvisories": {
+      "passed": 10,
+      "failed": 0,
+      "durationMs": 21879.424458,
+      "environment": "local Chromium outside sandbox",
+      "command": "fnm exec --using=.node-version node --test --test-reporter=tap --test-concurrency=1 tests/browser/single-fill-background-candidate.test.mjs"
+    }
+  },
+  "checks": {
+    "typecheck": "passed; generated JS/TS Vite candidate is outside this tsc program",
+    "targetLint": "passed for candidate and four test files",
+    "targetFormat": "passed for candidate, four test files and validation JSON",
+    "diffCheck": "passed"
+  },
+  "independentStaticReview": {
+    "reviewer": "GPT-6.1 Sol",
+    "scope": "public candidate, unchanged source producer membership, resource cleanup, source pins",
+    "confirmedAdditionalDefects": 0,
+    "notNativeOrOfficialOpusEvidence": true
+  },
+  "limits": [
+    "Original product bytes and existing byte/visit/memory limits are unchanged by this candidate.",
+    "Allowed fill must be earlier native geometry-fill with equal support and clipped arrays, no clear, no page-boundary contact; local effects noop/history/identity checks precede issuance.",
+    "Whole-fill effects are reused, so new background readbacks are not added. Newly selected front glyph witnesses can add existing read work under unchanged limits.",
+    "Minimum visits is a lower bound, not a guarantee of early admission for every resource error. Additional working arrays may affect sparse workspace.",
+    "Logical byte budget and peak are not process RSS. Peak does not return to zero; working and retained ownership must be released.",
+    "Fault reserve/visit tests inject resourceError at those sites; they do not establish real cap exhaustion. Pure helper tests check exact dependency visits and one-short rejection.",
+    "The public bridge clones LIMIT errors. Only internal injected error identity and public error code are checked separately.",
+    "Transient dependency tamper/restore remains locally invalid. Post-issuance global failure revokes retained proof before extra explicit disposal.",
+    "Cold synthetic off/on/off checks compare full native RGBA, assessments, effects, public composed/group flags and cleanup; they do not measure every private witness or global native/visit counter.",
+    "HMR and canonical source identity rely on the actual Vite plugin lifecycle; direct manual transform is not claimed as a separate lifecycle enforcement.",
+    "Full-page background support and source-bbox exceptions remain HOLD. Synthetic success is not actual student extraction, field reconciliation, or all-P8 completion."
+  ],
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deployment": false,
+  "actualStudentDataIncluded": false,
+  "operationalDataChanged": false,
+  "harnessCorrections": [
+    {
+      "failure": "outer catch anchor matched six source catches",
+      "classification": "pre-native hook failure",
+      "resolution": "bind direct observePage method try/catch/finally, assert full cleanup body and exact reverse insertion"
+    },
+    {
+      "failure": "pinned replay rejected missing signal",
+      "classification": "test wiring before bridge behavior",
+      "resolution": "pass existing controller.signal, preserve all assertions and product bytes"
+    },
+    {
+      "failure": "first candidate used an additional uncharged observation loop",
+      "classification": "root static source review before native execution",
+      "resolution": "insert in existing visitMarker-charged count loop, add independent source regression"
+    }
+  ],
+  "sourceHashes": {
+    "scripts/p8-single-fill-background-candidate.mjs": "7368c22b0dea1bf022f1918d2dd6043fda9aaaee731f26fe11be1a36c84f9388",
+    "tests/trace-single-fill-background.test.mjs": "9abd32ed8a8354d1c34df7b1f3acf803097fd327ef23fe4cae530bf6db08db3c",
+    "tests/browser/single-fill-background-preflight.test.mjs": "22a5f51a37286479945de90c7edb998d1be45ba5409a401c948e242ffb0bf450",
+    "tests/browser/single-fill-background-candidate.test.mjs": "40a5597663b0eab2ad2bf684bfb08105c963f5f7a49ec8bbe97b18cda229743b",
+    "tests/browser/single-fill-background-fault.test.mjs": "7267d2814b27b9f93457d7b1f2fa48b35b6c510d6a36e661655889c161fdb50d"
+  },
+  "actualComparison": {
+    "scope": "one approved frozen local input; cold off/on/off; no live operations",
+    "trials": [
+      {
+        "mode": "off",
+        "durationSeconds": 132.903,
+        "pages": 10,
+        "nativeFrames": 20,
+        "readAccepted": 1,
+        "identityMatched": 1,
+        "documentsWithoutBlocking": 0,
+        "grades": 0,
+        "attendance": 0,
+        "activities": 0,
+        "blockingIssues": 283,
+        "issueCounts": {
+          "ATTENDANCE_INCOMPLETE": 2,
+          "AMBIGUOUS_ROW": 2,
+          "TABLE_UNRECOGNIZED": 79,
+          "NUMERIC_INVALID": 7,
+          "CONTINUATION_AMBIGUOUS": 193,
+          "SECTION_NOT_FOUND": 1,
+          "UNSUPPORTED_CONTENT": 1
+        },
+        "markerOutcomes": [
+          {
+            "status": "refuse",
+            "reason": "glyph-contribution-not-verified"
+          }
+        ],
+        "hostCompletion": [
+          {
+            "status": "complete",
+            "cleanupFailed": false,
+            "queryModuleRequests": 0,
+            "canonicalModuleMatched": true
+          }
+        ],
+        "bridgeCompletion": [
+          {
+            "entered": 10,
+            "returned": 10,
+            "readerErrors": 0,
+            "traceOverflow": false
+          }
+        ],
+        "observationErrors": [],
+        "cleanup": {
+          "canvasReleased": true,
+          "contextsRestored": true
+        },
+        "externalRequests": 0,
+        "writeRequests": 0,
+        "pageErrors": 0,
+        "productUnchanged": true,
+        "originalsUnchanged": true
+      },
+      {
+        "mode": "on",
+        "durationSeconds": 136.814,
+        "pages": 10,
+        "nativeFrames": 20,
+        "readAccepted": 1,
+        "identityMatched": 1,
+        "documentsWithoutBlocking": 0,
+        "grades": 0,
+        "attendance": 0,
+        "activities": 0,
+        "blockingIssues": 283,
+        "issueCounts": {
+          "ATTENDANCE_INCOMPLETE": 2,
+          "AMBIGUOUS_ROW": 2,
+          "TABLE_UNRECOGNIZED": 79,
+          "NUMERIC_INVALID": 7,
+          "CONTINUATION_AMBIGUOUS": 193,
+          "SECTION_NOT_FOUND": 1,
+          "UNSUPPORTED_CONTENT": 1
+        },
+        "markerOutcomes": [
+          {
+            "status": "verified",
+            "reason": null
+          }
+        ],
+        "hostCompletion": [
+          {
+            "status": "complete",
+            "cleanupFailed": false,
+            "queryModuleRequests": 0,
+            "canonicalModuleMatched": true
+          }
+        ],
+        "bridgeCompletion": [
+          {
+            "entered": 10,
+            "returned": 10,
+            "readerErrors": 0,
+            "traceOverflow": false
+          }
+        ],
+        "observationErrors": [],
+        "cleanup": {
+          "canvasReleased": true,
+          "contextsRestored": true
+        },
+        "externalRequests": 0,
+        "writeRequests": 0,
+        "pageErrors": 0,
+        "productUnchanged": true,
+        "originalsUnchanged": true
+      },
+      {
+        "mode": "off-after",
+        "durationSeconds": 137.327,
+        "pages": 10,
+        "nativeFrames": 20,
+        "readAccepted": 1,
+        "identityMatched": 1,
+        "documentsWithoutBlocking": 0,
+        "grades": 0,
+        "attendance": 0,
+        "activities": 0,
+        "blockingIssues": 283,
+        "issueCounts": {
+          "ATTENDANCE_INCOMPLETE": 2,
+          "AMBIGUOUS_ROW": 2,
+          "TABLE_UNRECOGNIZED": 79,
+          "NUMERIC_INVALID": 7,
+          "CONTINUATION_AMBIGUOUS": 193,
+          "SECTION_NOT_FOUND": 1,
+          "UNSUPPORTED_CONTENT": 1
+        },
+        "markerOutcomes": [
+          {
+            "status": "refuse",
+            "reason": "glyph-contribution-not-verified"
+          }
+        ],
+        "hostCompletion": [
+          {
+            "status": "complete",
+            "cleanupFailed": false,
+            "queryModuleRequests": 0,
+            "canonicalModuleMatched": true
+          }
+        ],
+        "bridgeCompletion": [
+          {
+            "entered": 10,
+            "returned": 10,
+            "readerErrors": 0,
+            "traceOverflow": false
+          }
+        ],
+        "observationErrors": [],
+        "cleanup": {
+          "canvasReleased": true,
+          "contextsRestored": true
+        },
+        "externalRequests": 0,
+        "writeRequests": 0,
+        "pageErrors": 0,
+        "productUnchanged": true,
+        "originalsUnchanged": true
+      }
+    ],
+    "fullNativeRGBAHashesEqual": true,
+    "publicAssessmentsAndEffectsHashesEqual": true,
+    "offAfterObservationAndStatsEqual": true,
+    "fullExtractedResultJSONEqual": true,
+    "normalExtractionCompleted": false,
+    "fieldReconciliation": false,
+    "expandedTo25": false,
+    "actualSourceHashesOrPersonalDataIncluded": false,
+    "hostSHA256": "f542b92f44355f5b7505d98fae555a345f5b8f034335e892e43480b1479cc092",
+    "observerSHA256": "7f194e5a6877b6cbb660ea70898bf9a01eed0137dec440e0a96d163b2b41d2d0",
+    "observerAdditionalReadBytesPerTrial": 40079200,
+    "observerReadOverhead": "Full-frame hashing adds host readback outside the product ledger; this identical diagnostic overhead is not a product resource-budget guarantee."
+  },
+  "officialFinalReview": "P8_SINGLE_FILL_BACKGROUND_FINAL_REVIEW_20261104.json",
+  "hostValidation": {
+    "syntheticColdTrials": 3,
+    "framesEach": 2,
+    "publicMetadataEqual": true,
+    "offRestored": true,
+    "allCleanup": true,
+    "initialSetupCorrections": [
+      "raw pin conflict corrected by applying observer only after the already-approved byte candidate, with exact transformed source pin",
+      "synthetic fixture without school headers needed explicit ruled mode to exercise native; actual auto mode unchanged"
+    ],
+    "noActualRunBeforeSyntheticPass": true
+  },
+  "nextStep": "Locate the final UNSUPPORTED_CONTENT failure site using content-free local counters, and distinguish fields computed before fail() clears the arrays from true missing rows. Then reproduce initial grade-table/attendance/continuation problems with synthetic tests; do not interpret 193 continuation issues as independent root causes. No source-bbox relaxation or new budget increase."
+}

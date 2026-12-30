@@ -1,0 +1,17 @@
+{
+  "basis": "f5293c674a3a3ef419a6528a24c193a25423a083",
+  "scope": "public synthetic pretests; implementation absent",
+  "command": "fnm exec --using=.node-version node --test tests/trace-planner-opaque-sharing.test.mjs",
+  "tests": 12,
+  "pass": 1,
+  "behavioralRed": 10,
+  "apiOnlySkipped": 1,
+  "setupOrImportFailures": 0,
+  "testSHA256": "3a43cd53fc1dc081a83b801fdea8ddcf0e133c30d92529cc6bd61b7dd84228f7",
+  "designVerdict": "PASS_DESIGN",
+  "redLogSHA256": "f6d04f39c22a2ed6344a855e4ce6782bcdcaa0cc3d54bb5bd7c734608d3d0f9f",
+  "runtime": "Node24.19.0",
+  "remoteCI": false,
+  "merge": false,
+  "deploy": false
+}

@@ -1,0 +1,85 @@
+{
+  "date": "2026-10-27",
+  "cliVersion": "2.1.310",
+  "modelIds": [
+    "claude-opus-5-5"
+  ],
+  "effort": "medium",
+  "permissionMode": "plan",
+  "durationMs": 417707,
+  "numTurns": 1,
+  "isError": false,
+  "authMethod": "claude.ai",
+  "provider": "firstParty",
+  "subscription": "max",
+  "weeklyBefore": 25,
+  "weeklyAfter": 25,
+  "usageCredits": "off",
+  "costBasis": "list, not actual billing evidence",
+  "inputManifest": {
+    "files": [
+      {
+        "path": "docs/P8_ACTIVE_BACKDROP_INDEPENDENT_DESIGN_20261027.md",
+        "sha256": "17c3091dc87b7522d4d056e4c417d9dd24e13e3aec8f4cd2996fdbae9f3db931",
+        "bytes": 20399
+      },
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+        "bytes": 128602
+      },
+      {
+        "path": "tests/trace-backdrop-lease-contract.test.mjs",
+        "sha256": "100ca84cd1012a0a2f23a2f3737e1cdae615651817ee6935c41ca4d89f3a502a",
+        "bytes": 27510
+      },
+      {
+        "path": "tests/browser/bridge-backdrop-lease.test.mjs",
+        "sha256": "bad3a693a9cca196b6d73001914f540863ec312ec6afdf69035d961229d5c40a",
+        "bytes": 52415
+      },
+      {
+        "path": "lib/trace/record-extract/page-support.ts",
+        "fullSha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+        "ranges": [
+          [
+            790,
+            845
+          ],
+          [
+            875,
+            990
+          ],
+          [
+            1070,
+            1185
+          ],
+          [
+            1258,
+            1435
+          ],
+          [
+            1440,
+            1632
+          ],
+          [
+            2068,
+            2395
+          ]
+        ]
+      }
+    ],
+    "bytes": 272971,
+    "privateData": false
+  },
+  "responseSHA256": "72ada7ac4d281edf46172b911d6e9a04ac2457156f29fcf77e4b0742c09ae54c",
+  "privateDataSent": false,
+  "verdict": "Logical bound GO; pretests conditional on HB1-HB4 resolution; product NO-GO pending root RED/review/commit",
+  "chiefClarifications": {
+    "HB1": "Parent0f already frozen at tests/fixtures/record-extract/two-pass-bridge-before-active-peak.txt with SHA0f; omitted from prompt contents, not absent from repo",
+    "HB2": "Explicit test evolution delegated, no product edits",
+    "HB3": "Valid setup AST algebra fixtures required; abstract legacy lifecycle doubles kept separate",
+    "HB4": "Full source available locally; core read AST reserve/finally verification delegated"
+  },
+  "newProductChanged": false
+}

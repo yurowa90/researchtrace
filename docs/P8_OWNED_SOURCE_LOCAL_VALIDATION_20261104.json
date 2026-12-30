@@ -1,0 +1,711 @@
+{
+  "scope": "local opt-in candidate only",
+  "implementationSHA256": "321f87827ecb6ee3271983959a160aad80e2328dcf28da6d67f0fd6d5f1a767d",
+  "files": {
+    "scripts/p8-owned-source-candidate.mjs": "321f87827ecb6ee3271983959a160aad80e2328dcf28da6d67f0fd6d5f1a767d",
+    "tests/trace-owned-source-producer.test.mjs": "1399d9637fb3164cac01f13cf4574aa9c17a15978b33156d5e106de76e2a79e1",
+    "tests/trace-owned-source-comparison.test.mjs": "992f5a4d82c729a674aae4f0cdd52da89957f5ad64ae6f395a8b7bb12f539885",
+    "tests/trace-owned-source-capacity.test.mjs": "96308aad2805a8160781983fdebc62570eddd46beeefa14280e0074abdb77797",
+    "tests/trace-owned-source-lifecycle.test.mjs": "19dd9d48dc799548e1226dff70d542e412995a6a474d0107b1a2f746ce26ac46",
+    "tests/trace-owned-source-binding.test.mjs": "1b3c8a534123380a98eaa9bd9deb70725f0c5807b96c143a9175c9dcda2e7ad9",
+    "tests/browser/owned-source-authority.test.mjs": "70f82ab7496517820ce51988e65299a126bdd76c39f12633d13f702b7c716a85",
+    "tests/browser/owned-source-candidate.test.mjs": "cb2661e3de83f42a512963bd39c0ae0b1303bc9c482c7c0cd4e30bd52c93f7a4",
+    "tests/browser/owned-source-guard.test.mjs": "bde50a23096d17043786ca0f67432cd5edf9f14cd6c818d6128a0aba256afdd5"
+  },
+  "pure": {
+    "targetPassed": 56,
+    "adjacentPassed": 63,
+    "totalPassed": 119,
+    "failed": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "browser": {
+    "browserEnvironment": "outside Codex sandbox, localhost outbound only",
+    "testFiles": 3,
+    "passed": 3,
+    "failed": 0,
+    "durationMs": 75132.930083,
+    "threePage": [
+      {
+        "mode": "default-off",
+        "published": {
+          "grades": 4,
+          "attendance": 2,
+          "activities": 7,
+          "blocking": []
+        },
+        "metadata": 7835808,
+        "guardEntries": 718,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        },
+        "wholeRGBAAndResultAssertions": "passed"
+      },
+      {
+        "mode": "on",
+        "published": {
+          "grades": 4,
+          "attendance": 2,
+          "activities": 7,
+          "blocking": []
+        },
+        "metadata": 1472160,
+        "guardEntries": 718,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        },
+        "wholeRGBAAndResultAssertions": "passed"
+      },
+      {
+        "mode": "explicit-off",
+        "published": {
+          "grades": 4,
+          "attendance": 2,
+          "activities": 7,
+          "blocking": []
+        },
+        "metadata": 7835808,
+        "guardEntries": 718,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        },
+        "wholeRGBAAndResultAssertions": "passed"
+      }
+    ],
+    "guardContexts": [
+      {
+        "mode": "accounting-matrix",
+        "deadAccounting": null,
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "live-marker-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "live-generic-frozen",
+            "refused": false,
+            "genericRoots": 6
+          },
+          {
+            "name": "live-foreign-closed",
+            "refused": false,
+            "genericRoots": 6
+          },
+          {
+            "name": "live-undefined",
+            "refused": false,
+            "genericRoots": 6
+          }
+        ],
+        "admissions": [],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 2893912,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "input-reuse",
+        "deadAccounting": null,
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "same-input-after-first-native",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 1,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "nativeCalls": 523,
+        "renders": 1,
+        "coreEntries": 1,
+        "sourceBytes": 3252,
+        "producerVisits": 35872,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "third-enrollment",
+        "deadAccounting": null,
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "third-distinct-input-after-two-native-passes",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 6504,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "page-revoke",
+        "deadAccounting": "source-closed",
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "first-dead-source-closed",
+            "refused": true,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-dead-source-closed",
+            "refused": true,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "dead-source-page",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "retainedBeforeInvalidation": 645280,
+        "deadWorking": 0,
+        "deadRetained": 0,
+        "preTeardownResidue": {
+          "working": 0,
+          "retained": 0
+        },
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 7272,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "page-revoke",
+        "deadAccounting": "marker-closed",
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "first-dead-marker-closed",
+            "refused": true,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-dead-marker-closed",
+            "refused": true,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "dead-source-page",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "retainedBeforeInvalidation": 645280,
+        "deadWorking": 0,
+        "deadRetained": 0,
+        "preTeardownResidue": {
+          "working": 0,
+          "retained": 0
+        },
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 7272,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "page-revoke",
+        "deadAccounting": "generic-frozen",
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "first-dead-generic-frozen",
+            "refused": true,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-dead-generic-frozen",
+            "refused": true,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "dead-source-page",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "retainedBeforeInvalidation": 645280,
+        "deadWorking": 0,
+        "deadRetained": 0,
+        "preTeardownResidue": {
+          "working": 0,
+          "retained": 0
+        },
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 7272,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "page-revoke",
+        "deadAccounting": "foreign-closed",
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "first-dead-foreign-closed",
+            "refused": true,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-dead-foreign-closed",
+            "refused": true,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "dead-source-page",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "retainedBeforeInvalidation": 645280,
+        "deadWorking": 0,
+        "deadRetained": 0,
+        "preTeardownResidue": {
+          "working": 0,
+          "retained": 0
+        },
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 7272,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "page-revoke",
+        "deadAccounting": "undefined",
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "first-dead-undefined",
+            "refused": true,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-dead-undefined",
+            "refused": true,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "dead-source-page",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "retainedBeforeInvalidation": 645280,
+        "deadWorking": 0,
+        "deadRetained": 0,
+        "preTeardownResidue": {
+          "working": 0,
+          "retained": 0
+        },
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 6504,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "document-dispose",
+        "deadAccounting": "generic-frozen",
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "first-dead-generic-frozen",
+            "refused": true,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-dead-generic-frozen",
+            "refused": true,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "dead-source-page",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "retainedBeforeInvalidation": 645280,
+        "deadWorking": 0,
+        "deadRetained": 0,
+        "preTeardownResidue": {
+          "working": 0,
+          "retained": 0
+        },
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 7272,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "last-generic-visit-revoke",
+        "deadAccounting": null,
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "lastGenericVisitRevoke": {
+          "baselineSucceeded": true,
+          "baselineVisits": 163782,
+          "baselineRootCalls": 6,
+          "actualVisits": 163782,
+          "revokeCalls": 1,
+          "revokeCompleted": true,
+          "guardRefused": true,
+          "workingAfterCallback": 0,
+          "retainedAfterCallback": 0
+        },
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 2887408,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      },
+      {
+        "mode": "signal-abort",
+        "deadAccounting": "generic-frozen",
+        "error": null,
+        "guards": [
+          {
+            "name": "first-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-live-source-closed",
+            "refused": false,
+            "genericRoots": 0
+          },
+          {
+            "name": "first-dead-generic-frozen",
+            "refused": true,
+            "genericRoots": 0
+          },
+          {
+            "name": "second-dead-generic-frozen",
+            "refused": true,
+            "genericRoots": 0
+          }
+        ],
+        "admissions": [
+          {
+            "name": "dead-source-page",
+            "refused": true,
+            "coreEntries": 0,
+            "renders": 0
+          }
+        ],
+        "cleanup": {
+          "working": 0,
+          "fontFaceRestored": true,
+          "retained": 0,
+          "contextCount": 2,
+          "contextsRestored": true,
+          "canvasesReleased": true,
+          "errors": []
+        },
+        "twoFramesExact": true,
+        "retainedBeforeInvalidation": 645280,
+        "deadWorking": 645280,
+        "deadRetained": 645280,
+        "preTeardownResidue": {
+          "working": 645280,
+          "retained": 645280
+        },
+        "abortCleanupScope": "signal rejection/no generic fallback; residue recorded before admission and final explicit disposal; not bridge abort listener",
+        "nativeCalls": 1046,
+        "renders": 2,
+        "coreEntries": 2,
+        "sourceBytes": 6504,
+        "producerVisits": 35873,
+        "peakWorking": 645536,
+        "hookFault": false
+      }
+    ]
+  },
+  "typecheck": {
+    "baselineCount": 21,
+    "candidateCount": 21,
+    "newDiagnostics": [],
+    "removedDiagnostics": []
+  },
+  "lint": "targeted PASS",
+  "format": "targeted PASS",
+  "normalActualOne": {
+    "accepted": 0,
+    "refused": 1,
+    "record": "P8_OWNED_SOURCE_ACTUAL1_LOCAL_20261104.json",
+    "interpretation": "earlier planner peak refusal; not normal extraction or capacity improvement"
+  },
+  "fullP8": "not complete",
+  "remoteCI": "withheld",
+  "push": "withheld",
+  "merge": "withheld",
+  "deploy": "withheld",
+  "productionWrites": 0,
+  "officialOpus": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "record": "P8_OWNED_SOURCE_OPUS_FINAL_20261104.json"
+  }
+}

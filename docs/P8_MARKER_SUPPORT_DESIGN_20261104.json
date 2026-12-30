@@ -1,0 +1,157 @@
+{
+  "scope": "pre-implementation static design review; public code and synthetic inputs only; product implementation held pending premises",
+  "inputSha256": "90892dc2ff73d245731f44d899cf2e6d26459e5e4d986b0f8fbe31b036cc571a",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off immediately before review preparation",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 173.138
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 42116,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 16561,
+    "output_tokens_details": {
+      "thinking_tokens": 10509
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 42116,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 16561,
+        "cache_read_input_tokens": 1511,
+        "cache_creation_input_tokens": 42116,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 42116
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "review": {
+    "verdict": "구현 보류(조건부). 새 공개 API 없이 내부 helper와 기존 pageRegion·assessment·source 결속만으로 좁히는 방향은 가능해 보인다. 그러나 첫 제품 양성의 전제 세 가지가 공개 증거로 확인되지 않았다. (1) 침범 operator의 layout box가 표적이 아닌 단일 cell에 독립적으로 귀속된다는 사실, (2) 해당 fixture가 bbox 검사 외의 모든 선행·후행 검사를 통과한다는 사실, (3) pass0과 pass1의 source text proof가 일치한다는 사실이다. 따라서 '양성 기대'를 선언할 수 없다. 아래 B1~B8을 선테스트로 고정하기 전에는 hard reject를 그대로 유지한다. 이 검토는 제공된 공개 코드 발췌만 읽은 결과이며 실행 근거는 없다.",
+    "blockers": [
+      {
+        "id": "B1-owner-premise",
+        "내용": "expectedOwners(observed-read.ts:721-734)는 output.layoutItems의 box가 cell 안에 완전히 포함될 때만 owner를 정한다. bbox 침범 operator의 layout box 자체가 표적 타일을 침범하거나 cell 경계를 걸치면 ambiguous가 된다. 그 경우 실제 픽셀 무접촉과 무관하게 양성을 주장할 수 없다. 현재 alpha 특성화는 PDF.js 독립 렌더만 보고 제품 layoutItems나 owner를 보지 않으므로 이 전제를 증명하지 않는다.",
+        "조치": "RP1로 grouped/split/TJ의 probe operator 각각에 대해 '모든 layout box가 하나의 동일한 비표적 cell에 포함되고 ambiguous=false'임을 먼저 고정한다. 실패하면 전제 미확정으로 종료하고 제품 양성 기대를 철회한다."
+      },
+      {
+        "id": "B2-masked-later-gates",
+        "내용": "reader의 sourceText 검사(:1363-1371)는 이유 없이 continue로 빠지므로, 해당 fixture가 그 앞의 closed cell·exact tile·edge 검사를 실제로 통과했는지 관측되지 않는다. 그 뒤에도 세 관문이 남는다. bridge의 group.reason, complete, textOverlap 검사(:2777-2809), 페이지 전역 glyph-contribution 루프(:2820-2835, mask17 계열), 그리고 이후 blank 읽기의 unsupportedPixels(blank=true) 검사다. 이 중 하나라도 거부하면 bbox 예외를 구현해도 양성이 나오지 않는다. 기존 blank-target과 p8 대조군은 native-group-not-verified에서 먼저 막히므로 새 분기를 시험하는 negative control로 쓰면 vacuous하다.",
+        "조치": "RP2로 bridge 수준에서 현재 거부 이유가 정확히 'source-text-in-target-tiles'인지 고정한다. 예외 통과 뒤 기대 결과는 구현 전에 사전등록한다. 'glyph-contribution-not-verified'가 나오면 예외 실패가 아니라 양성 없음으로 기록하고, mask17은 별도 문제로 분리한다."
+      },
+      {
+        "id": "B3-order-unbound-hazards",
+        "내용": "textPaints 행은 {bbox, order, visible}만 가진다. unresolved_text_bbox는 hazard('unresolved_text_bbox')로 order 없이 기록되고, PAGE fallback은 bbox 값으로만 구별된다. text_clip과 uncertain 상태도 행 단위로 결속되지 않는다. 행 단위 예외를 만들면 PAGE 또는 clip 행을 놓칠 수 있다.",
+        "조치": "첫 구현은 페이지 단위로 예외를 비활성화한다. 해당 페이지 hazards에 unresolved_text_bbox, text_clip, hidden_text, invalid_text_render_mode 중 하나라도 있거나 state.uncertain 흔적이 있으면 예외 경로에 진입하지 않는다. 새 공개 필드는 추가하지 않는다."
+      },
+      {
+        "id": "B4-two-pass-proof",
+        "내용": "getTextPaints(:1536-1543)는 pass1에서도 읽지만 결과를 버리고 pass0 사본만 sourceTextPaints로 보존한다. 두 pass의 source text proof가 같다는 검사가 현재 없다.",
+        "조치": "pass1의 texts를 pass0과 길이, order, bbox 4값(Object.is 비트 동일), visible 기준으로 비교하고 불일치하면 reject한다. 비용은 기존 visitMarker와 reserve에 청구한다."
+      },
+      {
+        "id": "B5-raster-conversion",
+        "내용": "타일은 정규화 좌표이고 pageRegion은 device 정수 격자를 쓰며, region의 width와 height는 canvas 크기(ceil)다. viewport가 정수가 아니거나 tile*width 계산에 부동소수 오차가 있으면 floor/ceil 결과가 안쪽으로 줄어들 수 있다. 또한 visit은 열린 교차만 판정하므로 닫힌 경계에 접촉한 pixel을 놓친다.",
+        "조치": "첫 구현은 viewport.width와 height가 정수이면서 region의 width와 height와 같을 때로 제한한다. 왕복 검증(값/width*width === 값)이 정확하지 않은 좌표는 바깥으로 1px 확장하며 축소는 금지한다. 후보 범위는 ceil(l)-1..floor(r)와 ceil(t)-1..floor(b)로 잡고, 이 범위가 페이지 밖으로 나가면 unknown으로 둔다."
+      },
+      {
+        "id": "B6-channel-semantics",
+        "내용": "'support'가 clip과 이후 paint 가림 이전의 unclipped 피복이라는 가정이 이 발췌로는 확인되지 않는다. clip으로 지워진 glyph나 이후 paint로 가려진 glyph를 잡으려면 support 채널이 합성 이전의 피복이어야 한다.",
+        "조치": "RP4로 채널 의미를 먼저 고정한다. clip으로 지워진 glyph는 support에서는 hit, clipped에서는 0이어야 한다. 의미가 다르면 설계를 중단한다."
+      },
+      {
+        "id": "B7-intersection-sufficiency",
+        "내용": "reader는 structure.textPaints를, bridge는 sourceTextPaints를 따로 본다. 새 API 없이는 두 목록이 같은지 reader가 확인할 수 없다.",
+        "조치": "예외가 성립하려면 양쪽 모두 통과해야 하며(교집합) 각 측이 자기 목록만으로 완결적이어야 한다. bridge는 source 목록에 의존하지 않고 타일 전역의 text-fill/text-stroke support와 clipped hit가 0임을 요구한다. reader는 owner와 피복을 독립 검사한다. 어느 한쪽만 통과한 경우의 거부를 선테스트로 고정한다."
+      },
+      {
+        "id": "B8-error-lifetime",
+        "내용": "pixel-region-index의 visit은 오류가 나면 catch에서 release()를 호출해 index를 폐기한다. 새로 추가하는 내부 query의 예산 초과도 session을 폐기하게 되며, 첫 오류 보존과 revoke 순서가 검증되지 않았다.",
+        "조치": "RP5로 정확한 예산 경계, 폐기 뒤 재호출 거부, 첫 오류 보존을 고정한다."
+      }
+    ],
+    "requiredPretests": [
+      {
+        "id": "RP0-closed-square-arithmetic",
+        "실행가능": "지금 실행 가능. 순수 산술이며 제품을 import하지 않는다.",
+        "기대": "원래 표적 [180,509.25,390,556.5](device xyxy)의 닫힌 접촉 pixel 범위는 x 179..390, y 509..556이다. 이 범위는 기존 envelope [179,508,391,558]의 부분집합이어야 한다. 따라서 기존 envelope alpha=0이면 공식 범위의 alpha도 0이다. 공식이 envelope보다 넓으면 기존 특성화 증거가 부족하다는 뜻으로 기록한다."
+      },
+      {
+        "id": "RP4-region-index-boundary",
+        "실행가능": "지금 실행 가능. Node에서 createPixelRegionIndex에 합성 run만 넣는다. PDF와 native는 쓰지 않는다.",
+        "기대": "x=179 열에만 있는 run에 대해 [180..]로 조회하면 무hit(열린 교차), [179..]로 조회하면 hit다. 이는 열린 교차 의미를 고정하고 경계 확장이 필요함을 보인다. 같은 paint의 support 채널 run과 clipped 채널 run을 따로 두어 채널이 독립적임을 확인한다."
+      },
+      {
+        "id": "RP5-budget-lifetime",
+        "실행가능": "지금 실행 가능. Node와 합성 index를 쓴다.",
+        "기대": "queries/visits 한도 N은 통과하고 N+1은 throw한다. throw 뒤 index가 폐기되어 이후 visit과 stats가 거부된다. callback 안에서 재진입하면 busy로 거부된다. 첫 오류가 유지되고 뒤의 정리 오류가 이를 덮지 않는다."
+      },
+      {
+        "id": "RP1-layout-owner-premise",
+        "실행가능": "지금 실행 가능. 기존 observer/reader 출력을 읽기만 하며 제품은 수정하지 않는다.",
+        "기대": "grouped/split/TJ의 probe operator마다 layoutItems의 모든 box가 fixture에 선언된 단일 비표적 cell 안에 있다. 해당 order의 expectedOwners가 ambiguous=false이고, owner cell은 표적 타일과 양의 면적으로 교차하지 않는다. 실패하면 '전제 미확정'으로 기록하고 제품 양성 기대를 폐기한다. 이 경우 제품 수정으로 통과시키지 않는다."
+      },
+      {
+        "id": "RP2-current-refusal-reason",
+        "실행가능": "지금 실행 가능. bridge 수준 harness로 inspectMarker를 직접 호출한다.",
+        "기대": "현재 제품에서 같은 fixture와 tiles의 거부 이유가 정확히 'source-text-in-target-tiles'다. 그보다 앞선 이유(native-*, tile-*, global-glyph-support-contact)가 나오면 첫 양성은 불가능하므로 전제 실패다. 예외 통과 뒤 기대값(verified 또는 glyph-contribution-not-verified)은 구현 전에 문서에 사전등록한다."
+      },
+      {
+        "id": "RP6-two-pass-proof-equality",
+        "실행가능": "구현 뒤 green이 기대된다. 현재는 검사가 없어 red가 예상되며, 선고정용이다.",
+        "기대": "pass1의 textPaints를 order, bbox 비트, visible, 길이 중 하나만 바꿔 변조하면 reject된다. 같은 내용의 다른 객체는 허용된다."
+      },
+      {
+        "id": "RP7-paired-negatives",
+        "실행가능": "RP1과 RP2가 통과한 뒤에만 의미가 있다. 그 전에는 vacuous로 기록한다.",
+        "기대": "양성 후보에서 변수를 하나만 바꾼 쌍둥이가 모두 거부되어야 한다. (a) 마커 선과 떨어진 타일 내부 glyph, (b) clip으로 지워진 glyph(support hit), (c) 이후 opaque paint로 가려진 glyph, (d) Tr3/visible=false 침범 행(support=0이어도 거부), (e) text clip 또는 PAGE fallback 존재(페이지 단위 비활성), (f) mode2 stroke 누락이나 glyph 중복·순서·ordinal·call·font 차용, (g) 경계 pixel이나 모서리 접촉, fractional 경계, (h) operator가 두 cell을 걸치는 경우와 다른 actual owner, (i) 인접했지만 비접촉인 glyph의 허용 여부를 사전에 결정해 기록한 대로 확인. 각 거부는 새 분기에서 발생했음을 reason 또는 paired 대조로 확인한다."
+      },
+      {
+        "id": "RP8-whitespace-and-regression",
+        "실행가능": "지금 실행 가능(회귀 기준선).",
+        "기대": "검증된 no-draw whitespace는 기존 범위 그대로 유지된다. bbox가 겹치지 않는 기존 경로의 결과는 변하지 않는다. abort, dispose, 재진입, source/font 폐기 시의 거부도 그대로이며 native 인자와 호출 순서가 같다."
+      }
+    ],
+    "minimalChanges": [
+      "reader(:1363): 첫 겹침에서 break하지 않고 겹치는 행을 모두 수집한다. 각 행은 다음을 모두 만족해야 한다. visible=true, 페이지 단위 비활성 조건 없음, expectedOwners의 해당 order가 비모호하고 owner가 표적 cell이 아님, 해당 order의 source glyph 전체가 output.glyphs와 (order, ordinal, call, kind, fontRef, fontChar, unicode) 기준으로 완전 피복됨(mode별 paint 수와 mode2 fill→stroke 포함), 각 paint의 actualOwner가 expectedOwner와 같음. actual 픽셀은 owner를 비교하는 데만 쓰고 owner를 선택하는 데는 쓰지 않는다. 비용은 step()과 reserveSource에 청구한다. unsupportedPixels는 호출하지 않는다.",
+      "bridge(:2815): 예외 경로에서도 source 행 결속(B4)을 확인한다. 이어서 각 tile에 대해 닫힌 경계 확장 rect로 pageRegion.visit을 support와 clipped 두 채널에 호출한다. 공개 pixels.visit은 쓰지 않는다. callback은 id만 기록한다. hit id 중 assessment kind가 text-fill이나 text-stroke인 것이 하나라도 있으면 'source-text-in-target-tiles'로 거부한다. 기존 reason 문자열은 유지한다.",
+      "페이지 단위 비활성: unresolved_text_bbox, text_clip, hidden_text, invalid_text_render_mode hazard, Type3 또는 path로 그려지는 text font가 있으면 예외에 진입하지 않는다.",
+      "pass1 getTextPaints 결과를 pass0과 비교한다(B4).",
+      "새 renderer, 전역 mask, 중복 index, 공개 API·필드, caller가 넘기는 boolean, 예산 증액은 모두 없다."
+    ],
+    "scopeLimits": [
+      "1~2개 exact tile과 기존 closed cell/edge 계약 안에서만 적용한다. PAGE 형태와 ambiguous owner는 제외한다.",
+      "정수 viewport이면서 region 크기와 일치하는 경우만 다룬다. 페이지 밖 후보는 unknown으로 둔다. epsilon 축소나 서브픽셀 추정은 금지한다.",
+      "기여 검증(mask17), 수명, 권한, 예산, 원문결속, 후속 가림 판정은 완화하지 않는다. glyph-contribution 루프는 변경하지 않는다.",
+      "half-covered 특성화는 제품 수정 없는 독립 테스트이며 bbox 예외 승인의 근거가 아니다. 다음 조건을 사전에 고정한다. 위쪽 절반 [26,966,23,9.25](PDF y-up, 전체 [26,956.75,23,18.5]의 상단), D의 정의(비교 대상 프레임과 바이트/픽셀 단위), 전제 확인(glyph ink가 위아래 절반 양쪽에 존재하는지 독립 alpha로 확인하고, 아니면 fixture 전제 실패), 0<Dhalf<Dnormal, 두 번째 '1'의 기여 불변. 좌표를 사후에 고르지 않는다.",
+      "실제 학생 자료, 원격 CI, push, merge, deploy, 운영 쓰기, 유료 전환은 범위 밖이다. 첫 양성은 RP1과 RP2 통과 뒤에도 '사전등록한 기대 대비 결과'로만 보고한다."
+    ]
+  }
+}

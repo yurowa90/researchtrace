@@ -1,0 +1,69 @@
+{
+  "sourceHead": "2c595b3",
+  "files": [
+    {
+      "path": "lib/trace/record-extract/text-composition-plan.ts",
+      "sha256": "50638eb306284237430e95330e29b2e838875998f6d6b5d388605e2575256a9b"
+    },
+    {
+      "path": "tests/trace-extract-p8-text-composition-plan.test.mjs",
+      "sha256": "cc1bca05254a9c86b359055e1d24b7370ff61119d6e373838a2399fbdc82d562"
+    },
+    {
+      "path": "tests/trace-extract-p8-planner-fused-validation.test.mjs",
+      "sha256": "63cdd8fbee7da01292956aff88d5da58e989d7f61cf386d3434b45bbd6fb3e5c"
+    },
+    {
+      "path": "tests/trace-extract-p8-planner-subset-fusion.test.mjs",
+      "sha256": "d9b03f64b2b20992e4a9c906fff9718f5e1986ef2c97f40876adc2181879693c"
+    }
+  ],
+  "inputSHA": "a8f70fc62c78de1c55c7c18bec7bcbb51fbdcdc0f26ff21707e9b4703151227e",
+  "inputBytes": 52675,
+  "privateInput": false,
+  "preflight": {
+    "cli": "2.1.310",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "auth": "claude.ai",
+    "provider": "firstParty",
+    "subscription": "max",
+    "weeklyUsedPercent": 17,
+    "usageCredits": "off",
+    "routingEnvPresent": false,
+    "apiHelperPresent": false
+  },
+  "is_error": false,
+  "duration_ms": 564731,
+  "num_turns": 1,
+  "returnedModels": [
+    "claude-opus-5-5"
+  ],
+  "outputSHA": "4db451bc496bb6bb2c5ceb8a15b09b4abfea59aeec960a20123d09435ccc7a18",
+  "postflight": {
+    "weeklyUsedPercent": 17,
+    "sessionUsedPercent": 2,
+    "usageCredits": "off",
+    "sameDirectory": true,
+    "uiCheck": "separate interactive official CLI; not the print model session"
+  },
+  "validation": {
+    "existingPlannerTests": 79,
+    "baselineOfficialPretests": {
+      "total": 13,
+      "pass": 2,
+      "resourceContractRed": 11,
+      "directCharge391Error": 10,
+      "caughtLimitThenNullAssertion": 1
+    },
+    "denseManualLiteralCasesPassed": 8,
+    "denseSeededSamples": 200,
+    "nonEmptyDenseSamples": 16,
+    "scopedLint": "PASS",
+    "frozenOracleAugmentedPretests": {
+      "total": 14,
+      "pass": 3,
+      "resourceContractRed": 11
+    }
+  }
+}

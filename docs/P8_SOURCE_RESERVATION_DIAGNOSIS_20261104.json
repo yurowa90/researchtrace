@@ -1,0 +1,212 @@
+{
+  "scope": "Root-only offline one-document allocation diagnosis; not normal extraction success",
+  "basisCommit": "7a233bdfa52ef571c5a8adf6346f09af0ba83085",
+  "diagnosticMode": "fixed numeric bins and public source-call-site ids only",
+  "syntheticDiagnosticParity": {
+    "wholeResultAndAllRGBAAndPageAssessmentsEqual": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "cleanupSucceeded": true
+  },
+  "actualOne": {
+    "normalExtractionCompleted": false,
+    "durationMs": 136470.08754200002,
+    "firstRefusal": {
+      "site": 0,
+      "bytes": 64,
+      "before": 67108824,
+      "limit": 67108864,
+      "invalidSize": false,
+      "capExceeded": true,
+      "call": 831360
+    },
+    "remainingBytes": 40,
+    "indirectReservationCalls": 810024,
+    "indirectRequestedBytesIncludingFailed": 57202012,
+    "allocationSiteUnknownWithinIndirectCalls": false,
+    "allFramesEqualPreviousFrozenB8": true,
+    "allPageAssessmentsEqualPreviousFrozenB8": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "originalsUnchanged": true,
+    "productUnchanged": true,
+    "cleanupFailed": false,
+    "refusalCode": "PDF_TEXT",
+    "expandedTo25": false
+  },
+  "sourceOracle": {
+    "file": "lib/trace/record-extract/observed-read.ts",
+    "range": [
+      419,
+      424
+    ],
+    "meaning": "document cumulative logical reservations; includes temporary allocations; not live heap or RSS",
+    "releaseOrReset": false
+  },
+  "next": "Public ten-page test now completes its 20 exact native frames and real parser but returns UNSUPPORTED_CONTENT without allocation/visit cap refusal. This is a separate content rejection, not the actual one-document allocation reproduction; investigate it before selecting a source-allocation redesign.",
+  "remoteCI": "held",
+  "merge": "held",
+  "deploy": "held",
+  "firstFailureCodeMapping": {
+    "firstRefusal": {
+      "site": 0,
+      "bytes": 64,
+      "before": 67108824,
+      "limit": 67108864,
+      "invalidSize": false,
+      "capExceeded": true,
+      "call": 831360,
+      "sourceFrames": [
+        "observed-read.ts:366:39",
+        "glyph-ink-observer.ts:1214:27",
+        "glyph-ink-observer.ts:1226:12",
+        "glyph-ink-observer.ts:185:15",
+        "glyph-ink-observer.ts:155:9",
+        "glyph-ink-observer.ts:155:9"
+      ]
+    },
+    "sourceCode": "lib/trace/record-extract/glyph-ink-observer.ts:360",
+    "operation": "same() second descriptor pass, reserve(64) before Object.getOwnPropertyDescriptor",
+    "mappingMethod": "same pinned Vite transform pipeline regenerated; compiled glyph line185 and invoke1214/reserve1226 match observed public frames",
+    "sameNumericBins": true,
+    "durationMs": 134184.642125,
+    "allFramesAndAssessmentsEqual": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "originalsUnchanged": true,
+    "productUnchanged": true,
+    "cleanupFailed": false
+  },
+  "publicCostPremises": {
+    "source": "tests/trace-source-reservation-cost.test.mjs",
+    "sha256": "ad99b5480b951fedda21795697eb8722969823eb49a9d86e2383b74b4857da02",
+    "command": "fnm exec --using=.node-version node --test tests/trace-source-reservation-cost.test.mjs",
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 237.482875,
+    "environment": "Node24.19.0 local; no browser/PDF",
+    "independentOracle": "BigInt sums for flat numeric-property objects; pinned original AST functions",
+    "exactFormula": "64+136K reservation; 1+4K visits; Object.keys1 and explicit descriptor2K per comparison",
+    "projectionA": "arithmetic only; does not prove removed engine allocations or practical capacity",
+    "fullParserCapacityRED": "not reproduced: fixed three-page full-parser fixture passed; preserve as GREEN regression"
+  },
+  "publicOwnedPremise": {
+    "source": "tests/trace-owned-source-authority-premise.test.mjs",
+    "sha256": "e93d93f4a2c62b29a5f40660cd9af47fe248b6b04ac2dea75a1fa3c388a90b81",
+    "passed": 4,
+    "failed": 0,
+    "scope": "Pinned raw owned characterization in fresh VM; not a product fix or exploitation claim"
+  },
+  "publicFullParserCapacity": {
+    "source": "tests/browser/source-reservation-capacity.test.mjs",
+    "sourceBeforeFormattingSha256": "035500c6589ea2ec3077e7cbf0b6b4b97cdd2d5df00c677c1aec6a8fd3abb2ec",
+    "sourceSha256": "b0b185e16e61a730122353136f79e105a32328af48af4fd6da2d9124801563ac",
+    "firstRunName": "source-reservation-capacity.red.mjs",
+    "environment": "outside Codex sandbox, local Chromium, outbound network denied except loopback",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/source-reservation-capacity.test.mjs",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 23483.198,
+    "observations": {
+      "fixture": "synthetic-native-2022.pdf",
+      "observations": {
+        "sources": [
+          [
+            1,
+            1425,
+            106,
+            548,
+            106,
+            0
+          ],
+          [
+            2,
+            984,
+            74,
+            376,
+            74,
+            74000
+          ],
+          [
+            3,
+            249,
+            22,
+            222,
+            22,
+            137432
+          ]
+        ],
+        "pageCounters": [
+          [
+            1,
+            0,
+            22336
+          ],
+          [
+            2,
+            0,
+            89424
+          ],
+          [
+            3,
+            0,
+            141720
+          ]
+        ],
+        "parserEntries": 1,
+        "parserReturns": 1,
+        "sameEntries": 16593784,
+        "guardEntries": 718,
+        "sameInGuard": 16391196,
+        "reserveAttempts": 97862,
+        "metadata": 7835808,
+        "firstRefusal": null,
+        "revokeEntries": 3,
+        "hookFault": false,
+        "signalAbortedBeforeCleanup": false,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        }
+      },
+      "published": {
+        "grades": 4,
+        "attendance": 2,
+        "activities": 7,
+        "blocking": []
+      }
+    },
+    "wholeOriginalRgbaExact": true,
+    "interpretation": "Genuine GREEN; not a capacity failure. Larger public fixture is pending and no implementation is approved.",
+    "finalRun": {
+      "passed": 1,
+      "failed": 0,
+      "durationMs": 23720.795459,
+      "sha256": "b0b185e16e61a730122353136f79e105a32328af48af4fd6da2d9124801563ac",
+      "sameObservationsAsFirstRun": true
+    }
+  },
+  "independentPremiseReview": {
+    "reviewer": "Astra",
+    "execution": "static only",
+    "blockingFindings": 0,
+    "advisoriesResolved": [
+      "unaccounted vs generic terminology",
+      "invalid vs over-cap terminology"
+    ]
+  },
+  "publicPureCombinedFinal": {
+    "passed": 15,
+    "failed": 0,
+    "durationMs": 242.446709,
+    "command": "fnm exec --using=.node-version node --test tests/trace-source-reservation-cost.test.mjs tests/trace-owned-source-authority-premise.test.mjs"
+  },
+  "longerPublicCase": "P8_SOURCE_CAPACITY_PUBLIC_20261104.json"
+}

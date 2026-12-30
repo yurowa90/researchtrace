@@ -1,0 +1,74 @@
+{
+  "date": "2026-10-27",
+  "cliVersion": "2.1.310",
+  "modelIds": [
+    "claude-opus-5-5"
+  ],
+  "effort": "high",
+  "durationMs": 91811,
+  "numTurns": 1,
+  "isError": false,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 30682,
+    "cache_read_input_tokens": 1545,
+    "output_tokens": 9097,
+    "output_tokens_details": {
+      "thinking_tokens": 6724
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 30682,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 9097,
+        "cache_read_input_tokens": 1545,
+        "cache_creation_input_tokens": 30682,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 30682
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "authMethod": "claude.ai",
+  "provider": "firstParty",
+  "subscription": "max",
+  "weeklyBefore": 25,
+  "weeklyAfter": 25,
+  "usageCreditsBeforeAfter": "off",
+  "inputManifest": {
+    "files": [
+      {
+        "path": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "sha256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+        "bytes": 25885
+      },
+      {
+        "path": "tests/trace-extract-p8-post-collection.test.mjs",
+        "sha256": "392e788ff5ffd7d821c4e5cc201ca88fe61146eec0ef3e44e3acde34d88670e2",
+        "bytes": 23189
+      }
+    ],
+    "bytes": 68461,
+    "privateData": false
+  },
+  "responseSha256": "9276ae80a816c7d99005513427a087fde68df46f02ce9811f6ae9ce771bd88bf",
+  "privateDataSent": false,
+  "scope": "one-file static implementation and shown synthetic tests; not whole P8 or real-field accuracy",
+  "actualCharge": "not inferred from list cost",
+  "globalAutomaticUpdater": "activity observed in CLI; not independently audited; no explicit global install command",
+  "merge": false,
+  "deployment": false
+}

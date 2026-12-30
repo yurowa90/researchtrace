@@ -1,0 +1,128 @@
+{
+  "date": "2026-11-01",
+  "productCommit": "4a69ec4",
+  "metadata": {
+    "cli": "2.1.316",
+    "requestedModel": "claude-opus-5-5",
+    "models": [
+      "claude-opus-5-5"
+    ],
+    "effort": "medium",
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionTypeFromAuth": "max",
+    "interactivePlanLabel": "Claude Ultra",
+    "weeklyPercentBefore": 57,
+    "weeklyPercentAfter": 60,
+    "usageCreditsBefore": "off",
+    "usageCreditsAfter": "not shown in final usage view; not re-confirmed",
+    "requestedMaxTurns": 1,
+    "reportedNumTurns": 4,
+    "durationMs": 228459,
+    "stopReason": "end_turn",
+    "processInvocations": 1,
+    "textReconstruction": "joined assistant text blocks in stream order; final result field contains only last continuation",
+    "toolUses": 0,
+    "actualStudentDataSent": false
+  },
+  "response": {
+    "review": "iteration1(final), static-only, not executed",
+    "verdict": "APPROVE_WITH_NONBLOCKING",
+    "blocking": [],
+    "nonBlocking": [
+      {
+        "id": "N1",
+        "file": "app/school/local-candidate-review.tsx",
+        "line": "LocalContextForm 표 미리보기 (const source = JSON.parse(block.json) … cell.text.slice)",
+        "trigger": "type==='table'이지만 support==='unsupported'이거나 table.cells/cell.text 형태가 다른 블록",
+        "consequence": "렌더 중 예외가 나면 패널 전체가 오류로 바뀝니다. tableIds도 support를 확인하지 않아 미지원 표도 선택 대상에 들어갑니다. 판정은 parser가 하므로 우회는 아니지만 어댑터 보장에 의존합니다.",
+        "fix": "어댑터가 table 블록의 cells와 문자열 text를 보장한다는 근거를 문서화하거나, 미리보기를 try/typeof 가드로 감싸 원시 표시로 대체하세요."
+      },
+      {
+        "id": "N2",
+        "file": "app/school/local-candidate-review.tsx",
+        "line": "파일 input onChange: replaceContexts(emptyContexts()) 후 perform",
+        "trigger": "후보가 이미 로드된 상태에서 잘못된 파일을 업로드해 실패",
+        "consequence": "기존 후보는 화면에 남는데 5개 문맥은 모두 비워집니다. 기존 동작(setContexts(empty))을 그대로 옮긴 것이라 회귀는 아닙니다. 다만 '초안 보존' 기대와 어긋날 수 있습니다.",
+        "fix": "별도 이슈로 다루세요. 비우기를 accept 콜백(성공 시)으로 옮기는 방안을 검토할 수 있습니다. 이번 범위에서는 변경하지 않는 것이 맞습니다."
+      },
+      {
+        "id": "N3",
+        "file": "app/school/local-candidate-review.tsx",
+        "line": "분석 버튼 success 문구",
+        "trigger": "분석 완료",
+        "consequence": "'로컬 후보를 불러왔습니다…' 문구가 업로드와 같습니다(기존 문구). 사용자 혼동과 테스트 텍스트 대기 충돌 가능성이 있습니다.",
+        "fix": "분석 전용 문구로 분리하세요(후속 작업)."
+      },
+      {
+        "id": "N4",
+        "file": "app/school/local-candidate-review.tsx",
+        "line": "미리보기 cell.text.slice(0, 80)",
+        "trigger": "80번째 code unit이 서로게이트 쌍 중간인 경우",
+        "consequence": "고립 서로게이트가 표시될 수 있습니다(표시 전용이며 자료 변경 없음).",
+        "fix": "Array.from 기반으로 자르거나 localDisplayText 처리에 맡기세요."
+      },
+      {
+        "id": "N5",
+        "file": "app/school/local-candidate-review.tsx",
+        "line": "LocalContextForm h4 / 시작 버튼",
+        "trigger": "empty 상태",
+        "consequence": "제목과 버튼이 같은 문구로 중복되는 접근성 소음이 있습니다. 표 선택 label도 출결 시작 문구를 재사용합니다.",
+        "fix": "문구를 분리하세요(선택 사항)."
+      },
+      {
+        "id": "N6",
+        "file": "tests",
+        "line": "-",
+        "trigger": "-",
+        "consequence": "테스트 공백이 있습니다. 실패 업로드 시 문맥 처리(N2), 미지원/비정형 table 블록 미리보기(N1), 프롬프트 표시 중 고급 JSON을 null로 비운 뒤 확인하는 경우, 동일 파일 재업로드(같은 digest)에서 이전 핸들러 거부가 검증되지 않습니다. 마지막 경우는 코드상 generation 증가로 거부됩니다. 관리자 검수 진입 조건 회귀 테스트는 이 두 파일 범위 밖에 있습니다.",
+        "fix": "후속 테스트로 보강하세요. 차단 사유는 아닙니다."
+      }
+    ],
+    "confirmed": [
+      "null→empty: 명시적 start(reset, expected raw null)만 시작 문자열을 만듭니다. curriculum 기본값은 null(미확인)이며 표 종류를 추론하지 않습니다.",
+      "선택 해제는 해당 키만 delete합니다. 출력 tableKinds는 candidate 블록 순서를 따르고 루트 순서는 curriculum, tableKinds로 고정됩니다.",
+      "실제 candidate의 table 블록이면서 idPattern을 통과한 ID만 허용합니다. 블록 소속은 read/change 호출마다 새로 검사합니다.",
+      "잠금 판정: 구문 오류, 비객체, 미지 키, 비허용 curriculum/kind, 없는 ID나 비표 ID는 잠깁니다. 정규형 비교(JSON 공백 4종만 제거 후 JSON.stringify와 비교)로 중복 키, 이스케이프, 2022.0·지수 표기, 비JSON 공백(NBSP)도 잠깁니다. __proto__는 idPattern에서 거부됩니다. 허용 문자열이 공백 없는 고정 ASCII라서 이 비교가 성립합니다.",
+      "거부되거나 변경이 없는 동작은 원래 raw 참조를 그대로 반환합니다. 65,536바이트 초과 결과도 원래 raw를 반환합니다.",
+      "locked 상태에서 바뀌는 것은 reset 확인과 취소뿐입니다. 확인은 prompt가 포착한 raw와 현재 값이 같을 때만 적용되므로, 프롬프트 이후 바뀐 입력은 보존됩니다.",
+      "세특·복합·이어짐 3개 문맥은 간편 UI가 건드리지 않습니다. patch는 해당 kind 키만 교체하고 나머지는 참조로 보존합니다.",
+      "표 종류 선택은 tableKinds 문자열만 바꿉니다. section, header, grade 판정은 기존 parser가 하며, 테스트 오라클(ambiguous, SECTION_EXCLUDED, TABLE_UNRECOGNIZED)이 이를 뒷받침합니다.",
+      "단일 live ref가 contexts, dirty, candidateDigest, interactionGeneration을 담습니다. publishContexts는 live에 동기 반영한 뒤 같은 순수 patch로 functional setContexts를 호출하므로 StrictMode 이중 updater에도 안전합니다. 같은 tick의 분석·저장은 live.current.contexts를 포착합니다.",
+      "canAct는 alive, !running, dirty(allowDirty 예외), stamp의 generation과 digest가 live와 일치하는지 검사합니다. perform은 새 token을 live와 state에 게시합니다. 오래된 렌더 핸들러, 이전 후보(같은 ID라도 digest가 다른 경우), busy·dirty 상태의 강제 이벤트를 거부합니다.",
+      "StrictMode에서 cleanup은 async generation ref만 증가시킵니다. live.interactionGeneration(0)과 첫 stamp(0)가 일치하므로 첫 업로드가 막히지 않습니다.",
+      "scope 키가 바뀌면 패널이 재마운트되고 store가 dispose되어 메모리 초안이 폐기됩니다. 원문, 신원, seen, 승인으로 자동 승격하는 경로는 없습니다. 네트워크·저장소 I/O도 추가되지 않았습니다.",
+      "저장 실패 시 contexts와 dirty를 보존하고 revision을 올리지 않습니다(기존 동작). reload의 accept에서 setResults(null) 뒤에 setResults(restored)가 와서 최종 결과가 유지됩니다."
+    ],
+    "limits": [
+      "실행하지 않은 정적 검토입니다. 보고된 순수 테스트 35/35, typecheck, lint, Chromium 7/7은 재현하지 않았고 인용만 했습니다.",
+      "local-candidate, local-semantic, local-attendance, local-joint-analysis-store, local-analysis-results와 부모의 관리자 진입 조건(admin && !preview && !pilot && !readonly && !maintenance && revision) 코드는 제공되지 않아 확인하지 못했습니다. 일반교사 권한 비확대도 이 두 파일 안에서만 확인했습니다.",
+      "어댑터의 table 블록 형태 보장과 블록 ID 고유성은 전제로 두었습니다(N1).",
+      "실제 25건 자료와 빌드, 전체 P8 회귀는 미검증이며 승인 전제에서 제외했습니다.",
+      "자동 수정은 하지 않았습니다. 원격 CI, push, 병합, 배포도 하지 않았습니다."
+    ]
+  },
+  "chiefDisposition": [
+    {
+      "note": "N1",
+      "disposition": "No product change: local-candidate.ts block() checks cells/rows/cols and every cell.text before both adaptLocalKordoc and editLocalBlock mint candidates. table is known/raw; generated page/index IDs are unique. This source contract answers the reviewer assumption; malformed-block defense is not newly tested in the component."
+    },
+    {
+      "note": "N2",
+      "disposition": "Follow-up: failed new-file upload clears contexts before the error while keeping the old candidate. It predates this UI. Failed save/edit preservation is tested separately; do not claim failed-upload preservation."
+    },
+    {
+      "note": "N3/N5",
+      "disposition": "Follow-up copy/accessibility review with Argon: analysis success wording and duplicate headings. Current approved copy kept."
+    },
+    {
+      "note": "N4",
+      "disposition": "Known display-only follow-up: 80 UTF-16-unit preview may split a surrogate pair; stored cell text is unchanged."
+    },
+    {
+      "note": "N6",
+      "disposition": "Additional same-file reupload/reset-null/entry-gate cases remain follow-up. Seven browser cases and existing six integration cases are scoped evidence, not exhaustive proof."
+    }
+  ],
+  "status": "APPROVE_WITH_NONBLOCKING; scoped static review, not whole P8 or deployment"
+}

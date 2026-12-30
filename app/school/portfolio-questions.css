@@ -1,0 +1,87 @@
+@media screen {
+  .portfolio-questions {
+    margin: 20px 0;
+    padding: clamp(14px, 2vw, 22px);
+    border: 1px solid #d8e8e3;
+    border-radius: 14px;
+    background: #f5faf7;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+  }
+  .trace-student-portfolio .portfolio-questions > h3 {
+    margin: 0 0 4px;
+  }
+  .trace-student-portfolio .portfolio-questions > p {
+    margin: 0;
+    color: #42635e;
+    font-size: 14px;
+  }
+  .pq-pickers,
+  .pq-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .pq-pickers label {
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .pq-pickers select {
+    display: block;
+    margin-top: 4px;
+    min-height: 44px;
+    max-width: 100%;
+    font-size: 16px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+  }
+  .pq-pickers select:disabled {
+    background: #e9f0ed;
+    color: #526a65;
+    opacity: 1;
+  }
+  .trace-student-portfolio .portfolio-questions > .pq-order {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 20px;
+    font-weight: 600;
+  }
+  .pq-order::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid #cbddd8;
+  }
+  .pq-pair {
+    margin-top: 8px;
+  }
+  .pq-pair article {
+    min-width: 0;
+    padding: 14px 16px;
+    background: white;
+    border: 1px solid #d8e8e3;
+    border-radius: 10px;
+  }
+  .pq-pair small {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .pq-pair h4 {
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .portfolio-questions .pq-pair p {
+    margin: 6px 0 0;
+    white-space: pre-wrap;
+  }
+  .trace-student-portfolio .portfolio-questions > .pq-prompt {
+    margin-top: 16px;
+    padding-left: 12px;
+    border-left: 3px solid var(--accent);
+    color: #11564e;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}

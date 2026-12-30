@@ -1,0 +1,417 @@
+{
+  "scope": "public synthetic three-page frozen fixture only; no real records",
+  "status": "PASS_SCOPED",
+  "rootExecutedOutsideCodexSandbox": true,
+  "network": "outbound denied except localhost; GET-only allowlist",
+  "durationMs": 71724.575083,
+  "tests": {
+    "pass": 1,
+    "fail": 0,
+    "skip": 0,
+    "todo": 0
+  },
+  "harnessSourceSHA256": "cb2661e3de83f42a512963bd39c0ae0b1303bc9c482c7c0cd4e30bd52c93f7a4",
+  "harnessSHA256": "7f1bd1317c1011aa4e5d8c424826af0195958c8254d1419d0391145fb9916fb1",
+  "observerSHA256": "9b3f9774e568f6d7fb18762de1f7d91fdbddbc84447e8e1d72fa00d65058775e",
+  "allOriginalAssertionsPreserved": true,
+  "fullRGBAAndReaderParity": true,
+  "candidateModes": [
+    "default-off",
+    "on",
+    "explicit-off"
+  ],
+  "results": [
+    {
+      "mode": "default-off",
+      "published": {
+        "grades": 4,
+        "attendance": 2,
+        "activities": 7,
+        "blocking": []
+      },
+      "guards": 718,
+      "sourceReservedBytes": 7835808,
+      "sourceReserveAttempts": 97862,
+      "cleanup": {
+        "signalAborted": true,
+        "canvasesReleased": true,
+        "contextsRestored": true,
+        "repeatRejected": true
+      }
+    },
+    {
+      "mode": "on",
+      "published": {
+        "grades": 4,
+        "attendance": 2,
+        "activities": 7,
+        "blocking": []
+      },
+      "guards": 718,
+      "sourceReservedBytes": 1472160,
+      "sourceReserveAttempts": 3998,
+      "cleanup": {
+        "signalAborted": true,
+        "canvasesReleased": true,
+        "contextsRestored": true,
+        "repeatRejected": true
+      }
+    },
+    {
+      "mode": "explicit-off",
+      "published": {
+        "grades": 4,
+        "attendance": 2,
+        "activities": 7,
+        "blocking": []
+      },
+      "guards": 718,
+      "sourceReservedBytes": 7835808,
+      "sourceReserveAttempts": 97862,
+      "cleanup": {
+        "signalAborted": true,
+        "canvasesReleased": true,
+        "contextsRestored": true,
+        "repeatRejected": true
+      }
+    }
+  ],
+  "measuredProof": [
+    {
+      "page": 1,
+      "currentOwnedM": 645280,
+      "priorOwnedM": 0,
+      "residentIncrease": 645280,
+      "workspaceDecrease": 645280,
+      "plannerPeakUnchanged": 14669397
+    },
+    {
+      "page": 2,
+      "currentOwnedM": 441000,
+      "priorOwnedM": 645280,
+      "residentIncrease": 1086280,
+      "workspaceDecrease": 1086280,
+      "plannerPeakUnchanged": 13374613
+    },
+    {
+      "page": 3,
+      "currentOwnedM": 151344,
+      "priorOwnedM": 1086280,
+      "residentIncrease": 1237624,
+      "workspaceDecrease": 1237624,
+      "plannerPeakUnchanged": 11686098
+    }
+  ],
+  "rows": [
+    {
+      "memoryMeasurement": "default-off",
+      "rows": [
+        [
+          1,
+          1,
+          0,
+          0,
+          17349690,
+          116868038,
+          23531794,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          1,
+          116868038,
+          438982,
+          14669397,
+          112455972,
+          14669397,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ],
+        [
+          1,
+          2,
+          384767,
+          0,
+          15239233,
+          118978495,
+          21486421,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          2,
+          118978495,
+          329261,
+          13374613,
+          115854433,
+          13374613,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ],
+        [
+          1,
+          3,
+          686294,
+          0,
+          12326312,
+          121891416,
+          18561512,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          3,
+          121891416,
+          158031,
+          11686098,
+          120449814,
+          11686098,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ]
+      ],
+      "observerEvidence": [
+        {
+          "module": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+          "inputSHA256": "1ae0eb1c6b38cd034af173d76313d751e52a2c111e91362f9eba7079c2d18b38",
+          "outputSHA256": "8affd7894b31115df354a61e61f2c0eb34843332f218a6668cf7e0273be056bb",
+          "inverseSHA256": "1ae0eb1c6b38cd034af173d76313d751e52a2c111e91362f9eba7079c2d18b38"
+        },
+        {
+          "module": "lib/trace/record-extract/text-composition-plan.ts",
+          "inputSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+          "outputSHA256": "eb1ed4302d6d13f068eeef8f9163c00ace644add4b0fff76492d39f022dc8e34",
+          "inverseSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771"
+        }
+      ]
+    },
+    {
+      "memoryMeasurement": "on",
+      "rows": [
+        [
+          1,
+          1,
+          0,
+          645280,
+          17994970,
+          116222758,
+          24177074,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          1,
+          116222758,
+          438982,
+          14669397,
+          111810692,
+          14669397,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ],
+        [
+          1,
+          2,
+          1030047,
+          441000,
+          16325513,
+          117892215,
+          22572701,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          2,
+          117892215,
+          329261,
+          13374613,
+          114768153,
+          13374613,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ],
+        [
+          1,
+          3,
+          1772574,
+          151344,
+          13563936,
+          120653792,
+          19799136,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          3,
+          120653792,
+          158031,
+          11686098,
+          119212190,
+          11686098,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ]
+      ],
+      "observerEvidence": [
+        {
+          "module": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+          "inputSHA256": "c3b40b8c510d41e9a87e822a48ad6b412ec6452705b012966c75a135bfcc6455",
+          "outputSHA256": "4160814facc784386209876e8ca94d0a62c62fbe920971dea0f84512b5e5d513",
+          "inverseSHA256": "c3b40b8c510d41e9a87e822a48ad6b412ec6452705b012966c75a135bfcc6455"
+        },
+        {
+          "module": "lib/trace/record-extract/text-composition-plan.ts",
+          "inputSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+          "outputSHA256": "eb1ed4302d6d13f068eeef8f9163c00ace644add4b0fff76492d39f022dc8e34",
+          "inverseSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771"
+        }
+      ]
+    },
+    {
+      "memoryMeasurement": "explicit-off",
+      "rows": [
+        [
+          1,
+          1,
+          0,
+          0,
+          17349690,
+          116868038,
+          23531794,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          1,
+          116868038,
+          438982,
+          14669397,
+          112455972,
+          14669397,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ],
+        [
+          1,
+          2,
+          384767,
+          0,
+          15239233,
+          118978495,
+          21486421,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          2,
+          118978495,
+          329261,
+          13374613,
+          115854433,
+          13374613,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ],
+        [
+          1,
+          3,
+          686294,
+          0,
+          12326312,
+          121891416,
+          18561512,
+          3,
+          -1,
+          -1,
+          -1,
+          0
+        ],
+        [
+          2,
+          3,
+          121891416,
+          158031,
+          11686098,
+          120449814,
+          11686098,
+          3,
+          -1,
+          -1,
+          -1,
+          2
+        ]
+      ],
+      "observerEvidence": [
+        {
+          "module": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+          "inputSHA256": "1ae0eb1c6b38cd034af173d76313d751e52a2c111e91362f9eba7079c2d18b38",
+          "outputSHA256": "8affd7894b31115df354a61e61f2c0eb34843332f218a6668cf7e0273be056bb",
+          "inverseSHA256": "1ae0eb1c6b38cd034af173d76313d751e52a2c111e91362f9eba7079c2d18b38"
+        },
+        {
+          "module": "lib/trace/record-extract/text-composition-plan.ts",
+          "inputSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+          "outputSHA256": "eb1ed4302d6d13f068eeef8f9163c00ace644add4b0fff76492d39f022dc8e34",
+          "inverseSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771"
+        }
+      ]
+    }
+  ],
+  "interpretation": "The owned M is counted once and cumulatively consumes planner workspace. No duplicate debit was observed in this fixture. Planner remained dense and passed; this does not reproduce the actual PDF refusal or establish full capacity. Values are logical accounting, not heap/RSS."
+}

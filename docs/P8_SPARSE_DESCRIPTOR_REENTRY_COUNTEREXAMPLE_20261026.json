@@ -1,0 +1,238 @@
+{
+  "originalSHA": "704598a6f6d1bb276aeafc942398d252a51d42d0da9e7bdabd8b1e812c4d13d6",
+  "geometryOnlySHA": "7e1a4287d92f876dc6f745af8b91ab8c67c5ac6c439b8049740a48d8f870673c",
+  "change": "Only per-tile geometry own-data snapshot and geometry references; all tile Map/reserve/merge/lifecycle code retained.",
+  "results": {
+    "originalAttack": {
+      "mode": "descriptor-nested-source0",
+      "push": "ok",
+      "error": "PDF_PIXEL_PROVENANCE_NOT_VERIFIED",
+      "suppliedSourceIds": [
+        {
+          "where": "outer",
+          "id": 0
+        }
+      ],
+      "descriptorKeys": [],
+      "lease": []
+    },
+    "snapshotAttack": {
+      "mode": "descriptor-nested-source0",
+      "push": "ok",
+      "finish": "ok",
+      "paints": [
+        {
+          "source": {
+            "paintId": 0,
+            "operatorOrder": 0,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "paintId": 0,
+          "verified": false,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        },
+        {
+          "source": {
+            "paintId": 1,
+            "operatorOrder": 1,
+            "callOrdinal": 0,
+            "glyphOrdinal": 1,
+            "kind": "text-fill"
+          },
+          "paintId": 1,
+          "verified": true,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        }
+      ],
+      "originsAt0": [
+        1
+      ],
+      "stats": {
+        "readBytes": 264,
+        "peakBytes": 508,
+        "memberships": 2,
+        "currentOriginMemberships": 1,
+        "originVisits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "suppliedSourceIds": [
+        {
+          "where": "outer",
+          "id": 0
+        },
+        {
+          "where": "nested",
+          "id": 0
+        }
+      ],
+      "descriptorKeys": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "lease": [
+        [
+          "retain",
+          108
+        ],
+        [
+          "release",
+          108
+        ]
+      ]
+    },
+    "originalSequential": {
+      "mode": "sequential-source0-then-source1",
+      "push": "ok",
+      "finish": "ok",
+      "paints": [
+        {
+          "source": {
+            "paintId": 0,
+            "operatorOrder": 0,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "paintId": 0,
+          "verified": false,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        },
+        {
+          "source": {
+            "paintId": 1,
+            "operatorOrder": 1,
+            "callOrdinal": 0,
+            "glyphOrdinal": 1,
+            "kind": "text-fill"
+          },
+          "paintId": 1,
+          "verified": true,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        }
+      ],
+      "originsAt0": [
+        1
+      ],
+      "stats": {
+        "readBytes": 264,
+        "peakBytes": 572,
+        "memberships": 2,
+        "currentOriginMemberships": 1,
+        "originVisits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "suppliedSourceIds": [
+        {
+          "where": "first",
+          "id": 0
+        },
+        {
+          "where": "second",
+          "id": 1
+        }
+      ],
+      "descriptorKeys": [],
+      "lease": [
+        [
+          "retain",
+          172
+        ],
+        [
+          "release",
+          172
+        ]
+      ]
+    },
+    "snapshotSequential": {
+      "mode": "sequential-source0-then-source1",
+      "push": "ok",
+      "finish": "ok",
+      "paints": [
+        {
+          "source": {
+            "paintId": 0,
+            "operatorOrder": 0,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "paintId": 0,
+          "verified": false,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        },
+        {
+          "source": {
+            "paintId": 1,
+            "operatorOrder": 1,
+            "callOrdinal": 0,
+            "glyphOrdinal": 1,
+            "kind": "text-fill"
+          },
+          "paintId": 1,
+          "verified": true,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        }
+      ],
+      "originsAt0": [
+        1
+      ],
+      "stats": {
+        "readBytes": 264,
+        "peakBytes": 572,
+        "memberships": 2,
+        "currentOriginMemberships": 1,
+        "originVisits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "suppliedSourceIds": [
+        {
+          "where": "first",
+          "id": 0
+        },
+        {
+          "where": "second",
+          "id": 1
+        }
+      ],
+      "descriptorKeys": [],
+      "lease": [
+        [
+          "retain",
+          172
+        ],
+        [
+          "release",
+          172
+        ]
+      ]
+    }
+  }
+}

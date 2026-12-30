@@ -1,0 +1,107 @@
+{
+  "date": "2026-11-01",
+  "productCommit": "4729116",
+  "scope": "chief local phase timing; not extraction success or full runtime-equivalence proof",
+  "publicControl": {
+    "sequence": [
+      "off",
+      "on",
+      "off"
+    ],
+    "passed": 3,
+    "resultIdentical": true,
+    "disposeVerified": true,
+    "durationsMs": [
+      24096.299999952316,
+      23752.400000035763,
+      23758.19999998808
+    ],
+    "nativeCallbackSequenceEquivalence": "not measured",
+    "setupRepairsBeforeFinalRun": [
+      "load Playwright CommonJS export correctly",
+      "pin the read catch anchor instead of matching both read and preview catches"
+    ]
+  },
+  "realDefault60": {
+    "documents": 1,
+    "instrumentedCode": "PDF_TIMEOUT",
+    "instrumentedWallMs": 60181.281917,
+    "offAfterCode": "PDF_TIMEOUT",
+    "offAfterWallMs": 60160.378167,
+    "pagesCompletedBeforeTimeout": 4,
+    "pageStarts": 5,
+    "timeoutLastStage": "PASS0",
+    "timerActualMsAfterFetch": 60029.59999996424,
+    "traceOverflow": false,
+    "completedSupportWallMs": 21458.900000035763,
+    "completedPass1WallMs": 34622.500000059605,
+    "interpretation": "four pages completed; whole-document timer stopped pass0 on fifth; no proof that P1 alone is bottleneck",
+    "cleanupBeforeFailureCheckMs": 5.300000011920929
+  },
+  "probe": {
+    "sha256": "680e9849f9ba01e5feffbd083954c4ebd58b240dbee3394619964de86bbb7bf1",
+    "fixedCodesOnly": true,
+    "maxEntries": 2048,
+    "studentTextCaptured": false,
+    "productFilesEdited": false,
+    "sourceManifests": [
+      {
+        "name": "browser.ts",
+        "sha256": "99917b23f4a0295fac47a3069c4311a346a760073664c861af4246154648579d",
+        "anchors": 9
+      },
+      {
+        "name": "observed-read.ts",
+        "sha256": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+        "anchors": 11
+      },
+      {
+        "name": "two-pass-pixel-bridge.ts",
+        "sha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+        "anchors": 4
+      }
+    ],
+    "review": {
+      "reviewer": "Astra",
+      "verdict": "no static blocker within local diagnostic scope",
+      "runtimeVerifiedByReviewer": false,
+      "semanticNotes": [
+        "TIMEOUT_DUE is actual callback execution, not scheduled deadline",
+        "DESTROY_RETURN precedes the failed-cleanup check and does not itself prove cleanup success",
+        "PARSE_RETURN includes diagnostics generation",
+        "timestamps measure wall time and instrumentation has nonzero cost"
+      ]
+    }
+  },
+  "local300Candidate": {
+    "status": "REFUSED",
+    "priorUserApproval": true,
+    "productionTimeoutMs": 60000,
+    "candidateTimeoutMs": 300000,
+    "otherLimitsUnchanged": true,
+    "documents": 1,
+    "accepted": false,
+    "refusalCode": "PDF_RASTER_LIMIT",
+    "wallMs": 75551.218209,
+    "pagesCompleted": 4,
+    "pageStarts": 5,
+    "lastProcessingStage": "PASS1",
+    "fieldReconciliation": false,
+    "originalAfterAllRunsMatchesApproved": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "productUnchangedDuringRun": true,
+    "exactResourceKind": "not yet identified",
+    "interpretation": "time-only extension insufficient; resource-limit refusal during fifth-page second pass",
+    "no25Repeat": true
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ],
+  "next": "Identify first resource refusal in fifth-page pass1 with bounded local numeric diagnostics before proposing a public counterexample; no automatic cap changes."
+}

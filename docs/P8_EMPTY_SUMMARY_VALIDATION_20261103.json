@@ -1,0 +1,104 @@
+{
+  "date": "2026-11-03",
+  "base": "fe7c5fa0bbec6a51bd3293df52b9a42bdd3508a9",
+  "branch": "codex/p8-local-context-ui",
+  "scope": "zero comparable candidate rows with numeric summary",
+  "fileSha256": {
+    "lib/trace/record-extract/local-semantic.ts": "cc9edab84908485b1b789f93b736a848239db5fb562ba3aaa53d52babfd01e73",
+    "tests/trace-local-semantic-empty-summary.test.mjs": "e69e1d5befe08485d0fb55130bc1901fd3644ef1d54901d74d1d1c57bd034e96",
+    "tests/browser/local-context-form.test.mjs": "2f8eae6fad724422efc2a81b173fe1f4e336baa1c492202f6ed6128ce5a8e981"
+  },
+  "localValidation": {
+    "node": "24.19.0",
+    "pnpm": "11.25.0",
+    "pretestOldCode": {
+      "tests": 16,
+      "pass": 8,
+      "fail": 8,
+      "failure": "EMPTY_SUMMARY_RED after fixture premises"
+    },
+    "focusedNewAndExisting": {
+      "tests": 58,
+      "pass": 58,
+      "fail": 0
+    },
+    "fullServer": {
+      "tests": 4455,
+      "pass": 4455,
+      "fail": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "durationMs": 20027.130542,
+      "environment": "local outside sandbox for Miniflare"
+    },
+    "browser": {
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "durationMs": 6888.191833,
+      "environment": "chief, local Chromium outside sandbox"
+    },
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "changedCodeFormat": "PASS",
+    "googleBuild": "PASS",
+    "googleArtifact": "PASS",
+    "d1Build": "PASS",
+    "d1Artifact": "PASS",
+    "buildWarnings": [
+      "Chunks larger than 500kB remain"
+    ]
+  },
+  "intermediateFailures": [
+    {
+      "phase": "private capture",
+      "reason": "nested sandbox_apply denied before processing",
+      "resolution": "approved local execution with deny network*"
+    },
+    {
+      "phase": "Google build",
+      "reason": "EPERM shared node_modules Vite temporary cache",
+      "resolution": "local outside sandbox build and artifact checks passed"
+    },
+    {
+      "phase": "full server sandbox run",
+      "reason": "no completion; Miniflare cases remained waiting, exact runtime cause not proven",
+      "resolution": "stopped only owned test tree after verifying pids; outside sandbox same command 4455/4455"
+    }
+  ],
+  "actualLocalRecompute": {
+    "documents": 25,
+    "identicalEnvelopes": 24,
+    "onlyExpectedIssueReplaced": 1,
+    "pdfHashUnchanged": 25,
+    "sensitivityContext": 2022,
+    "curriculumConfirmed": false
+  },
+  "actualAfterCounts": {
+    "documents": 25,
+    "candidateRows": 752,
+    "warnings": 10,
+    "summaryWithoutRows": 1,
+    "irUnchanged": 25
+  },
+  "remoteCI": "HELD",
+  "push": "HELD",
+  "merge": "HELD",
+  "deploy": "HELD",
+  "operationalWrites": 0,
+  "actualStudentDataSentToModels": false,
+  "logSha256": {
+    "empty-summary-pretests-red": "374070b2de0ccd088abf27b52e695eb1177874878c89861b97329826032f2af0",
+    "empty-summary-ui": "f0c31b53995025d9862e64711caaea46b7b612e4245f9f1ffcd635144c65340d",
+    "empty-summary-server-local": "6126aa5b1a0e952c44e2c6f2e33cc0f54e0e335a0a03f8b94c2e36d66e6f9e6b",
+    "empty-summary-lint": "175e16f5dd04aa1e8e9154830458ba3a5f652d9f1ef73550d348a56e673300e6",
+    "empty-summary-types": "38288cce0993f69f084aa0a0910d241021a084834f8732549591bbd16b11d899",
+    "empty-summary-format": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+    "empty-summary-google-build-local": "53b74527fb3ae5a52f28592b994d66e4d75185f8a9e55414c7e967153b4fc594",
+    "empty-summary-google-artifact": "802b0ec12eddb95902f08d361952a8a5e57b7825a614cedec79375a13081c959",
+    "empty-summary-d1-build": "e90d5f030e8146fe6c585d23c418e4053773ff8e53aaba76916a6dc8466f5382",
+    "empty-summary-d1-artifact": "acd8eafaf3008a3ab6f991dc3813fc5cf220793c1232d39ce9e101050dcf8ee6"
+  }
+}

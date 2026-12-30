@@ -55,7 +55,7 @@ flowchart LR
 | 공동 서류평가·표·그래프·근거·기록 지도 | 학교 코드와 가상 자료 검사, 별도 교사 시험판 기록이 있다. 세부 범위는 [평가](docs/MOCK_DOCUMENT_REVIEW.md)·[기록 지도](docs/RECORD_MAP.md) 문서를 본다. |
 | 학생부 PDF 독립 탭 | 운영 배포 후 관리자 화면의 등록 표시를 확인했다. 원문 다운로드 내용과 실계정 역할별 열람 검증은 남아 있다. |
 | 기존 Drive 학생부 자동 가져오기 | 백엔드·API·관리자 화면·복구 보완은 PR #18~#21로 병합·배포했다. 2026-10-07 승인된 한 학급 25/25건 연결과 지정한 테스트 명부 1건 교체를 재조회로 확인했다. 다른 24명의 명부·파일 연결은 불변이다. 지연·간헐 응답 실패와 남은 검증은 [운영 기록](docs/CLASS_VALIDATION.md)을 따른다. |
-| PDF 내용 자동 추출·성적/활동 자동 채우기 | E-0~E-7은 공식 Opus 파서 APPROVED·저장/UI PASS, 가상 검증 및 최종 HEAD `4ab7296` [CI 성공](https://github.com/yurowa90/researchtrace/actions/runs/37455527668) 후 [PR #23](https://github.com/yurowa90/researchtrace/pull/23)을 `f089ec2`로 main에 병합했다. 2026-10-07 코드 운영 배포는 완료했으며 P3 후속 2건과 E-8 실자료 검수·E-9 교사 제공 및 실계정 권한 검증은 남아 있다. 1MB 미만 글자층 PDF의 지원 서식만 다루며 OCR은 하지 않는다. [완료 기준](docs/PDF_EXTRACTION_DELIVERY.md)을 따른다. |
+| PDF 내용 자동 추출·성적/활동 자동 채우기 | E-0~E-7은 공식 Opus 파서 APPROVED·저장/UI PASS, 가상 검증 및 최종 HEAD `4ab7296` [CI 성공](https://github.com/yurowa90/researchtrace/actions/runs/37455527668) 후 [PR #23](https://github.com/yurowa90/researchtrace/pull/23)을 `f089ec2`로 main에 병합했다. 2026-10-07 코드 운영 배포는 완료했으며 P3 후속 2건과 E-8 실자료 검수·E-9 교사 제공 및 실계정 권한 검증은 남아 있다. 당시 대상은 1MB 미만 글자층 PDF의 지원 서식이다. [G33 로컬 후보](docs/G33_G36_LOCAL.md)에서 크기 조건을 16MiB 이하로 조정했다. OCR은 하지 않는다. [완료 기준](docs/PDF_EXTRACTION_DELIVERY.md)을 따른다. |
 | 이메일 테스트 명부 교체 | [PR #25](https://github.com/yurowa90/researchtrace/pull/25): 교체 제품 `fdca029`는 공식 Opus 수정 재검토 2회 PASS이며, 기존 재조회 실패의 CSV 초안 유실 LOW 1건은 후속으로 남겼다. 독립 CSV 선 회귀 `dd08e7c` 5/5 RED 뒤 신규 5/5·인접 36/36 화면 검사를 통과했다. 제품 `fdca029`의 전체 릴리스는 exit 0(서버 1472/1472·화면 103/103·정적 검사·3종 빌드·학교 산출물 검사)이다. PR #25 병합 후 2026-10-07 설치·배포·지정 1건 교체와 PDF 25/25건 연결을 확인했다. 변경 후 백업은 complete·81/81이며 별도 복구 complete·새 인증 파일 authRehearsed=true·maintenance=false를 확인했다. [교체 계약](docs/LEGACY_STUDENT_REPLACEMENT.md)을 따른다. |
 | 실제 자료 D1 이전 | 보류. 가상 자료 검증과 운영 전환을 구분한다. |
 
@@ -97,6 +97,8 @@ pnpm build:school:d1             # 별도 D1 후보 빌드
 pnpm check:school-artifact
 pnpm check:release              # 세 모드 빌드와 전체 검사, 실제 배포 없음
 ```
+
+`pnpm test:e2e`는 설치된 고정 버전 PDF.js의 같은 출처 자산을 먼저 준비한 뒤 전체 브라우저 검사를 실행한다. 검사 파일을 직접 `node --test`로 실행하는 별도 검증 폴더에서는 `node scripts/prepare-pdfjs-assets.mjs`를 먼저 실행한다. 준비 실패를 제품 동작 실패나 테스트 통과로 처리하지 않는다.
 
 학교 모드 실행에는 OAuth·HTTPS origin·저장소 설정이 필요하다. 설정 없이 `dev:school`을 실행한다고 관리자 로그인이 제공되지는 않는다. 설정의 종류는 [학교 설정 예시](docs/school.env.example)·[D1 예시](docs/d1.env.example)와 [설치 안내](docs/SCHOOL_DEPLOYMENT.md)를 참고하고, 실제 값은 Git 제외 환경 파일이나 호스트 비밀 설정에 둔다. 가상 테스트는 운영 자격증명 없이 실행한다.
 

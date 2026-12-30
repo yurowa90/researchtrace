@@ -1,0 +1,22 @@
+{
+  "date": "2026-10-27",
+  "parentCommit": "fdaaa15989936ebfa74847c4ed83616d9b97f817",
+  "branch": "codex/p8-active-backdrop-peak",
+  "worktreeCreation": "Native app tool could not resolve actual local ref; Git worktree fallback from verified clean parent",
+  "bridgeSHA256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+  "sparseSHA256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+  "node": "24.19.0",
+  "pnpm": "11.25.0",
+  "newWorktreeBaselineServer": {
+    "pass": 3608,
+    "fail": 0,
+    "skip": 0
+  },
+  "dependencies": "existing node_modules reused, no installation",
+  "pdfAssets": "pinned public assets prepared",
+  "design": "independent static only; no candidate tests or implementation yet",
+  "candidate": "setup nominal P preserved; active bound max(S,R+Q)=P-2B with generalized selector shadow, subject to official pretest review",
+  "caps": "unchanged; no new increase",
+  "actualAcceptance": "not claimed; parent recheck refused",
+  "remoteCI": "deferred by user; no push/merge/deploy"
+}

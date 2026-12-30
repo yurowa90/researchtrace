@@ -1,0 +1,161 @@
+{
+  "date": "2026-11-01",
+  "scope": "general P1 complete callback sequence oracle; not product or native failure approval",
+  "baselineCommit": "207714b7b1a2999a09eb4d4ab571e22d7225e2e0",
+  "frozenReference": {
+    "cases": 5,
+    "directory": "tests/browser/fixtures/p1-full-reference-20261101",
+    "index": "index.json",
+    "compressedBytes": 8493626,
+    "source": "public synthetic original reference; not candidate output",
+    "hashesChecked": true,
+    "chiefCaptureEnvironment": "macOS outside-sandbox local Chromium 151.0.7922.34",
+    "realStudentDataIncluded": false
+  },
+  "preImplementation": {
+    "command": "fnm exec --using=.node-version node --test tests/trace-p1-visit-manifest-frozen.test.mjs",
+    "exitCode": 1,
+    "reason": "ERR_MODULE_NOT_FOUND: p1-independent-visit-manifest.mjs",
+    "classification": "missing new test helper at module load; not a product semantic RED",
+    "durationMs": 42.768,
+    "commit": "2dfda78f277a88ba617c8a5a39a99e937ff1f861"
+  },
+  "independentArithmeticPredictions": [
+    {
+      "id": "sparse-both-e0",
+      "originalVisits": 290696,
+      "deltaVisits": -17802,
+      "plannedVisits": 272894,
+      "originalChargeCount": 34957,
+      "plannedChargeCount": 33667,
+      "addedVisitCalls": 1806,
+      "removedReadCalls": 516,
+      "eligibleLeaves": 258,
+      "originalLeafReads": 1032,
+      "plannedLeafReads": 516,
+      "expectedReadDebt": 81512,
+      "scope": "independent arithmetic prediction; not complete visit manifest or candidate measurement"
+    },
+    {
+      "id": "sparse-visits-e0",
+      "originalVisits": 122154,
+      "deltaVisits": 24252,
+      "plannedVisits": 146406,
+      "originalChargeCount": 32889,
+      "plannedChargeCount": 32373,
+      "addedVisitCalls": 1548,
+      "removedReadCalls": 516,
+      "eligibleLeaves": 258,
+      "originalLeafReads": 1032,
+      "plannedLeafReads": 516,
+      "expectedReadDebt": 0,
+      "scope": "independent arithmetic prediction; not complete visit manifest or candidate measurement"
+    },
+    {
+      "id": "sparse-off-e0",
+      "originalVisits": 0,
+      "deltaVisits": 0,
+      "plannedVisits": 0,
+      "originalChargeCount": 0,
+      "plannedChargeCount": 0,
+      "addedVisitCalls": 0,
+      "removedReadCalls": 516,
+      "eligibleLeaves": 258,
+      "originalLeafReads": 1032,
+      "plannedLeafReads": 516,
+      "expectedReadDebt": 0,
+      "scope": "independent arithmetic prediction; not complete visit manifest or candidate measurement"
+    },
+    {
+      "id": "mixed-both-rb4",
+      "originalVisits": 1774779,
+      "deltaVisits": -307622,
+      "plannedVisits": 1467157,
+      "originalChargeCount": 246080,
+      "plannedChargeCount": 233066,
+      "addedVisitCalls": 4122,
+      "removedReadCalls": 2448,
+      "eligibleLeaves": 258,
+      "originalLeafReads": 3484,
+      "plannedLeafReads": 1036,
+      "expectedReadDebt": 328488,
+      "scope": "independent arithmetic prediction; not complete visit manifest or candidate measurement"
+    },
+    {
+      "id": "tall-both-rb16",
+      "originalVisits": 1186979,
+      "deltaVisits": 307072,
+      "plannedVisits": 1494051,
+      "originalChargeCount": 130190,
+      "plannedChargeCount": 153818,
+      "addedVisitCalls": 35520,
+      "removedReadCalls": 1982,
+      "eligibleLeaves": 258,
+      "originalLeafReads": 5418,
+      "plannedLeafReads": 3436,
+      "expectedReadDebt": 132080,
+      "scope": "independent arithmetic prediction; not complete visit manifest or candidate measurement"
+    }
+  ],
+  "implementation": {
+    "status": "IMPLEMENTED_TEST_ORACLE_ONLY",
+    "productChanged": false,
+    "chiefCombined": {
+      "command": "fnm exec --using=.node-version node --test tests/trace-p1-independent-visit-manifest.test.mjs tests/trace-p1-visit-manifest-frozen.test.mjs",
+      "node": "24.19.0",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 2172.351625
+    },
+    "checks": ["target ESLint PASS", "target Prettier PASS"],
+    "frozenCases": 5,
+    "counterexample": {
+      "issue": "native paint inserted between chunks of the final read was not rejected",
+      "before": "RED: Missing expected exception",
+      "repair": "use final native chunk as the leaf inspection end",
+      "after": "both, visits-only and off all reject the inserted paint"
+    },
+    "independentAstraReview": {
+      "initialBlockingFindings": 1,
+      "followup": "BLOCKER_RESOLVED_NO_ADDITIONAL_BLOCKER_IN_SCOPE",
+      "reviewOnly": true,
+      "browserRun": false
+    },
+    "files": {
+      "tests/fixtures/record-extract/p1-independent-visit-manifest.mjs": "e12ba99eedd6c857b2eb657be62c59054b5b7cfbe34324a093fbbca3e322256c",
+      "tests/trace-p1-independent-visit-manifest.test.mjs": "2d86c316cc9a3b823499ade6ffe9be0daf92cceac641c88a920e8d2cc8dbfc2c",
+      "tests/trace-p1-visit-manifest-frozen.test.mjs": "0e4c18e6d090ba16d49ad12f5131af8892669a50333c75a7f011fddf56f3f451"
+    },
+    "officialOpus": "PASS_SCOPED_TEST_ORACLE",
+    "notProven": [
+      "candidate grouping implementation",
+      "candidate callback and native failure parity",
+      "native memory boundary and cleanup",
+      "row-mask adaptation",
+      "real PDF normal reader acceptance",
+      "full browser regression",
+      "persistent storage",
+      "P8 final approval"
+    ],
+    "officialRecord": "P8_GENERAL_LEAF_MANIFEST_OPUS_REVIEW_20261101.json",
+    "followupAssertions": [
+      "visits-only full first-leaf stage sequence and no T3/read callbacks",
+      "explicit e1 chunk-loop and header order/values",
+      "synthetic origins constrained to leaf output range",
+      "actual retained stores and q envelope stay within historical peak",
+      "tall alias explicitly means default cap16 and e0"
+    ],
+    "reviewDispositions": {
+      "F1": "WITHDRAWN: proposed equal-resident condition rejects valid original store growth",
+      "F2": "WHOLE_LEAF_FAIL_CLOSED_RETAINED: interleaved paint is not normal frozen source",
+      "F3": "RESOLVED: scoped per-mode order assertions added"
+    }
+  },
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "operationalWrites": 0
+}

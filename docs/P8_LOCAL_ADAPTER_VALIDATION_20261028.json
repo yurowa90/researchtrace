@@ -1,0 +1,54 @@
+{
+  "date": "2026-10-28",
+  "scope": "local raw kordoc candidate adapter and isolated draft review, not operational ReviewDataV2",
+  "localServer": {
+    "total": 3728,
+    "pass": 3728,
+    "fail": 0
+  },
+  "syntheticBrowser": {
+    "total": 3,
+    "pass": 3,
+    "fail": 0,
+    "environment": "outside-sandbox local Chromium with isolated synthetic Store"
+  },
+  "actualLocalIRBrowser": {
+    "documents": 25,
+    "pass": 25,
+    "operationalWrites": 0,
+    "manualMarksGenerated": 0,
+    "screenshots": false,
+    "scope": "first text block and block count checked after import/save/reread; pure-store equality checks cover all blocks separately"
+  },
+  "actualPureStore": {
+    "documents": 25,
+    "exactRoundtrip": 25,
+    "operationalWrites": 0
+  },
+  "typecheck": "PASS",
+  "scopedLint": "PASS",
+  "scopedFormat": "PASS",
+  "googleSchoolBuild": "PASS",
+  "schoolArtifact": "PASS",
+  "opus": "PASS_STATIC_SCOPE_AND_CALLER_PASS",
+  "storage": "component instance memory only; closed/refreshed panel discards local draft",
+  "implemented": [
+    "strict bounded local JSON adapter",
+    "raw bbox and unsupported block preservation without verified SourceRef",
+    "unknown identity/PDF digest and user-selected account/student binding",
+    "inert text editor and explicit seen marks",
+    "edit confirmation reset and dirty navigation/save guards",
+    "revision, clone isolation, digest snapshot and disposal checks",
+    "existing admin-only extraction panel integration"
+  ],
+  "notImplemented": [
+    "operational grade/activity mapping or writes",
+    "durable local draft file export/import",
+    "teacher access expansion beyond current admin extraction guard",
+    "automatic real-document manual visual review"
+  ],
+  "remoteCI": "HELD_BY_USER",
+  "merge": false,
+  "deploy": false,
+  "operationalDataChanged": false
+}

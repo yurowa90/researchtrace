@@ -1,0 +1,327 @@
+{
+  "node": {
+    "tests": 20,
+    "pass": 20,
+    "fail": 0,
+    "skipped": 0,
+    "duration_ms": 88.472291
+  },
+  "browser": {
+    "tests": 5,
+    "pass": 5,
+    "fail": 0,
+    "skipped": 0,
+    "duration_ms": 3249.756041
+  },
+  "partialCover": {
+    "halfCover": {
+      "pdfRect": [
+        26,
+        966,
+        23,
+        9.25
+      ],
+      "originalDifferentPixels": 9,
+      "originalOutsideCoverPixels": 0,
+      "comparisons": [
+        {
+          "operatorOrder": 27,
+          "glyphOrdinal": 0,
+          "normalDifferentPixels": 34,
+          "halfDifferentPixels": 25
+        },
+        {
+          "operatorOrder": 34,
+          "glyphOrdinal": 0,
+          "normalDifferentPixels": 29,
+          "halfDifferentPixels": 29
+        }
+      ],
+      "alphaHalves": [
+        9,
+        25
+      ]
+    },
+    "inspection": {
+      "status": "verified",
+      "markerPaintIds": [
+        13
+      ],
+      "boundaryPaintIds": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "tiles": [
+        [
+          0.24,
+          0.485,
+          0.28,
+          0.04500000000000004
+        ]
+      ]
+    },
+    "groupResults": [
+      {
+        "operatorOrder": 27,
+        "glyphOrdinal": 0,
+        "values": [
+          true,
+          true
+        ]
+      },
+      {
+        "operatorOrder": 34,
+        "glyphOrdinal": 0,
+        "values": [
+          true,
+          true
+        ]
+      }
+    ]
+  },
+  "date": "2026-11-04",
+  "baseCommit": "daf5b86926e5bc2ad5179e6eca90eba4e061f89f",
+  "scope": "public synthetic preflight only; product hard rejects, source data and quotas unchanged",
+  "browserEnvironment": "outside sandbox local Chromium",
+  "ownerPreflight": {
+    "browserCasesPass": 3,
+    "browserCasesFail": 0,
+    "separatePureArithmeticPass": 1,
+    "durationMs": 70085.354292,
+    "cases": [
+      {
+        "variant": "grouped",
+        "sameNonTargetUniqueOwner": false,
+        "directMarker": {
+          "paintId": 633,
+          "sourceOperatorOrder": 1063,
+          "status": "refuse",
+          "reason": "source-text-in-target-tiles",
+          "reachedSourceTextRefusal": true
+        },
+        "sourceStateHscale": 42.85714,
+        "sourceSecondX": 402.857126,
+        "sourceEndX": 404.999983,
+        "operatorOwners": [
+          {
+            "owner": -1,
+            "ambiguous": true
+          }
+        ],
+        "readerThrew": false,
+        "readerReturnedDoesNotMeanExtractionSucceeded": true,
+        "readerSourceProofs": [
+          [
+            1072,
+            0.19921875,
+            0.4921875,
+            0.34765625,
+            0.015625
+          ]
+        ],
+        "readerSourceIntersections": [
+          [
+            1072,
+            0.19921875,
+            0.4921875,
+            0.34765625,
+            0.015625
+          ]
+        ],
+        "emptyTargetAssertion": "PASS",
+        "exactOriginalNativeReference": "PASS"
+      },
+      {
+        "variant": "split",
+        "sameNonTargetUniqueOwner": false,
+        "directMarker": {
+          "paintId": 633,
+          "sourceOperatorOrder": 1063,
+          "status": "refuse",
+          "reason": "source-text-in-target-tiles",
+          "reachedSourceTextRefusal": true
+        },
+        "sourceStateHscale": 42.85714,
+        "sourceSecondX": 402.857126,
+        "sourceEndX": 404.999983,
+        "operatorOwners": [
+          {
+            "owner": 56,
+            "ambiguous": false
+          },
+          {
+            "owner": 58,
+            "ambiguous": false
+          }
+        ],
+        "readerThrew": false,
+        "readerReturnedDoesNotMeanExtractionSucceeded": true,
+        "readerSourceProofs": [
+          [
+            1072,
+            0.19921875,
+            0.4921875,
+            0.34765625,
+            0.015625
+          ],
+          [
+            1073,
+            0.53515625,
+            0.4921875,
+            0.01171875,
+            0.015625
+          ]
+        ],
+        "readerSourceIntersections": [
+          [
+            1072,
+            0.19921875,
+            0.4921875,
+            0.34765625,
+            0.015625
+          ]
+        ],
+        "emptyTargetAssertion": "PASS",
+        "exactOriginalNativeReference": "PASS"
+      },
+      {
+        "variant": "tj",
+        "sameNonTargetUniqueOwner": false,
+        "directMarker": {
+          "paintId": 633,
+          "sourceOperatorOrder": 1063,
+          "status": "refuse",
+          "reason": "source-text-in-target-tiles",
+          "reachedSourceTextRefusal": true
+        },
+        "sourceStateHscale": 42.85714,
+        "sourceSecondX": 402.857126,
+        "sourceEndX": 404.999983,
+        "operatorOwners": [
+          {
+            "owner": -1,
+            "ambiguous": true
+          }
+        ],
+        "readerThrew": false,
+        "readerReturnedDoesNotMeanExtractionSucceeded": true,
+        "readerSourceProofs": [
+          [
+            1072,
+            0.19921875,
+            0.4921875,
+            0.34765625,
+            0.015625
+          ]
+        ],
+        "readerSourceIntersections": [
+          [
+            1072,
+            0.19921875,
+            0.4921875,
+            0.34765625,
+            0.015625
+          ]
+        ],
+        "emptyTargetAssertion": "PASS",
+        "exactOriginalNativeReference": "PASS"
+      }
+    ],
+    "RP1": "unmet for all three; not a positive product fixture",
+    "RP2": "exact direct refusal and reader source intersections match independent original native reference; private bridge proof-list equality not established",
+    "instrumentedReaderOnly": "one added live direct query per page2; this does not certify uninstrumented reader equivalence",
+    "durationIncludesIndependentOriginalBrowserCase": true,
+    "postReviewNonVacuityAssertions": "PASS, three browser cases; independent original native case and arithmetic case also pass"
+  },
+  "review": {
+    "syntheticTests": "SCOPED_PASS static only, no blockers",
+    "sourceBBoxDesign": "IMPLEMENTATION HOLD until B1-B8 prerequisites",
+    "ownerHarness": "official Opus5.5 SCOPED_PASS, zero blockers; B1-B8 product IMPLEMENTATION HOLD remains",
+    "astraHalfCover": "static review no blockers",
+    "postReviewChanges": [
+      "assert real hook calls and baseline capability",
+      "pin new synthetic PDF hash in Node",
+      "make RP0 page-edge fixture use explicit 2x2 index",
+      "separate independent normal-reference stage",
+      "empty-target assertion and actual direct-call counter",
+      "all source rows intersecting target attributed against original native reference",
+      "reader results explicitly probe-perturbed",
+      "native recorded bbox separated from source operator layout",
+      "two non-vacuity assertions requested by final reviewer; final browser passed",
+      "reference JSON formatting only, no value changes"
+    ],
+    "ownerHarnessFirstReview": "B1 scoped PASS, B2 attribution/empty-target blockers corrected; final review and postreview local checks passed",
+    "astraOriginalOracle": "static no blockers after source address/provenance correction",
+    "solBoundaryAudit": "static no blockers; product unchanged and old four assertion bodies preserved"
+  },
+  "latestActualExtractionReference": "P8_MARKER_GLYPH_VALIDATION_20261104.json; still failed; not rerun with unchanged product in this continuation",
+  "localTechnicalModeCount": {
+    "pages": 10,
+    "sourceModesPresent": [
+      0,
+      2
+    ],
+    "unknownModes": 0,
+    "saveRestoreAnomalies": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "originalUnchanged": true,
+    "doesNotBindFirstRefusedGlyphToMode": true
+  },
+  "notRun": [
+    "full P8 regression",
+    "25 documents through normal reader",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "live data writes"
+  ],
+  "privateDataSentToReviewers": false,
+  "totalTargetedBrowserCasesPass": 9,
+  "resolvedHarnessPremises": [
+    "half-cover setTextMatrix typed array and float32 source representation",
+    "source PDF f* -> eoFill",
+    "exact installed Zod asset allowlist",
+    "inherited source Tz42.85714 invalidates unscaled x740 assumption",
+    "independent original native bbox associates wide recorded bbox with FIRST split operator, not second TJ; oracle not candidate output"
+  ],
+  "implementationChanges": [],
+  "oldFourModeAssertionBody": {
+    "sourceCommit": "daf5b86",
+    "sha256": "4a8143de906d147fa4e6d67d0ae1619b3e048ad495f05ed99607fdebb4aab911",
+    "gitShowCompared": true
+  },
+  "static": {
+    "targetedEslint": "PASS, seven changed/new JS files",
+    "targetedPrettier": "PASS, same seven JS files plus native-reference JSON",
+    "gitDiffCheck": "PASS"
+  },
+  "independentOriginalBrowser": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "oracle": "tests/fixtures/record-extract/marker-native-bbox-reference.json",
+    "rendererImportsTRACE": false,
+    "normalExtractionProof": false
+  },
+  "separateNodeAndArithmeticPass": 21,
+  "runtimeFileSha256": {
+    "lib/trace/record-extract/observed-read.ts": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+    "lib/trace/record-extract/two-pass-pixel-bridge.ts": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+    "lib/trace/record-extract/pdf-structure.ts": "1d2f8c6f017e9098406f15b80f8a1fd1518ee36d94b335c70d34661254a250ad",
+    "lib/trace/record-extract/pdf-text-layout.ts": "66614820dc4642a293930f7ca8ccb2b9d95057523935318dd027b639fea4026b",
+    "public/trace-pdfjs/6.3.289/pdf.mjs": "495588717f62303a839e91a5343deebf1b41f52e2f9f6361e73dee6ea6a4355e",
+    "public/trace-pdfjs/6.3.289/pdf.worker.mjs": "f2870db902eaff8397442c912b69459980ac91f6f4b5ed827167b12cf7057930",
+    "tests/browser/marker-owner-preflight.test.mjs": "ef6a25197809f075be9a385d1def298827be448fbfb98b956b50b96d4d3b9c58",
+    "tests/browser/marker-bbox-alpha-characterization.test.mjs": "604bfca36864d8bf826f68e4511e3ca7d0c45aa34668bdc7b12d58c474983a66",
+    "tests/fixtures/record-extract/marker-native-bbox-reference.json": "7a581da136dd21265b1608e6d316f75b97766ac144bdc2df16c8f7f8cadde9f1"
+  },
+  "productDiffAgainstBaseEmpty": true
+}

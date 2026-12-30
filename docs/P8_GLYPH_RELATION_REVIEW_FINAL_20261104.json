@@ -1,0 +1,74 @@
+{
+  "scope": "public code and synthetic tests only; static independent review",
+  "review": {
+    "verdict": "조건부 승인(코드). 현재 계약에 대한 구체적 결함(blocker)은 찾지 못했다. 다만 다음 두 조건을 모두 충족하기 전에는 승인 상태로 기록하지 않는다. (1) wrapper 수정 이후 실행 중인 root full 104가 전부 통과할 것. (2) 최종 native covered off/on/off 재실행이 통과할 것. 두 결과는 실제 출력으로 확인해야 한다. 두 조건이 충족된 뒤에만 승인된 실제 1건을 실행한다. 정상 추출 25건으로 확대하지 않으며, CI·push·merge·deploy는 계속 보류한다.",
+    "blockers": [],
+    "nonblocking": [
+      "N1 미해결 바인딩과 absent가 섞임: `typeof composedFlags===\"undefined\"`와 `typeof glyphGroupFlags===\"undefined\"`는 V8 frame에 바인딩 자체가 없을 때도 예외 없이 g=0 또는 c=0으로 분류된다. 바인딩이 실제로 있다는 근거는 plan AST(유일한 let 선언, 조상 scope, call보다 앞선 위치)와 composed 초기식의 참조뿐이다. 관계 plan 자체는 composed 초기식이 두 flag를 참조하는지 검사하지 않고, 기존 markerGlyphPlan의 pin에 의존한다. covered native에서 g=1, c=1이 관측되었으므로 이 fixture에서는 바인딩이 해석된 것이다. 실제 1건에서 g=0이나 c=0이 나오면 '바인딩 미가용'도 가능한 해석에 포함해야 한다.",
+      "N2 flag 신선도: composedFlags와 glyphGroupFlags는 바깥 scope의 `let`이다. releaseStrokeBuffers에서 undefined로 바뀌고, 2462행에서 다시 할당된다. 분류값은 reply 시점의 바인딩을 보여 주며, 행의 page나 render와 대응한다는 증명이 아니다. 제품의 composed도 같은 바인딩을 읽으므로 진단은 제품 동작을 충실히 반영한다. 다만 다른 page 버퍼라도 index가 범위 안이면 그대로 분류되고, 범위 밖일 때만 -1이 된다. c=0(absent)은 '이미 해제됨' 상태를 뜻할 수 있다.",
+      "N3 plan의 binding() 판정이 EnumDeclaration, ModuleDeclaration 같은 TS 전용 선언형을 포함하지 않는다. served JS에서는 enum이 var로 내려가 탐지되고, raw는 BRIDGE_SHA256으로 pin되어 있다. fixed-owned 전제 아래에서는 실질 위험이 없다.",
+      "N4 문서 불일치: 문서는 'composition flag는 0/1로 구분'이라고 쓰지만 코드는 absent/0/1의 3값(c=0..2)이며, 1은 stroke 행에만 허용된다. 문서의 'group flag는 배열 미생성/0/1'도 실제 코드와 다르다. 코드는 원소 1을 -1로 거부한다. 문서의 'Node24개'도 현재 수치와 맞지 않는다(Sol 25/25 기준). 문서만 정정하면 된다.",
+      "N5 오류 코드 비대칭: 관계 평가의 예외와 timeout은 MARKER_GLYPH_RELATION_SHAPE_UNKNOWN 하나로 고정된다. 같은 상황에서 기존 mask 평가는 OBSERVATION_INVALID로 처리된다. 원자성(세 카운터 불변)은 양쪽 모두 성립한다. 기존 동작이므로 변경할 필요는 없다.",
+      "N6 Node 'flag absence' 테스트의 `delete row/composed/assessments` 분기는 -1과 ReferenceError를 모두 허용한다. 식이 typeof로 가드되므로 실제 결과는 항상 -1이다. 기대값을 -1로 좁히면 회귀 검출력이 조금 높아진다.",
+      "N7 sourceKinds의 runtime 생성자 검사는 served 출력의 token 텍스트에 의존한다. esbuild나 Vite의 출력 형식이 바뀌면 PREMISE로 fail-closed되며, 오분류로 이어지지는 않는다."
+    ],
+    "evidenceLimits": [
+      "검토 범위: 제공된 공개 코드 발췌와 합성 테스트를 대상으로 정적 검토만 했다. 도구 실행이나 재현은 하지 않았다. bridge의 2439행부터 2834행 사이, 그리고 markerGlyphPlan의 composed pin은 발췌만 보고 판단했다.",
+      "실행 상태(사용자 보고 기준): root Node 103/103은 wrapper 수정 이전 결과다. Sol 25/25는 수정 이후 결과다. root full 104와 최종 native 재실행은 진행 중이므로 완료로 주장하지 않는다. V8 11건의 결과는 수정 전후 어느 쪽인지 명시되지 않았다. 식은 수정 전후 동일하므로 식 판정에는 그대로 적용된다. 반면 plan을 사용하는 start 경로는 최종 native 재실행으로만 확인된다.",
+      "검토에서 확인한 점(정적):",
+      "· 세 카운터 사이에 await가 없다. 관계 평가가 -1, 예외, 범위 밖 값, 비정수, timeout 중 하나로 실패하면 세 카운터는 불변이고 오류는 하나만 남는다.",
+      "· off일 때 평가 횟수, 중단점, report 키가 기존과 같다.",
+      "· mask17일 때만 frame1에서 1회 평가하며, 새 중단점은 없다.",
+      "· stop drain 뒤 합계 일치 검사가 valid 여부와 무관하게 수행된다.",
+      "· 식의 연산자 우선순위와 괄호가 정확하다. 혼합기수 최대값은 335이고 decode와 왕복한다.",
+      "· 비null 대입, 괄호, as, 복합 대입은 모두 PREMISE로 처리된다. 원소 쓰기는 허용된다.",
+      "pair=1은 fill→stroke 인접 모양일 뿐이며 PDF text rendering mode 2의 증명이 아니다. '자기 glyph'는 operatorOrder·glyphOrdinal 키가 같다는 뜻일 뿐이다. disturbedAt은 처음 기록된 하나의 후속 변화다.",
+      "g=0, c=0, 또는 absent는 비대상·실패·전파·미관측·바인딩 미가용(N1)·해제(N2)를 구분하지 못한다.",
+      "sparse 원문 pin은 raw producer의 의미만 고정한다. 브라우저가 실제로 제공한 sparse 모듈을 증명하지 않는다. served bridge의 대조는 테스트가 같은 서버에서 가져온 자기일치 확인일 뿐이다.",
+      "call-free 식과 throwOnSideEffect는 임의 getter나 Proxy의 안전성을 인증하지 않는다. pure getter 통과는 한계로 고정된 사실이다. 이 결론은 pinned producer가 만든 frozen owned 행이라는 전제에 의존한다.",
+      "histogram은 reply 이벤트 수를 센다. 각 group의 첫 거부 행만 반영하며, 고유 glyph나 행의 수가 아니다. 실제 1건의 분류는 다음 가상 반례를 고르는 근거로만 쓴다. 정상 추출 성공이나 25건 일반화의 근거가 아니다."
+    ]
+  },
+  "requestInputSha256": "5ab3d4468a81e642a3f6bf246d963093fafbcb332b2b11039c5529de7ccbb41b",
+  "reviewedFiles": {
+    "scripts/p8-marker-glyph-relation-plan.mjs": "f2eadb33f0dc578437e0b2f281db865e61230e73f3c31274111344b827b0988d",
+    "scripts/p8-parser-breakpoint-diagnostic.mjs": "3e1fbbb63fd2b2186d4c81e0c7ce8acaa1780868019b708218a6c27c76e96e9f",
+    "tests/trace-marker-glyph-relation.test.mjs": "e968eafc7feee967a33143cf9e05b6aac89c33bac5aaa86697c2062fac45b46d",
+    "tests/browser/marker-glyph-relation-expression.test.mjs": "8fd5a610206914988f3a3ffe00728022d62a641f68531c7ebb94690f9dc779b9",
+    "tests/browser/marker-registration-characterization.test.mjs": "56ead6895dfff25b4a5dffd76dbb4c1748b2c7a8ffb3f30f71bd6deebef452fd",
+    "docs/P8_GLYPH_RELATION_DIAGNOSTIC_20261104.md": "9232253c37f1e0228a2b5bab8cb1dec47243b7dbcb5756f8d6d847f5f096e52e"
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "official same-directory CLI /usage: credits off checked before preceding design review in this same-directory sequence",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 136.635
+  },
+  "confirmedModelIds": ["claude-opus-5-5"],
+  "coordinatorGateResolution": {
+    "nodeAfterWrapperFix": {
+      "passed": 104,
+      "failed": 0
+    },
+    "nativeOffOnOffAfterWrapperFix": {
+      "passed": 1,
+      "failed": 0
+    },
+    "bothConditionalGatesSatisfied": true,
+    "reviewedCodeHashesUnchanged": true,
+    "actualOnePermittedInExistingApprovedLocalScope": true,
+    "normalExtractionSuccessClaim": false,
+    "remoteCiMergeDeploy": false
+  }
+}

@@ -239,7 +239,11 @@ export class SchoolService {
     const doc = await this.store.get<StudentDocument>(studentKey(student));
     const data = doc.value || emptyStudent();
     const visible = data.entries
-      .filter((e) => canReadEntry(viewer, e, student, d.value))
+      .filter(
+        (e) =>
+          (viewer.role !== "student" || e.kind !== "question" || e.authorId === viewer.id) &&
+          canReadEntry(viewer, e, student, d.value),
+      )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const offset = Math.max(0, Math.floor(page)) * 30;
     const keys = visible.slice(offset, offset + 30).map((e) => entryKey(student.id, e.id));
@@ -252,6 +256,7 @@ export class SchoolService {
         e.id !== summary.id ||
         e.revision !== summary.revision ||
         e.kind !== summary.kind ||
+        (e.kind === "question" && (e.authorId !== summary.authorId || e.year !== summary.year)) ||
         e.feedbackPublication !== summary.feedbackPublication ||
         e.feedbackPolicyVersion !== summary.feedbackPolicyVersion ||
         !canReadEntry(viewer, e, student, d.value)
@@ -1445,6 +1450,7 @@ export class SchoolService {
           e.id !== summary.id ||
           e.kind !== summary.kind ||
           e.revision !== summary.revision ||
+          (e.kind === "question" && (e.authorId !== summary.authorId || e.year !== summary.year)) ||
           e.feedbackPublication !== summary.feedbackPublication ||
           e.feedbackPolicyVersion !== summary.feedbackPolicyVersion ||
           !canReadEntry(viewer, e, s, d.value)

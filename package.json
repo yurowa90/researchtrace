@@ -22,7 +22,7 @@
     "test": "node --import ./tests/register.mjs --test tests/*.test.mjs",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "backup:rehearse": "node --import ./scripts/register-local.mjs ./scripts/rehearse-backup.mjs",
-    "test:e2e": "node --test --test-concurrency=1 tests/browser/*.test.mjs",
+    "test:e2e": "node scripts/prepare-pdfjs-assets.mjs && node --test --test-concurrency=1 tests/browser/*.test.mjs",
     "benchmark:profiles": "node --import ./scripts/register-local.mjs ./scripts/benchmark-profiles.mjs",
     "benchmark:portal": "node --import ./tests/register.mjs ./scripts/benchmark-google-projection.mjs",
     "benchmark:school": "node --import ./tests/register.mjs ./scripts/benchmark-school.mjs",

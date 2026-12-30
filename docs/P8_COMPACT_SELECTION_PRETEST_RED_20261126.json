@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-26",
+  "preImplementation": true,
+  "baselineHEAD": "d46b4cefe22df9d6319451c5f7e760975758f0ac",
+  "node": "24.19.0",
+  "command": "fnm exec --using=.node-version node --test tests/trace-planner-compact-selection.test.mjs",
+  "tests": 27,
+  "pass": 18,
+  "fail": 9,
+  "skip": 0,
+  "todo": 0,
+  "classification": {
+    "contractFailures": 2,
+    "finalBehaviorOrObservationAssertions": 7,
+    "setupOrImportFailures": 0
+  },
+  "testSHA256": "5521d74f409c2df6ffc30b9047ecc2ce663a917bda5a1ad6020aa89299d7883b",
+  "baselineExistingTests": {
+    "tests": 91,
+    "pass": 91,
+    "includesKnownUndesiredRefusalReproduction": true
+  },
+  "preFreezeCorrections": [
+    "Mixed typed fixture cap10900 failed its raw-success premise; cap20000 raw10982/1176 independently verified before freezing. Existing boundary tests unchanged.",
+    "Sequential visit-failure prelude changed1176 to1175 and now asserts that the prelude really throws."
+  ],
+  "privateData": false,
+  "productChanged": false,
+  "remoteCI": false
+}

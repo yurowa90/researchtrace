@@ -1,0 +1,49 @@
+{
+  "scope": "approved same one document, local numeric observation only; no original fields or private identifiers",
+  "readAccepted": 0,
+  "readRefused": 1,
+  "durationMs": 93666.942958,
+  "error": "PDF_RASTER_LIMIT",
+  "failure": {
+    "pageOrdinal": 6,
+    "requestedBytes": 3869152,
+    "plannerResidentBytes": 13434962,
+    "workspaceBytes": 16517801,
+    "remainingBytes": 3082839,
+    "shortfallBytes": 786313,
+    "plannerBranchReached": false,
+    "priorRegionRetainedBytes": 15463731,
+    "currentOwnedMBytes": 3391880,
+    "bridgePrePlannerResidentBytes": 117699927
+  },
+  "observerHeader": [
+    1,
+    64,
+    12,
+    12,
+    0,
+    0,
+    0,
+    6
+  ],
+  "priorComparisonObservationsExact": true,
+  "priorByteMetricsExact": true,
+  "bridgeCompletion": [
+    {
+      "entered": 6,
+      "returned": 5,
+      "readerErrors": 1,
+      "traceOverflow": false
+    }
+  ],
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "originalsUnchanged": true,
+  "productUnchanged": true,
+  "cleanupFailed": false,
+  "candidateChanged": false,
+  "limitsChangedThisRun": false,
+  "observerSHA256": "9b3f9774e568f6d7fb18762de1f7d91fdbddbc84447e8e1d72fa00d65058775e",
+  "interpretation": "Current candidate refused before planner branch selection. Memory shortfall is a measurement, not a cap-change proposal or success guarantee. Raw student content remains private. No field reconciliation possible on this failed normal reader run."
+}

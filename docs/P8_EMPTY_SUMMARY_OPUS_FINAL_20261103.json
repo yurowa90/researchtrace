@@ -1,0 +1,116 @@
+{
+  "scope": "Numeric summary with zero comparable candidate rows; static product and synthetic test review only",
+  "actualStudentDataSent": false,
+  "actualModel": "claude-opus-5-5",
+  "isError": false,
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.316",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 66,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "prior user-confirmed off; no changes; not freshly reverified",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 86.018
+  },
+  "inputManifest": [
+    {
+      "path": "lib/trace/record-extract/local-semantic.ts",
+      "sha256": "cc9edab84908485b1b789f93b736a848239db5fb562ba3aaa53d52babfd01e73",
+      "bytes": 29805
+    },
+    {
+      "path": "lib/trace/record-extract/contracts.ts",
+      "sha256": "2f4660be0f295bf0e03e1c10c404efcedd777d612426219e28745e056415aff3",
+      "bytes": 2632
+    },
+    {
+      "path": "tests/trace-local-semantic-empty-summary.test.mjs",
+      "sha256": "e69e1d5befe08485d0fb55130bc1901fd3644ef1d54901d74d1d1c57bd034e96",
+      "bytes": 12361
+    },
+    {
+      "path": "tests/fixtures/record-extract/local-semantic-corpus.mjs",
+      "sha256": "13217c5d866b22d2ef17cdd428d7a5c412577267536708eb26e23fd5704f9647",
+      "bytes": 3466
+    },
+    {
+      "path": "tests/browser/local-context-form.test.mjs",
+      "sha256": "2f8eae6fad724422efc2a81b173fe1f4e336baa1c492202f6ed6128ce5a8e981",
+      "bytes": 48675
+    },
+    {
+      "path": "docs/P8_EMPTY_SUMMARY_DESIGN_20261103.md",
+      "sha256": "817d30a72d3704ee0e52bab3fe5a19f9c9c371c3acc3a0eff2e10a7330f2540f",
+      "bytes": 3376
+    }
+  ],
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "blockers": [],
+    "nonblocking": [
+      {
+        "id": "N1",
+        "source": "local-semantic.ts VERSION / docs 계약 버전 문단",
+        "reason": "mappingVersion을 TRACE-local-semantic-1로 유지했지만 같은 입력의 출력이 바뀝니다. 공개 예시 A(합계 7, 후보 0)는 INCONSISTENT_TOTAL에서 SUMMARY_WITHOUT_COURSE_ROWS로 바뀌고, B(합계 0, 후보 0)는 issues=[]·complete에서 새 code·partial로 바뀝니다. parentDataDigest 재료에는 VERSION과 입력 projection만 들어가므로 digest는 수정 전후로 동일합니다. 지금은 store가 raw candidate와 contexts를 보관하고 재분석한다는 문서 전제 덕분에 문제가 없습니다. 분석 envelope를 영구 저장하거나 캐시하게 되면 digest와 버전만으로 구·신 결과를 구분할 수 없습니다. 이 전제는 제공 범위 밖이라 검증하지 못했습니다(테스트버전/제품hash 범주).",
+        "publicCounterexample": "fixture([summary('0')]): 수정 전에는 issues=[]·coverage complete, 수정 후에는 [{SUMMARY_WITHOUT_COURSE_ROWS,p1-b2}]·partial입니다. 두 경우 parentDataDigest와 contextDigest는 같습니다."
+      },
+      {
+        "id": "N2",
+        "source": "docs '선 테스트 범위' 대 tests/trace-local-semantic-empty-summary.test.mjs",
+        "reason": "문서는 parentDataDigest 결정성을 함께 확인한다고 적었지만, 새 Node 16 테스트에는 digest 단언이 없습니다. 브라우저 2건이 reload 후 결과 deepEqual로 재분석 결정성을 간접 확인할 뿐입니다. digest 불변 자체는 diff가 dataMaterial/contextMaterial을 건드리지 않으므로 구조적으로 성립합니다. 다만 문서 문구와 테스트가 정확히 일치하지는 않습니다."
+      },
+      {
+        "id": "N3",
+        "source": "테스트 helper codes()",
+        "reason": "codes()가 blockId로 필터링하므로 blockId 없는 issue(CONTEXT_TABLE_UNMATCHED, GRADE_TABLE_NOT_FOUND 등)가 새로 생겨도 Node 테스트는 잡지 못합니다. F에서는 두 ID가 모두 처리되어 현재 코드상 발생하지 않습니다. 브라우저 2건은 result.grade.issues 전체를 정확히 비교하므로 일부 보완됩니다. 회귀 감지력을 위해 Node에서도 result.issues 전체를 단언하는 편이 좋습니다."
+      },
+      {
+        "id": "N4",
+        "source": "기존 비교 정책(명시적 범위 밖, 동결)",
+        "reason": "candidate 1행 이상과 unsupported 행이 섞인 표는 candidate만으로 부분합을 비교합니다. 그래서 원문이 일치해도 INCONSISTENT_TOTAL이 나오거나, 우연히 일치해 비교 신호가 사라집니다. 후자도 ROW_TEXT_UNSUPPORTED 때문에 partial은 유지되므로 complete로 오인되지는 않습니다. H control이 현 동작을 동결하고 있습니다.",
+        "publicCounterexample": "fixture([course('2'), longCourse(학점 5), summary('7')]) → ROW_TEXT_UNSUPPORTED와 INCONSISTENT_TOTAL(2≠7)"
+      },
+      {
+        "id": "N5",
+        "source": "기존 범위 외",
+        "reason": "합계 행도 candidate도 없는 헤더 전용 표는 issue 없이 coverage complete가 됩니다. 비교 근거 부재라는 점은 이번 결함과 같은 계열이지만, summary가 없으므로 이번 범위가 아닙니다.",
+        "publicCounterexample": "fixture([]) with {p1-b2:'main'} → gradeTables[0].rows=[], issues=[], complete"
+      },
+      {
+        "id": "N6",
+        "source": "새 issue 형태",
+        "reason": "새 issue는 {code, blockId}만 갖고 summary 행 위치(row 1/2 등)는 없습니다. 원문 대조 시 summary.credits.inputs로 위치를 찾을 수는 있습니다. 화면에서 issue를 눌러 바로 이동하는 기능은 향후 개선 사항입니다."
+      }
+    ],
+    "testAssessment": {
+      "productDiffSemantics": "새 if와 else-if 조건은 summary가 value이면서 rows.length===0일 때만 기존 비교를 대체합니다. rows가 1 이상이면 else-if 본문이 기존 every·reduce·1e-6 비교와 문자 그대로 같습니다. summary가 non-value이면 두 분기 모두 실행되지 않아 기존과 동일합니다. issue는 표 루프마다 최대 1회 발행되고, affectsGrade 기본값 true로 partial이 됩니다. table.summary, ledger, accounting, rows, digest 재료는 어느 것도 변경되지 않습니다.",
+      "redGreenTrace": "코드를 수동 추적했습니다. 수정 전 RED는 8건입니다. A·I(7)·H-long·H-completion·F 2건은 INCONSISTENT_TOTAL(0≠7)이 나오고 새 code가 없어서, B·B'는 issues=[]·complete라서 실패합니다. 수정 전에도 GREEN인 8건은 C·D·E·G(가)·G(공란)·H control·I(가)·J입니다. 보고된 8/8 구분과 일치합니다.",
+      "premiseChecks": "admitted()가 profile, headerRows=1, summaryRows=1, 거부 code 부재를 먼저 단언하므로 B2 요구를 충족합니다. knownSummary와 ownership 경로를 추적해 보면 colSpan 3 합계 행이 정상 수용되고, completion2022(폭 6)도 knownSummary를 통과합니다.",
+      "invariants": "storedSummary가 raw/value/state/inputs({row, col:3})를 정확히 단언합니다. conserved()는 ledger와 accounting의 일치, 행 번호 완전성, coverage 합을 표마다 확인하고, identity와 sourceVerification도 확인합니다. 브라우저 테스트는 저장 후 reload 재분석 결과 전체(digest 포함)를 동일하게 확인합니다.",
+      "independence": "F의 두 순서는 같은 학점 7의 다른 표가 섞여 합산되지 않음을 보입니다. 다른 표는 issues=[]이고 coverage.candidateRows=1이 유지됩니다. 코드상 표 사이에 공유되는 상태는 issue 목록과 badGrades뿐입니다.",
+      "duplicatesAndUnsupported": "I는 첫 summary만 비교 대상이 되고 둘째 행이 DUPLICATE_SUMMARY로 남는 것을 확인합니다. H는 candidate 0의 원인 issue를 보존하면서 새 code를 추가하고, INCONSISTENT_TOTAL은 내지 않는 것을 확인합니다. B1 정의(candidate 0이지 원문 과목 0이 아님)와 일치합니다."
+    },
+    "limitations": [
+      "읽기 전용 검토이며 도구를 실행하지 않았습니다. 16건의 8 RED/8 GREEN, 58/58(기존 42 포함), 브라우저 11/11은 총괄 실행 보고이고 제가 재현하지 않았습니다.",
+      "기존 42개 테스트, adaptLocalKordoc, local-joint-analysis-store, Evidence/LocalCandidateReview UI 코드는 제공되지 않았습니다. 그래서 code allowlist 부재와 envelope 미저장 전제는 문서 진술에만 의존합니다.",
+      "TypeScript 컴파일 결과(else-if 분기의 optional chain narrowing)는 추론일 뿐 검증하지 않았습니다.",
+      "이 판정은 4줄 diff와 제공된 가상 테스트 범위에 한정됩니다. P8 전체, 실제 자료, 교육과정 확정, 배포·병합 승인을 의미하지 않습니다."
+    ]
+  },
+  "chiefResponse": {
+    "N1": "Raw candidate/context store and recomputation paths separately inspected; persistence/cache redesign remains out of scope.",
+    "N2": "Design documentation corrected after review: no standalone Node digest assertion; browser full-result reread equality is separate.",
+    "N3": "Global unlocated issue assertion remains a nonblocking test follow-up; browser two cases assert complete issue arrays.",
+    "N4": "Partial unsupported comparison policy unchanged and still unresolved.",
+    "N5": "Header-only empty table remains an existing separate issue.",
+    "N6": "Summary input references retained; issue navigation not added."
+  }
+}

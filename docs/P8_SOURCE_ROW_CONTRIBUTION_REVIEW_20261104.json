@@ -1,0 +1,211 @@
+{
+  "status": "PASS_SCOPED_PUBLIC_CHARACTERIZATION_ONLY",
+  "actualModelIds": ["claude-opus-5-5"],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before this public test-harness review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 129.073
+  },
+  "reviewedManifest": {
+    "files": [
+      {
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "sha256": "c99feac87833e78dc0fddb3e72bf5c7d48ed4fe12dae07ac862ed47f82667034",
+        "bytes": 45879
+      },
+      {
+        "file": "docs/P8_SOURCE_ROW_CONTRIBUTION_NEXT.md",
+        "sha256": "d9b527d71f8353ca1f873f5a7bb4daa227ce760e07d64e5868b22bac89d436b6",
+        "bytes": 4594
+      }
+    ],
+    "sections": [
+      ["lib/trace/record-extract/glyph-ink-observer.ts", 1230, 1274],
+      ["lib/trace/record-extract/glyph-ink-observer.ts", 1345, 1397],
+      ["lib/trace/record-extract/two-pass-pixel-bridge.ts", 3555, 3595],
+      ["lib/trace/record-extract/sparse-pixel-provenance.ts", 435, 498]
+    ],
+    "inputSha256": "3876891c96dc272e408aa894b54873418be38e675458c474113f3653ad162f95",
+    "inputBytes": 62668,
+    "privacy": "explicit public code + authored synthetic results only"
+  },
+  "verdict": {
+    "verdict": "PASS_SCOPED",
+    "scope": "Reviewed only the pasted test, design note and public API excerpts against the coordinator's reported run. No tools were called and nothing was executed or edited. Line numbers are approximate because the paste has no line numbers, so each finding names a nearby assertion label. This is not P8, product or release approval.",
+    "blockingFindings": [],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 19,
+        "reason": "The `pins` list covers two-pass-pixel-bridge.ts, glyph-ink-observer.ts, observed-read.ts, the candidate script, the corpus and pdf.mjs. The product branch also runs pinned-page-replay.ts, read-adapter.ts, pdf-structure.ts and pixel-region-index.ts, plus sparse-pixel-provenance.ts, which computes `verified`/`disturbedAt`/`clipLoss`. pdf.worker.mjs, cmaps, standard_fonts and wasm are also unpinned. Both browser contexts load the same worker, so the original-vs-bridge RGBA equality cannot catch a worker change. The run is therefore not tied to a specific revision of the code that chooses F/D and the disturbed rows, and 'product source unchanged' relies on the coordinator's word. This does not make the scoped results false: the RGBA difference counts are measured independently in the original context.",
+        "requestedChange": "Add SHA256 pins for every product module the bridge branch imports (including sparse-pixel-provenance.ts and anything in the transitive /lib/trace graph) and for pdf.worker.mjs. Alternatively, record the hash of the transitive module set seen by the route handler and assert it against a frozen list."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 185,
+        "reason": "In `canonicalState`, font names are replaced with `replaceAll(f.loadedName, '@font:'+i)` in index order. If one loadedName is a prefix of another (for example g_d0_f1 and g_d0_f10), the longer name is rewritten wrongly. `lookup` also checks `state.font.includes('@font:'+fontIndex)` (~line 559, UNIQUE_NATIVE_GLYPH_CALL), and '@font:1' matches '@font:10'. Both contexts canonicalize the same way, so the hash equality still holds. The weak point is the claim that each call's font matches its source font. On this page the risk is mitigated by the fontChar, callHash and sourceHash checks and a small font count.",
+        "requestedChange": "Parse the font shorthand's family token exactly and map it by full equality to a loadedName. Assert that no loadedName is a prefix of another. In lookup, compare the parsed index exactly instead of using `includes`."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 575,
+        "reason": "The ORIGINAL_LTR_START_TO_LEFT_CONTROL_EXECUTED check is circular: `alignmentChanges` is hard-coded to 1 in `raster` (~line 502). The real evidence is the per-call `need(textAlign==='left')` / `need(direction==='ltr')` in the wrapper, plus the equality between `plainFrame` and the recorded frame. This is not a false PASS, but the label claims more than the check proves. Likewise, `nativeForwardingStateChanges: 0` is a literal that is true by code inspection, not a measurement.",
+        "requestedChange": "Either count the wrapper calls that actually observed left/ltr and require more than 0 (and equal between baseline and repeat), or rename the check and field to show they reflect code structure."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 256,
+        "reason": "In the original branch, `contexts` is never filled, so `contextsRestored` is trivially true there. Prototype restoration is checked separately and meaningfully. `loadingDestroyed` is set to true even if `destroy()` threw; this is caught only because the test also asserts `errors` is empty.",
+        "requestedChange": "Report `contextsRestored` as 'n/a-original' (or check the canvases' contexts) in the original branch. Set `loadingDestroyed` only after `destroy()` succeeds."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 760,
+        "reason": "The final ORIGINAL_AFTER_OMISSIONS_EXACT repeat in `omit` checks RGBA and the call list, but not `operations`. The repeats after negatives and after the pair do check operations. The `omit` loop also re-checks only `callHash` and not `sourceHash`, though `match` covered the same targets earlier.",
+        "requestedChange": "Make the post-omit repeat match the others (operations equal, skipped empty). Optionally re-check `sourceHash` inside `omit`."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 1150,
+        "reason": "The difference counts (49/33/26/14, union 96 / overlap 1 / joint 96) appear only in `t.diagnostic`. Apart from `skippedCalls [1,1,2]` and the repeat frame hash, nothing is asserted. A passing test therefore does not by itself show any contribution greater than zero. Any contribution claim depends on reading the diagnostic output.",
+        "requestedChange": "Keep this as a characterization, but assert structural invariants such as `union === front + rear - overlap` and that the counts are integers in [0, W*H]. State in the report that contribution figures come from the diagnostic output, not from pass/fail."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 1110,
+        "reason": "The negative mutants cover operatorOrder, callOrdinal and callHash. They do not cover a wrong `sourceHash`, `fontIndex`, `glyphOrdinal` (with a valid call), or `kind`. These are guarded in code but not exercised.",
+        "requestedChange": "Add `sourceHash`, `fontIndex` and `kind` mutants. Each should be rejected with its specific premise label, and a repeat should follow."
+      },
+      {
+        "severity": "info",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "line": 880,
+        "reason": "`disturbed` keeps only body-rectangle rows that are unverified, have a non-null `disturbedAt`, and are not composed. 'firstPair' therefore means the first such row in source order, not the first rejected glyph overall. Rows rejected only for clipLoss or occludedSameColor are excluded. The report already marks reader query/owner binding and whole-reader first rejection as UNKNOWN, so this is a naming caveat, not a false PASS.",
+        "requestedChange": "Rename or annotate the field (for example `firstDisturbedNonComposedBodyPair`) so later reports cannot read it as the reader's first rejection."
+      },
+      {
+        "severity": "info",
+        "file": "docs/P8_SOURCE_ROW_CONTRIBUTION_NEXT.md",
+        "line": 3,
+        "reason": "The status line still says implementation and native runs have not happened. Steps 3 and 5 (query/owner binding, source-support inside/outside split) and the completion criteria ('원래 첫 오류', the original first error) are not met by this harness. The harness correctly labels them unverified or unobserved.",
+        "requestedChange": "Update the status to say it is implemented as a scoped characterization. List the completion items that remain open, without marking any of them done."
+      }
+    ],
+    "destructiveBehaviorReview": "None found. `rm` runs only on the mkdtemp cache directory. The PNG write is opt-in (env must be exactly '1') and uses flag 'wx', so it cannot overwrite. The browser route allows only same-origin GET requests without query strings and records everything else as denied (asserted empty). There are no product writes, network writes or remote actions.",
+    "nativeForwardingAndStateReview": "Sound for fillText/strokeText. The wrapper forwards the same receiver and arguments through `Reflect.apply`, and native results and exceptions pass through unchanged. Inside the wrapper it only reads state (getters, getTransform, getLineDash) and never writes. The single setup write (`textAlign='left'`) happens before render, and the unwrapped 'start' reference frame equals it byte for byte. Omitted calls are recorded before being skipped, so the full text-call history, the operator order and every later call's state are compared exactly. Nontext calls are deliberately left unwrapped and reported as not observed. Cleanup restores the prototype descriptors in full, cancels tasks, disposes the bridge and budget, confirms the pixels handle is revoked, releases the canvases, destroys the loading task and removes the session global. The test's `finally` block also covers failures part-way through.",
+    "limitations": [
+      "Applies only to page 3 of the public synthetic PDF in one Chromium/headless run; not to the other pages, the whole reader or product correctness.",
+      "Nontext native calls (paths, clips, images, Path2D) are not recorded, so an omission's effect on them is checked only indirectly (operator order plus later text state).",
+      "The product's support inside/outside split, the reader's query/owner binding, any internal plan or marker single-fill proof, and equality with the whole reader's first rejection all remain UNKNOWN.",
+      "Whole-frame RGBA differences show only that a glyph changed the final pixels. They do not show the glyph's contribution is acceptable to the parser, and they do not support relaxing the sameColor, clip or covered rejections.",
+      "Text-state equality to the unwrapped 'start' render is shown at the pixel level only; that render's call state is never recorded.",
+      "The worker, cmaps, fonts and wasm, and several transitive product modules, are unpinned (see the medium finding).",
+      "Requests made by the dedicated worker may not go through the context route handler. Their containment relies on CSP and the coordinator's localhost-only network.",
+      "The whole-document result is still UNSUPPORTED_CONTENT, and this run does not reproduce a capacity limit."
+    ],
+    "suggestedNextBoundedPublicDiagnosis": "First, pin the full transitive set of /lib/trace modules plus pdf.worker.mjs and the cmap, font and wasm assets, and re-run unchanged to confirm the same figures. Then, still on public page 3 and without product changes, add a read-only nontext call audit in the original context only. It would record the order, method and argument shape of each nontext call (Path2D treated as opaque), compare baseline to repeat, and confirm the nontext history is unchanged under the F, D and F+D omissions. Keep reader query/owner binding and first-rejection equality as UNKNOWN until a separately reviewed public reader trace exposes F/D identifiers."
+  },
+  "followup": {
+    "actualModelIds": ["claude-opus-5-5"],
+    "execution": {
+      "auth": {
+        "loggedIn": true,
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty",
+        "subscriptionType": "max"
+      },
+      "cliVersion": "2.1.318 (Claude Code)",
+      "requestedModel": "claude-opus-5-5",
+      "effort": "medium",
+      "lastObservedWeeklyUsedPercent": 69,
+      "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+      "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before this public test-harness review",
+      "apiFallback": false,
+      "exitCode": 0,
+      "durationSeconds": 69.407
+    },
+    "inputManifest": {
+      "testSha256": "7fe907b30387ae482ba6e17f556ece8bc7c25ba14d3f89da5139fd8709f1e409",
+      "runtimeManifestSha256": "7b1dbf9f8453e8bac7eabb37a172d8ccc9e2309e38e8aaa649ea907ab3ef4098",
+      "inputSha256": "4add7450bf088a750be700d22047c4c451ef7d08891f5d69482020423ae65a5e",
+      "inputBytes": 76589,
+      "scope": "public code, synthetic output and diff only"
+    },
+    "verdict": {
+      "verdict": "PASS_SCOPED",
+      "scope": "Read-only review of the provided tests/browser/source-row-contribution.test.mjs (as pasted), its diff against the previously reviewed revision, the NEXT.md doc and the runtime manifest summary. No tools, no execution, no file access. Public synthetic fixture characterization only. This implies no product or release approval.",
+      "blockingFindings": [],
+      "followUpResolutionCheck": {
+        "runtimePinning": "Resolved within scope. verifyRuntimePins runs in before() and again in after(). It checks the manifest hash, schemaVersion, 28 product modules and 327 files, applies a path allowlist with a '..' guard, and checks each file's hash. The route now continues only manifest-listed PDF.js assets ('public' + pathname via Object.hasOwn) and manifest-listed product modules, and only in the product context. Any unlisted request is aborted and recorded, and the test asserts denied == []. This fails closed.",
+        "fontCanonicalization": "Resolved. The prefix replaceAll and includes('@font:' + i) are gone. canonicalFont parses one fixed shorthand and requires exactly one loadedName match plus an exact fallbackName match. Bold, italic, escapes, system fonts and ambiguous families throw. fontIndex is now a field on the call, so it is covered by callHash on both sides, and lookup compares it with strict equality.",
+        "alignmentAccounting": "Resolved. nativeAlignmentVerifiedCalls increments only after the ltr/left check and only on the forwarded path. Skipped calls return early and are not counted. Because only fillText/strokeText are wrapped, baseline count === baseline.calls.length is a valid identity in an omission-free raster. Equality with the repeat count is also asserted. alignmentSetup records the literal setup step separately from the per-call observations.",
+        "contextTracking": "Resolved. The original-branch reference and observation contexts are now pushed, so contextsRestored is no longer vacuously true there. contextCount > 0 is asserted for both branches.",
+        "destroyReporting": "Resolved. loadingDestroyed is set true only after loading.destroy() resolves.",
+        "omitAndRepeatHardening": "Resolved. omit() now authenticates sourceHash in addition to callHash. The post-omission repeat now also requires operator order equality and zero skipped calls.",
+        "pairArithmetic": "Correct. union = a + b − overlap, and joint = (union − unionOutsideJoint) + jointOutsideUnion both hold by construction for set partitions. They are sanity invariants, not independent evidence, and the code comment describes them accurately.",
+        "negativeCases": "All six mutants reach their intended guard, given short-circuit order. (1) An out-of-range operatorOrder makes the sourceCatalog lookup miss, giving NATIVE_SOURCE_FONT_JOIN. (2) callOrdinal = nativeCalls + 1 matches no call, giving UNIQUE_NATIVE_GLYPH_CALL. (3) A flipped callHash and (4) a flipped sourceHash each give INDEPENDENT_NATIVE_SOURCE_TUPLE_AND_STATE_EXACT; the sourceHash case is reached because callHash still matches. (5) fontIndex + fontCount gives NATIVE_SOURCE_FONT_JOIN. (6) geometry-fill passes the font join and then gives TEXT_ONLY_UNIQUE_OMISSION_ADDRESS. match() is stateless, and afterNegatives re-verifies the original frame, calls and operator order.",
+        "selectionLabel": "firstDisturbedNonComposedBodyPair accurately describes the selection logic: bbox body, not verified, disturbedAt non-null, not composed, first in source order."
+      },
+      "nonblocking": [
+        "verifyRuntimePins does not assert that productModules is a subset of Object.keys(files) or that it has no duplicates. Because the manifest is hash-frozen this is not exploitable at runtime. An explicit subset check would make the property self-evident to reviewers.",
+        "servedProductModules is only emitted as a diagnostic. Consider asserting it is non-empty and includes at least the five directly imported modules plus glyph-ink-observer.ts. Optionally, record which manifest modules were never requested, since the manifest conservatively includes type-only imports.",
+        "The zod route remains a prefix allow (zodPrefix), and pdfjs-dist resolution from product modules is unpinned. The test passing with denied == [] implies pdfjs-dist is not fetched as a runtime module. This is consistent with the stated non-certification of external dependencies but is worth stating in the result JSON.",
+        "alignmentControl.nativeForwardingStateChanges: 0 is a literal that holds by inspection of the wrapper, not a measured count. Consider labeling it 'by-construction'.",
+        "after() calls verifyRuntimePins outside the try/finally chain, so a throw from browser.close or server.close would skip the post-run pin check. The test still fails in that case, but the post-run pin evidence would be missing.",
+        "canonicalFont runs twice per recorded call (once in canonicalState, once for fontIndex). This is harmless, but computing it once avoids any chance of the two diverging.",
+        "NEXT.md still lists only the operator, call-ordinal and call-hash negatives. It could mention the sourceHash, fontIndex and kind negatives, the 1223/1223 verified-call identity and the 327-file runtime pin. Its remaining-conditions paragraph correctly keeps query/owner binding, product support partition, whole-reader first rejection and the nontext audit open.",
+        "The deferred nontext native-call audit is correctly labeled 'not-observed' in pair, omit and product reports and is not claimed as done."
+      ],
+      "limitations": [
+        "No tools were used. I verified none of the file SHA256 values, the manifest contents, the 327 pinned bytes, the referenced result JSON, or the claimed run output (1/1 pass in 28.5 s, 49/33/26/14, F49 D48 joint96 union96 overlap1, 1223 calls each, repeat RGBA 0, cleanup 0). These are taken as reported.",
+        "Product module sources (two-pass-pixel-bridge, pinned-page-replay, etc.), the marker-byte candidate plugin and the fixture corpus were not reviewed. Correctness of assessments, disturbedAt, composedText and glyph paints is assumed, not audited.",
+        "Installed dependency bytes outside the manifest (zod, pdfjs-dist in node_modules, Vite, Playwright, Chromium) and the engine binaries are not certified.",
+        "Font shorthand canonicalization is intentionally scoped to this public fixture. It would fail closed, not misreport, on other fonts.",
+        "Product support inside/outside partition, actual reader query/owner binding, whole-reader first rejected glyph correspondence, private plan/marker single-fill proof and the nontext call audit remain UNKNOWN.",
+        "PASS_SCOPED applies only to this test harness as a public page-3 characterization. It is not product, parser-acceptance, security-policy-relaxation or release approval."
+      ]
+    },
+    "finalFormattingEquivalence": {
+      "manifestParsedValueUnchanged": true,
+      "testOnlyManifestHashLiteralChanged": true,
+      "reviewedTestSha256": "7fe907b30387ae482ba6e17f556ece8bc7c25ba14d3f89da5139fd8709f1e409",
+      "finalTestSha256": "e16d4cfc44a0d65908670662f3605f527395a7d3fbf049d5cccec0a899490e6e",
+      "priorManifestSha256": "7b1dbf9f8453e8bac7eabb37a172d8ccc9e2309e38e8aaa649ea907ab3ef4098",
+      "finalManifestSha256": "ff12165ebc6eb8c74c9c2b05acb196763b0fe2b2992e4ed3bd921ae84b85d785"
+    },
+    "disposition": "No further code changes for optional follow-ups. Coordinator checked unique/subset pin membership and six expected runtime modules. NEXT.md updated. Literal zero mutation field documented as by-construction; external dependencies/engine/nontext/query/owner/support gaps remain explicit.",
+    "reportedTokenUsage": {
+      "input_tokens": 2,
+      "output_tokens": 6648,
+      "cache_creation_input_tokens": 33046,
+      "cache_read_input_tokens": 1511
+    },
+    "usageEndObservation": "unknown after review; official pre-review separate usage session observed 69% weekly used and credits off"
+  },
+  "reportedTokenUsage": {
+    "input_tokens": 2,
+    "output_tokens": 13125,
+    "cache_creation_input_tokens": 25988,
+    "cache_read_input_tokens": 1511
+  },
+  "usageEndObservation": "unknown after review; official pre-review separate usage session observed 69% weekly used and credits off"
+}

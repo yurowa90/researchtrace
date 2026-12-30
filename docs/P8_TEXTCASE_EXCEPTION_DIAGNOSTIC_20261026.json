@@ -1,0 +1,565 @@
+{
+  "diagnosticOnly": true,
+  "debuggerTimingPerturbed": true,
+  "normalComparison": false,
+  "observations": [
+    {
+      "accepted": false,
+      "code": "PDF_TEXT",
+      "modules": [
+        {
+          "module": "two-pass-pixel-bridge",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        },
+        {
+          "module": "native-transform-recipe",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        },
+        {
+          "module": "page-support",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        }
+      ],
+      "exceptionFrames": [
+        {
+          "code": "PDF_PIXEL_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/page-support.ts",
+              "line": 124,
+              "column": 2,
+              "function": "fail"
+            },
+            {
+              "file": "lib/trace/record-extract/page-support.ts",
+              "line": 2425,
+              "column": 94,
+              "function": "finish"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 892,
+              "column": 41,
+              "function": "after"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 1096,
+              "column": 17,
+              "function": "afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 151,
+              "column": 14,
+              "function": "invoke"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 27,
+              "column": 18,
+              "function": "invokeRegisteredBridgeFunction"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 448,
+              "column": 50,
+              "function": "invokeBridge"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 481,
+              "column": 15,
+              "function": ""
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 770,
+              "column": 16,
+              "function": "createNativeGeometryOwner.afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/native-geometry-owner.ts",
+              "line": 112,
+              "column": 28,
+              "function": "wrapper"
+            }
+          ]
+        },
+        {
+          "code": "PDF_PIXEL_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/page-support.ts",
+              "line": 2231,
+              "column": 3,
+              "function": "failed"
+            },
+            {
+              "file": "lib/trace/record-extract/page-support.ts",
+              "line": 2458,
+              "column": 12,
+              "function": "finish"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 892,
+              "column": 41,
+              "function": "after"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 1096,
+              "column": 17,
+              "function": "afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 151,
+              "column": 14,
+              "function": "invoke"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 27,
+              "column": 18,
+              "function": "invokeRegisteredBridgeFunction"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 448,
+              "column": 50,
+              "function": "invokeBridge"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 481,
+              "column": 15,
+              "function": ""
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 770,
+              "column": 16,
+              "function": "createNativeGeometryOwner.afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/native-geometry-owner.ts",
+              "line": 112,
+              "column": 28,
+              "function": "wrapper"
+            }
+          ]
+        },
+        {
+          "code": "PDF_RASTER_LIMIT",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+              "line": 111,
+              "column": 44,
+              "function": "reserve"
+            },
+            {
+              "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+              "line": 203,
+              "column": 6,
+              "function": "push"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 873,
+              "column": 15,
+              "function": "after"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 1096,
+              "column": 17,
+              "function": "afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 151,
+              "column": 14,
+              "function": "invoke"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 27,
+              "column": 18,
+              "function": "invokeRegisteredBridgeFunction"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 448,
+              "column": 50,
+              "function": "invokeBridge"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 481,
+              "column": 15,
+              "function": ""
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 770,
+              "column": 16,
+              "function": "createNativeGeometryOwner.afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/native-geometry-owner.ts",
+              "line": 112,
+              "column": 28,
+              "function": "wrapper"
+            }
+          ]
+        },
+        {
+          "code": "PDF_RASTER_LIMIT",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+              "line": 142,
+              "column": 58,
+              "function": "failed"
+            },
+            {
+              "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+              "line": 329,
+              "column": 5,
+              "function": "push"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 873,
+              "column": 15,
+              "function": "after"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 1096,
+              "column": 17,
+              "function": "afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 151,
+              "column": 14,
+              "function": "invoke"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 27,
+              "column": 18,
+              "function": "invokeRegisteredBridgeFunction"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 448,
+              "column": 50,
+              "function": "invokeBridge"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 481,
+              "column": 15,
+              "function": ""
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 770,
+              "column": 16,
+              "function": "createNativeGeometryOwner.afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/native-geometry-owner.ts",
+              "line": 112,
+              "column": 28,
+              "function": "wrapper"
+            }
+          ]
+        },
+        {
+          "code": "PDF_RASTER_LIMIT",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 155,
+              "column": 7,
+              "function": "invoke"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 27,
+              "column": 18,
+              "function": "invokeRegisteredBridgeFunction"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 448,
+              "column": 50,
+              "function": "invokeBridge"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 481,
+              "column": 15,
+              "function": ""
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 770,
+              "column": 16,
+              "function": "createNativeGeometryOwner.afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/native-geometry-owner.ts",
+              "line": 112,
+              "column": 28,
+              "function": "wrapper"
+            }
+          ]
+        },
+        {
+          "code": "PDF_RASTER_LIMIT",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 773,
+              "column": 9,
+              "function": "createNativeGeometryOwner.afterGeometry"
+            },
+            {
+              "file": "lib/trace/record-extract/native-geometry-owner.ts",
+              "line": 112,
+              "column": 28,
+              "function": "wrapper"
+            }
+          ]
+        },
+        {
+          "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 48,
+              "column": 2,
+              "function": "reject"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 789,
+              "column": 95,
+              "function": "operationsFilter"
+            },
+            {
+              "file": "lib/trace/record-extract/pinned-page-replay.ts",
+              "line": 227,
+              "column": 33,
+              "function": "filter"
+            }
+          ]
+        },
+        {
+          "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 48,
+              "column": 2,
+              "function": "reject"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 809,
+              "column": 15,
+              "function": "operationsFilter"
+            },
+            {
+              "file": "lib/trace/record-extract/pinned-page-replay.ts",
+              "line": 227,
+              "column": 33,
+              "function": "filter"
+            }
+          ]
+        },
+        {
+          "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/pinned-page-replay.ts",
+              "line": 235,
+              "column": 8,
+              "function": "filter"
+            }
+          ]
+        },
+        {
+          "code": "PDF_PINNED_PAGE_REPLAY_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/pinned-page-replay.ts",
+              "line": 3,
+              "column": 2,
+              "function": "reject"
+            },
+            {
+              "file": "lib/trace/record-extract/pinned-page-replay.ts",
+              "line": 275,
+              "column": 13,
+              "function": ""
+            }
+          ]
+        },
+        {
+          "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/rect-clip-observer.ts",
+              "line": 4,
+              "column": 2,
+              "function": "reject"
+            },
+            {
+              "file": "lib/trace/record-extract/rect-clip-observer.ts",
+              "line": 733,
+              "column": 102,
+              "function": "wrapper"
+            }
+          ]
+        },
+        {
+          "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 48,
+              "column": 2,
+              "function": "reject"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 451,
+              "column": 13,
+              "function": "rejectFailure"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 1255,
+              "column": 13,
+              "function": "observePage"
+            }
+          ]
+        },
+        {
+          "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 48,
+              "column": 2,
+              "function": "reject"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 451,
+              "column": 13,
+              "function": "rejectFailure"
+            },
+            {
+              "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+              "line": 1323,
+              "column": 19,
+              "function": "observePage"
+            }
+          ]
+        },
+        {
+          "code": "PDF_TWO_PASS_PIXELS_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 16,
+              "column": 2,
+              "function": "reject"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 2345,
+              "column": 12,
+              "function": "observePage"
+            }
+          ]
+        },
+        {
+          "code": "PDF_OBSERVED_READ_NOT_VERIFIED",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/observed-read.ts",
+              "line": 1285,
+              "column": 5,
+              "function": "read"
+            }
+          ]
+        },
+        {
+          "code": "NON_PDF_EXCEPTION",
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/browser.ts",
+              "line": 165,
+              "column": 5,
+              "function": "read"
+            }
+          ]
+        }
+      ],
+      "exceptionPauses": 18
+    }
+  ],
+  "comparisonProfile": "local1536-native64-shared128-deadline300",
+  "rendererCpuMs": null,
+  "perTrackerVisits": "not exposed by unmodified production API",
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 1,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_TEXT": 1
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 1,
+  "postRunHashMatches": 1,
+  "executionExitCode": 0,
+  "publicFrameMapping": {
+    "page-supportGenerated2425": "beginCapturedGroupObservation.finish, source3112-3116, exact expected/actual RGBA byte mismatch",
+    "sparseGenerated203": "reserve(area * 16) in push"
+  },
+  "interpretation": "Observed exception chronology only, not proof that every early caught exception is terminal cause. Captured-group comparison differs from actual-region receipt. Preserve pixel/native/source safety; exact deficit and real content not captured."
+}

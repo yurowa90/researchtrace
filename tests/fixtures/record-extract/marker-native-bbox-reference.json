@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "coordinateFormat": "normalized xyxy",
+  "provenance": "Independent original PDF.js render with recordOperations, before owner-harness correction; no TRACE imports or candidate outputs. Revalidated by marker-bbox-alpha-characterization.test.mjs.",
+  "pdfjsVersion": "6.3.289",
+  "pdfjsSha256": "495588717f62303a839e91a5343deebf1b41f52e2f9f6361e73dee6ea6a4355e",
+  "variants": {
+    "grouped": {
+      "pdfSha256": "4ba21029ca3ed961ec34e2335da4b1409eae812175cfb03828d63a298881bff1",
+      "recordedBBoxes": [[0.19921875, 0.4921875, 0.546875, 0.5078125]]
+    },
+    "split": {
+      "pdfSha256": "a64266e88d1f7cf574c971b37d854f63c5d2454e1a97538d235b82319db4328b",
+      "recordedBBoxes": [
+        [0.19921875, 0.4921875, 0.546875, 0.5078125],
+        [0.53515625, 0.4921875, 0.546875, 0.5078125]
+      ]
+    },
+    "tj": {
+      "pdfSha256": "698ee00190dc4c9ad58e0da3d8140a9f8c548c4b895032b49855cfca6821d879",
+      "recordedBBoxes": [[0.19921875, 0.4921875, 0.546875, 0.5078125]]
+    }
+  },
+  "pageNumber": 2,
+  "viewport": {
+    "scale": 1,
+    "width": 750,
+    "height": 1050
+  },
+  "probeAddress": "Last meaningful showText operators forming exactly 12, in source order; grouped=1, split=2, tj=1; each glyph width=500. Both harnesses assert this source address before comparisons."
+}

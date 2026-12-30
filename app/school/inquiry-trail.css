@@ -1,0 +1,217 @@
+.inq-trail {
+  --line: #cddfdc;
+  --teal: #12665e;
+  border-block: 1px solid var(--line);
+  margin: 16px 0 22px;
+  padding: 18px 0;
+}
+.inq-trail p {
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 0;
+}
+.inq-trail h5 {
+  font-size: 16px !important;
+}
+.inq-trail .trail-intro,
+.trail-switch,
+.trail-links > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.trail-intro > div:first-child {
+  flex: 1;
+  min-width: min(300px, 100%);
+}
+.trail-topics,
+.trail-filters,
+.trail-rest > div,
+.trail-all {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.trail-topics,
+.trail-all,
+.trail-links {
+  max-height: 13rem;
+  overflow: auto;
+}
+.trail-topics {
+  margin: 15px 0;
+  padding: 3px;
+}
+.inq-trail .trail-topics button,
+.inq-trail .trail-filters button {
+  border-radius: 28px;
+  padding: 7px 13px;
+}
+.inq-trail .trail-topics button:not([aria-pressed="true"]) {
+  background: #e8f2ef;
+  border-color: transparent;
+}
+.trail-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.trail-overview {
+  background: #102e37;
+  border-radius: 16px;
+  color: #effffc;
+  padding: 17px;
+  min-width: 0;
+}
+.inq-trail .trail-overview small {
+  color: #b8d6d6;
+}
+.trail-overview .trail-switch > strong {
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.inq-trail .trail-overview button {
+  background: #1e424a;
+  color: white;
+  border: 1px solid #729197;
+  padding: 7px 11px;
+  font-size: 13px;
+}
+.inq-trail .trail-overview button[aria-pressed="true"] {
+  background: #b8f2d5;
+  border-color: #b8f2d5;
+  color: #0f3533;
+}
+.trail-plot {
+  position: relative;
+  background: radial-gradient(#3c5964 0.8px, transparent 1px) 0 0/17px 17px;
+  margin: 15px 0;
+}
+.trail-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.trail-plot path {
+  fill: none;
+  stroke: #73969c;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.trail-plot path.is-current {
+  stroke: #a7f5d0;
+  stroke-width: 3;
+}
+.trail-hub {
+  position: absolute;
+  left: 20%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: #204a50;
+  width: min(35%, 120px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px #3c726e55;
+  border: 2px solid #85cfbf;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-wrap: anywhere;
+  text-align: center;
+  padding: 6px;
+  font-size: 14px;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.trail-points {
+  position: absolute;
+  right: 1%;
+  top: 0;
+  height: 100%;
+  width: 46%;
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+}
+.inq-trail .trail-points button {
+  display: grid;
+  text-align: left;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.45;
+  border-radius: 12px;
+}
+.trail-points button strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.trail-points button span {
+  font-size: 11px;
+}
+.trail-inspector {
+  min-width: 0;
+}
+.trail-inspector article p {
+  max-height: 14rem;
+  overflow: auto;
+  margin-top: 7px;
+  white-space: pre-wrap;
+}
+.trail-inspector mark {
+  background: #ffe7a1;
+  color: #203b39;
+}
+.trail-links {
+  margin: 10px 0;
+}
+.trail-links > div {
+  border-bottom: 1px solid var(--line);
+  padding: 5px;
+  gap: 4px;
+}
+.trail-links .trail-current {
+  background: #e7f4ee;
+}
+.inq-trail .trail-links button {
+  font-size: 12px;
+  padding: 8px 5px;
+}
+.inq-trail .trail-links button:first-child {
+  border: 0;
+  background: transparent;
+  color: var(--teal);
+  font-weight: 700;
+  text-align: left;
+}
+.trail-rest {
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+.trail-rest summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.trail-all,
+.trail-switch {
+  margin: 6px 0;
+}
+@container (max-width:740px) {
+  .trail-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trail-overview {
+    padding: 12px;
+  }
+  .trail-hub {
+    font-size: 12px;
+  }
+  .inq-trail .trail-points button {
+    padding: 6px;
+  }
+}

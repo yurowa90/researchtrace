@@ -1,0 +1,279 @@
+{
+  "scope": "public synthetic document only; no real student data or product changes",
+  "baseCommit": "042159ac88ea5ef0d033cf913a7e4f434f73e445",
+  "status": "DIAGNOSED_NOT_FIXED",
+  "sourceFixtureSha256": "7da9b278dbb5dc9d1c86d2fa89c01244ace0ebda30c1a2d90660e18fe11ec528",
+  "files": {
+    "tests/fixtures/record-extract/source-capacity-rejection-probe.mjs": "ba5a8ace9b4a885ddde7f9202ff297db3c5e2030d7d368398e18c15e4f906f5d",
+    "tests/trace-source-capacity-rejection-probe.test.mjs": "c0aed5cd1bd22972d4b69ee6bce91c8d0cc55398931b98afac41913ba40e4922",
+    "tests/browser/source-reservation-practical.red.mjs": "387f1001995f53487093bf6d542b3d4ba1d83c57d5af7c784658099d23b5a222"
+  },
+  "unitTests": {
+    "pass": 8,
+    "fail": 0,
+    "durationMs": 901.327959,
+    "command": "fnm exec --using=.node-version node --test tests/trace-source-capacity-rejection-probe.test.mjs",
+    "priorInterruptedAttempt": "Intentional shadow-binding negative stalled while constructing an AST-object assertion diff; root stopped own run. Diagnostic identity comparison changed to scalar boolean; final8/8 passed."
+  },
+  "browser": {
+    "environment": "outside Codex sandbox, local Chromium, outbound network denied except localhost",
+    "command": "sandbox-exec [loopback-only profile] fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/source-reservation-practical.red.mjs",
+    "runs": [
+      {
+        "stage": "first site",
+        "pass": 0,
+        "fail": 1,
+        "durationMs": 286995.111666
+      },
+      {
+        "stage": "row flags",
+        "pass": 0,
+        "fail": 1,
+        "durationMs": 287642.813084
+      },
+      {
+        "stage": "parser page and disjunct attribution",
+        "pass": 0,
+        "fail": 1,
+        "testBodyDurationMs": 285255.104667
+      },
+      {
+        "stage": "rejection callback absent, injected expressions and capacity probes retained",
+        "pass": 0,
+        "fail": 1,
+        "durationMs": 289457.608292
+      }
+    ],
+    "result": {
+      "fixture": "synthetic-source-capacity.pdf",
+      "observations": {
+        "rejectionEvents": [
+          [30, 2, 0],
+          [30, 10, 0],
+          [32, 1, 0],
+          [31, 1, 0, 0],
+          [31, 1, 1, 0],
+          [31, 1, 2, 0],
+          [32, 2, 0],
+          [31, 2, 0, 0],
+          [31, 2, 1, 0],
+          [31, 2, 2, 0],
+          [12, 1670, 3],
+          [22, 1670, 3, 9, 0, 0],
+          [32, 3, 1],
+          [31, 3, 0, 0],
+          [31, 3, 1, 0],
+          [31, 3, 2, 1],
+          [1, 1852],
+          [33, 3]
+        ],
+        "rejectionEventCount": 18,
+        "firstParserRejection": [1, 1852],
+        "queryResults": [
+          [30, 2, 0],
+          [30, 10, 0]
+        ],
+        "sources": [
+          [1, 1425, 106, 549, 106, 0],
+          [2, 2258, 159, 867, 159, 74000],
+          [3, 1334, 352, 1609, 380, 168760],
+          [4, 1367, 367, 1609, 391, 280840],
+          [5, 1343, 359, 1613, 383, 395416],
+          [6, 1358, 364, 1613, 388, 508456],
+          [7, 1343, 359, 1613, 383, 622456],
+          [8, 1334, 356, 1613, 380, 735496],
+          [9, 1310, 348, 1613, 372, 847960],
+          [10, 1170, 296, 1464, 314, 958888]
+        ],
+        "pageCounters": [
+          [1, 0, 22336],
+          [2, 0, 108848],
+          [3, 0, 206776],
+          [4, 0, 319912],
+          [5, 0, 433720],
+          [6, 0, 547240],
+          [7, 0, 660760],
+          [8, 0, 773512],
+          [9, 0, 885208],
+          [10, 0, 990952]
+        ],
+        "parserEntries": 1,
+        "parserReturns": 1,
+        "sameEntries": 154757140,
+        "guardEntries": 3644,
+        "sameInGuard": 153305024,
+        "reserveAttempts": 385658,
+        "metadata": 33757708,
+        "firstRefusal": null,
+        "firstVisitRefusal": null,
+        "revokeEntries": 10,
+        "hookFault": false,
+        "unexpectedQueryRootCounts": 0,
+        "queryEntries": 2,
+        "queryReturns": 2,
+        "rootComparisons": 7288,
+        "queryRootCounts": [8, 8],
+        "queryVisits": [
+          [2, 622345, 656880, 17435884],
+          [10, 631135, 650221, 32961804]
+        ],
+        "requestedClosed": 8,
+        "wrapperClosed": 0,
+        "requestedOther": 0,
+        "signalAbortedBeforeCleanup": false,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        }
+      },
+      "rejectionSites": [
+        {
+          "file": "lib/trace/record-extract/observed-read.ts",
+          "inputLine": 1670,
+          "rawLine": 1508,
+          "event": 12
+        },
+        {
+          "file": "lib/trace/record-extract/neis-parser.ts",
+          "inputLine": 1852,
+          "rawLine": 1852,
+          "event": 1
+        }
+      ],
+      "published": {
+        "grades": 0,
+        "attendance": 0,
+        "activities": 0,
+        "blocking": ["UNSUPPORTED_CONTENT"]
+      }
+    },
+    "originalRGBAFramesComparedPerRun": 20,
+    "noOutboundOrWriteOrPageErrors": true,
+    "existingObservationsEqualExcludingRejectionEvents": true,
+    "comparisonMeaning": "Existing source counts, accounting counters, final sanitized result and cleanup match; each run independently passed20 full original RGBA comparisons. Rejection events were intentionally added and are not asserted identical."
+  },
+  "decodedFirstRowFailure": {
+    "page": 3,
+    "readerRawLine": 1508,
+    "parserRawLine": 1852,
+    "rowExists": true,
+    "verified": false,
+    "composed": false,
+    "disturbed": true,
+    "clipLoss": 0,
+    "occludedSameColor": 0,
+    "boundaryContact": false,
+    "blank": false,
+    "parserPageObserved": true,
+    "parserDisjunctObserved": true,
+    "parserPage": 3,
+    "parserOrOperands": [false, false, true]
+  },
+  "interpretation": [
+    "Two actual semantic queries returned false; final parser size guard was not reached.",
+    "The existing protected-paint row predicate refused an unverified disturbed glyph whose final contribution was not certified.",
+    "This does not establish that the glyph is fully hidden or that the reader predicate is wrong.",
+    "No source allocation/visit cap refusal occurred in this public fixture. It is not an established capacity RED.",
+    "The parser still returned zero fields with UNSUPPORTED_CONTENT; source reproduction and cleanup are not extraction success."
+  ],
+  "independentReview": {
+    "Astra": "static diagnostic delta pass, native not delegated",
+    "Opus": "DIAGNOSTICS_PRESERVATION_PASS_WITH_ATTRIBUTION_GAPS. Scope is the diagnostics only. This is not a fix, product, or release verdict. Browser E2E remains RED with 0/0/0 published and UNSUPPORTED_CONTENT.",
+    "OpusFinal": "DIAGNOSTICS_ONLY: S1_PRESERVATION_PASS; B1/F3/F7 CLOSED (B1 with one residual noted below). This is not a fix, product or release verdict. Browser E2E remains RED: 0/0/0 published, UNSUPPORTED_CONTENT."
+  },
+  "next": "Use P8_SOURCE_ROW_CONTRIBUTION_NEXT.md for a public page3-only source/native omission characterization. No product change before remaining proof obligations.",
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "production writes",
+    "actual 25-document expansion until normal-reader one-document success"
+  ],
+  "attributionStatus": "B1/F3/F7 closed for diagnostic preservation and page/disjunct attribution by official final Opus review; product unchanged and browser target still RED.",
+  "callbackAbsentControl": {
+    "status": "MATCHED_EXISTING_OBSERVATIONS",
+    "result": {
+      "fixture": "synthetic-source-capacity.pdf",
+      "rejectionRecorder": "absent",
+      "observations": {
+        "rejectionEvents": [],
+        "rejectionEventCount": 0,
+        "firstParserRejection": null,
+        "queryResults": [],
+        "sources": [
+          [1, 1425, 106, 549, 106, 0],
+          [2, 2258, 159, 867, 159, 74000],
+          [3, 1334, 352, 1609, 380, 168760],
+          [4, 1367, 367, 1609, 391, 280840],
+          [5, 1343, 359, 1613, 383, 395416],
+          [6, 1358, 364, 1613, 388, 508456],
+          [7, 1343, 359, 1613, 383, 622456],
+          [8, 1334, 356, 1613, 380, 735496],
+          [9, 1310, 348, 1613, 372, 847960],
+          [10, 1170, 296, 1464, 314, 958888]
+        ],
+        "pageCounters": [
+          [1, 0, 22336],
+          [2, 0, 108848],
+          [3, 0, 206776],
+          [4, 0, 319912],
+          [5, 0, 433720],
+          [6, 0, 547240],
+          [7, 0, 660760],
+          [8, 0, 773512],
+          [9, 0, 885208],
+          [10, 0, 990952]
+        ],
+        "parserEntries": 1,
+        "parserReturns": 1,
+        "sameEntries": 154757140,
+        "guardEntries": 3644,
+        "sameInGuard": 153305024,
+        "reserveAttempts": 385658,
+        "metadata": 33757708,
+        "firstRefusal": null,
+        "firstVisitRefusal": null,
+        "revokeEntries": 10,
+        "hookFault": false,
+        "unexpectedQueryRootCounts": 0,
+        "queryEntries": 2,
+        "queryReturns": 2,
+        "rootComparisons": 7288,
+        "queryRootCounts": [8, 8],
+        "queryVisits": [
+          [2, 622345, 656880, 17435884],
+          [10, 631135, 650221, 32961804]
+        ],
+        "requestedClosed": 8,
+        "wrapperClosed": 0,
+        "requestedOther": 0,
+        "signalAbortedBeforeCleanup": false,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        }
+      },
+      "rejectionSites": [],
+      "published": {
+        "grades": 0,
+        "attendance": 0,
+        "activities": 0,
+        "blocking": ["UNSUPPORTED_CONTENT"]
+      }
+    },
+    "comparisonExcludedOnly": [
+      "rejectionEvents",
+      "rejectionEventCount",
+      "firstParserRejection",
+      "queryResults"
+    ],
+    "originalRGBAFramesCompared": 20,
+    "scope": "rejection callback absent, not wholly uninstrumented execution",
+    "coreExtractionStillRed": true
+  }
+}

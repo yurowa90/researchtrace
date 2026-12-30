@@ -284,6 +284,12 @@
   background: #f4f8f7;
   white-space: nowrap;
 }
+.review-subject-grades td {
+  word-break: keep-all;
+}
+.review-subject-grades td:has(.review-evidence-link) {
+  min-width: 14rem;
+}
 .document-review td button {
   font-size: 11px;
   padding: 5px 8px;

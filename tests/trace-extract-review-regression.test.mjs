@@ -204,3 +204,37 @@ for (const kind of ["restore", "retraction"]) {
     assert.equal(audit.value.at, marker.value.at, "One restoration must share one event timestamp");
   });
 }
+
+test("G7: service checks the directory identity before committing a teacher-edited activity", async () => {
+  const f = await setup();
+  const input = await extractionInput(f);
+  const row = {
+    id: "synthetic-masked",
+    kind: "creative",
+    grade: 1,
+    semester: null,
+    area: "자율활동",
+    subject: "",
+    subjectGroup: "",
+    credits: null,
+    text: "활동 참여자 " + f.student.student.name + ".",
+    sourcePage: "1",
+    sourceRef: input.data.grades[0].sourceRef,
+  };
+  input.data.activities.push(row);
+  const x = input.extraction;
+  async function submit() {
+    x.review.confirmedFields = requiredExtractionFields(input.data);
+    x.review.sampledRows = await requiredSampleRows(input.data);
+    x.candidateDigest = await extractionCandidateDigest(input.data, x);
+    return f.review.write(f.admin.id, randomUUID(), f.sid, "saveData", input);
+  }
+  await assert.rejects(submit(), /가림/);
+  assert.equal((await f.store.get("review-data/" + f.sid)).revision, 0);
+  row.text = "활동 참여자 [이름 가림].";
+  const path = "activities/" + row.id + "/redacted_name";
+  x.issues.push({ code: "MISSING_VALUE", severity: "warning", path, sources: row.sourceRef });
+  x.review.acknowledgedWarnings.push("0/MISSING_VALUE/" + path);
+  await submit();
+  assert.equal((await f.store.get("review-data/" + f.sid)).value.activities[0].text, row.text);
+});

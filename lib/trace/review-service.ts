@@ -1,3 +1,4 @@
+import { recordPdfBlock } from "./record-extract/readiness";
 import { z } from "zod";
 import { projectStudentGrades } from "./student-grade-service";
 import { requireAdmin, requireStudent } from "./access";
@@ -6,6 +7,7 @@ import { reviewDataSchema, extractionSaveSchema } from "./record-extract/schemas
 export { reviewDataSchema } from "./record-extract/schemas";
 import {
   losesExtendedFields,
+  changesUnresolvedRemark,
   validateExtractionReview,
   hasUnreviewedSources,
   removedExtractionRows,
@@ -396,6 +398,12 @@ export class ReviewService {
         !request.input.allowExtendedFieldLoss
       )
         throw new TraceError("CSV 교체로 사라지는 확장 필드를 명시적으로 확인하세요.");
+      if (
+        row.value &&
+        !request.input.extraction &&
+        changesUnresolvedRemark(row.value, request.input.data)
+      )
+        throw new TraceError("미확인 비고 원문을 변경하거나 제거할 수 없습니다.");
       let saved: ReviewData = request.input.data;
       if (!request.input.extraction && hasUnreviewedSources(row.value, saved))
         throw new TraceError("원문 출처가 있는 새 자료 또는 수정 자료는 추출 대조를 완료하세요.");
@@ -406,17 +414,11 @@ export class ReviewService {
         const removed = removedExtractionRows(row.value, saved);
         if (JSON.stringify([...extraction.review.removedRows].sort()) !== JSON.stringify(removed))
           throw new TraceError("반영 시 제외되는 기존 행을 모두 확인하세요.");
-        await validateExtractionReview(saved, extraction);
+        await validateExtractionReview(saved, extraction, scope.student.name);
         const document = await this.store.get<StudentDocument>("student/" + sid);
         if (document.revision !== extraction.studentRevision) throw new Conflict();
         const file = document.value?.files.find((file) => file.id === extraction.attachmentId);
-        if (
-          !file ||
-          file.sha256 !== extraction.sha256 ||
-          file.contentType !== "application/pdf" ||
-          file.bytes <= 0 ||
-          file.bytes >= 1_000_000
-        )
+        if (!file || file.sha256 !== extraction.sha256 || recordPdfBlock(file))
           throw new TraceError("학생에게 연결된 추출 가능한 PDF 판본을 확인하세요.", 409);
         guards.push({ key: document.key, revision: document.revision });
         saved = {
@@ -607,7 +609,8 @@ export class ReviewService {
     changes: Change[],
   ) {
     const unchanged =
-      JSON.stringify(projectStudentGrades(before)) === JSON.stringify(projectStudentGrades(after));
+      JSON.stringify(projectStudentGrades(before)) ===
+        JSON.stringify(projectStudentGrades(after)) && !after.some((row) => row.remarkState);
     if (!unchanged) {
       const publication = await this.store.get<{ state: string }>(
         "student-grade-publication/" + sid,

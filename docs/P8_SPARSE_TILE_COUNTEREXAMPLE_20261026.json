@@ -1,0 +1,15 @@
+{
+  "sourceSHA": "704598a6f6d1bb276aeafc942398d252a51d42d0da9e7bdabd8b1e812c4d13d6",
+  "syntheticOnly": true,
+  "actualReproduced": {
+    "originalAcceptedMutableGeometry": true,
+    "declaredArea": 1,
+    "processedPixels": 2,
+    "peakBytes": 308,
+    "chargedReadBytes": 8,
+    "widthReads": 9
+  },
+  "proposedNewPeak324": "static prediction only; no sparse candidate implemented",
+  "setup": "global2x1; tile width first4 reads1 then2; arraylike.length4 with valid indices0..7; support/clipped[0,1]",
+  "conclusion": "Original mutable metadata can underfund actual pixel work. Initial sparse dominance assumes actual visited pixels <= declared area and is not established for this case. No product change."
+}

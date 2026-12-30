@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-04",
+  "sourceCommit": "eb7753f8daffb7b4c81be2d397e15b792c968179",
+  "sourceSha256": "78af576d3f310fc8dbd6c1f52762f7aa435e07369fc80a0c621b174ef5f1f417",
+  "original": {
+    "glyphs": 308,
+    "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+    "productRGBA": [
+      "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+    ],
+    "bridgeSourceSha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+    "markerVisitsBeforeInspection": 1017612,
+    "markerVisitsAfterInspection": 1021227,
+    "markerVisitsInspectionDelta": 3615,
+    "pixelStats": {
+      "readBytes": 556534340,
+      "peakBytes": 134217728,
+      "accounting": "observer-working-buffers-reserved-pool",
+      "regionRetainedBytes": 422392
+    },
+    "regionStats": {
+      "retainedBytes": 648001,
+      "peakBytes": 5866593,
+      "queries": 0,
+      "visits": 0,
+      "accounting": "observer-working-buffers"
+    },
+    "inspection": {
+      "status": "verified",
+      "reason": null
+    },
+    "cleanup": {
+      "retainedBytes": 0,
+      "inspectionRevoked": true,
+      "canvasReleased": true,
+      "contextsRestored": true
+    },
+    "rowsSha256": "9c0223a56782ac67556c21dbc1a428f65c037b383337b4416e208014b5d9f595"
+  },
+  "originalPass": 1,
+  "originalFail": 0,
+  "candidateBeforeFix": {
+    "bridgeSha256": "77c282dca71dc8007c4189711c2406f8e7981a491616d9ee66e35f6aa48c9b0a",
+    "pass": 0,
+    "fail": 1,
+    "code": "PDF_RASTER_LIMIT",
+    "durationMs": 4491.106625,
+    "preciseFailureSiteInstrumented": false,
+    "snapshotCreatedBeforeCorrection": true
+  },
+  "initialSnapshotSetupFailure": {
+    "code": "ERR_MODULE_NOT_FOUND",
+    "cause": "preflight corpus dependency absent in public snapshot",
+    "productFailure": false,
+    "fix": "copy same public dependency; product unchanged"
+  },
+  "independentBehaviorRedBeforeImplementation": "actual selection arrow numeric budget failure recorded a55cd46",
+  "fullPageControl": "old product resource refusal; not new regression",
+  "next": "run corrected bounded exact search against frozen original RGBA/rows/native stats and all relevant regressions; final Opus"
+}

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ReviewRetraction } from "./record-extract/types";
 import { requireAdmin, requireStudent } from "./access";
 import { mac } from "./crypto";
+import { catalog, rankActivities } from "./inquiry-links";
 import {
   Conflict,
   TraceError,
@@ -62,12 +63,30 @@ const edgeSchema = z
     reviewStatus,
   })
   .strict();
+const activityIds = new Set(catalog.map((activity) => activity.id));
+const judgmentSchema = z
+  .object({
+    evidenceId: id,
+    activityId: id,
+    verdict: z.enum(["fit", "reject", "hold", "missed"]),
+    reason: text(600).min(1),
+    question: text(300),
+  })
+  .strict();
 export const mapLayerSchema = z
   .object({
     id: accountId.optional(),
     title: text(200).min(1),
     dataRevision: revision,
     status: z.enum(["draft", "shared"]),
+    judgments: z
+      .array(judgmentSchema)
+      .max(80)
+      .refine(
+        (items) => unique(items, (item) => JSON.stringify([item.evidenceId, item.activityId])),
+        "같은 세특과 활동에는 판단을 하나만 남길 수 있습니다.",
+      )
+      .optional(),
     nodes: z
       .array(nodeSchema)
       .max(80)
@@ -111,13 +130,37 @@ const interpretation = (layer: MapLayerInput) =>
     dataRevision: layer.dataRevision,
     nodes: layer.nodes,
     edges: layer.edges,
+    judgments: layer.judgments ?? [],
   });
 
 function validateEvidence(layer: MapLayerInput, data: ReviewData) {
   const available = new Map([...data.grades, ...data.activities].map((row) => [row.id, row]));
   const nodes = new Map(layer.nodes.map((node) => [node.id, node]));
-  if (layer.status === "shared" && !layer.nodes.some((node) => node.reviewStatus !== "excluded"))
-    throw new TraceError("공유하려면 근거가 있는 기록을 하나 이상 작성하세요.");
+  if (
+    layer.status === "shared" &&
+    !layer.judgments?.length &&
+    !layer.nodes.some((node) => node.reviewStatus !== "excluded")
+  )
+    throw new TraceError("공유하려면 근거가 있는 기록이나 탐구 판단을 하나 이상 작성하세요.");
+  const suggestions = new Map<string, Set<string>>();
+  for (const { evidenceId, activityId, verdict } of layer.judgments ?? []) {
+    const row = available.get(evidenceId);
+    if (!row || !("kind" in row) || row.kind !== "subject")
+      throw new TraceError("현재 학생부 자료에 있는 세특을 선택하세요.");
+    if (!activityIds.has(activityId)) throw new TraceError("등록된 참고 활동을 선택하세요.");
+    if (verdict === "hold") continue;
+    let shown = suggestions.get(evidenceId);
+    if (!shown) {
+      shown = new Set(
+        rankActivities(row)
+          .slice(0, 5)
+          .map(({ activity }) => activity.id),
+      );
+      suggestions.set(evidenceId, shown);
+    }
+    if (shown.has(activityId) ? verdict === "missed" : verdict !== "missed")
+      throw new TraceError("세특에 표시한 추천 목록과 탐구 판단이 일치하지 않습니다.");
+  }
   for (const node of layer.nodes) {
     if (node.evidenceIds.some((ref) => !available.has(ref)))
       throw new TraceError("현재 학생부 자료에 있는 근거를 선택하세요.");
@@ -348,6 +391,8 @@ export class RecordMapService {
       if (layer.id && (!prior || prior.authorId !== actor.id))
         throw new TraceError("본인이 작성한 기록 지도만 수정할 수 있습니다.", 403);
       if (!prior && board.layers.some((item) => item.id === requestId)) throw new Conflict();
+      if (prior?.judgments?.length && layer.judgments === undefined)
+        throw new TraceError("기존 탐구 판단이 누락되었습니다. 지도를 다시 불러오세요.", 409);
       const withdraw =
         prior?.status === "shared" &&
         layer.status === "draft" &&

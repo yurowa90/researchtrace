@@ -1,0 +1,77 @@
+{
+  "date": "2026-11-26",
+  "scope": "same single approved frozen local PDF; document contents and identity excluded",
+  "candidateCommit": "ceb6257c4d3bf55ce645cf32fc7e05edbc7f4037",
+  "candidateDefaultEnabled": false,
+  "readPath": "browserRecordSession",
+  "documents": 1,
+  "accepted": 0,
+  "refused": 1,
+  "code": "PDF_RASTER_LIMIT",
+  "durationMs": 95253.457,
+  "failure": {
+    "pageOrdinal": 6,
+    "plannerBranch": "unreached; charge before mode selection",
+    "failedBytes": 128,
+    "resident": 17921774,
+    "limit": 17921857,
+    "remainingBeforeFailure": 83,
+    "singleChargeShortfall": 45,
+    "totalRemainingMemoryRequired": "unknown; single-charge shortfall is not an estimate of completion cost",
+    "exactAllocationSite": "not instrumented; 128 bytes alone does not establish the call site"
+  },
+  "completedPages": 5,
+  "observedFrames": 11,
+  "completedObservationExactlyEqualToPrior": true,
+  "productUnchanged": true,
+  "originalsUnchanged": true,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "cleanupFailed": false,
+  "canvasReleased": true,
+  "contextsRestored": true,
+  "exactPinnedObservedPlannerVerified": true,
+  "rawPlannerSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "candidatePlannerSHA256": "311cf5c1ba7e2e1ccb9699e07fa2104e4ad271cff1f94e0d6f20617c854de006",
+  "memoryObserverHealth": {
+    "initFailure": 0,
+    "overflow": 0,
+    "invalidEvents": 0,
+    "caughtSinkFailures": 0
+  },
+  "restoredPublicHelpers": [
+    {
+      "name": "p8-approved-visits-candidate.mjs",
+      "bytes": 1026,
+      "sha256": "a00b5291b95bbdf0aee2ea0f39be4e3d29ab38d53646a490db99c4fcee0df21b"
+    },
+    {
+      "name": "p8-resource-probe-v2.mjs",
+      "bytes": 4226,
+      "sha256": "096fad7a6f954479120ba43cda5f6a7333bc62ca17f1b4078de24ffdd918f301"
+    },
+    {
+      "name": "p8-stage-probe.mjs",
+      "bytes": 4877,
+      "sha256": "680e9849f9ba01e5feffbd083954c4ebd58b240dbee3394619964de86bbb7bf1"
+    }
+  ],
+  "helperSyntaxChecks": {
+    "modules": 12,
+    "transforms": 17,
+    "parseErrors": 0
+  },
+  "sourceOfRecovery": "retained complete helper readback and original workspace copy; not signed provenance",
+  "documentTimeoutMs": 300000,
+  "nativeVisitsLimit": 64000000,
+  "sharedVisitsLimit": 128000000,
+  "limitsUnchangedFromApprovedLocalProfile": true,
+  "fieldReconciliationCompleted": false,
+  "normalReader25Completed": false,
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deployment": false,
+  "productionWrites": false
+}

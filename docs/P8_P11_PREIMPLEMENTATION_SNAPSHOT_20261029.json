@@ -1,0 +1,16 @@
+{
+  "baselinePretestCommit": "19dd88a",
+  "purpose": "compare after one-file production implementation; do not alter reviewed harness/tests/oracle to obtain GREEN",
+  "sha256": {
+    "tests/fixtures/record-extract/p11-independent-leaf-plan.mjs": "b346bc74d9541faa87923d9ea9035723c1af442f612382fb9dca346ed15682b3",
+    "tests/fixtures/record-extract/p11-independent-visit-manifest.mjs": "d88771d726bcd609998e053a0797d0458349e5144ad21285b6fb5939fab2e170",
+    "tests/fixtures/record-extract/p11-witness-fault-browser-harness.mjs": "58fcff578d528b7fbc17b46427a38c7ce6e4dfcbf9e2cf18312949cdcd510613",
+    "tests/fixtures/record-extract/p11-witness-browser-harness.mjs": "393d0197779ba1f402f43acc4e8792be682db8f8c82a8d972e8e23166cdab1fb",
+    "tests/browser/captured-group-witness-frozen-reference.test.mjs": "b03319e77b2a600a2a6e9b6814dbfa2f4498b1cbafceb3c537e4a374ed329e2b",
+    "tests/browser/captured-group-witness-native-scenes.test.mjs": "f10f2f3b7ccc445a3eb066a84c20c5d32264cab33a2bda03254acd0379ac28cd",
+    "tests/browser/captured-group-witness-leaf-fault-controls.test.mjs": "f01a60e261306243fb7b7bc2be383252b9b5a7d3d7c6ffee19608cafa6848b91",
+    "tests/browser/p11-native-scene-premises.test.mjs": "74d4cf39ce00911a37852f6b962a144ce67761d72b83e9eefff73187beab4a4e",
+    "tests/browser/fixtures/p11-page-support-frozen-6d6ff3a2.ts.gz": "21bfb116e5a4dff86601d4c6bc81dae3991a29856c434833efd7578037588f57",
+    "tests/browser/fixtures/p11-visit-manifest-6d6ff3a2.json": "43720342b31074d21c992287b7fe0e936627484dd80df452aae0ce7ab228c163"
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "date": "2026-11-04",
+  "scope": "opt-in local numeric glyph refusal diagnostic only; product logic and quotas unchanged",
+  "pretestCommits": ["67f0139", "e7b8e6d", "ebfcd99"],
+  "node": {
+    "relatedSuite": {
+      "pass": 91,
+      "fail": 0,
+      "durationMs": 11442.52125
+    },
+    "postReviewAddedAssertions": {
+      "pass": 25,
+      "fail": 0,
+      "durationMs": 10938.825042,
+      "overlapsRelatedSuite": true
+    }
+  },
+  "browserEnvironment": "outside sandbox local Chromium, public synthetic inputs",
+  "browser": [
+    {
+      "case": "existing mode2 regression",
+      "pass": 10,
+      "fail": 0,
+      "durationMs": 85464
+    },
+    {
+      "case": "independent bbox intrusion and alpha reference",
+      "pass": 1,
+      "fail": 0
+    },
+    {
+      "case": "V8 fixed expressions and covered native off/on/off",
+      "pass": 6,
+      "fail": 0,
+      "durationMs": 79076.497708,
+      "nativeEvents": 304,
+      "firstRefusalMask": 17
+    },
+    {
+      "case": "existing F1 original registration off/on/off",
+      "pass": 1,
+      "fail": 0,
+      "durationMs": 70169.171625
+    }
+  ],
+  "resolvedPremiseFailures": [
+    "covered rectangle was outside line-geometry oracle; new fixed-public-PDF RGBA reference retains complete frames and lifecycle checks",
+    "Vite removed redundant parentheses; two fixed expressions now compare AST structure preserving literal bytes and operator grouping"
+  ],
+  "static": {
+    "targetedLint": "PASS",
+    "diffWhitespace": "PASS",
+    "targetedFormat": "PASS for changed source/tests and diagnostic docs; existing roadmap/handoff style retained"
+  },
+  "reviews": {
+    "officialOpus": "PASS, final static review 2, no blocking findings",
+    "astra": "literal/scoped AST comparison static PASS",
+    "sol": "product boundary static audit, no violation observed",
+    "implementationMatchesReviewedBytes": true,
+    "postReviewChanges": "nonblocking Node mutation assertions and docs only",
+    "endOfficialCliWeeklyUsedPercent": 68,
+    "endOfficialCliCredits": "off",
+    "apiFallback": false,
+    "designUsage": {
+      "input_tokens": 2,
+      "output_tokens": 7986,
+      "cache_read_input_tokens": 1511,
+      "cache_creation_input_tokens": 24982
+    },
+    "firstImplementationReviewUsage": {
+      "input_tokens": 2,
+      "output_tokens": 15711,
+      "cache_read_input_tokens": 1511,
+      "cache_creation_input_tokens": 66065
+    },
+    "finalReviewUsage": {
+      "input_tokens": 2,
+      "output_tokens": 11060,
+      "cache_read_input_tokens": 649,
+      "cache_creation_input_tokens": 71549
+    }
+  },
+  "actualLocal": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "durationMs": 134469.83325,
+    "diagnosticEvents": 481,
+    "diagnosticReady": true,
+    "diagnosticValid": true,
+    "diagnosticStopped": true,
+    "diagnosticErrors": [],
+    "sourceTextBins": [0, 0, 5, 0],
+    "nativeReasonBins": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    "firstGlyphRefusalMaskBins": [
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    ],
+    "fullResultEqualsPrior": true,
+    "normalExtractionSucceeded": false,
+    "scope": "one frozen local document; no raw text, coordinates, identity or field values included"
+  },
+  "notPerformed": [
+    "full P8 regression",
+    "25-document normal reader comparison",
+    "persistent operational save",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy"
+  ],
+  "sha256": {
+    "scripts/p8-marker-glyph-plan.mjs": "5f523d9adc34ad5bbf81086632395aa22eebbc4ac584a3c7ae40d0877222850f",
+    "scripts/p8-parser-breakpoint-diagnostic.mjs": "9c1bb9d688a7914885cfd9a92272ce0e085ecc1b7ca30dff3c8709e7dbe7bee4",
+    "scripts/p8-marker-cause-plan.mjs": "45509549e984a1a82cca1cd268aeac2e502bbd32313c738217783f879d806f73",
+    "tests/trace-marker-glyph-diagnostic.test.mjs": "813ccbcfa86a484fe536a21a7b91ec4b769bae2b7baec22fda8ba4f120156cdc",
+    "tests/browser/marker-glyph-expression.test.mjs": "0bd85b96274d0d808d9045d1d19724f8d89c0981ac5be8b8e0bc8f72d15444ee",
+    "tests/browser/marker-registration-characterization.test.mjs": "2341552b6547ce647606b25281c0e55ccca53cb820bbfebea0a71db12187da32",
+    "tests/browser/marker-bbox-alpha-characterization.test.mjs": "b9defeaf7bb03cb28addab6f6733383b1e39044520c2285f0ce40996be5dbc0b"
+  }
+}

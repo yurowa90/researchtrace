@@ -1,0 +1,57 @@
+{
+  "pretestCommit": "b7d067be911d6bf7548eb700f270989ef41b5707",
+  "scope": "H0/B1 stored source owner on frozen public synthetic PDF; product unchanged",
+  "testFile": "tests/browser/marker-single-owner-stored-preflight.test.mjs",
+  "testSha256": "08058466342cc81d416c658faa6eef67d2f70a3042e864d56f2390d83abff6a4",
+  "independentPreReview": {
+    "reviewer": "Astra",
+    "issue": "per-operator native callOrdinal must be 0,1 for two glyphs",
+    "resolvedBeforeNative": true,
+    "geometryRetuned": false
+  },
+  "coordinatorNative": {
+    "environment": "outside Codex sandbox local Chromium with loopback-only OS outbound policy",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/marker-single-owner-stored-preflight.test.mjs",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 47717.0345,
+    "pagesPerRun": 3,
+    "nativeFramesPerRun": 6,
+    "allFrameRgbaBytesEqual": true,
+    "completeReaderJsonEqual": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "readerAndDocumentDestroyed": true,
+    "canvasesReleased": true,
+    "contextsRestored": true,
+    "syntheticSourceOrder": 1077,
+    "syntheticStoredOwner": 56,
+    "ambiguous": false,
+    "sourceGlyphOrdinals": [0, 1],
+    "sourceNativeCallOrdinals": [0, 1],
+    "freshServerAndContextRuns": ["off", "on"],
+    "browserProcessShared": true,
+    "frameCaptureWrappersInBothRuns": true
+  },
+  "scopeLimits": [
+    "Clipped-support paint box containment is not independent alpha-to-box equality.",
+    "All source cells are reconstructed by the unchanged reader; reconstruction correctness is not independently proved.",
+    "Private bridge whole proof lists and two-pass proof equality remain unverified.",
+    "No new marker acceptance, real extraction or product exception is asserted."
+  ],
+  "officialReview": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "verdict": "PASS_WITH_ADVISORIES",
+    "blockers": 0,
+    "reviewerRanTests": false,
+    "testUnchangedAfterReview": true
+  },
+  "holds": ["remote CI", "push", "merge", "deployment", "operational writes"],
+  "independentOriginalEvidence": {
+    "path": "docs/P8_SINGLE_OWNER_VALIDATION_20261104.json",
+    "sha256": "1c1fba258f8aa47b84b3d02f822ee4e30d428760b35baf0f1baac8e327e1801f"
+  }
+}

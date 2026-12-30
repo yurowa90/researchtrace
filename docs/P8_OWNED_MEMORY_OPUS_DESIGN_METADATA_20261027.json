@@ -1,0 +1,38 @@
+{
+  "date": "2026-10-27",
+  "scope": "public owned-memory initial design only",
+  "cliVersion": "2.1.310",
+  "requestedModel": "claude-opus-5-5",
+  "effort": "medium",
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 69757,
+      "cacheReadInputTokens": 1568,
+      "cacheCreationInputTokens": 28953,
+      "webSearchRequests": 0,
+      "costUSD": 1.6270856,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 55646,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "is_error": false,
+  "duration_ms": 665830,
+  "num_turns": 1,
+  "outputSha256": "168add5a23160f3789e7a48f73ae884f1a2ee86687aec641a17e88916e145abe",
+  "auth": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "postflightWeeklyUsedPercent": 24,
+  "postflightUsageCredits": "off",
+  "privateDataSent": false,
+  "actualCharge": "not inferred from list cost",
+  "finalImplementationReview": false
+}

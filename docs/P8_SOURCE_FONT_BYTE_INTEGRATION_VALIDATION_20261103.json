@@ -1,0 +1,144 @@
+{
+  "scope": "disconnected local Vite candidate; one private document comparison; not product release",
+  "baseline": "6c7e267",
+  "pretestCommit": "f267d47387d7cb78488f0f03ad3fad813e00edcc",
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "requestedModel": "claude-opus-5-5",
+    "observedModels": ["claude-opus-5-5"],
+    "effort": "medium",
+    "cliVersion": "2.1.317 (Claude Code)",
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "weeklyUsedPercentBefore": 67,
+    "additionalCredits": "off observed in same-directory official CLI",
+    "reviewerExecutedTests": false,
+    "studentDataSent": false,
+    "inputSHA256": "a5b0c476f3dd520fc8ba00977f195a41f7d9940490b761cb4ebc58a8d6c74c13",
+    "implementationSHA256": "43d0ac22f85ff3200085903790e97d98c4a536c2f2589bf85f3df8ce0ca7bd9a",
+    "implementationChangedAfterReview": false,
+    "postReviewTests": "failure cleanup, generic-path metrics, late reserve abort/reentry, unequal lengths, both-module/HMR gate; implementation unchanged",
+    "remainingNonblocking": [
+      "runtime initialization at module tail; fail loudly if called during evaluation",
+      "module-wide metrics can conservatively flag cross-document reentry",
+      "production capability encapsulation requires separate design"
+    ]
+  },
+  "tests": {
+    "node": {
+      "pass": 39,
+      "fail": 0,
+      "standalone": 23,
+      "integration": 16
+    },
+    "browserEnvironment": "macOS outside Codex sandbox; project Playwright API",
+    "baselineObserverSelected": {
+      "pass": 4,
+      "fail": 0
+    },
+    "baselineSlope": {
+      "pass": 7,
+      "fail": 0
+    },
+    "candidateObserver": {
+      "pass": 29,
+      "fail": 0
+    },
+    "candidateSlope": {
+      "pass": 7,
+      "fail": 0
+    },
+    "lint": "pass targeted files",
+    "format": "pass targeted files",
+    "fullServer": "not rerun",
+    "fullBrowser": "not rerun",
+    "build": "not rerun",
+    "remoteCI": "held"
+  },
+  "actual": {
+    "documents": 1,
+    "pagesCompleted": 10,
+    "durationMs": 140567.563375,
+    "readerReturned": true,
+    "fieldExtractionSucceeded": false,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "identityMatched": true,
+    "blockingCount": 283,
+    "issueCounts": [
+      {
+        "code": "ATTENDANCE_INCOMPLETE",
+        "severity": "warning",
+        "count": 2
+      },
+      {
+        "code": "AMBIGUOUS_ROW",
+        "severity": "blocking",
+        "count": 2
+      },
+      {
+        "code": "TABLE_UNRECOGNIZED",
+        "severity": "blocking",
+        "count": 79
+      },
+      {
+        "code": "NUMERIC_INVALID",
+        "severity": "blocking",
+        "count": 7
+      },
+      {
+        "code": "CONTINUATION_AMBIGUOUS",
+        "severity": "blocking",
+        "count": 193
+      },
+      {
+        "code": "SECTION_NOT_FOUND",
+        "severity": "blocking",
+        "count": 1
+      },
+      {
+        "code": "UNSUPPORTED_CONTENT",
+        "severity": "blocking",
+        "count": 1
+      }
+    ],
+    "closedPathObserved": true,
+    "metrics": {
+      "factories": 10,
+      "closedComparisons": 32,
+      "genericComparisons": 41417,
+      "closedByteVisits": 1970784,
+      "closedGuards": 8,
+      "closedGuardGenericComparisons": 0,
+      "activeClosedGuards": 0
+    },
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "originalsUnchanged": true,
+    "productUnchanged": true,
+    "curriculumConfirmed": false,
+    "humanReviewNewlyRecorded": false,
+    "actualStudentDataInThisRecord": false
+  },
+  "holds": {
+    "remoteCI": true,
+    "push": true,
+    "merge": true,
+    "deployment": true,
+    "operationalWrite": true
+  },
+  "publicFileSHA256": {
+    "scripts/p8-source-font-byte-candidate.mjs": "43d0ac22f85ff3200085903790e97d98c4a536c2f2589bf85f3df8ce0ca7bd9a",
+    "tests/trace-source-font-byte-candidate.test.mjs": "c7d483c15f4033184b22ad36544ae556c0bd1eec8a21054954beeddadb88092f",
+    "tests/browser/observer-source-font-lifetime.test.mjs": "2f52cb0bac6e1e42ffa5a1bbc07d1970c7e020134299d867b690e4be8a321e7e",
+    "tests/browser/semantic-source-font-slope-pretests.test.mjs": "998d6f527f11e4182ee7093e21131a690e465b10857ce775ae5581cffabf0531"
+  },
+  "next": "Locate parser table/numeric/continuation and late unsupported-content failure using local source addresses and synthetic regressions before expanding to 25 normal-reader documents."
+}

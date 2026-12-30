@@ -124,7 +124,7 @@ export async function requireCitations(
       "library-version/" + citation.id + "/" + citation.number,
     ]);
     if (!allowed(actor, rows[0].value as Item | null, rows[1].value as Version | null))
-      throw new TraceError("현재 열람 가능한 게시 자료를 선택하세요.", 404);
+      throw new TraceError("현재 열람 가능한 게시 자료를 선택하세요.", 404, "CITATION_UNAVAILABLE");
     for (const row of rows)
       if (!guards.some((g) => g.key === row.key))
         guards.push({ key: row.key, revision: row.revision });

@@ -1,0 +1,124 @@
+{
+  "scope": "first static review of public owner preflight harness only",
+  "inputSha256": "d8b8723560fb31e184b228c731adb2fa2f30232eecb19f0be059ecc3e9f46608",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "official same-directory CLI /usage: credits off earlier in this same-directory scoped review sequence",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 162.2
+  },
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 22816,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 15239,
+    "output_tokens_details": {
+      "thinking_tokens": 12183
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 22816,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 15239,
+        "cache_read_input_tokens": 1511,
+        "cache_creation_input_tokens": 22816,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 22816
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "reviewedFiles": {
+    "tests/browser/marker-owner-preflight.test.mjs": "ad28440970bc065cb585bddd7d3919239742009996696300ae1cf311f8cb0e3a",
+    "docs/P8_MARKER_SUPPORT_PREFLIGHT_20261104.md": "36e9ee2064d9fd07e1e83392ffa3a55767f5b3540affa61fd94c3a00f27a68e9",
+    "lib/trace/record-extract/observed-read.ts": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+    "lib/trace/record-extract/two-pass-pixel-bridge.ts": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+    "lib/trace/record-extract/pdf-text-layout.ts": "66614820dc4642a293930f7ca8ccb2b9d95057523935318dd027b639fea4026b",
+    "scripts/generate-marker-bbox-pair-fixtures.py": "1a1b42a82d3878879e64e7789efd4ddcdf3427fb1f89db91613321b2fd17d304"
+  },
+  "review": {
+    "verdict": "B1 특성화 하네스는 정적으로 SCOPED_PASS입니다(최종 브라우저 실행 결과 대기, PASS 미주장). B2 결과 해석은 HOLD입니다. source bbox 예외 설계는 계속 IMPLEMENTATION HOLD이며, 이 하네스는 제품 완화의 근거가 아닙니다.",
+    "blockers": [
+      {
+        "id": "B2-attribution",
+        "scope": "frozen fixture 증명 결함",
+        "issue": "reachedSourceTextRefusal가 표적 타일과 겹친 source text가 무엇인지 귀속하지 않습니다. split의 operator layout은 독립 산술상 [0.2,0.20286]과 [0.53714,0.54]입니다. 둘 다 표적 [0.24,0.52]과 교차하지 않습니다. 그런데 이전 실행은 split에서도 source-text-in-target-tiles를 보고했습니다. 따라서 이 거부는 probe glyph layout이 아닌 다른 기하에서 왔습니다. 후보는 bridge sourceTextPaints의 bbox(TJ -58500 변위를 포함한 proof bbox일 가능성)나 다른 원문 text입니다. 이 상태로는 'probe 원문이 표적 거부에 도달했다'고 해석할 수 없습니다. reader의 operator layout과 bridge source bbox가 서로 다른 기하라는 B7 쟁점도 드러납니다.",
+        "action": "hook에서 범위 안의 sourceTextBoxes(structure.textPaints, 668행)를 숫자로 내보내십시오. 대상은 probe order 행과 rpTile에 양의 면적으로 교차하는 모든 order의 [order,x,y,w,h]입니다. 테스트는 생성기 상수로 기대 교차 order를 독립 계산해 대조합니다. bridge 내부 목록과 reader textPaints의 동일성은 별도 증거 한계로 둡니다."
+      },
+      {
+        "id": "B2-empty-target-premise",
+        "scope": "frozen fixture 증명 결함",
+        "issue": "snapshot의 target[5](표적 셀의 items.length)를 테스트가 검증하지 않습니다. 빈 셀이라는 전제가 깨져도 source-text 거부가 그대로 보고됩니다.",
+        "action": "s.target[5]===0을 단언하십시오. 기대값은 관측값이 아닌 고정 원문 전제로 둡니다."
+      }
+    ],
+    "nonblocking": [
+      {
+        "scope": "frozen 해석",
+        "issue": "직접 inspectMarker 호출이 같은 세션의 checked/visitMarker/retainMarker 예산과 가능한 latch를 reader 자체 경로보다 먼저 소비합니다. geometry() 호출도 비용이 들 수 있습니다. 이후 readerRejected/readerError는 probe가 교란한 결과입니다.",
+        "action": "diagnostic에서 해당 필드를 probe-perturbed로 표기하고, 제품 경로 증거로 쓰지 마십시오."
+      },
+      {
+        "scope": "증거 명확성",
+        "issue": "sourceStates의 Tc/Tw/Ts 0,0,0과 identity CTM, direct[0]=1은 hook 안의 리터럴입니다. 바깥 assertion은 동어반복입니다. 실제 보장은 hook 안의 rpNeed와 hits===1에서 나옵니다.",
+        "action": "문서와 diagnostic에 'hook 내부 rpNeed로 검증, 기록값은 상수'라고 명시하십시오. 1회 호출 증거를 강화하려면 inspectMarker 직전에 증가하는 별도 카운터를 내보내십시오."
+      },
+      {
+        "scope": "frozen 출처",
+        "issue": "표적 .24/.485/.52/.53과 split owner 경계 [0.1,…,0.24,…], [0.52,…,0.64,…]의 출처가 하네스에 나타나지 않습니다. 관측 셀을 복사한 값이 아님을 정적으로 확인할 수 없습니다.",
+        "action": "기본 PDF 규칙선 좌표(예: 75/180/390/480 ÷ 750, y ÷ 1050)를 생성기나 원문 상수에서 유도하는 주석이나 단언을 추가하십시오."
+      },
+      {
+        "scope": "문서",
+        "issue": "scripts/generate-marker-bbox-pair-fixtures.py:88의 'intended second origin is 740' 주석은 철회된 가정입니다. Tz 42.85714 상속을 반영하면 402.857126입니다.",
+        "action": "fixture 바이트에 영향이 없는 주석 정정이나 문서 각주로 처리하십시오. PDF 해시는 유지됩니다."
+      },
+      {
+        "scope": "일반·가상 견고성(현 fixture 결함 아님)",
+        "issue": "hook 상태 추적은 다음을 다루지 않습니다: setGState의 /Font, moveText/nextLine/setLeading, paintFormXObjectBegin 행렬과 암묵 save, Type3. 현 fixture에서는 layout 대 sourceMath 대조와 decode된 추가 stream이 이를 막습니다. 다른 fixture에 재사용할 때는 Tf~probe 사이에 showText 외 op가 없음을 단언해야 합니다.",
+        "action": "재사용 시에만 조치하십시오."
+      },
+      {
+        "scope": "일반",
+        "issue": "Tc/Tw/Ts 비영과 비identity cm은 page prefix 전체에서 금지되어 과도하게 엄격합니다(q/Q 내부의 무관한 사용도 거부). 이는 fail-closed이므로 거짓 PASS 위험은 없습니다.",
+        "action": "없음. 전제 실패 시 PUBLIC_RP_PREMISE로 보고되는지만 확인하십시오."
+      }
+    ],
+    "evidenceLimits": [
+      "정적 확인 결과: sourceMath(150, 402.857126, 404.999983, y 515/1050, h 10/1050)는 원문 상수만으로 계산됩니다. split 둘째 op의 hscale*5+hscale*585와 hscale*590 사이 반올림 차이는 1e-12 안에 있습니다. 단 높이를 fontSize로 두는 것은 pdf-text-layout의 operator-box 규약이며, ink나 glyph bbox가 아닙니다.",
+      "owner 대조는 모든 셀에 대한 폐구간 포함 검사로, bucket 구현과 독립적입니다. 연결 고리는 sourceMath → layouts → stored boxes → owner입니다. grouped와 tj는 operator 하나가 표적과 이웃 셀에 걸쳐 owner=-1/ambiguous가 되고, split은 서로 다른 비표적 owner 둘이 됩니다. 따라서 세 고정 PDF 모두 B1의 '같은 유일 비표적 owner'를 구조적으로 만족할 수 없다는 특성화는 정적으로 타당합니다.",
+      "Vite transform의 원문 보존은 입력 sha 일치, 유일 anchor, 삽입만 수행한다는 점으로 확인됩니다. 다만 hook이 참조하는 page, captured, OPS, output, number의 바인딩은 발췌에 없습니다. hits===1이 런타임에서만 이를 증명합니다.",
+      "Tz 상속(lastTz<save<bt<tf<matrix<order)과 q/Q 스택 처리는 decode된 원문 구조와 일치합니다. 다만 PDF.js operator list 기준이며, xref13 내부 form/gs 범위는 Root와 Sol의 decode에 의존합니다.",
+      "직접 호출의 타일은 hook이 cell.x1-cell.x0으로 만든 값입니다. 제품 prepareMarkers가 같은 타일을 넘기는지는 이 하네스로 증명되지 않습니다. reachability는 '이 인자에 대한 관측'으로만 한정됩니다.",
+      "B2 status/reason은 관측값이며 강제하지 않습니다. 최종 수정 실행은 진행 중이므로 PASS를 주장하지 않습니다. 반쪽 덮임 SCOPED_PASS는 이 판단과 별개입니다.",
+      "실제 자료의 mask17 원인, 제품 완화, 원격 CI/push/병합/배포에 대한 증거는 없습니다."
+    ]
+  }
+}

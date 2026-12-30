@@ -1,0 +1,290 @@
+{
+  "scope": "official public-code and synthetic-only diagnostic review; no product/release approval",
+  "manifest": {
+    "inputSha256": "bcd9fb082ef9e4133795bb0a0eeb617aa40f6364ae5d488c8bed1e04106cc9fe",
+    "files": [
+      {
+        "file": "lib/trace/record-extract/observed-read.ts",
+        "sha256": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+        "ranges": [[1431, 1535]]
+      },
+      {
+        "file": "lib/trace/record-extract/neis-parser.ts",
+        "sha256": "09d25629ce9e23d1fa45315305a1aa26ebb064cb417dd9e7b78356ef32a08c41",
+        "ranges": [[1808, 1869]]
+      },
+      {
+        "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "sha256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+        "ranges": [[420, 509]]
+      },
+      {
+        "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+        "ranges": [
+          [2930, 3005],
+          [3330, 3367],
+          [3550, 3572]
+        ]
+      },
+      {
+        "file": "tests/fixtures/record-extract/source-capacity-rejection-probe.mjs",
+        "sha256": "c4514b5c047e95f9db8a7971c6997addd49f9d3054febfe3311decbe36d25b87",
+        "ranges": [[1, 266]]
+      },
+      {
+        "file": "tests/trace-source-capacity-rejection-probe.test.mjs",
+        "sha256": "cf0e12d769593baed23b850febb88d92bed844b7621db0d95565c1203ff68a1f",
+        "ranges": [[1, 468]]
+      },
+      {
+        "file": "tests/browser/source-reservation-practical.red.mjs",
+        "sha256": "cf53c37f903a9029ba2a859a9d6d505054cceecd0518b0591c4eb9d60db5b985",
+        "ranges": [
+          [210, 257],
+          [340, 375],
+          [590, 628]
+        ]
+      },
+      {
+        "file": "tests/browser/single-fill-preflight.test.mjs",
+        "sha256": "444a35bcb0bf11cf6314c1a2dfdac584af91bcdec4fd797081e2ecbcae935083",
+        "ranges": [
+          [30, 59],
+          [430, 494],
+          [919, 985]
+        ]
+      },
+      {
+        "file": "tests/fixtures/record-extract/source-capacity-corpus.mjs",
+        "sha256": "6eb31330bfd303cf5e4844fe14d20449699bcf5b164dd838222bf3e6c5265135",
+        "ranges": [
+          [40, 79],
+          [302, 321]
+        ]
+      }
+    ],
+    "actualStudentDataIncluded": false,
+    "scope": "diagnostic inference and bounded public follow-up only"
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before this design review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 106.062
+  },
+  "actualModel": "claude-opus-5-5",
+  "review": {
+    "verdict": "DIAGNOSTICS_PRESERVATION_PASS_WITH_ATTRIBUTION_GAPS. Scope is the diagnostics only. This is not a fix, product, or release verdict. Browser E2E remains RED with 0/0/0 published and UNSUPPORTED_CONTENT.",
+    "blockers": [
+      {
+        "id": "B1",
+        "severity": "major (blocks the causal claim, not preservation)",
+        "where": "lib/trace/record-extract/neis-parser.ts:1835-1852; tests/fixtures/record-extract/source-capacity-rejection-probe.mjs:68,188",
+        "reason": "Event 1 at line 1852 has no page and no disjunct. The condition at 1835-1851 ORs three cases: hazard via hasUnsupportedSourceHazard, invisible or later-painted textPaints, and unsupportedProtectedPaint. Event 12 is a nested-helper branch, and the probe header itself says it is not an overall query refusal. Its true value could be consumed or negated by a caller that is not in this packet. That would let the loop continue to pages 4-10 and fail at 1852 through a disjunct that emits no event. So 'page3 event12 caused parser 1852' is inferred, not observed.",
+        "repro": "Under the frozen run, rejectionEvents contain exactly one event12 (page 3) and one event1 (1852). Neither carries the page or disjunct of the fail. The excerpt also omits the call site that connects unsupportedPixels to hasUnsupportedProtectedPaint or hasUnsupportedSourceHazard."
+      }
+    ],
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "info/PASS",
+        "text": "Preservation evidence is adequate for the diagnostics. The probe checks the raw sha256 pin, the target multiset, the exact predicate text, raw line 1508, exact inverse recovery including earlier transforms, and reparsing. Tests cover return and throw identity, including undefined. The hook is catch-wrapped in the browser. The frozen run reports identical counters, frames and result apart from the events. Event count is 5, below the cap of 128, so the event log is complete."
+      },
+      {
+        "id": "F2",
+        "severity": "info",
+        "text": "Mask 9 decodes to: row exists, verified false, composed false, disturbedAt not null. clipLoss, sameColor, boundary and blank are all 0. Two disjuncts fire together: line 1502 (!verified && unicode && !composed) and line 1505 (disturbed && !composed). composed=false implies composedText(paintId)!==true AND glyphGroupContribution(paintId)!==true. The source kind (fill vs stroke) was not recorded, so it is unknown whether the composedText branch was even eligible."
+      },
+      {
+        "id": "F3",
+        "severity": "minor",
+        "where": "source-capacity-rejection-probe.mjs:188,214",
+        "text": "Page attribution assumes the free identifier `number` lexically resolves to the page number at every instrumented site. The tests inject `number` synthetically, and nothing checks the TypeScript symbol binding. Events 30/2 and 30/10 are consistent with page numbers but do not prove it for the unsupportedPixels scope."
+      },
+      {
+        "id": "F4",
+        "severity": "minor",
+        "text": "Event22 captures only the first failing row because the predicate returns early. It cannot tell a single anomaly from a systemic one, such as anti-aliasing overlap between adjacent glyphs across all dense lines. It also does not capture the disturber row. In sparse-pixel-provenance.ts:481-483, any later paint that changes the pixel value (alpha blending included) marks every earlier text origin as disturbed. So disturbedAt!=null alone does not mean the final contribution was lost."
+      },
+      {
+        "id": "F5",
+        "severity": "major-for-scope (code fact, not a measurement)",
+        "where": "two-pass-pixel-bridge.ts:2945-2950,3344-3351,3558-3567; observed-read.ts:1493-1499",
+        "text": "singleFillProofs live inside the bridge. Only the bridge's inspection guard reads them (3346-3349). output.pixels exposes only glyphGroupContribution and composedText, so observed-read line 1508 cannot consult singleFillProofs at all. Making them relevant to this failure would require a product API or guard change, which is out of scope. Their existence for page 3 is unestablished."
+      },
+      {
+        "id": "F6",
+        "severity": "info",
+        "text": "The observed row shape (verified false, disturbed, sameColor 0, clipLoss 0) matches the frozen 'partial' and 'covered' FRONT rows in single-fill-preflight.test.mjs:43-45. In those controls the REAR row carries occludedSameColor 20. The page-3 disturber row's occludedSameColor and kind were never observed. Without them the case cannot be placed in the partial/covered class, which must stay refused, or in a different-pixel overlap class."
+      },
+      {
+        "id": "F7",
+        "severity": "low",
+        "text": "No pure test isolates mask 11 (verified true + disturbed + !composed) or mask 9 directly. Bit 8 is only exercised inside mask 253."
+      }
+    ],
+    "next_test_contract": {
+      "name": "page3-only source-pinned native/bridge observation + independent original omission oracle (test-only, no product change)",
+      "steps": [
+        "S0. Reuse the existing B8 default-off candidate and the frozen public PDF with its sha pin. Reuse the source-capacity transform chain with identical pins and inverse checks. Assert the frozen run is reproduced exactly: same events, counters, frames and result.",
+        "S1 (closes B1). Add a test-only numeric event at neis-parser 1835-1852. Wrap each of the three disjuncts as (value, emit(disjunctIndex, Number(value))) in the original order so short-circuit evaluation is preserved, and include page.page. Optionally add the TS-checker symbol identity for `number` at all reader sites (closes F3). Proceed only if the fail is shown at page 3 through the unsupportedProtectedPaint disjunct (or the hazard path) and the event12 call chain is shown to be the one that returned.",
+        "S2. Bridge/reader observation, page 3 only, read-only, from existing APIs (output.pixels.assessments, composedText, glyphGroupContribution) after the frozen query completes. Use a non-short-circuit, test-only replica of the relevant-row selection, never the product predicate. For every text row intersecting permitted boxes, emit numeric tuples: operatorOrder, glyphOrdinal, callOrdinal, kind, paintId, verified, disturbedAt, disturber kind and its row flags (verified, occludedSameColor, clipLoss), composedText, glyphGroupContribution. Also emit whether paintId is in plan.eligiblePaintIds, whether a pair (row, disturbedAt) exists, pair.success, whether the id failed only through propagation (2997-3004), whether glyphGroupFlags was allocated, and the singleFillObservations count, valid/contributed status, and whether front===paintId && rear===disturbedAt. Public synthetic IDs only; no source text values.",
+        "S3. Independent original oracle in a fresh page that does not import TRACE. Adapt the single-fill-preflight raster/omit harness (single-fill-preflight.test.mjs:433-494) to page 3 of the public PDF with the full original render: same viewport, background, document fonts and full later paint history. Replace EXACT_TWO_NATIVE_FILLS with a unique native-address join from the S2 tuple (operatorOrder/glyphOrdinal/callOrdinal → native call index). Require the same calls and exactly one skipped call equal to the baseline call.",
+        "S4. For the first failing row F and its disturber D, render four frames: baseline, omit F, omit D, omit both. Plus a baseline repeat. Record full-RGBA difference counts. Also record, restricted to F's support pixels, how many differ between baseline and omit-F. Report the same counts for a bounded, pre-declared deterministic sample of other disturbed rows on page 3 (fixed count chosen before the run, not tuned).",
+        "S5. Classify, with no product change. 'Modified-by-later-paint' means the omit-F diff is greater than 0, so F still contributes to the final frame. 'Lost final contribution' means the omit-F diff equals 0. 'Partial' means some F-support pixels are unchanged by omission. Check consistency against the D row's occludedSameColor and kind.",
+        "S6. Preserve first error and cleanup: signal abort, canvas release, context restore, revoke count 10, repeatRejected. Stop with no further step if anything diverges."
+      ],
+      "expected_facts_to_establish (not predicted values)": [
+        "Which page and disjunct produced the 1852 fail.",
+        "F and D kinds; D's occludedSameColor and clipLoss.",
+        "Whether F is eligible, paired, and pair-failed; whether glyphGroupFlags exists for page 3.",
+        "Whether any valid, contributed singleFillObservation exists with (front=F.paintId, rear=F.disturbedAt).",
+        "Omission diff counts for F, D and F+D, plus the share of page-3 relevant rows that are disturbed (systemic vs isolated)."
+      ],
+      "relevance_criteria": {
+        "singleFillProofs_relevant_only_if": "F is text-fill, D is text-fill, a valid contributed observation maps F→D, AND the independent omit-F diff is greater than 0. Even then, only the bridge consumes them (F5), so relevance means 'a candidate for a later, separately reviewed design', not a fix here.",
+        "composed_or_glyphGroup_relevant_only_if": "F is in eligiblePaintIds or glyphGroupFlags is allocated, and the S2 trace shows the specific pair or propagation step that cleared it.",
+        "otherwise": "Treat as an unmodeled class, such as alpha-overlap disturbance from adjacent same-color glyphs or a nontext disturber. Record it and do not touch sameColor, clip or limits."
+      },
+      "negative_controls": [
+        "Original apart/partial/covered single-fill fixtures rerun with originalCharacterization frozen byte-for-byte, and partialFrontDisturbanceGap === (kind==='partial').",
+        "A wrong-address omission (off-by-one native index) must fail EXACT_OMISSION_ADDRESS.",
+        "A baseline repeat must give diff 0. A pre-declared verified glyph row on page 1 or 2 must give omission diff > 0.",
+        "A synthetic fully covered front (existing 'covered' fixture) must classify as lost, or as the frozen characterization, never as contributing.",
+        "Run S2 with the hook absent: product result, frames and counters must be identical."
+      ],
+      "stop_conditions": [
+        "Frozen reproduction differs in any counter, frame hash, event or result.",
+        "Source/native join for F or D is not unique, or the skipped call differs from the baseline call.",
+        "Baseline repeat diff is not 0, or the run produces any cap refusal, firstRefusal, hookFault, module error, outbound request or write.",
+        "S1 shows the 1852 fail is not on page 3 or not via the event12 chain. Re-scope before S2.",
+        "D is nontext, or F shows clipLoss, boundary or sameColor. Stop the glyph-proof analysis and report the class.",
+        "Any proposal arising that involves cached verdicts, cap increases, or broadening sameColor/clip/limits."
+      ]
+    },
+    "unresolved": [
+      "Caller chain from unsupportedPixels to the 1852 disjunct is not in the packet (B1).",
+      "Fill vs stroke kind of F; identity, kind and flags of the disturber.",
+      "Whether page-3 disturbance is isolated or systemic; pages 4-10 are unobserved because the parser stops at the first fail.",
+      "Whether singleFillObservations are produced at all for multi-glyph public pages.",
+      "No measurement is guessed here. All counts above are to be observed, not predicted."
+    ]
+  },
+  "coordinatorDisposition": {
+    "B1": "Closed by direct native events: page3 protected=true; OR operands false,false,true; failpage3. Official final review closes B1 for page/disjunct attribution. No product-defect or lost-contribution conclusion.",
+    "F2": "Mask9 accepted; glyph kind and disturber remain unobserved. The unrecorded unicode.trim() truth value means both original predicate disjuncts were not independently observed; disturbed && !composed alone is sufficient for that row refusal.",
+    "F3": "Closed by checker binding verification plus shadowed-number refusal test.",
+    "F5": "Confirmed additionally by raw bridge2508: singleFill planning gated on markerGroups.size. No API broadening authorized by this diagnostic review.",
+    "F7": "Direct mask9/11 cases added; root8/8 pass.",
+    "S6": "Revoke10 is the full ten-page reproduction condition. A later page3-only characterization must define and verify its own one-page lifetime; do not blindly reuse ten revocations.",
+    "S1": "Use boolean-preserving wrappers with one original evaluation, not a comma expression that returns emit().",
+    "productChange": "none",
+    "remoteCI_merge_deploy": "held",
+    "hookAbsentControl": "Completed locally after final review: recorder absent, original injected expressions/capacity probes kept. Existing source/accounting/cleanup/result identical; all20 native frames exact; core extraction still RED. This is not an uninstrumented baseline."
+  },
+  "finalFollowup": {
+    "manifest": {
+      "inputSha256": "1586afe750fae1315443a5a0474aca55692f8171b2ed41bbb0eecf9fe943ceb5",
+      "files": [
+        {
+          "file": "tests/fixtures/record-extract/source-capacity-rejection-probe.mjs",
+          "sha256": "ba5a8ace9b4a885ddde7f9202ff297db3c5e2030d7d368398e18c15e4f906f5d",
+          "ranges": [[1, 392]]
+        },
+        {
+          "file": "tests/trace-source-capacity-rejection-probe.test.mjs",
+          "sha256": "c0aed5cd1bd22972d4b69ee6bce91c8d0cc55398931b98afac41913ba40e4922",
+          "ranges": [[1, 648]]
+        },
+        {
+          "file": "lib/trace/record-extract/observed-read.ts",
+          "sha256": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+          "ranges": [[1703, 1730]]
+        },
+        {
+          "file": "lib/trace/record-extract/neis-parser.ts",
+          "sha256": "09d25629ce9e23d1fa45315305a1aa26ebb064cb417dd9e7b78356ef32a08c41",
+          "ranges": [[1819, 1853]]
+        }
+      ],
+      "studentDataIncluded": false
+    },
+    "execution": {
+      "auth": {
+        "loggedIn": true,
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty",
+        "subscriptionType": "max"
+      },
+      "cliVersion": "2.1.318 (Claude Code)",
+      "requestedModel": "claude-opus-5-5",
+      "effort": "medium",
+      "lastObservedWeeklyUsedPercent": 69,
+      "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+      "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before this design review",
+      "apiFallback": false,
+      "exitCode": 0,
+      "durationSeconds": 62.471
+    },
+    "actualModel": "claude-opus-5-5",
+    "review": {
+      "verdict": "DIAGNOSTICS_ONLY: S1_PRESERVATION_PASS; B1/F3/F7 CLOSED (B1 with one residual noted below). This is not a fix, product or release verdict. Browser E2E remains RED: 0/0/0 published, UNSUPPORTED_CONTENT.",
+      "closure": {
+        "B1": {
+          "status": "CLOSED for page and disjunct attribution",
+          "evidence": [
+            "The wrapper (source-capacity-rejection-probe.mjs:293-300) is an IIFE whose argument is the original operand. Each operand is therefore evaluated once, only if OR reaches it. The method-call receivers inside each operand are untouched, and the original boolean is returned. The recorder's return value is ignored, as the pure test covers with returned values false, true and a frozen object (test:588-610).",
+            "The pure test pins operand order and call order and checks single evaluation through the geometry count. It also checks that fail is called 0 or 1 times, and that the first operand throwing undefined or a sentinel propagates by identity with no events after [32] (test:567-620).",
+            "Frozen run: pages 1 and 2 show 32=0 and 31=[0,0,0]. Page 3 shows 32=1, 31=[0,0,1], then [1,1852] and [33,3]. Observed fact: the 1852 fail is on page 3, through operand 2 (unsupportedProtectedPaint). The hazard and textPaints operands were false.",
+            "The call chain is now in the packet. observed-read.ts:1720-1725 calls unsupportedPixels(protectedBoxes,false) once, guarded by occlusionAttempted. That call produces neis-parser.ts:1834. The only event12/22 pair, (1670→raw 1508, page 3, mask 9), comes before [32,3,1]."
+          ],
+          "residual_nonblocking": "The event inventory covers only literal `return true` sites. So [12,1670,3] followed by [32,3,1] is consistent with 1508 being the returning branch, but does not prove that no other non-literal return also yielded true. If this matters later, add one event at unsupportedPixels' outermost return value. Not required for the current claim."
+        },
+        "F3": {
+          "status": "CLOSED",
+          "evidence": "assertReaderPageBinding (probe:181-227) checks several things: a unique `for (number = 1; number <= count; number++)` loop, that each target and the queryReturn site lie inside loop.body, and that the checker resolves `number` to that declaration. Because getSymbolsInScope resolves the innermost scope first, a shadow is rejected. This is checked on both the transformed and raw ASTs, and the negative case `const number = 7` fails closed (test:632-636)."
+        },
+        "F7": {
+          "status": "CLOSED",
+          "evidence": "Pure cases mask 9 (verified false, disturbed, not composed, non-blank unicode) and mask 11 (verified true, disturbed, not composed) are present, with clip 0 and same 0 (test:277-294). Mask 11 isolates `disturbed && !composed` as sufficient. The observed page-3 mask 9 still cannot separate it from the `!verified && unicode && !composed` clause, because no Unicode trim was recorded. That matches your stated limitation."
+        }
+      },
+      "blocking_regressions": [],
+      "minor_nonblocking": [
+        {
+          "where": "source-capacity-rejection-probe.mjs:297,306,314",
+          "text": "Parser events 31, 32 and 33 use `page.page` without the checker-binding check that reader `number` now has. The insertion points sit at block level in the `for (const page of pages)` body (neis-parser.ts:1819), outside the `.some` callbacks. The exact guard/query text checks (probe:276-285) limit the risk, and the observed sequence 1→2→3 fits. Optional: apply the same symbol check to `page`."
+        },
+        {
+          "where": "tests/trace-source-capacity-rejection-probe.test.mjs:611-620",
+          "text": "Exception preservation is tested only for operand 0. A throw from operand 1 (visible getter) or from hasUnsupportedProtectedPaint is not covered. Low risk, because the wrapper only adds a call after the argument is evaluated."
+        },
+        {
+          "text": "Changing the stalled negative's assertion from object identity to boolean identity affects only the test's diagnostics. The OR test still checks the fail return with `===` against the frozen `rejected` object (test:594), so product-result identity is still asserted."
+        }
+      ],
+      "remaining_preconditions_before_any_product_change": [
+        "Hook-absent equivalence with the current probe build (new wrappers present, recorder undefined): result, all 20 RGBA frames and the counters must be identical.",
+        "A page-3-only lifecycle contract with its own expected revoke, abort, canvas, context and repeatRejected values. The revoke count of 10 does not carry over.",
+        "S2 read-only bridge/reader tuples for page 3: F and D kind, D's occludedSameColor and clipLoss, eligibility, pair success, propagation, glyphGroupFlags allocation, and the singleFillObservation F→D mapping.",
+        "S3/S4 independent original omission oracle that does not import TRACE: a unique native-address join; frames for baseline, omit-F, omit-D, omit-F+D and a repeat; diffs over F-support pixels; a sample of disturbed rows, fixed before the run. Include the negative controls from the previous contract (wrong address, repeat diff 0, verified-row diff > 0, covered fixture classified as lost).",
+        "Classification of glyph kind, disturber and independent omission. These are all still unobserved, and no lost-contribution or product-defect claim is made.",
+        "Pages 4-10 are still unobserved at the parser guard, because the run stops at the first fail. Whether the page-3 disturbance is isolated or systemic is unknown.",
+        "The F5 boundary still holds: singleFillProofs are reachable only by the bridge. Any use requires a separately reviewed API or guard design, with no cached verdicts, cap increases, or sameColor/clip/limit broadening.",
+        "The page-3-only source/native omission follow-up is unimplemented. No pass is claimed or implied."
+      ]
+    }
+  }
+}

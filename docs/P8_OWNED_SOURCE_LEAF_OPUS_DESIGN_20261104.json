@@ -1,0 +1,184 @@
+{
+  "reviewType": "official design and pretest review; static only",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "additionalCredits": "off observed via official same-directory CLI /usage this turn",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 200.008
+  },
+  "input": {
+    "files": [
+      {
+        "path": "docs/P8_OWNED_SOURCE_LEAF_RETENTION_DESIGN_20261104.md",
+        "sha256": "c2c9f66f87cd5768bd82beae84359600e0d594803423970671affc90a3bfd3d8",
+        "bytes": 18534
+      },
+      {
+        "path": "scripts/p8-owned-source-candidate.mjs",
+        "sha256": "321f87827ecb6ee3271983959a160aad80e2328dcf28da6d67f0fd6d5f1a767d",
+        "bytes": 25445
+      },
+      {
+        "path": "tests/trace-owned-source-producer.test.mjs",
+        "sha256": "1399d9637fb3164cac01f13cf4574aa9c17a15978b33156d5e106de76e2a79e1",
+        "bytes": 14808
+      },
+      {
+        "path": "tests/trace-owned-source-comparison.test.mjs",
+        "sha256": "992f5a4d82c729a674aae4f0cdd52da89957f5ad64ae6f395a8b7bb12f539885",
+        "bytes": 23676
+      },
+      {
+        "path": "tests/trace-owned-source-lifecycle.test.mjs",
+        "sha256": "19dd9d48dc799548e1226dff70d542e412995a6a474d0107b1a2f746ce26ac46",
+        "bytes": 10207
+      },
+      {
+        "path": "lib/trace/record-extract/pixel-region-index.ts",
+        "sha256": "d3f0f3a2ef98b352389123c1b4de3e789277e7cf2c631c70e8664a2881177f05",
+        "bytes": 11569
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts L251-400",
+        "sha256": "a39cd6eb33edfc18ac4c74ef92f742ac0543fdc074b355945e8ddc11d848082b",
+        "bytes": 5680
+      }
+    ],
+    "inputBytes": 111905,
+    "inputSHA256": "6764d74b4f9de7b6d83dd798fafa848009f004441de15880d47454b6f280da6a",
+    "realStudentData": false,
+    "secrets": false
+  },
+  "actualModelKeys": [
+    "claude-opus-5-5"
+  ],
+  "review": {
+    "verdict": "CHALLENGE",
+    "scopeStatement": "Design and pretest review only. It is based on the public text supplied. No tools, execution, browser, native or real-data evidence. All numbers below are my own derivations from the nominal accounting rules. They must be independently recomputed in test comments and are not candidate outputs.",
+    "summary": "The M formula, the fixture arithmetic (M0=1640, D=72, M1=1568), the cut-then-release ordering, the null-vs-undefined distinction, the unchanged caps and reserveSource, and the root/viewport paths are sound. Narrow fixes are needed before RED tests are written. (1) The new early release adds a release-throw site that is always nested inside at least one descriptor() frame. The existing descriptor() finally release(64) can then overwrite the first error, which contradicts the design's own L12 claim, so a minimal descriptor() first-error fix is a prerequisite. (2) The consumer change must be specified at every dereference site, not only at the authority gate. Today, null at `node.children.length` would raise a TypeError instead of reject() or false. (3) Existing pinned references (1640, 3280, C5 M) must be explicitly reclassified by formula, not silently edited. None of these requires redesign.",
+    "blockers": [
+      {
+        "severity": "high",
+        "file": "scripts/p8-owned-source-candidate.mjs (runtime) / const descriptor = (value, key, consume) => { charge(64); try { return consume(...) } finally { release(64); } }",
+        "reason": "Every object copy runs inside a descriptor consume. The roots go through descriptor(roots,key) and nested objects through descriptor(value,key). So the new early release of a leaf vector always executes under one or more open descriptor frames. Suppose accounting.release throws F at the early release, as the first error. Each enclosing finally then calls release(64) again. With a release callback that keeps failing, the first such call throws G and replaces F, and an outer frame may replace G in turn. The outer catch then preserves the wrong value. Before this change, release was only called from descriptor finally, the template release and cleanup. A 'release fails first, release fails again' sequence was possible for consume-side reserve/visit/abort failures combined with a failing release, but the design's new L12 row ('cleanup의 추가 release 실패 ... 덮어쓰지 않음') is unachievable without the fix. This is a prerequisite made relevant by the new site, not a redesign.",
+        "minimalRemedy": "Replace only descriptor() with a first-error-preserving form. Keep the charge position, release amount and order unchanged: `const descriptor = (value, key, consume) => { charge(64); let result, failed = false, first; try { result = consume(ownedSourceDescriptor(value, key)); } catch (error) { failed = true; first = error; } try { release(64); } catch (error) { if (!failed) { failed = true; first = error; } } if (failed) throw first; return result; };`. The `failed` flag must be a boolean so that undefined thrown values are preserved. Because the release helper decrements `held` before the callback, a throwing release(64) is not retried by cleanup. This matches today's single-attempt contract. Do not touch revoke(), assertLive(), the bridge closers or the lease code in this step."
+      },
+      {
+        "severity": "high",
+        "file": "scripts/p8-owned-source-candidate.mjs (runtime) / sameOwnedSource: `!node.children` gate, array branch `node.children.length`, object branch `node.children.length !== count` and `node.children[i]`",
+        "reason": "The design correctly forbids deleting `!node.children` unconditionally. However, it does not pin the downstream sites. With children === null, `node.children.length` throws a TypeError instead of reject()/false, and `node.children[i]` throws as well. A forged null on an array node would then surface as a TypeError rather than an authority rejection. A loose `== null` test would also wrongly accept cleaned nodes, whose children are undefined. The acceptance rule must be exact so that null cannot widen what is accepted.",
+        "minimalRemedy": "Add a single gate in the object-source branch, keeping the existing order: `const children = node.children; if (!state || node.source !== source || children === undefined || (children === null && (ownedSourceArray(node.source) || !node.keys))) reject();`, followed by the existing live/abort checks. In the array branch, add nothing new. An array node with null is already rejected by the gate, and `node.children.length` is reached only for non-null children. In the object branch, use `if (count !== node.keys.length || (children !== null && children.length !== count)) return false;` and recurse with `children === null ? undefined : children[i]`. Do not add, remove or reorder accounting.visit() calls, and do not touch raw same()/snapshot(). Soundness argument for the test author to verify: a null leaf only lets primitive children receive undefined metadata. Any object-typed source value still requires a registered node with an identical `source`, so forging null on a non-leaf can only produce reject() or false, never true."
+      },
+      {
+        "severity": "medium",
+        "file": "tests/trace-owned-source-producer.test.mjs (M:1640, cap 1640/1639, sibling [3280,3280]); tests/trace-owned-source-lifecycle.test.mjs C5 (initial.M 1640, resident 1640)",
+        "reason": "These assertions encode M0 and will fail after the change. That failure is expected and is not a regression. The risk is that they get edited to whatever the candidate prints, which would make the candidate its own oracle. The design forbids this in principle but lists no explicit reclassification.",
+        "minimalRemedy": "Before implementation, update these references to formula-derived values with the arithmetic written in comments: M1=1568, caps 1568/1567, siblings [3136,3136], C5 M/resident 1568. Record in the commit that the change derives from §2's formula. Keep all other assertions in those tests byte-identical, including visits 41, getter calls 0, undefined preservation and the once-release checks."
+      }
+    ],
+    "requiredPretests": [
+      {
+        "id": "L1",
+        "setup": "Existing producer fixture through the existing check() harness. The harness already tracks `peak`.",
+        "expected": "M=1568, working=1568, region retained=1568, visits=41. OPS children === null, keys exactly ['show']. operators.children.length=2 and viewport.children[2] is a live array node. After revoke: working 0, retained 0, M 0. Producer peak: current 1896 = template64 + 1640 + three open descriptors (roots 'viewport', key 'transform', index 5) 192. New 1824, because OPS's 72 is returned before viewport is copied. Assert the exact value, not just an inequality, so L11 is concrete.",
+        "snippet": "const o=copyOwnedSourceRoots(roots,accounting,signal);const r={M:o.retainedBytes,working,retained:pixel.getPixelRegionStats(budget).retainedBytes,visits,peak,ops:o.metadata.OPS.children,opsKeys:[...o.metadata.OPS.keys],opLen:o.metadata.operators.children.length,vp:Array.isArray(o.metadata.viewport.children[2].children)};o.revoke();return {...r,after:[working,pixel.getPixelRegionStats(budget).retainedBytes]};"
+      },
+      {
+        "id": "L2",
+        "setup": "Set roots.OPS to a null-proto object with K=0, K=1 and K=9 numeric/string/boolean/null/undefined values, one variant at a time. Compute the expected M with the independent formula from that variant's structure.",
+        "expected": "D=64/72/136, M=M0(variant)-D, and the visit count equals the current candidate's visit count for the same variant (no added visits). OPS.children === null (strictly null, not undefined). keys are frozen and in source order. No other node references the dropped vector; verify by checking that every remaining node's children are arrays of node/undefined slots."
+      },
+      {
+        "id": "L3",
+        "setup": "OPS={a:{},b:1}, {a:1,b:[2]}, {a:1,b:2,c:new Uint8Array([1])}, and an object whose only child is an empty array.",
+        "expected": "D=0 for the parent in every case. children.length=K, and each composite child index holds that child's node. The inner empty object {} is itself a leaf (D=64), while its parent keeps its vector. This tests that the flag is set on any key position, including the first, middle and last."
+      },
+      {
+        "id": "L4",
+        "setup": "Arrays: primitive-only, empty, sparse hole, typed-to-ordinary, mixed.",
+        "expected": "Every array node keeps a frozen children array of length L. Array cost is unchanged at 128+8L. No array node ever has null children."
+      },
+      {
+        "id": "L5/L16",
+        "setup": "Reuse the existing forbidden-leaf, accessor, inherited-index, __proto__, prototype-pollution, depth, cap and buffer cases unchanged.",
+        "expected": "Identical outcomes to the current tests: rejected, calls 0, working 0, retained 0. -0 is preserved via Object.is in comparison. No new leaf kind is admitted."
+      },
+      {
+        "id": "L7",
+        "setup": "Existing comparison fixture via ownedComparisonBody. Note that list[0]={x:2,s:'ab'} and OPS={show:1} are now null-leaf nodes, so this fixture exercises the new path directly.",
+        "expected": "results [[true,23],[true,23]], reservations 0, keys/descriptor allocations 0, mismatch prefixes 7/15/19/21/23 unchanged. Assert metadata.children[0].children[0].children === null first, so the test cannot pass vacuously."
+      },
+      {
+        "id": "L9",
+        "setup": "ownedComparisonBody plus forged metadata on the real nodes. Restore the original value after each forge. Obtain the reject message by calling reject() once.",
+        "expected": "(a) An array node (metadata.children[0]) with children=null makes sameOwnedSource(source.list, expected.list, arrayNode) throw the reject error, not a TypeError. (b) The root operators node with children=null makes compare() throw reject or return false, never true, and never a TypeError. (c) A leaf node with keys=undefined is rejected. (d) The OPS leaf node passed for the operators source is rejected through the source identity check. (e) After revoke, compare with the leaf node is rejected; children are undefined and the registry entry is deleted. (f) A null-leaf node from another copyOwnedSourceRoots page, used with this page's source, is rejected.",
+        "snippet": "let rm;try{reject()}catch(e){rm=e&&e.message;}const arr=metadata.children[0],saved=arr.children;arr.children=null;let kind;try{sameOwnedSource(source.list,expected.list,arr,accounting);kind='noThrow';}catch(e){kind=(e instanceof TypeError)?'TypeError':(e&&e.message===rm?'reject':'other');}finally{arr.children=saved;}return {kind};"
+      },
+      {
+        "id": "L10",
+        "setup": "Retained cap of M1 and of M1-1, using the existing cap test shape.",
+        "expected": "1568 issues the page. 1567 fails with PDF_RASTER_LIMIT, issued false, working 0, retained 0."
+      },
+      {
+        "id": "L11",
+        "setup": "Two fixtures. (i) The L1 fixture. (ii) OPS made a K=9 leaf, so the peak may occur inside OPS while its vector is still live. Compute the expected peak by hand from the charge sequence.",
+        "expected": "Exact peaks that match the hand trace. In (ii), the D for OPS must not be subtracted from any high-water point reached before the OPS release. This proves that precharge is not reduced by the final M1."
+      },
+      {
+        "id": "L12a",
+        "setup": "A release callback that fails once on the 72-byte early release. Run the matrix {throw undefined, throw sentinel} × {throw before calling original, call original then throw}.",
+        "expected": "threw, and error === failure (including undefined). No authority is issued, and region retained is 0. Working is 72 when the callback threw before updating its ledger, and 0 when it updated first. In both cases exactly one call carries 72, so there is no re-release. The working result shows what the callback actually did; the producer does not claim to have released it.",
+        "snippet": "const failure=undefined;const orig=accounting.release;let hits=0;accounting.release=(x)=>{if(x===72&&++hits===1)throw failure;return orig(x);};let threw=false,same=false;try{copyOwnedSourceRoots(roots,accounting,signal);}catch(e){threw=true;same=e===failure;}return {threw,same,hits,working,retained:pixel.getPixelRegionStats(budget).retainedBytes};"
+      },
+      {
+        "id": "L12b",
+        "setup": "Once armed by the 72-byte call, every subsequent release throws a fresh object. Run two placements: OPS leaf (one enclosing descriptor frame), and a nested leaf such as operators:{list:[{x:2,s:'ab'}],flag:true} with D=80 (three enclosing frames).",
+        "expected": "The thrown value is the first one, with id 1. This is RED against the current descriptor() and GREEN only with blocker-1's fix. Authority is not issued and region retained is 0.",
+        "snippet": "const orig=accounting.release;let armed=false,k=0;accounting.release=(x)=>{orig(x);if(x===72)armed=true;if(armed)throw {id:++k};};let id;try{copyOwnedSourceRoots(roots,accounting,signal);}catch(e){id=e&&e.id;}return {id,retained:pixel.getPixelRegionStats(budget).retainedBytes};"
+      },
+      {
+        "id": "L12c",
+        "setup": "Existing reserve/visit count===4 sentinel and undefined tests, plus a variant where consume throws a reserve sentinel and the following release(64) also throws.",
+        "expected": "The first value is preserved in all cases. This last variant is the pre-existing overwrite and is covered by the same descriptor fix."
+      },
+      {
+        "id": "L13",
+        "setup": "(a) The release callback sets signal.aborted=true on the 72-byte call. (b) Abort is set at the template release, right before the final visit().",
+        "expected": "Both reject with no authority issued (no lease, no registry entry), working 0 and retained 0. Rejection must come from the existing check/visit boundaries. Adding a check() after the early release is optional; if added, it must not change visits=41.",
+        "snippet": "const orig=accounting.release;accounting.release=(x)=>{orig(x);if(x===72)signal.aborted=true;};let rejected=false,issued=false;try{copyOwnedSourceRoots(roots,accounting,signal);issued=true;}catch{rejected=true;}return {rejected,issued,working,retained:pixel.getPixelRegionStats(budget).retainedBytes};"
+      },
+      {
+        "id": "L14/L15",
+        "setup": "Lifecycle harness C5/C4 with real bridge reserve/release/nowRetained/session, plus two sibling pages.",
+        "expected": "M=1568, initial resident 1568, refresh does not count M twice (resident === retained), revoke returns 1568 exactly once, and C4 still preserves undefined and the sentinel. The siblings hold 1568 each, and revoking one leaves the other live. After both passes the guards stay valid; after abort/revoke/dispose they reject. The counting heuristic `n===issuedBytes` must not match D; assert D !== M1 in the fixture."
+      },
+      {
+        "id": "L17",
+        "setup": "Existing C1/C6/C2 and raw pin tests.",
+        "expected": "Unchanged: raw same/snapshot/factory bytes, reader reserveSource, exact inverse, POST pins (the composed glyph hash changes only through the owned-source layer), and six sameOwnedSource call sites. If L-tests need a new POST/B8 anchor, update only the owned-source layer, never the B8 POST pins."
+      }
+    ],
+    "optionalNotes": [
+      "The formula is verified against the producer code. The object charge of 192 covers node, keys-header and children-header at 64 each. The field charge of 16 covers a key reference and a child reference at 8 each, and every primitive child does define an undefined slot. D=64+8K is therefore exact under the nominal rules. Fixture: objects K=2/1/3 sum to 672, arrays L=1/1/1/6 sum to 584, plus 384 gives 1640; only OPS is a leaf, so M1=1568.",
+      "Order must be: complete the child loop, visit(), freeze(out), set children to null (the freeze of the doomed vector is harmless and keeps the diff minimal), then release(64+8K) through the existing helper. Cutting before release is correct, because the ledger never claims memory that is still referenced. The helper decrements held before the callback, so a throwing callback is never retried. This is the documented single-attempt contract.",
+      "The flag must be a local boolean set from `childNode !== undefined` inside each key's descriptor closure, captured right after copy() returns, before lastNode can change. Typed views and empty arrays/objects are composite children.",
+      "Setting children=null through the existing put()/defineProperty on the null-proto node is fine. Do not freeze nodes: clear() writes undefined under strict-mode module code and would throw.",
+      "Metadata nodes and the metadata container are caller-reachable and writable. This is pre-existing. With the blocker-2 gate, writing null cannot widen acceptance; hardening the exposure is unrelated redesign and out of scope.",
+      "Bridge/planner: the early release returns D to resident during production, and nowRetained subtracts the live handle's held (M1). No cap or planner edit is needed. The region budget sees only M1 at lease time. reserveSource, the 64MiB retained cap, the peak caps and the 8M visit caps are untouched.",
+      "Out of scope and not required now: the WeakMap role swap (§7), lazy vector allocation, signature sharing, revoke/assertLive restructuring, and bridge closer ordering. The only prerequisite made relevant here is the descriptor() first-error fix.",
+      "Smaller M1 can admit graphs that were previously refused, as the design states. Tests should pin admission semantics, not resource-error positions."
+    ],
+    "allowedNextStep": "Amend the design doc with blocker-1 (the exact descriptor() replacement) and blocker-2 (the exact gate and branch rewrites), and record the formula-based reclassification of pinned M references. Then write L1–L17 and confirm the expected RED states: L1/L2/L9/L10/L11/L14 against the unchanged candidate, and L12b against the current descriptor(). Only then implement the minimal runtime change. Successful execution of these pretests is not evidence of full-reader capacity or of the 25 real documents."
+  }
+}

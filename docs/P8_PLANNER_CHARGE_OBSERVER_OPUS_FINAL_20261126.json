@@ -1,0 +1,49 @@
+{
+  "reviewDate": "2026-11-26",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "sourceSHA256": "b8ef335ba56b243fb6fab5b6c5cbd01251173e04b73175cbfe9a3c3b58cdc1a0",
+  "inputSHA256": "3872e9c42f61b85fecd18632c44082137a72ba76145159e177a7ee6d44f9a24a",
+  "reviewerExecutedTests": false,
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "review_type": "final static source review of implemented code (not design endorsement)",
+    "executed_by_reviewer": "nothing. All test and native results are coordinator-reported and were not reproduced here.",
+    "line_reference_note": "The files were pasted without line numbers, so locations are given as file + edit label or function name.",
+    "blockers": [],
+    "conditions_verified_in_code": {
+      "C1": "In scripts/p8-planner-charge-observer.mjs, edit 'guard and original body': `new Error(LIMIT)` is bound to p8ChargeLimitError before p8ChargeRefused=true, and the same object is thrown. If the constructor throws, refused stays false and resident/peak are unchanged, so failKind is 3. The step guard (p8ChargeStepError) and the init guard (p8ChargeInitError) also construct the Error before observe(8) or observe(9), so a constructor failure leaves those rows STARTED-only. Supplemental tests cover all three paths.",
+      "C2": "failKind is `refused ? 1 : (resident or peak changed ? 2 : 3)`. The sink sets bit4 on every op5 and rejects any failKind outside {1,2,3}. This matches the clarified meaning: bit4 means any charge-body exception, and CHARGE_REFUSED means bit4 with failKind 1.",
+      "C3": "Both return sites hoist `const p8Charge{Empty,Final}Result = Object.freeze(...)` and call observe(7) only after that. The pair-loop freezes are untouched. The freeze-throw test asserts the row stays STARTED-only.",
+      "error_identity_and_single_evaluation": "Original arguments keep their position. Role is appended as the last argument, and array calls get an explicit `false` before it. The catch rethrows p8ChargeError unchanged. Every sink call is inside its own swallowing try. The sink never receives the error object or any strings.",
+      "inventory_and_bindings": "Raw has 14 charge, 7 array, 5 object, 3 string and 4 pixels calls. The candidate has 15/6/5/3/4. Each of the 29 role literals appears once, `16` is ordered dense then band, and the forwarded `p8Role` resolves via the checker to the parameter of the enclosing helper. The callee symbol is checked against the helper declaration, which covers the block-local `const pixels = livePixels(...)` shadow in the candidate. Tails carry unique index comments, so inverse removal is exact and position-independent.",
+      "sink_site_mapping": "Covers all 29 roles. Roles 5–8 map to site 15 when variant is 1 and site 4 when variant is 0. Role 12 maps to site 5. Roles 20–28 map to role−14 (sites 6–14).",
+      "no_TDZ": "In the candidate, compactSavedBytes and retiredBytes are top-level `let` declarations that precede the entry-capture insertion.",
+      "unmarked_exits": "The planner as a whole is not wrapped. A data error, reject() or any other foreign throw leaves the row STARTED, possibly with bit4 if it happened inside charge, and never marks it COMPLETED."
+    },
+    "advisories": [
+      "A1 failKind 2 vs 3 (observer guard catch expression): the split is decided by observable resident/peak change, not by where the throw happened. Zero-byte charges are routine: `v.length*2` for empty signatures in geometry paints, and `n*128` when n=0. A foreign Math.max throw after `resident += 0` is therefore recorded as 3. Document 3 as 'foreign, no observable mutation' rather than strictly 'before mutation'.",
+      "A2 createPlannerChargeObserver.transform runs `need(requestedId===id && hash(input)===pin)` before `if (!enabled) return`. The disabled plugin is fail-closed and throws on any other planner input. That is fine for the local harness, but this plugin must never be placed in a product build chain.",
+      "A3 The enabled manifest is mutable before transform and reports output=inverse=input. Consumers must read it only after assertApplied(), which the native harness does.",
+      "A4 Repeat init returns silently for any pre-existing nonwritable/nonconfigurable function sink whose buffer header has the right shape. It does not check sink identity. Separately, if init first fails and is later re-run, it installs a buffer while __p8PlannerChargeInitFailure=1 stays set. Both cases are acceptable only under the stated trusted-local setup.",
+      "A5 Privacy, harness only: work/planner-charge-native-20261126.test.mjs writes the full reader `result` plus probe arrays to work/*.json and t.diagnostic. It is pinned to the synthetic PDF SHA, so it is safe as-is. It must not be adapted for the actual-data run. That run should export only the Float64 buffer and header health values.",
+      "A6 The numeric output is still metadata derived from the document: n, completed count, string-length sums in roles 3/4/17, and pixel-list sizes in roles 5–8. Treat actual-run buffers as private local artifacts.",
+      "A7 Test gaps: nothing asserts invalidEvents > 0 for a conflicting terminal or malformed args, and the sinkFailures path is unexercised. Site values are asserted only for roles 0, 8, 20 and 23. The inventory's negative branches cannot be reached behind the hash pin. The supplemental 8 tests were not written RED-first.",
+      "A8 Sink op4/op5 write the row sample fields before the final bytes/failKind validation, so an invalid call partially updates the row. Generated callers cannot reach this.",
+      "A9 Error.stack line and column positions change. Stacks are not compared or collected. This is acceptable only if no consumer parses planner error stacks.",
+      "A10 Both native modes (observed and absent) run the transformed planner. Parity with the untransformed planner rests on the prior baseline harness. The absent-init native run is still in progress and carries no PASS claim."
+    ],
+    "scope_limits": [
+      "Applies to the two pinned inputs only (raw f2132478…, validation-retirement 2d00dc8f…), not the intermediate candidates.",
+      "Trusted same-realm diagnostic only. Tampering with globals or the buffer is out of scope. This is not source, parser or security authority.",
+      "No RSS equivalence, near-stack-limit equivalence or runtime-overhead claim. The 75,360 B buffer and the per-charge sink cost sit outside the planner's logical budget.",
+      "The bridge memory observer is wired only through the wrapper. Old op5/pendingPage is unused, and bridge-to-planner correlation is synchronous call order only.",
+      "No actual-data run has happened for this observer. No production, CI, push or deploy scope."
+    ]
+  },
+  "coordinatorDisposition": "PASS_SCOPED applies only to reviewed bytes. Astra independently found zero-byte foreign exception phase misclassification; root reproduced it with a new RED test and requests implementation correction plus final recheck. No actual run for this observer yet.",
+  "privateDataSent": false,
+  "remoteCI": false,
+  "merge": false,
+  "deploy": false
+}

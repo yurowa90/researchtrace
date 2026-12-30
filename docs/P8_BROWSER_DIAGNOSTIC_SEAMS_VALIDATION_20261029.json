@@ -1,0 +1,232 @@
+{
+  "date": "2026-10-29",
+  "baselineCommit": "fe7a44a",
+  "scope": "test-only stale diagnostic transform repairs; no product or quota change",
+  "orchestration": {
+    "chief": "direct diff comparison and outside-sandbox native execution",
+    "sol": "two glyph diagnostic transforms; settled and released",
+    "astra": "dense allocation observer transform; settled and released"
+  },
+  "productChanged": false,
+  "testBodies": [
+    {
+      "file": "tests/browser/bridge-composition-source-guard.test.mjs",
+      "testBodyByteIdentical": true,
+      "testBodySha256": "8c02f0666f1c396691e21bc467bca7e538eeedc8f88ecc56e4d55ddcbca4ad56"
+    },
+    {
+      "file": "tests/browser/bridge-text-composition.test.mjs",
+      "testBodyByteIdentical": true,
+      "testBodySha256": "5b31e6318fce1fc1ebbe727b1f35eec312ef2343e9d03b75e489fbedd7a20b90"
+    },
+    {
+      "file": "tests/browser/bridge-composition-stage-budget.test.mjs",
+      "testBodyByteIdentical": true,
+      "testBodySha256": "710a1f582b8b643517deed51e610ac01c675f804c2856a66946ffb3d173a3ec7"
+    }
+  ],
+  "candidateFileHashes": {
+    "tests/browser/bridge-composition-source-guard.test.mjs": "3a83ccc2ff4712b4d4b19abe975800dd3a0070dbd55a4160ffa14bebcc5b3715",
+    "tests/browser/bridge-text-composition.test.mjs": "b174686e8af393c16de4e6384c21a1632d365f38eb1e02513f03603a20487de4",
+    "tests/browser/bridge-composition-stage-budget.test.mjs": "adaf690b3c4d6bc25269abe82ada65a07ac25320c8b6dbd6f6021ed5bfaea82e"
+  },
+  "baseline": {
+    "environment": "outside sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "command": "node --test --test-concurrency=1 tests/browser/bridge-composition-source-guard.test.mjs tests/browser/bridge-text-composition.test.mjs tests/browser/bridge-composition-stage-budget.test.mjs",
+    "passed": 0,
+    "failed": 8,
+    "reason": "stale transform anchors prevent module import; not eight established product regressions"
+  },
+  "candidate": {
+    "environment": "outside sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "command": "same three named test files; frozen tracked-only baseline plus exact three patches",
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 117846.791459,
+    "existingExpectationsWeakened": false,
+    "testQuotasChanged": false,
+    "nativeOraclesChanged": false
+  },
+  "staticChecks": {
+    "namedFileEslint": "PASS",
+    "namedFilePrettier": "PASS",
+    "diffWhitespace": "PASS",
+    "wholeLint": "PASS on tracked-only3b358d7 snapshot",
+    "wholeFormat": "PASS on tracked-only3b358d7 snapshot",
+    "typecheck": "PASS on tracked-only3b358d7 snapshot",
+    "wholeServerWorktree": {
+      "passed": 4361,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 18631.300666,
+      "environment": "original /Users worktree / Node24.19.0 / pnpm11.25.0",
+      "command": "fnm exec --using=.node-version pnpm test"
+    },
+    "temporarySnapshotServer": {
+      "passed": 4314,
+      "failed": 47,
+      "skipped": 0,
+      "failureFiles": [
+        "tests/trace-google-response.test.mjs",
+        "tests/trace-login-reliability-transport.test.mjs"
+      ],
+      "limitation": "temporary realpath includes private; existing tests reject private in Error.stack. Same test expectations unchanged; named transport rerun15/15 and whole original worktree4361/4361 pass. No product or assertion repair."
+    }
+  },
+  "officialOpus": {
+    "verdict": "PASS_STATIC_SCOPE",
+    "reviewType": "confirmatory code review; not blind research audit",
+    "model": "claude-opus-5-5",
+    "provider": "firstParty",
+    "cli": "2.1.312",
+    "effort": "medium",
+    "auth": "claude.ai Max verified immediately before print call; separate interactive status also verified",
+    "providerOverrideVariableNames": [],
+    "providerOverrideSettingNames": [],
+    "usageStartSessionPercent": 8,
+    "usageStartWeekPercent": "52 initial display; subsequent redraw changed value; not treated as fixed quota accounting",
+    "usageEnd": {
+      "sessionUsedPercent": 9,
+      "weekAllModelsUsedPercent": 52,
+      "source": "separate same-directory official interactive usage screen after review; not print-call billing proof"
+    },
+    "durationMs": 56777,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 20311,
+      "cache_read_input_tokens": 1545,
+      "output_tokens": 5540,
+      "output_tokens_details": {
+        "thinking_tokens": 2957
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 20311,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 5540,
+          "cache_read_input_tokens": 1545,
+          "cache_creation_input_tokens": 20311,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 20311
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 5540,
+        "cacheReadInputTokens": 1545,
+        "cacheCreationInputTokens": 20311,
+        "webSearchRequests": 0,
+        "costUSD": 0.273605,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 2957,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 20311,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "listCostIsActualBillingEvidence": false,
+    "reviewInputBytes": 44736,
+    "reviewInputSha256": "47fc3235f72f87d6a7c843cab766f38597960256137e5ee54da674b21045cca8",
+    "actualStudentDataProvided": false,
+    "toolsEnabled": false,
+    "limitations": [
+      "source excerpts only",
+      "body invariance checked by chief, not independently executed by reviewer",
+      "diagnostic guard is synchronous instrumentation only, not a product security boundary"
+    ]
+  },
+  "uiRevalidation": {
+    "date": "2026-10-29",
+    "environment": "outside sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "synthetic": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "command": "node --test --test-name-pattern='local (joint scope disposal|joint analysis|continuation analysis|analysis saves and restores|kordoc candidate)' tests/browser/school.test.mjs"
+    },
+    "actualPrivateIr": {
+      "passed": 1,
+      "failed": 0,
+      "documents": 25,
+      "analysisExactMatches": 25,
+      "reloadExactMatches": 25,
+      "contextExactMatches": 25,
+      "malformedJointRollbackChecks": 25,
+      "sourceRecordMarkers": 25,
+      "joints": 54,
+      "acceptedLinks": 105,
+      "chains": 95,
+      "nonLocalRequestsBlocked": 0,
+      "nonLocalRequestsForwarded": 0,
+      "privateApiWrites": 0,
+      "operationalWrites": 0,
+      "storeMutations": 0,
+      "humanApprovalsAdded": 0,
+      "sourceVerification": "unverified",
+      "scope": "existing private IR through TRACE with synthetic identity and component-lifetime memory; not PDF rereading, durable operational persistence, actual roster binding or visual approval"
+    }
+  },
+  "fullPreparedLocalBrowserSuite": {
+    "state": "finished",
+    "commit": "3b358d773d9a51996c6dda4dfa792e021168619c",
+    "trackedFiles": 1276,
+    "browserFiles": 119,
+    "untrackedFilesExcluded": true,
+    "privateDataIncluded": false,
+    "command": "fnm exec --using=.node-version pnpm test:e2e",
+    "environment": "outside sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "finalVerdict": "FAIL",
+    "passed": 1112,
+    "failed": 74,
+    "cancelled": 0,
+    "skipped": 0,
+    "total": 1186,
+    "durationMs": 4087900.593917,
+    "exitCode": 1,
+    "failureCountsByFile": {
+      "tests/browser/bridge-mode2-glyph-group-pretests.test.mjs": 3,
+      "tests/browser/mode2-marker-peak-diagnostic.test.mjs": 1,
+      "tests/browser/native-transform-pdf-lifetime-pretests.test.mjs": 6,
+      "tests/browser/native-transform-resource-policy-pretests.test.mjs": 1,
+      "tests/browser/p8-marker-observation-pretests.test.mjs": 23,
+      "tests/browser/p8-pixel-observer.test.mjs": 8,
+      "tests/browser/page-support-leaf-grouping-pretests.test.mjs": 4,
+      "tests/browser/reader-noop-background-policy.test.mjs": 13,
+      "tests/browser/reader-stroke-cap-policy.test.mjs": 15
+    },
+    "followup": "test-only instrumentation repairs and separate unresolved behavior/pretest audit in progress; no blanket assertion relaxation"
+  },
+  "remaining": [
+    "human visual approval1/269 pages",
+    "teacher curriculum approval",
+    "normal browser reader actual25 acceptance not established",
+    "final full P8 review",
+    "remote CI and merge held by latest user instruction"
+  ],
+  "operationalWrites": 0,
+  "remoteCiRun": false,
+  "push": false,
+  "merge": false,
+  "deploy": false
+}

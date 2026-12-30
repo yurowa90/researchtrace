@@ -1,0 +1,82 @@
+{
+  "scope": "public code and synthetic tests only; no student data or secrets",
+  "inputSHA256": "3e80ffc6496931f2ff6c038dd1f6256adcf9435f942b06c8ca45323ac81adadd",
+  "resolvedModels": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "metadata": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 48,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 122.205
+  },
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "scope": "Static review only. No tools, files, network, models or code were used. Scope is limited to the default-off opaque-sharing factory, its two edits applied to the pinned 2d00… input, the frozen public pretests, the synthetic native harness and the typecheck script. This is not approval for product, CI, push, merge, deploy, limit changes, the actual-1 comparison result, or the 25-document expansion.",
+    "reviewedFingerprints": {
+      "rawPlannerPin": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+      "inputPin": "2d00dc8fa6887a27de4712270f759d4614a2a4992b1087f431a574f2fb21ac4b",
+      "sharingSourcePin": "2db404a489cde7dd1f80473a1f4f1628ed2531aee67e8ff590a9a39c9f5232a9",
+      "sharingOutputPin": "d2e0ee0aaeb4c01956ed10a1e1568833fd1e316901fb62e7c859b0f4b2780b30",
+      "note": "These pins are root-verified. I cannot recompute them statically. The output pin is accepted on the basis that output = input with exactly the two edits at scripts/p8-planner-opaque-sharing-candidate.mjs:65-74 and :76-87, and the harness cross-checks it against both the manifest and the independent pin."
+    },
+    "blockers": [],
+    "verifiedObservations": {
+      "factory": [
+        "Disabled path (p8-planner-opaque-sharing-candidate.mjs:25-34). It returns before any readFile or compact call. The manifest is frozen {enabled:false} and transform returns undefined. Argument types are validated first (:24), so enabled:1 rejects with PLANNER_OPAQUE_SHARING_PREMISE.",
+        "Enabled path (:35-52). It checks the raw pin and regenerates upstream through a private compact instance with all four flags. That instance's own configResolved and assertApplied are honoured. It also checks the INPUT hash, the raw pin in the upstream manifest, and exact inversion of the upstream edits back to raw. The private instance is never returned, so the pipeline's applied state is not shared.",
+        "Edits (:56-61). Each `before` and `after` occurs exactly once, the parse diagnostics are empty (:88-90), and the layered inverse is checked to recover the input and then raw (:91-93).",
+        "Transform. A non-canonical id returns undefined. Anything with a query string, a second application, or input other than the exact regenerated upstream throws. Raw input is therefore rejected. configResolved requires hmr===false."
+      ],
+      "retirePaintSemantics": [
+        "Single guard and credit. `share` is computed only when !whole (short-circuit), so the whole/prefix path reads exactly what it did before. All new livePixels reads happen before the single unchanged guard. The `else if (share)` alias assignment happens after it. There is one `resident -= amount` and one `retiredBytes += amount`, which the pretest regex confirms (≤1 match, and exactly 1 in the factory test).",
+        "Atomic failure. Both guard arms are covered: R overflow and amount>resident. In each case failures show fields [64,64,64,0] and alias:false. The mutation is a plain own-property assignment on a planner-built object literal, so nothing can throw between the guard and the commit.",
+        "No double credit. Exactly one retirePaint call is made per paint, as the last loop statement. A forced repeat rejects at livePixels(p.clipped)=null, which is evaluated before `share`. Prefix paints never share, and prefixOpen is monotone true→false, so a shared paint can never later be whole-retired.",
+        "Value equality. pixels() enforces strict ascending, in-range, finite integers. subsets() establishes opaque ⊆ clipped ⊆ support as ordered sets. So |opaque|===|support| implies the two sequences are identical, up to the representation of ±0 at pixel 0. Post-loop opaque consumers only index into typed arrays or counts, or do `<` and `-` with base. ToString(-0)==='0' and -0<x behaves like 0<x, so the representation does not matter. The support (and the output pixels drawn from it) keeps its own ±0, and the tests cover both directions.",
+        "Empty case. 0===0 shares and credits 32 (ordinary own(0)), matching W3.",
+        "No borrowed rebate. The credit is ownedPixelBytes(opaque), the same unchanged function the upstream already uses (96+4L compact, or 32+8L). Caller and borrowed bytes stay charged. Owned lists carry an own `length` data property, so the late-tamper test shows 0 getter calls.",
+        "No early rescue. The credit happens only after projection, subsets, slot, safe, strict-slot and the final mode0 step for that paint have all completed. The B-validation failure tests show only A's 736 credit.",
+        "No skipped source reads and no new visits. No step(), descriptor read or iteration is added. The descriptor-trace parity tests cover both ordinary and typed inputs.",
+        "Selection invariance. Each event moves resident down by `amount` and retiredBytes up by `amount`, so available = cap − resident − D − R is unchanged. rows, bands, fixed and tailUpper are unchanged too. Later charge() calls see a resident that is ≤ the old value, so an old success stays a success with identical result, visits, branch and rows, and peak_new ≤ peak_prev. An old LIMIT can become a new success, which is the intended advance and is exercised by the sweep (advances≥3).",
+        "No new reject in real execution. Every list is non-null after projectPaint. amount ≤ resident still holds because every summed list was charged at least its owned bytes and has not yet been credited."
+      ],
+      "liveGuards": "I count 9 livePixels reads after the validation loop. Dense: support ×2. Band: f-scan support, head-link support, phase-1 support, phase-2 support, phase-2 opaque, phase-3 support. Pair loop: opaque ×1. The test's dense/band mapping (index<2 || index===8 → dense) matches this ordering. Sharing leaves all 9 in place and returns non-null for shared paints.",
+      "harness": [
+        "Pretest instrumentation uses `typeof share`/`typeof retiredBytes`, so the same compile() hook works against raw, previous and candidate without ReferenceError.",
+        "In the native harness, report.opaqueShareCount is read before the separate synthetic planner calls, so the PDF receipt (PDFshares 0) is not contaminated by the synthetic exercise. Off-modes assert that the alias branch is absent from the served code.",
+        "The synthetic native caps (20000 and 9912) and the stats match the pure-test table rows (64,false). The receipt is consistent with them: on gives 9358/1547 and 9912/1686; off gives 10062/1547 and LIMIT."
+      ]
+    },
+    "hypothesesNotVerifiedStatically": [
+      "The native receipt values, the 12/12 and 214/214 counts and the 21/21 diagnostic multiset are root execution receipts, not model observations.",
+      "I am treating the fixture details supplied through FIXTURE_PIN (pair/geometry/prefixPair/range/fields/capture/frozen) as given. They were not shown in full."
+    ],
+    "explicitNonClaims": [
+      "The final peak is not claimed equal in general. Equality is asserted only for n=1 inputs, where the final charge(64) is covered by a retirement credit of at least 64.",
+      "Overall resource and first-failure order is not claimed unchanged. An old LIMIT that preceded a later reject can now surface as that later reject or as a success.",
+      "Actual-document success is not claimed. The public PDF produced 0 shares, so the PDF branch of the feature is not exercised. Treat it as compatibility evidence only.",
+      "The full-project typecheck is not PASS. Only planner-diagnostics-0 and baseline/current multiset parity are reviewed."
+    ],
+    "nonblockingFollowups": [
+      "The sharing plugin (like compact) does not require configResolved to have been called before transform. Consider a `configured` flag that transform checks.",
+      "`hash(value) === INPUT` after `value === input` in transform is redundant. It is harmless.",
+      "Nontext suffix paints also share. Their opaque list has no post-loop consumer, so full retirement would be possible, but that is a separate candidate and stays out of scope.",
+      "During the actual-1 comparison under unchanged caps, record opaqueShareCount and alias faults. Report 0 shares as 'not exercised', not as feature evidence. Compare result, visits and frames for parity only.",
+      "The nine-guard test depends on the lexical order of livePixels reads. Any future upstream reorder needs the index→branch map re-pinned.",
+      "The native harness writes work/planner-opaque-native-20261126.json locally in t.after. Keep that artifact public-fixture-only and out of any commit that could later include real data."
+    ]
+  },
+  "rootDisposition": "Scoped pass. Optional configured flag/full nontext retirement not added; actual alias diagnostics will be recorded privately. No remote CI/push/merge/deploy."
+}

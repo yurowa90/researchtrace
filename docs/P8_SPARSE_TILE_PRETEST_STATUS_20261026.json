@@ -1,0 +1,25 @@
+{
+  "parent": "174a5a5",
+  "branch": "codex/p8-sparse-tile-workspace",
+  "baselineExistingPassed": 106,
+  "officialNewPretests": {
+    "total": 3,
+    "pass": 2,
+    "newCapabilityRed": 1,
+    "originalHeavyPeak": 1236,
+    "originalCap1000": "LIMIT"
+  },
+  "frozenOriginalSourceSHA": "704598a6f6d1bb276aeafc942398d252a51d42d0da9e7bdabd8b1e812c4d13d6",
+  "portabilityChange": "explicit env override or hash-pinned immutable source fixture default; no silent fallback",
+  "implementation": "NOT_STARTED",
+  "unresolved": [
+    "mutable geometry breaks original memory funding and proposed dominance",
+    "residual Set migration must avoid double allocation",
+    "new lower-budget read/admission timing must be explicit"
+  ],
+  "reviewNext": "corrected design before implementation; stable normal app data preserved, mutable coordinate loophole not a compatibility promise",
+  "actualRecordsUsedInPretests": false,
+  "paidAPI": false,
+  "merge": false,
+  "deploy": false
+}

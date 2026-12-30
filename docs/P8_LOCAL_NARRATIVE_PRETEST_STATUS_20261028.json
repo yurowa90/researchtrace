@@ -1,0 +1,37 @@
+{
+  "scope": "public synthetic pre-implementation narrative design; no implementation approval yet",
+  "astraDesign": "read-only source-based design plus offset-hint clarification returned",
+  "officialOpusDesign": "BLOCKED on unspecified decisions, architecture sound; conditional GO_FOR_PRETESTS once listed choices recorded",
+  "inputSHA256": "f9029da2d2e0da12b0298dd3601afb2147caf15a0fc6c281a53649a9ee65b8db",
+  "fixtureValidation": "PASS syntax, label UTF16 slices, CRLF/emoji/internal quoted label; not narrative API test",
+  "actualLocalShapeDiagnosis": {
+    "documents": 25,
+    "registeredCaptionTables": 270,
+    "rows": 2,
+    "cols": 1,
+    "allHaveExactExternalGradeMarker": true,
+    "knownCatalogueLinePrefixSuggestions": 377,
+    "suggestionsAtCellStart": 86,
+    "suggestionsAfterNonblankLine": 291,
+    "suggestionsAfterBlankLine": 0,
+    "notAcceptedAnchors": true,
+    "maxRegisteredBlocksPerDocument": 13,
+    "strictNumberedTitleForms": 25,
+    "strictGradeMarkers": 50
+  },
+  "remaining": [
+    "original PDF semantic anchor and year/course association corroboration",
+    "cross-cell/page continuation for unassigned fragments",
+    "materialize edited blocks without stale original inputJson",
+    "local atomic candidate-context save/reload",
+    "UI integration and human visual signoff",
+    "held final CI"
+  ],
+  "remoteCI": "HELD_BY_USER",
+  "merge": false,
+  "deploy": false,
+  "operationalDataChanged": false,
+  "decisions": "recorded exact context binding, duplicate-key, profile, hint, catalogue, ledger and coverage contracts; conditional design permission judged sufficient for independent pretest authoring; not implementation pass",
+  "fingerprint": "canonical parsed IR including unchanged cell text; stable across JSON formatting; not original file/PDF digest",
+  "implementation": "initial b0afa04; six genuine regressions57bca3c fixed and chief98/98 passed; final official static review RUNNING"
+}

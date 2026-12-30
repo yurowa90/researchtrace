@@ -1,0 +1,101 @@
+{
+  "date": "2026-11-01",
+  "baseCommit": "1c22564",
+  "productUnchanged": true,
+  "scope": "local diagnostic, not product authorization or extraction completion",
+  "resourceProbe": {
+    "sha256": "451b552195677d00b813cec1412235952ce3b9ba686a91b63aa0fbc14d35aa5a",
+    "originalThrowExpressionsPreserved": true,
+    "fixedSitesOnly": true,
+    "eventCap": 64,
+    "actualCountersOrTextLogged": false,
+    "stackLogged": false,
+    "AstraStaticReview": "no static blocker; limited lexically classified origin",
+    "limitations": [
+      "first observed ORIGIN is not independent proof of causal error lineage",
+      "new refusals inside catch can be conservatively marked FORWARD",
+      "full native callback sequence and descriptor values not compared"
+    ]
+  },
+  "publicControls": {
+    "syntheticPdfOffOnOff": 3,
+    "fixedSnapshotGuardOffOnOff": 3,
+    "approvedVisitCeilingOffOnOff": 3,
+    "fixedSnapshotRepair": "copy live rows before second observation",
+    "sameOwnedErrorOnRethrow": true,
+    "recorderFailurePreservesOriginalError": true,
+    "restorationScope": "own-key list only"
+  },
+  "timeOnlyCandidate": {
+    "productionTimeoutMs": 60000,
+    "candidateTimeoutMs": 300000,
+    "visitsAndReadsAndPeakUnchanged": true,
+    "accepted": false,
+    "refusalCode": "PDF_RASTER_LIMIT",
+    "wallMs": 76365.64412499999,
+    "firstSite": "ORIGIN:two-pass-pixel-bridge.ts:1257",
+    "allEvents": [
+      "ORIGIN:two-pass-pixel-bridge.ts:1257",
+      "ORIGIN:two-pass-pixel-bridge.ts:1257",
+      "ORIGIN:two-pass-pixel-bridge.ts:1257",
+      "ORIGIN:two-pass-pixel-bridge.ts:1257",
+      "FORWARD:two-pass-pixel-bridge.ts:3083"
+    ],
+    "overflow": false,
+    "interpretation": "shared native accounting guard; not a PDF-size-only finding"
+  },
+  "approvedVisitCandidate": {
+    "productionValuesUnchanged": true,
+    "documentTimeoutMs": 300000,
+    "nativeVisits": 64000000,
+    "sharedVisits": 128000000,
+    "readAndPeakAndPerCallLimitsUnchanged": true,
+    "accepted": false,
+    "refusalCode": "PDF_TEXT",
+    "wallMs": 144053.397959,
+    "pagesCompleted": 10,
+    "enteredParse": true,
+    "parseReturned": false,
+    "resourceOrigin": null,
+    "fieldResults": 0
+  },
+  "finalizationDiagnostic": {
+    "status": "FINISHED_REFUSED",
+    "fixedErrorClassAndInkGeometryGuardOnly": true,
+    "probeSha256": "096fad7a6f954479120ba43cda5f6a7333bc62ca17f1b4078de24ffdd918f301",
+    "accepted": false,
+    "displayCode": "PDF_TEXT",
+    "internalClass": "PDF_INK_GEOMETRY_LIMIT",
+    "firstSite": "ORIGIN:observed-read.ts:683",
+    "pagesCompleted": 10,
+    "wallMs": 143564.631167,
+    "enteredParse": true,
+    "parseReturned": false,
+    "fieldResults": 0,
+    "sourceHashesMatched": 1,
+    "productUnchanged": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "interpretation": "per-page sourceChecks 8000000 guard during final parse; exact dominant caller not measured",
+    "publicV2GuardControls": {
+      "modes": 3,
+      "pass": 3,
+      "fixedClassMappingAssertions": 3,
+      "passFixedClassMappingAssertions": 3
+    },
+    "limitations": [
+      "comparison profile only; production default still fails",
+      "does not verify final field correctness",
+      "not a reason to raise sourceChecks or skip source verification"
+    ]
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ],
+  "studentDataSentToModels": false
+}

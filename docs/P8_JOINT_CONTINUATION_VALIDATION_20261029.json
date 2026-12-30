@@ -1,0 +1,139 @@
+{
+  "scope": "local conditional unverified joint-root continuation; not a P8 release assertion",
+  "baselineCommit": "b9f8408",
+  "pretestCommits": [
+    "97bae91",
+    "f591faf",
+    "2e398f1"
+  ],
+  "existingApiFrozen": {
+    "v1UniqueFullOutputCases": 66,
+    "frameCallsAndUniqueFullOutputCases": 95,
+    "assertion": "deep structure and JSON.stringify byte equality including key order, result digests and Error name/message"
+  },
+  "preImplementation": {
+    "newTests": 29,
+    "fixturePremisePassed": 1,
+    "apiAbsent": 28,
+    "behavioralRed": false
+  },
+  "independentRoles": {
+    "astra": "public read-only design and 25 proposed cases; baseline4 passed/newAPI21 absent",
+    "sol": "one-file fixed-mode implementation; initial outcome failed on two fixture premises, no test edits",
+    "chief": "reproduced fixture ID deletion collision, fixed test-only in2e398f1 with expected rejection codes unchanged, then190/190 passed"
+  },
+  "officialOpus": {
+    "model": "claude-opus-5-5",
+    "cli": "2.1.312",
+    "effort": "medium",
+    "verdict": "PASS_STATIC_SCOPE",
+    "isError": false,
+    "rawDataProvided": false,
+    "H4": "blanket overlap ban rejected in predesign; final reviewer confirmed same ID valid only when both independent catalogue/frame checks pass",
+    "auth": "claude.ai Max firstParty; API overrides absent",
+    "usageStart": {
+      "sessionUsedPercent": 1,
+      "weekAllModelsUsedPercent": 49
+    },
+    "usageEnd": "unknown",
+    "sourceSnapshotSHA256": "f0143363520cb737e798c2bc2ec72c6275531271da544b592a9adf35d500249b"
+  },
+  "localChecks": {
+    "newTargetedPassed": 34,
+    "newTargetedFailed": 0,
+    "oldSerializedGoldensPassed": 161,
+    "server": {
+      "passed": 4292,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "schoolBuild": "PASS",
+    "schoolArtifact": "PASS",
+    "browser": {
+      "environment": "outside sandbox local Chromium",
+      "command": "fnm exec --using=.node-version node --test --test-name-pattern='local (continuation analysis|analysis saves and restores|kordoc candidate)' tests/browser/school.test.mjs",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "scope": "existing TRACE extraction panel with synthetic Store; upload/local save/readback/invalidation; operational review POST0",
+      "newJointUiVerified": false
+    }
+  },
+  "actualLocalLinks": {
+    "documents": 25,
+    "requestedLinks": 105,
+    "acceptedLinks": 105,
+    "rejectedLinks": 0,
+    "completeDocuments": 25,
+    "chains": 95,
+    "singleRootChains": 64,
+    "jointRootChains": 31,
+    "segments": 200,
+    "skippedFrameInputs": 416,
+    "accounting": {
+      "narratives": 561,
+      "singleSubject": 377,
+      "jointSubject": 54,
+      "linkedFollower": 105,
+      "sourceStatesNoRecord": 25,
+      "unaccounted": 0,
+      "multipleDispositions": 0
+    },
+    "issues": {},
+    "rawSliceMismatches": 0,
+    "baseChanges": 0,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0,
+    "status": "conditional unverified proposal; textual absence statement not proof of student inactivity"
+  },
+  "sourceTextCorroboration": {
+    "documents": 25,
+    "sourceHashesUnchanged": 25,
+    "chainSegments": 200,
+    "samePageSegmentPresent": 200,
+    "samePageSegmentMissing": 0,
+    "samePageSegmentMultiple": 1,
+    "containingBodyCellUnique": 200,
+    "normalizedSliceMatchesContainingContext": 200,
+    "frames": 416,
+    "frameValues": 1151,
+    "emptyFrameValues": 0,
+    "frameValuesInOriginalBottom80": 1151,
+    "frameValuesMissingOriginalBottom80": 0,
+    "irFrameBoxesWithin80": 416,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0,
+    "scope": "source text corroboration only; not rendered-ink proof"
+  },
+  "exactNoRecordMarkerCorroboration": {
+    "documents": 25,
+    "markers": 25,
+    "exactWholeRawCell": 25,
+    "grade2Markers": 25,
+    "samePageUnique": 25,
+    "samePageMissing": 0,
+    "samePageMultiple": 0,
+    "sourceHashesUnchanged": 25,
+    "absenceOfStudentActivityProven": false,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0
+  },
+  "humanReview": {
+    "confirmedPages": 1,
+    "flaggedPages": 0,
+    "totalPages": 269,
+    "automatedApprovalAdded": 0
+  },
+  "limits": [
+    "Conditional source-position suggestions only; same footer declarations do not replace human review",
+    "Base coverage/unassigned184 unchanged; aggregate accounting is separate",
+    "Only table catalogue inputs accounted; whole-cell collision matching does not parse embedded semester prose",
+    "NFC/whitespace same-page text and containing-cell context are not rendered-ink or geometry proof",
+    "2022 catalogue context remains sensitivity context, not teacher curriculum approval",
+    "New joint overlay/chain mode not yet connected to UI or local atomic store",
+    "Full local E2E suite not rerun; targeted existing UI paths only",
+    "Remote CI, push, merge, deployment and operational writes not performed"
+  ]
+}

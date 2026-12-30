@@ -1,0 +1,148 @@
+{
+  "date": "2026-11-01",
+  "baseCommit": "dd8c88e",
+  "scope": "local diagnostic and public pretests; no product change",
+  "publicBrowser": {
+    "environment": "outside-sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "file": "tests/browser/semantic-source-font-slope-pretests.test.mjs",
+    "naturalRepeat": {
+      "pass": 1,
+      "fail": 0,
+      "durationMs": 25683.410333
+    },
+    "boundaryAndTamper": {
+      "pass": 6,
+      "fail": 0,
+      "durationMs": 151424.013167
+    },
+    "skipped": 0,
+    "cancelled": 0,
+    "query100kBoundary": "NOT_TESTED",
+    "modes": [
+      "natural-repeat",
+      "page-exact",
+      "page-short",
+      "doc-exact",
+      "doc-short",
+      "both-short",
+      "mid-series-byte-flip"
+    ],
+    "initialSourceSha256": "320c525112208b99c680f0a7141e7ac9839ee4d7bc8870a87c44b9681ba13c59",
+    "finalSourceSha256": "ae8758e5a3f915569203fcdf50a8fd42298430bb330c76ebc817a4584b5ba734",
+    "finalAfterRepair": {
+      "pass": 7,
+      "fail": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 176115.342583,
+      "command": "fnm exec --using=.node-version node --test tests/browser/semantic-source-font-slope-pretests.test.mjs"
+    }
+  },
+  "publicSyntheticCostObservation": {
+    "visitsPerCompletedQuery": 550998,
+    "guardBefore": 275488,
+    "body": 22,
+    "guardAfter": 275488,
+    "sourceMetadataBytesPerCompletedQuery": 3990464,
+    "fontBytes": 74664,
+    "fontBindings": 1,
+    "additionalCompletedNaturalQueries": 6,
+    "nextQueryRefusedAtSourceChecks": 8000001,
+    "interpretation": "measured on one synthetic fixture; implementation baseline, not independent absolute complexity proof"
+  },
+  "fixedCategoryProbe": {
+    "publicCounterBoundaryCases": 6,
+    "capAndWhitelist": "PASS",
+    "publicOffOnOff": {
+      "runs": 3,
+      "matchingResultAndDisposal": 3
+    },
+    "actualManifestCount": 1,
+    "originalThrowAndLimitPreserved": true,
+    "fullCallbackAndDescriptorEquivalence": "NOT_MEASURED",
+    "AstraReview": "no static blocker; fixed category is not dominant cost attribution"
+  },
+  "normalReaderLocalComparison": {
+    "accepted": false,
+    "displayCode": "PDF_TEXT",
+    "internalClass": "PDF_INK_GEOMETRY_LIMIT",
+    "origin": "observed-read.ts:683",
+    "firstFailureCategory": "SOURCE_FONT",
+    "durationMs": 144922.185541,
+    "pagesCompleted": 10,
+    "sourceHashesMatched": 1,
+    "productUnchanged": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "fieldResults": 0,
+    "productionDefaultChanged": false,
+    "profile": {
+      "timeoutMs": 300000,
+      "nativeVisits": 64000000,
+      "sharedVisits": 128000000,
+      "sourceChecksPerPage": 8000000,
+      "readAndPeakAndPerCallLimitsUnchanged": true
+    },
+    "interpretation": "source/font visitor crossed the shared cumulative page guard; not evidence of corrupt font or dominant actual cost"
+  },
+  "initialServerSuite": {
+    "tests": 4399,
+    "pass": 4398,
+    "fail": 1,
+    "failure": "AP HB4 stale whole-file SHA pin; AST assertions not reached",
+    "durationMs": 20054.65425
+  },
+  "hb4StaticEvidence": {
+    "oldHash": "84d4d83e99bdf3b8465ea22877fc69a1e4277a85680fad7bed26d851440f00cc",
+    "currentHash": "f0d229c85c20c8a0577a27dd7d6a5249c51134ab4e2be66e38a632cb7c861751",
+    "onlyChange": "57-line general P1 insertion; every other byte identical",
+    "protectedReadAndP11": "2/2 PASS"
+  },
+  "officialReview": {
+    "initialAttempt": "INCOMPLETE_OUTPUT_NO_VERDICT",
+    "firstCompleteVerdict": "BLOCKED_SOURCE_FONT_SCOPE",
+    "hb4Pin": "PASS_STATIC_SCOPE",
+    "adapterNoPdfTest": "PASS_STATIC_SCOPE",
+    "repair": "reject query cap as binding premise; page/document only",
+    "followup": "PASS_STATIC_SCOPE",
+    "finalBrowserAfterRepair": "7/7 PASS"
+  },
+  "limitations": [
+    "normal reader field extraction not complete",
+    "human review remains 1/269 pages; curriculum unconfirmed",
+    "no persistent or operational write verification",
+    "not full browser/build/P8 release validation",
+    "query100K exact/short boundary not tested",
+    "mark count, exact body recomputation count and pre-only tamper path not independently asserted",
+    "category probe and slope plugin ran separately in fresh realms",
+    "directCallsUnchanged manifest field is not independent evidence",
+    "exact download path confirmed in browser.ts and portal.tsx; service worker or cached nonnetwork reads are not excluded by route blocking"
+  ],
+  "holds": ["remote CI", "push", "merge", "deploy", "operational writes"],
+  "studentDataSentToModels": false,
+  "finalServerSuite": {
+    "tests": 4399,
+    "pass": 4399,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 19401.56475,
+    "command": "fnm exec --using=.node-version pnpm test"
+  },
+  "hb4Targeted": {
+    "pass": 1,
+    "fail": 0,
+    "durationMs": 252.862791
+  },
+  "protectedSources": {
+    "pass": 2,
+    "fail": 0,
+    "durationMs": 215.166958
+  },
+  "scopedStaticChecks": {
+    "eslint": "PASS",
+    "prettier": "PASS",
+    "gitDiffCheck": "PASS"
+  }
+}

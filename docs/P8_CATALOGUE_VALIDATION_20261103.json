@@ -1,0 +1,72 @@
+{
+  "scope": "offline diagnostic, no product/UI changes",
+  "baseHead": "6dacaf174419acad7dadea3c7d2f372e5a6f6c05",
+  "codeHashes": {
+    "scripts/p8_narrative_catalogue_binding.py": "e9daa2673173e21a284a6081c4d2209360b57a9d3bfd126d0a0cca221ec7b569",
+    "scripts/p8_narrative_catalogue_audit.py": "cd3f261b3a75296c852fa4993114033c198b6a1d7deed874662268e77b710f90",
+    "tests/test_p8_narrative_catalogue_binding.py": "8d4935ffd45bde078fd15b252b14daea3a6b5afa9bf5122c7b587ebde7db6ec4",
+    "tests/test_p8_narrative_catalogue_audit.py": "8a49d53393986d2c0553012480a07010f102796877174794209530755c6f7f18"
+  },
+  "runtime": {
+    "python": "3.12.12",
+    "pymupdf": "1.26.5"
+  },
+  "tests": {
+    "narrativeFamily": {
+      "passed": 75,
+      "failed": 0
+    },
+    "gradeRangeDependency": {
+      "passed": 20,
+      "failed": 0
+    },
+    "distinctTotal": 95,
+    "catalogueOptimizedRepeat": {
+      "passed": 37,
+      "failed": 0
+    },
+    "monotonicGuardRemovalMutant": {
+      "expectedFailures": 1,
+      "unexpectedErrors": 0
+    },
+    "pythonAstFiles": 4
+  },
+  "localOriginalComparison": {
+    "status": "diagnostic-catalogue-location-only",
+    "counts": {
+      "sourcePages": 269,
+      "sourceTables": 752,
+      "single.nonvalueFields": 184,
+      "single.references": 377,
+      "tables.absent": 121,
+      "single.table-absent": 346,
+      "tables.unique": 13,
+      "single.matched": 31,
+      "joint.references": 108,
+      "joint.matched": 7,
+      "joint.table-absent": 101,
+      "distinctCatalogueBlocks": 134,
+      "documents": 25
+    },
+    "pymupdf": "1.26.5",
+    "inputsUnchanged": 25,
+    "operationalWrites": 0,
+    "gradeSemesterOwnershipVerified": false,
+    "humanOrPixelApproval": false
+  },
+  "postRepairDetailsIdentical": true,
+  "sameSourceFirstScope": true,
+  "identityOrSemanticApproval": false,
+  "studentMaterialSentToModels": false,
+  "humanMarksWritten": 0,
+  "remoteCi": "held",
+  "push": "held",
+  "merge": "held",
+  "deployment": "held",
+  "fullProductBrowserServerBuild": "not rerun for Python diagnostic",
+  "limitations": [
+    "whole-table mismatch remains unresolved",
+    "manifest hashes only demonstrate execution binding, not authenticity",
+    "post-review additional test was coordinator-reviewed only"
+  ]
+}

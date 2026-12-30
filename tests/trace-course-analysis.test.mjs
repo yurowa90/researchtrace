@@ -96,8 +96,8 @@ test("unit and credit totals, shares and averages stay separate", () => {
     row("b", { creditUnit: "unit", credits: 8, rank: 9 }),
     row("c", { subjectGroup: "국어" }),
   ]);
-  assert.deepEqual(p.totals.credit, { total: 4, related: 2, share: 50, count: 2 });
-  assert.deepEqual(p.totals.unit, { total: 8, related: 8, share: 100, count: 1 });
+  assert.deepEqual(p.totals.credit, { total: 4, related: 2, share: 50, count: 2, held: false });
+  assert.deepEqual(p.totals.unit, { total: 8, related: 8, share: 100, count: 1, held: false });
   assert.equal(p.semesters[0].all.mean, 2);
   assert.equal(
     project(

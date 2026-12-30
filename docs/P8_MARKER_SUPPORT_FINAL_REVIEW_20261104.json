@@ -1,0 +1,156 @@
+{
+  "scope": "B7 default-off candidate static review only; public code and synthetic tests; no field or release approval",
+  "inputManifest": {
+    "inputSha256": "91e66424b60ada714f65b5047525755dc59b59d984a735d3c2b078336a2c2819",
+    "files": [
+      {
+        "path": "docs/P8_MARKER_SUPPORT_CANDIDATE_20261104.md",
+        "sha256": "0ba345f81fc5d4337bc85575bb35d473d990822ce386edabbc9d0d9b6e91f2cc"
+      },
+      {
+        "path": "scripts/p8-marker-support-candidate.mjs",
+        "sha256": "18eaa48e915136d6315399605055fc211db1d0b57602651c0d37f282a63e78cc"
+      },
+      {
+        "path": "scripts/p8-marker-source-proof-candidate.mjs",
+        "sha256": "d51aa4b1ff3de0e31656ced470d54c32dc1d79a35f7bd3f9f444ae2cb6fff65f"
+      },
+      {
+        "path": "tests/trace-marker-support-candidate.test.mjs",
+        "sha256": "7ede82a12bf73381f076816025698d2861753803cc640fcf8e0b492e0fd60863"
+      },
+      {
+        "path": "tests/trace-marker-support-owner.test.mjs",
+        "sha256": "5cdaaa6be7a272669fd98eae5f2ebec9ab9283384837f6f93b6e02344ede823c"
+      },
+      {
+        "path": "tests/trace-marker-support-veto.test.mjs",
+        "sha256": "d2045f303c458a4f29ec5678166aa5f4d3a06333a0e80f4f44cf1aa48bd3eb9b"
+      },
+      {
+        "path": "tests/browser/marker-support-candidate.test.mjs",
+        "sha256": "c4d1fa409e18cf72eaf6a9da0d7ba0ce7d43c5a7581aa6a7b21883ec05b5bf0b"
+      }
+    ]
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before implementation and this review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 193.879
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "isError": false,
+  "review": {
+    "review": "Opus 5.5 final static code review: B7 local marker-support candidate (default off)",
+    "basis": "Static reading of the supplied candidate script, B4 script, design doc, Node/browser tests and product excerpts only. Nothing was executed. The reported results (typecheck 0/0, Node 44 pass, native H0 verified plus registration) are the submitter's claims and were not reproduced here.",
+    "verdict": "PASS_SCOPED",
+    "verdictScope": "Code-level approval of this bounded, opt-in local candidate for continued local runtime gating. It does not authorize merge, deployment, default-on, real-record expansion, or any claim about native lifetime or field accuracy.",
+    "blockingDefects": [],
+    "checkedAndFound": [
+      "Insertions: every B7 change is a unique-anchor pure insertion. validateInsertions reverses them to the exact B4 output (bridge) or raw reader bytes, then parses. The anchors match the excerpt indentation: the refusal line has 18 spaces, the sourceTextPaints loop 14, and the `if (sourceText) continue;` line 12. The resulting `if (...) { if (!sep) {...} if (!sep) return reply(...); }` is syntactically valid, and the original refusal stays reachable on every non-exempt path.",
+      "Parity witness: it is declared false in the per-page observePage scope, next to sourceTextPaints. It is set true only at pass 1, after the complete B4 comparison loop, before `return texts`. It is reset inside releaseStrokeBuffers. A missing pass-1 proof leaves it false, which fails closed.",
+      "Veto semantics: an ordinary text hit sets a local flag and the function returns normally. Only binding failures (bad id, assessment/source paintId mismatch) call env.reject, which throws, releases the index and leads to session.revoke. Error identity is preserved through index.visit, assertCurrentSourceFonts and the inspectMarker catch.",
+      "Text attribution covers three independent signals: kind text-fill or text-stroke; operatorOrder equal to any source text row; or a numeric glyphOrdinal. A geometry paint with glyphOrdinal null is not counted as text.",
+      "Both channels are checked for every tile, using all target tiles and not only the bbox-overlapping orders. Scratch charges: reserve(384) happens before the caller's object literals, and reserve(512) happens before the rectangles array and closure. The page-wide row veto runs before any reserve, font guard or query.",
+      "Query rect: floor(xW)-1 through ceil((x+w)W) inclusive covers all closed-contact pixel squares under less than 1 px of arithmetic error. A rect that would extend past the page returns null without clamping, which fails closed to the original refusal. Integer viewport/index equality and the 4096/8M bounds are enforced before any query.",
+      "Reader: the source owner is fixed from expectedOwners before uniqueOwner is consulted on actual paints. The owner cell may share a boundary with the target but not overlap it with positive area. All overlapping rows must resolve to one shared owner. Ordinals must run 0..n-1 contiguously. Glyph Unicode must match the concatenated layout text by offset and consume it completely. Meaningful glyphs with no paint, or with a null or foreign-owner bbox, are rejected. The full source text is charged before concatenation.",
+      "Default off: both modules are left untouched (transform returns undefined). Raw SHA pins are checked at startup and at transform time, with HMR required off. Stacking with the separate B4 plugin fails closed because the raw-bytes check fails."
+    ],
+    "advisories": [
+      {
+        "id": "A1",
+        "where": "scripts/p8-marker-support-candidate.mjs:272-295 (readerException)",
+        "issue": "For every candidate marker whose tiles intersect source text, the reader now pays reserveSource(384) and two assertCurrentSourceFonts calls. Each font validation reserves 1024 per font per output. This cost is paid before markerSourceExceptionRows applies its cheap page-wide hazard and row vetoes. On pages where B7 can never apply (any non-diagonal_stroke hazard), the candidate can therefore reach PDF_INK_GEOMETRY or source-budget limits, or revoke the session through a font-guard failure, where raw code simply `continue`d. It does not admit anything wrongly, but it means candidate mode is not behavior-identical on pages B7 does not apply to.",
+        "minimalFix": "Before reserveSource(384), run the step-charged hazard loop (`every reason === 'diagonal_stroke'`) and the all-rows visible/non-PAGE loop, for example by splitting a pure precheck out of markerSourceExceptionRows. Enter the reserve and font guards only after both pass."
+      },
+      {
+        "id": "A2",
+        "where": "markerSupportTextFree caller (separationStart) together with glyph-ink-observer validateFont",
+        "issue": "On the exempt path, each inspectMarker call accumulates unreleased page working reserve: 384 + 512 + about 4×1024×fontCount. This is by design and documented. The risk is pages with many marker groups: they could now reach resourceError and revoke the whole session, where they previously got per-marker refusals.",
+        "minimalFix": "No code change required. Gate this at runtime with a many-marker synthetic page (see R5)."
+      },
+      {
+        "id": "A3",
+        "where": "parityWitness/parityReset",
+        "issue": "The witness is reset only during cleanup. If observePage contains any retry path that re-runs pass 0 without a fresh scope (this cannot be seen in the excerpts), a stale `true` from an earlier pass 1 could survive.",
+        "minimalFix": "Cheap hardening: add `sourceProofParity = false;` as a pure insertion after `if (pass === 0) sourceTextPaints = texts;` (inside B4's anchor line context), and include it in bridgeInsertions."
+      },
+      {
+        "id": "A4",
+        "where": "markerSourceExceptionRows lines 233-234 vs reader `overlaps`",
+        "issue": "The exception uses a strict local intersection, while sourceText was set with the product `overlaps` (definition not supplied). If `overlaps` is inclusive, a row that only touches a tile edge triggers sourceText but skips the owner check. The bridge's strict `intersects` and its pixel veto make this consistent with raw bridge behavior, so this is not an admission defect.",
+        "minimalFix": "Pass `overlaps` in, or document that the two predicates are deliberately identical, and add one touching-only-row test."
+      },
+      {
+        "id": "A5",
+        "where": "transform(code,id) in both candidate scripts",
+        "issue": "Ids with a query suffix (`?v=`, `?import`) fall through as raw modules. This fails safe because a raw bridge or raw reader keeps the refusal. However, a mixed instance would silently disable B7 rather than report it.",
+        "minimalFix": "Optional: `need(id.split('?')[0] !== bridgeId || id === bridgeId)`, and the same for the reader."
+      },
+      {
+        "id": "A6",
+        "where": "markerSourceOwnedAway lines 183-191; doc line 15",
+        "issue": "A whitespace glyph with a paint whose bbox is null is rejected. Product code skips null-bbox paints (observed-read.ts:1484). This is conservative, but the doc says no-draw whitespace stays 'within existing range'.",
+        "minimalFix": "Align the doc wording, or explicitly accept the stricter rule."
+      },
+      {
+        "id": "A7",
+        "where": "layoutText equality",
+        "issue": "Exact equality between concatenated layout text and glyph Unicode will reject TJ cases with synthetic spaces, ligatures, and NFKC-normalized text. This is correct for a first candidate, but it will lower the yield when expanding to 25 cases. Report such rejections as 'premise not met', not as failures.",
+        "minimalFix": "None now."
+      },
+      {
+        "id": "A8",
+        "where": "pixels.assertCurrentSourceFonts called as fontGuard inside inspectMarker",
+        "issue": "If the font guard fails, it revokes the session itself, and then the inspectMarker catch calls revokeClosedBudget and session.revoke again. The excerpts suggest this is idempotent (cleared maps and leases, idempotent dispose), but that has not been shown.",
+        "minimalFix": "Runtime gate R3."
+      },
+      {
+        "id": "A9",
+        "where": "tests/trace-marker-support-candidate.test.mjs:1, 151, 200 and others",
+        "issue": "Header comment and test names still say 'B5' for B7 content. This is cosmetic, but it confuses the audit trail.",
+        "minimalFix": "Rename the labels to B7 in a separate test-only commit, and record it."
+      },
+      {
+        "id": "A10",
+        "where": "markerSupportQueryRect",
+        "issue": "Tiles within one pixel of any page edge always return null and fall back to refusal. This is documented and correct, but it should be counted separately in field results.",
+        "minimalFix": "None."
+      }
+    ],
+    "requiredRuntimeGates": [
+      "R1: Complete the native candidate negatives for grouped, TJ and split. Each must show: marker not registered, full reader JSON identical to raw, six RGBA frames identical, cleanup identical.",
+      "R2: Native faults during the exempt path, kept separate from helper tests: AbortSignal fired during fontGuard, between the support and clipped queries, and inside the region callback; reentrant inspectMarker or assertCurrentSourceFonts from a callback. Each must preserve the original error identity, revoke exactly once with the observable effect of a single revocation, release all retained bytes to 0, and register no marker.",
+      "R3: Font-guard failure injected at the first and at the second fontGuard: session revoked, error identity preserved, no double-dispose fault.",
+      "R4: Native case where pass 1 does not produce a parity witness (or B4 comparison mismatch): original refusal retained.",
+      "R5: Synthetic page with many marker groups and many fonts on the exempt path, and a page with a non-diagonal hazard plus source-overlapping markers (A1). Record whether a resource rejection or read error appears where raw code succeeded.",
+      "R6: Real project typecheck and lint on the transformed modules under the actual tsconfig, not only a virtual check, plus a runtime import of both transformed modules in Vite with hmr:false.",
+      "R7: Composition check with the separate background-fill candidate. It is not covered by this standalone review.",
+      "R8: Approved single real case, then the 25-case expansion. Only at those stages may field accuracy be assessed; no student data was supplied or used here."
+    ],
+    "limitations": [
+      "Static review only. No tests, typecheck, transpilation or browser runs were executed by the reviewer.",
+      "The product files were reviewed only through excerpts. The following were not visible: the `overlaps` definition; the binding of `width`/`height` at inspectMarker; the semantics and release of `reserve`; the observePage pass/retry structure; finalHazards construction; idempotency of session.revoke.",
+      "Helper tests in a vm realm validate pure logic, ordering and error identity only. They do not prove native lifetime, abort or reentrancy behavior, or allocation bounds of the real JS heap.",
+      "SV-4 now injects a suppressed first-channel callback. It tests consumption of the second channel, not the physical existence of clipped-only pixels.",
+      "A PASS_SCOPED verdict at this code gate cannot by itself authorize merge, push, remote CI, deployment or default-on."
+    ]
+  },
+  "verbatimResult": "```json\n{\n  \"review\": \"Opus 5.5 final static code review: B7 local marker-support candidate (default off)\",\n  \"basis\": \"Static reading of the supplied candidate script, B4 script, design doc, Node/browser tests and product excerpts only. Nothing was executed. The reported results (typecheck 0/0, Node 44 pass, native H0 verified plus registration) are the submitter's claims and were not reproduced here.\",\n  \"verdict\": \"PASS_SCOPED\",\n  \"verdictScope\": \"Code-level approval of this bounded, opt-in local candidate for continued local runtime gating. It does not authorize merge, deployment, default-on, real-record expansion, or any claim about native lifetime or field accuracy.\",\n  \"blockingDefects\": [],\n  \"checkedAndFound\": [\n    \"Insertions: every B7 change is a unique-anchor pure insertion. validateInsertions reverses them to the exact B4 output (bridge) or raw reader bytes, then parses. The anchors match the excerpt indentation: the refusal line has 18 spaces, the sourceTextPaints loop 14, and the `if (sourceText) continue;` line 12. The resulting `if (...) { if (!sep) {...} if (!sep) return reply(...); }` is syntactically valid, and the original refusal stays reachable on every non-exempt path.\",\n    \"Parity witness: it is declared false in the per-page observePage scope, next to sourceTextPaints. It is set true only at pass 1, after the complete B4 comparison loop, before `return texts`. It is reset inside releaseStrokeBuffers. A missing pass-1 proof leaves it false, which fails closed.\",\n    \"Veto semantics: an ordinary text hit sets a local flag and the function returns normally. Only binding failures (bad id, assessment/source paintId mismatch) call env.reject, which throws, releases the index and leads to session.revoke. Error identity is preserved through index.visit, assertCurrentSourceFonts and the inspectMarker catch.\",\n    \"Text attribution covers three independent signals: kind text-fill or text-stroke; operatorOrder equal to any source text row; or a numeric glyphOrdinal. A geometry paint with glyphOrdinal null is not counted as text.\",\n    \"Both channels are checked for every tile, using all target tiles and not only the bbox-overlapping orders. Scratch charges: reserve(384) happens before the caller's object literals, and reserve(512) happens before the rectangles array and closure. The page-wide row veto runs before any reserve, font guard or query.\",\n    \"Query rect: floor(xW)-1 through ceil((x+w)W) inclusive covers all closed-contact pixel squares under less than 1 px of arithmetic error. A rect that would extend past the page returns null without clamping, which fails closed to the original refusal. Integer viewport/index equality and the 4096/8M bounds are enforced before any query.\",\n    \"Reader: the source owner is fixed from expectedOwners before uniqueOwner is consulted on actual paints. The owner cell may share a boundary with the target but not overlap it with positive area. All overlapping rows must resolve to one shared owner. Ordinals must run 0..n-1 contiguously. Glyph Unicode must match the concatenated layout text by offset and consume it completely. Meaningful glyphs with no paint, or with a null or foreign-owner bbox, are rejected. The full source text is charged before concatenation.\",\n    \"Default off: both modules are left untouched (transform returns undefined). Raw SHA pins are checked at startup and at transform time, with HMR required off. Stacking with the separate B4 plugin fails closed because the raw-bytes check fails.\"\n  ],\n  \"advisories\": [\n    {\n      \"id\": \"A1\",\n      \"where\": \"scripts/p8-marker-support-candidate.mjs:272-295 (readerException)\",\n      \"issue\": \"For every candidate marker whose tiles intersect source text, the reader now pays reserveSource(384) and two assertCurrentSourceFonts calls. Each font validation reserves 1024 per font per output. This cost is paid before markerSourceExceptionRows applies its cheap page-wide hazard and row vetoes. On pages where B7 can never apply (any non-diagonal_stroke hazard), the candidate can therefore reach PDF_INK_GEOMETRY or source-budget limits, or revoke the session through a font-guard failure, where raw code simply `continue`d. It does not admit anything wrongly, but it means candidate mode is not behavior-identical on pages B7 does not apply to.\",\n      \"minimalFix\": \"Before reserveSource(384), run the step-charged hazard loop (`every reason === 'diagonal_stroke'`) and the all-rows visible/non-PAGE loop, for example by splitting a pure precheck out of markerSourceExceptionRows. Enter the reserve and font guards only after both pass.\"\n    },\n    {\n      \"id\": \"A2\",\n      \"where\": \"markerSupportTextFree caller (separationStart) together with glyph-ink-observer validateFont\",\n      \"issue\": \"On the exempt path, each inspectMarker call accumulates unreleased page working reserve: 384 + 512 + about 4×1024×fontCount. This is by design and documented. The risk is pages with many marker groups: they could now reach resourceError and revoke the whole session, where they previously got per-marker refusals.\",\n      \"minimalFix\": \"No code change required. Gate this at runtime with a many-marker synthetic page (see R5).\"\n    },\n    {\n      \"id\": \"A3\",\n      \"where\": \"parityWitness/parityReset\",\n      \"issue\": \"The witness is reset only during cleanup. If observePage contains any retry path that re-runs pass 0 without a fresh scope (this cannot be seen in the excerpts), a stale `true` from an earlier pass 1 could survive.\",\n      \"minimalFix\": \"Cheap hardening: add `sourceProofParity = false;` as a pure insertion after `if (pass === 0) sourceTextPaints = texts;` (inside B4's anchor line context), and include it in bridgeInsertions.\"\n    },\n    {\n      \"id\": \"A4\",\n      \"where\": \"markerSourceExceptionRows lines 233-234 vs reader `overlaps`\",\n      \"issue\": \"The exception uses a strict local intersection, while sourceText was set with the product `overlaps` (definition not supplied). If `overlaps` is inclusive, a row that only touches a tile edge triggers sourceText but skips the owner check. The bridge's strict `intersects` and its pixel veto make this consistent with raw bridge behavior, so this is not an admission defect.\",\n      \"minimalFix\": \"Pass `overlaps` in, or document that the two predicates are deliberately identical, and add one touching-only-row test.\"\n    },\n    {\n      \"id\": \"A5\",\n      \"where\": \"transform(code,id) in both candidate scripts\",\n      \"issue\": \"Ids with a query suffix (`?v=`, `?import`) fall through as raw modules. This fails safe because a raw bridge or raw reader keeps the refusal. However, a mixed instance would silently disable B7 rather than report it.\",\n      \"minimalFix\": \"Optional: `need(id.split('?')[0] !== bridgeId || id === bridgeId)`, and the same for the reader.\"\n    },\n    {\n      \"id\": \"A6\",\n      \"where\": \"markerSourceOwnedAway lines 183-191; doc line 15\",\n      \"issue\": \"A whitespace glyph with a paint whose bbox is null is rejected. Product code skips null-bbox paints (observed-read.ts:1484). This is conservative, but the doc says no-draw whitespace stays 'within existing range'.\",\n      \"minimalFix\": \"Align the doc wording, or explicitly accept the stricter rule.\"\n    },\n    {\n      \"id\": \"A7\",\n      \"where\": \"layoutText equality\",\n      \"issue\": \"Exact equality between concatenated layout text and glyph Unicode will reject TJ cases with synthetic spaces, ligatures, and NFKC-normalized text. This is correct for a first candidate, but it will lower the yield when expanding to 25 cases. Report such rejections as 'premise not met', not as failures.\",\n      \"minimalFix\": \"None now.\"\n    },\n    {\n      \"id\": \"A8\",\n      \"where\": \"pixels.assertCurrentSourceFonts called as fontGuard inside inspectMarker\",\n      \"issue\": \"If the font guard fails, it revokes the session itself, and then the inspectMarker catch calls revokeClosedBudget and session.revoke again. The excerpts suggest this is idempotent (cleared maps and leases, idempotent dispose), but that has not been shown.\",\n      \"minimalFix\": \"Runtime gate R3.\"\n    },\n    {\n      \"id\": \"A9\",\n      \"where\": \"tests/trace-marker-support-candidate.test.mjs:1, 151, 200 and others\",\n      \"issue\": \"Header comment and test names still say 'B5' for B7 content. This is cosmetic, but it confuses the audit trail.\",\n      \"minimalFix\": \"Rename the labels to B7 in a separate test-only commit, and record it.\"\n    },\n    {\n      \"id\": \"A10\",\n      \"where\": \"markerSupportQueryRect\",\n      \"issue\": \"Tiles within one pixel of any page edge always return null and fall back to refusal. This is documented and correct, but it should be counted separately in field results.\",\n      \"minimalFix\": \"None.\"\n    }\n  ],\n  \"requiredRuntimeGates\": [\n    \"R1: Complete the native candidate negatives for grouped, TJ and split. Each must show: marker not registered, full reader JSON identical to raw, six RGBA frames identical, cleanup identical.\",\n    \"R2: Native faults during the exempt path, kept separate from helper tests: AbortSignal fired during fontGuard, between the support and clipped queries, and inside the region callback; reentrant inspectMarker or assertCurrentSourceFonts from a callback. Each must preserve the original error identity, revoke exactly once with the observable effect of a single revocation, release all retained bytes to 0, and register no marker.\",\n    \"R3: Font-guard failure injected at the first and at the second fontGuard: session revoked, error identity preserved, no double-dispose fault.\",\n    \"R4: Native case where pass 1 does not produce a parity witness (or B4 comparison mismatch): original refusal retained.\",\n    \"R5: Synthetic page with many marker groups and many fonts on the exempt path, and a page with a non-diagonal hazard plus source-overlapping markers (A1). Record whether a resource rejection or read error appears where raw code succeeded.\",\n    \"R6: Real project typecheck and lint on the transformed modules under the actual tsconfig, not only a virtual check, plus a runtime import of both transformed modules in Vite with hmr:false.\",\n    \"R7: Composition check with the separate background-fill candidate. It is not covered by this standalone review.\",\n    \"R8: Approved single real case, then the 25-case expansion. Only at those stages may field accuracy be assessed; no student data was supplied or used here.\"\n  ],\n  \"limitations\": [\n    \"Static review only. No tests, typecheck, transpilation or browser runs were executed by the reviewer.\",\n    \"The product files were reviewed only through excerpts. The following were not visible: the `overlaps` definition; the binding of `width`/`height` at inspectMarker; the semantics and release of `reserve`; the observePage pass/retry structure; finalHazards construction; idempotency of session.revoke.\",\n    \"Helper tests in a vm realm validate pure logic, ordering and error identity only. They do not prove native lifetime, abort or reentrancy behavior, or allocation bounds of the real JS heap.\",\n    \"SV-4 now injects a suppressed first-channel callback. It tests consumption of the second channel, not the physical existence of clipped-only pixels.\",\n    \"A PASS_SCOPED verdict at this code gate cannot by itself authorize merge, push, remote CI, deployment or default-on.\"\n  ]\n}\n```",
+  "postReviewRuntimeCorrections": {
+    "split": "Original native bbox oracle shows only one crossing row, not two. Follow-up test classification is a premise correction; code unchanged.",
+    "remainingRuntimeGates": "Track separately in validation; PASS_SCOPED is not all runtime gates passed."
+  }
+}

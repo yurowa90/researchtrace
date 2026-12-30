@@ -1,0 +1,82 @@
+{
+  "scope": "static review of public source only; not runtime, real-data, product or release approval",
+  "inputSha256": "04396baea40210518d1ac1ee50e56126260afc112ab99f3e7e5d6d84c6bccff5",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "high",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off immediately before review preparation",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 205.635
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 20217,
+      "cacheReadInputTokens": 1511,
+      "cacheCreationInputTokens": 51107,
+      "webSearchRequests": 0,
+      "costUSD": 0.8135062,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 16883,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 51107,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "review": {
+    "verdict": "NO_BLOCKING_FINDINGS_FOR_B1_B6 (static review only). The reviewed implementation of the opt-in markerCauseDetails diagnostic satisfies the B1-B6 design conditions as written in the provided source and tests. Every gap found fails closed (invalidation or PARSER_DIAGNOSTIC_PREMISE) rather than causing misattribution. This is not runtime verification, not real-data verification, not a product-relaxation, merge or deployment approval, and not support for any grouping-causality or product-fix claim. Runtime figures (Node 66/66, Chromium 10/10, the two native hits) are coordinator-reported and were not reproduced here.",
+    "blocking": [],
+    "nonblocking": [
+      "N1 (B2 completeness): the `.reason` write enumeration only sees BinaryExpression with a PropertyAccess LHS. It does not see element-access writes (group[\"reason\"] = x), destructuring-assignment targets ({reason: group.reason} = o), Object.defineProperty or Reflect.set. The MarkerGroup-initializer check only covers a VariableDeclaration named `group`, not inline construction such as markerGroups.set(id, {reason: ...}) or other variable names. Impact is bounded: the runtime checks (exprB returns only one of the 15 fixed literals, site 1 accepts only indices 1-6, status pairing is enforced) still prevent counting any string outside the allowed set. Recommend adding mutation tests for these forms.",
+      "N2 (B2 operator range): the FirstAssignment..LastAssignment filter correctly separates `group.reason || ...` (not a write) from writes. The pretest oracle correction is sound and is not a relaxation. Coverage of logical assignment (||=, &&=, ??=) depends on the TypeScript SyntaxKind ordering, where these tokens sit before CaretEqualsToken (true for TS >= 4.0). No mutation test pins this against the installed typescript version. Add `group.reason ||= dynamic` and `??=` mutations.",
+      "N3 (B1 provenance depth): markerPagePlan checks that the push call is unique, that the object has exactly the 3 plain properties, that `result.textPaints` is assigned exactly once to `[]`, and that observed-side `structure` assignments and the getTextPaints return are exact. It does not check: writes to PAGE or its elements, or PAGE passed by reference (hazard(..., bbox ?? PAGE)) to code that could mutate it; inner-scope shadowing of PAGE (parameter or binding element); post-push element-alias writes (p.bbox = ...); or that readTextBox returns a fresh plain number[4]. On the observed side, the check is name-based, not binding-based, and does not show which of the two `structure` assignments is live when prepareMarkers runs. Impact is limited because exprA reads the same `text.bbox` that `overlaps` just consumed, and the pageShaped bin only claims literal equality with [0,0,1,1]. The raw pin fixes current bytes.",
+      "N4 (stop-time invariant, fail-closed false invalidation): breakpoints are removed in insertion order, so gate 9 and gate 10 are removed before markerText and markerReply. If stop() runs while the reader is still inside prepareMarkers, a row can hit the text break or the reply but miss its continue, and the report then raises MARKER_CAUSE_INCONSISTENT. A getter exception (checked() budget) between the reply and the gate-10 continue has the same effect. This is safe but can produce spurious invalid reports. Document that stop() must follow reader quiescence.",
+      "N5 (B4/P9): static uniqueness of the reader's inspectMarker call is checked only inside the prepareMarkers body. There is no search across the observed file or the served module graph, and no browser-level injected direct-caller test (P8 is covered only by fake-CDP frame mutation). The runtime frame[2] check still invalidates any other caller, so the gap is coverage, not soundness.",
+      "N6 (B3 nesting): markerReplyPlan does not check that each `return reply(...)` returns from inspectMarker's own function body rather than a nested closure. A nested call would put a non-reader frame at frame[2] and invalidate, so this fails closed.",
+      "N7 (aggregation semantics): the counters are session-wide totals across all pages and prepareMarkers invocations, not per row or per page. Any 'per target row' interpretation (pre-design P14) needs a harness that isolates one row per run.",
+      "N8 (test naming nit): 'text break rejects assignment...' uses textBreak.start - 1, which is whitespace or indentation before `break`, not the `sourceText = true` assignment. The test still demonstrates span exclusion, but the name overstates it.",
+      "N9 (carried, unchanged): the existing invalid-report-after-detach-failure and duplicate-detach behavior is still present. Partial markerCauses counters still appear in invalid reports. Consumers must gate on valid && ready && stopped, and the new code does not change this.",
+      "N10 (attestation boundary): the helper compares getScriptSource with the caller-supplied expectedBridge or expectedObserved. HTTP-GET equality and derivation from the raw pins are harness duties not visible in the reviewed code. pdf-structure has a raw pin only, with no served-byte comparison. As stated, raw producer pins are not a hostile dev-server attestation."
+    ],
+    "coverageLimits": [
+      "Static reading of the provided text only. No tool calls were made: no files were read from disk, no hashes recomputed, no tests run.",
+      "Product files were seen only as excerpts (observed-read.ts 530-570 and 1235-1438, two-pass-pixel-bridge.ts 2730-2900, pdf-structure.ts 431-466). Raw-pin byte identity, other MarkerGroup construction or reason-write sites, other inspectMarker callers, readTextBox behavior and the rest of pdf-structure were not inspected.",
+      "B1-B6 conformance is judged against the reviewed helper, plan module and tests. Compiled-JS behavior is covered only via the local ts.transpileModule test, not the actual Vite/esbuild-served bytes.",
+      "Runtime coverage (coordinator-reported, not verified here): native hits for sourceText visibleNonPage and inspect member-color-mismatch only. The other 3 sourceText bins and 14 inspect reasons were exercised only by synthetic V8 frames and fake CDP. The site-literal mapping for the 9 literal sites was not exercised natively.",
+      "The erased-marker fixture (stopped by an independent geometry oracle) and the naive Courier fixture (failed font verification) provide no coverage and are not represented as passed.",
+      "Off/on/off parity was still running at review time and is not assessed. The fake-CDP off-mode deep-equality test covers the report shape and breakpoint count only.",
+      "Pre-design P12-P14 (grouped/split premise, cell-ownership confound, causal characterization) are descoped. No grouping-causality, glyph-contribution, fallback or product-fix claim is supported.",
+      "pageShaped is literal equality with [0,0,1,1], not proof of fallback. visible is the producer flag, not proof of glyph contribution. Only the first overlapping textPaint per row is observed. Only refusal and unknown reply reasons are counted. Pure (side-effect-free) getters are not excluded by throwOnSideEffect.",
+      "Single page target only. Workers and cross-process iframes are excluded. A local dev build only; production bundles are not covered."
+    ],
+    "reviewedImplementationSha256": {
+      "note": "Values as labeled in the review input. Not recomputed by this reviewer.",
+      "scripts/p8-parser-breakpoint-diagnostic.mjs": "b2b31afa71297d8e351f34a223c354e361bb58882470e7c4cf9237bece12e477",
+      "scripts/p8-marker-cause-plan.mjs": "45509549e984a1a82cca1cd268aeac2e502bbd32313c738217783f879d806f73",
+      "tests/trace-marker-cause-diagnostic.test.mjs": "2898dffc317feab97e6e7197e0cad9230f36c8ed37294b78fe9ef988108969b3",
+      "tests/browser/marker-cause-expression.test.mjs": "e98a577791a4c3072bc0f9741e7b22ac4db011e7ea349ceed9610e8ffa34de92",
+      "pinnedProducerRawSha256AsDeclaredInSource": {
+        "PDF_STRUCTURE_SHA256": "1d2f8c6f017e9098406f15b80f8a1fd1518ee36d94b335c70d34661254a250ad",
+        "PARSER_SHA256": "09d25629ce9e23d1fa45315305a1aa26ebb064cb417dd9e7b78356ef32a08c41",
+        "OBSERVED_SHA256": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+        "BRIDGE_SHA256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+        "RECT_CLIP_SHA256": "0c4f990665bd960bb9d57b1faadbbc4c99aa8802973d24aa1ef593f09272d049"
+      },
+      "priorPreDesignInputSha256": "636654284c9a28b0d8e63b7b91bf88db7f85adf07f1a74e0489c02cf9b3819fd"
+    }
+  }
+}

@@ -1,0 +1,228 @@
+{
+  "date": "2026-11-01",
+  "baselineCommit": "733a0169d203e4d33e0677c241602d8fc68cd990",
+  "scope": "local chief-only read retry and public regression preparation; not P8 completion",
+  "normalReader": {
+    "frozenLocalOnly": true,
+    "readPath": "browserRecordSession",
+    "livePermissionsVerified": false,
+    "fieldReconciliation": false,
+    "documents": 1,
+    "readAccepted": 0,
+    "readRefused": 1,
+    "identityMatched": 0,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "apiReads": 1,
+    "productUnchanged": true,
+    "refusalCodes": [
+      "PDF_TIMEOUT"
+    ],
+    "curriculumConfirmed": false,
+    "sourceHashesMatched": 1
+  },
+  "sourceAfterRunMatchesApproved": true,
+  "manualReview": {
+    "confirmedEntries": 1,
+    "totalPages": 269,
+    "newApprovalsAdded": 0
+  },
+  "curriculum": {
+    "testedAssumption": 2022,
+    "userConfirmation": "PENDING"
+  },
+  "previousLocalAdapter": {
+    "observedDate": "2026-10-29",
+    "documents": 25,
+    "roundtripMatches": 25,
+    "malformedRollbackChecks": 25,
+    "storageLifetime": "component-memory",
+    "rerunToday": false
+  },
+  "legacyEight": {
+    "equivalentMigrationsCompleted": 0,
+    "remaining": 8,
+    "contractDifferences": [
+      "finite-page contribution vs consumer boundary denial",
+      "source pen policy width1/butt vs supported minimum stroke/round",
+      "caller border IDs removed; not same as absent source border"
+    ]
+  },
+  "generalP1": {
+    "remainingRed": 0,
+    "independentAudit": "Sol read-only current source and frozen baseline",
+    "productChanged": true,
+    "officialDesignReview": "CONDITIONAL_PRETEST_CONTRACT_ACCEPTED_PRODUCT_NOT_APPROVED",
+    "nativeBaselineRecheck": {
+      "environment": "outside sandbox macOS local Chromium",
+      "snapshotBase": "733a016",
+      "tests": 4,
+      "passed": 0,
+      "expectedRed": 4,
+      "failedAssertion": "P1_LEAF_COALESCE_RED",
+      "location": "tests/browser/page-support-leaf-grouping-pretests.test.mjs:667",
+      "cancelled": 0,
+      "skipped": 0,
+      "durationMs": 19959.521541,
+      "productUnchanged": true
+    },
+    "planner": {
+      "unitTestsPassed": 16,
+      "combinedP1P11UnitTestsPassed": 37,
+      "combinedP1P11UnitTestsFailed": 0,
+      "nativeGroupingImplemented": true,
+      "fullVisitManifestImplemented": true,
+      "independentCodeReview": "ASTRA_SCOPE_PASS",
+      "frozenGeometriesReproduced": [
+        "sparse:off",
+        "sparse:on",
+        "tall:off",
+        "tall:on"
+      ],
+      "chiefTestDurationMs": 380.122,
+      "f7ExampleCorrected": true,
+      "validation": "P8_GENERAL_LEAF_PLANNER_VALIDATION_20261101.json"
+    },
+    "frozenHarness": {
+      "implemented": true,
+      "nativePremisesPassed": 12,
+      "nativePremisesFailed": 0,
+      "durationMs": 133065.564667,
+      "independentReview": "ASTRA_PASS_STATIC_SCOPE",
+      "fullManifestImplemented": true,
+      "productImplemented": true,
+      "validation": "P8_GENERAL_LEAF_HARNESS_VALIDATION_20261101.json"
+    },
+    "fullManifest": {
+      "implemented": true,
+      "scope": "test oracle only",
+      "chiefPassed": 20,
+      "chiefFailed": 0,
+      "officialOpus": "PASS_SCOPED_TEST_ORACLE",
+      "validation": "P8_GENERAL_LEAF_MANIFEST_VALIDATION_20261101.json"
+    },
+    "originalAddressedFaults": {
+      "chiefPassed": 6,
+      "chiefFailed": 0,
+      "candidateTStagesTested": false,
+      "validation": "P8_GENERAL_LEAF_NATIVE_FAULT_VALIDATION_20261101.json"
+    },
+    "productImplementation": {
+      "pretestCommit": "fb21d84",
+      "productSha256": "f0d229c85c20c8a0577a27dd7d6a5249c51134ab4e2be66e38a632cb7c861751",
+      "candidateNativePassed": 20,
+      "existingRegressionPassed": 17,
+      "officialOpus": "PASS_STATIC_SCOPE",
+      "validation": "P8_GENERAL_LEAF_PRODUCT_VALIDATION_20261101.json",
+      "fullP8": false,
+      "mutations": {
+        "detected": 6,
+        "total": 6,
+        "setupFailures": 0,
+        "publicSnapshotRestored": true,
+        "fullMutationCoverage": false
+      }
+    }
+  },
+  "markerContactPretests": {
+    "newCases": 2,
+    "existingAssertionBodiesPreserved": 278,
+    "runtime": {
+      "environment": "outside sandbox macOS local Chromium",
+      "node": "24.19.0",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 104672.017375,
+      "actualReason": "native-group-not-verified",
+      "globalGlyphGuardReached": false,
+      "actualAlphaIntersectionPixels": 6,
+      "officialStaticReview": "PASS_STATIC_SCOPE"
+    },
+    "resolvesLegacyEight": false,
+    "followup": {
+      "environment": "macOS outside-sandbox local Chromium",
+      "node": "24.19.0",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 105372.9835,
+      "reason": "native-group-not-verified",
+      "globalGlyphGuardReached": false,
+      "alphaIntersectionPixels": 6
+    },
+    "reviewRecord": "P8_MARKER_CONTACT_OPUS_REVIEW_20261101.json"
+  },
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "operationalWrites": 0,
+  "studentDataSentToModels": false,
+  "currentLocalAdapterRecheck": {
+    "date": "2026-11-01",
+    "snapshotBase": "733a016",
+    "productMatchesCurrent": true,
+    "materials": "public synthetic fixtures only",
+    "server": {
+      "command": "fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-local-joint-analysis-store.test.mjs tests/trace-local-joint-analysis-independent.test.mjs",
+      "passed": 48,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 537.680667
+    },
+    "ui": {
+      "environment": "outside sandbox macOS local Chromium",
+      "command": "fnm exec --using=.node-version node --test --test-name-pattern='local (joint scope disposal|joint analysis|continuation analysis|analysis saves and restores|kordoc candidate)' tests/browser/school.test.mjs",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 15776.213084
+    },
+    "storageLifetime": "component-memory",
+    "operationalWrites": 0,
+    "actualIr25Rerun": false
+  },
+  "approvedPdfIntegrityRecheck": {
+    "date": "2026-11-01",
+    "documents": 25,
+    "matched": 25,
+    "missing": 0,
+    "mismatched": 0,
+    "scope": "hash only; no field extraction or visual approval"
+  },
+  "normalReaderAfterGeneralP1": {
+    "frozenLocalOnly": true,
+    "readPath": "browserRecordSession",
+    "livePermissionsVerified": false,
+    "fieldReconciliation": false,
+    "documents": 1,
+    "readAccepted": 0,
+    "readRefused": 1,
+    "identityMatched": 0,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "apiReads": 1,
+    "productUnchanged": true,
+    "refusalCodes": [
+      "PDF_TIMEOUT"
+    ],
+    "curriculumConfirmed": false,
+    "sourceHashesMatched": 1,
+    "productUnchangedMeaning": "unchanged during retry, changed relative to original baseline"
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "date": "2026-11-01",
+  "scope": "public marker glyph-contact tests only; not production or full P8 approval",
+  "cli": "2.1.316",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "authImmediatelyBefore": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "usagePercent": {
+    "beforeInitial": 51,
+    "beforeFollowup": 53,
+    "afterFollowup": 53,
+    "source": "separate official interactive usage screens"
+  },
+  "additionalUsage": "off per prior explicit user confirmation; not changed",
+  "apiProviderOverrideVariablesPresent": false,
+  "tools": [],
+  "mcpServers": {},
+  "safeMode": true,
+  "initial": {
+    "inputBytes": 82811,
+    "inputSha256": "d207737a88427b1ea73951604aeeeead604542b726fc48df9779bbcc35e00826",
+    "durationMs": 1687419,
+    "numTurns": 3,
+    "isError": false,
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 10,
+        "outputTokens": 257319,
+        "cacheReadInputTokens": 81675,
+        "cacheCreationInputTokens": 161027,
+        "webSearchRequests": 0,
+        "costUSD": 6.450970999999999,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 5128,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 161027,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    }
+  },
+  "followup": {
+    "inputBytes": 16905,
+    "inputSha256": "da87323fb90269adf82d715cd25d9ceb864d97d41ba9278f48cd93a109dd1579",
+    "durationMs": 22218,
+    "numTurns": 1,
+    "isError": false,
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 2206,
+        "cacheReadInputTokens": 1569,
+        "cacheCreationInputTokens": 7363,
+        "webSearchRequests": 0,
+        "costUSD": 0.1033458,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 748,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 7363,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    }
+  },
+  "followupInvocation": {
+    "permissionMode": "manual",
+    "permissionPrompts": "none",
+    "maxTurns": 1,
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": 8000,
+    "configurationScope": "process only"
+  },
+  "reportedUsageCaveat": "CLI-reported list costs are not proof of an actual API bill; output usage may include internal processing and is not inferred from visible text.",
+  "sourceTestSha256": "63bd6b2e05d7bba2a9b245224b7617911d2ef68b83f2bf2924de66edf8f65ec7",
+  "nativeRetest": {
+    "environment": "macOS outside-sandbox local Chromium",
+    "node": "24.19.0",
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 105372.9835,
+    "reason": "native-group-not-verified",
+    "globalGlyphGuardReached": false,
+    "alphaIntersectionPixels": 6
+  },
+  "coordinatorEvidence": {
+    "contactObservationErrorEnforced": "tests/browser/p8-marker-observation-pretests.test.mjs:2514",
+    "code": "assert.equal(value.contactObservationError, undefined);",
+    "reviewerExcerptOmittedThisHelper": true,
+    "furtherCodeChangeNeeded": false
+  },
+  "privateStudentDataIncluded": false,
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false
+}

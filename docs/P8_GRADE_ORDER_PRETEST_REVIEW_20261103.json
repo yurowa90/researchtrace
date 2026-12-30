@@ -1,0 +1,63 @@
+{
+  "kind": "trace.p8.grade-order.pretest-review.v1",
+  "baseCommit": "94421343059d5a30c32caf632ed88bb5ed0740c6",
+  "reviewer": "official Claude Code / claude-opus-5-5",
+  "cliVersion": "2.1.317 (Claude Code)",
+  "auth": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "effort": "medium",
+  "inputSha256": "b575ed767ed885271e3a9df1e4e5506a70062802500fbd63d28cb0b3d41886e8",
+  "outputSha256": "5d21021f69d3f4f67124c4714b876c64e135d2d28d032d8e43bb3c65dcb13016",
+  "actualModels": ["claude-opus-5-5"],
+  "executionByReviewer": false,
+  "privateStudentDataSent": false,
+  "apiFallback": false,
+  "additionalCredits": "off observed in official CLI /usage",
+  "decision": "Do not change grade from undeclared bbox. Implement a detached, explicitly declared supplied-box observation only.",
+  "scope": ["new receipt helper", "new synthetic fixture and pretests"],
+  "excludes": [
+    "grade reassignment",
+    "product integration",
+    "UI or storage changes",
+    "semantic geometry",
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ],
+  "chiefContractClarifications": [
+    "context digest binds exact validated 3-key context under trace.grade-order.context.v1 domain",
+    "receipt digest binds entire returned material excluding itself",
+    "binding mismatch preserves selected denominator as unassessed but returns no blocks",
+    "items/children key presence of any shape is unassessed",
+    "exact marker literal digit must equal all matching narrative grade values"
+  ],
+  "reviewCosts": "CLI list-price estimate is not a billing receipt",
+  "preimplementationTests": {
+    "total": 32,
+    "fixturePremisePass": 1,
+    "apiAbsentFailures": 31,
+    "behavioralRed": 0,
+    "implementationPresent": false,
+    "node": "24.19.0",
+    "command": "fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-local-grade-order-receipt.test.mjs"
+  },
+  "postPretestClarifications": [
+    "Independent oracle computes binding mismatch from input digests, not candidate issues",
+    "Zero-length body has no base ledger narrativeIndex; receipt cannot invent block association"
+  ],
+  "bboxKeyCollisionRed": {
+    "tests": 33,
+    "pass": 32,
+    "behavioralFailures": 1,
+    "finding": "Comma-joined width,x key impersonates two required keys; malformed supplied box can be observed as inversion",
+    "sourceBeforeRepairSha256": "c72912911d1c3100fb41ac805ac89975a7a3f6831d0ae86096a294014b6a98ba",
+    "independentlyFoundBy": ["chief", "Astra"],
+    "operationChanges": false
+  }
+}

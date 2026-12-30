@@ -1,0 +1,42 @@
+{
+  "date": "2026-10-27",
+  "scope": "public pure arithmetic model; not product/native/real-document proof",
+  "reproduction": "node tests/fixtures/record-extract/pool-setup-shadow-counterexample.mjs",
+  "fixtureSha256": "9025fd4bb5b2d640f5514d7fb7a20e0b0d3ffb3be4832ac21717d14e555ffb63",
+  "rootReran": true,
+  "constants": {
+    "cap": 100,
+    "base": 20,
+    "nominalP": 40,
+    "runFixed": 10
+  },
+  "poolChoices": {
+    "original": 20,
+    "naiveOmission": 40,
+    "preservedSetup": 20
+  },
+  "poolActivePeaks": {
+    "original": 90,
+    "naiveProjectedRefusal": 110,
+    "preservedSetup": 90
+  },
+  "witnessSelectedLeases": {
+    "original": 5,
+    "withoutShadow": 25,
+    "withShadow": 5
+  },
+  "witnessActivePeaks": {
+    "original": 95,
+    "withoutShadowProjectedRefusal": 115,
+    "withShadow": 95
+  },
+  "assertions": [
+    "independent factories",
+    "original premises first",
+    "chronological traces exact",
+    "first-error identity and failed debt unchanged",
+    "lease cleanup zero"
+  ],
+  "limitsChanged": false,
+  "implementationApproval": false
+}

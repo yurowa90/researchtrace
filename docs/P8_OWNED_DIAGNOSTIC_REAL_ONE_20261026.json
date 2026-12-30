@@ -1,0 +1,35 @@
+{
+  "scope": "one approved original PDF; resource-only local diagnosis, not fields or completion",
+  "sourceSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+  "pluginSHA": "b6e790bbd7935c9d69ce99a9c4e571f1c131ffb56121b7c18aee5400ae32ab13",
+  "instrumentationTimingPerturbed": true,
+  "normalPerformanceEvidence": false,
+  "documents": 1,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_TEXT": 1
+  },
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "resourceObservation": {
+    "slotCount": 6,
+    "finiteOnly": true,
+    "actualNamespaceImportRead": true,
+    "freshRealmSentinelVerified": true,
+    "targetReservationActuallyExceedsRemaining": true,
+    "requestIsOriginalOwned16": true,
+    "completedUnchangedPrefixPositive": true,
+    "completedChangedPrefixPositive": false,
+    "completedPaddingPrefixPositive": true,
+    "currentRefusedPixelRead": false,
+    "rawResourceOperands": "kept only in ignored local aggregate; not in public design packet"
+  },
+  "inferenceBoundary": "Only completed prefix in the first observed owned reservation failure. Not wholeU distribution, global-first exception, terminal causal proof, acceptance or field accuracy.",
+  "hypothesis": "unchanged-U retention is relevant to the observed prefix; improvement still unproven",
+  "fieldReconciliation": false,
+  "merge": false,
+  "deployment": false
+}

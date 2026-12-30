@@ -1,0 +1,126 @@
+{
+  "diagnosticOnly": true,
+  "debuggerTimingPerturbed": true,
+  "normalComparison": false,
+  "observations": [
+    {
+      "accepted": false,
+      "code": "PDF_RASTER_LIMIT",
+      "modules": [
+        {
+          "module": "two-pass-pixel-bridge",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        },
+        {
+          "module": "native-transform-recipe",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        },
+        {
+          "module": "page-support",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        }
+      ],
+      "exceptionFrames": [
+        {
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/text-composition-plan.ts",
+              "line": 25,
+              "column": 82,
+              "function": "charge"
+            },
+            {
+              "file": "lib/trace/record-extract/text-composition-plan.ts",
+              "line": 301,
+              "column": 2,
+              "function": "planTextCompositions"
+            },
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 1617,
+              "column": 14,
+              "function": "observePage"
+            }
+          ]
+        },
+        {
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+              "line": 2344,
+              "column": 60,
+              "function": "observePage"
+            }
+          ]
+        },
+        {
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/observed-read.ts",
+              "line": 1285,
+              "column": 5,
+              "function": "read"
+            }
+          ]
+        },
+        {
+          "frames": [
+            {
+              "file": "lib/trace/record-extract/browser.ts",
+              "line": 165,
+              "column": 5,
+              "function": "read"
+            }
+          ]
+        }
+      ],
+      "exceptionPauses": 8
+    }
+  ],
+  "comparisonProfile": "local1536-native64-shared128-deadline300",
+  "rendererCpuMs": null,
+  "perTrackerVisits": "not exposed by unmodified production API",
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 1,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_RASTER_LIMIT": 1
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 1,
+  "postRunHashMatches": 1,
+  "executionExitCode": 0,
+  "generatedCodeMapping": {
+    "runtimeFile": "lib/trace/record-extract/text-composition-plan.ts",
+    "generatedLine": 301,
+    "sourceLine": 391,
+    "statement": "charge(area * 13);",
+    "verification": "same installed Vite transformRequest public source output"
+  },
+  "interpretation": "First captured RASTER exception originated at planner dense page history charge. Budget operands not captured, so exact deficit is unknown; this one instrumented document does not establish all25 cause or normal performance."
+}

@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    />
+    <title>TRACE · 12분 가상 학교 체험</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: auto;
+        max-width: 820px;
+        padding: clamp(14px, 4vw, 40px);
+        font:
+          17px/1.65 system-ui,
+          sans-serif;
+        color: #143435;
+        background: #f3f6f3;
+        word-break: keep-all;
+      }
+      header,
+      aside,
+      nav,
+      li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header {
+        font-weight: 700;
+        color: #175957;
+        letter-spacing: 0.04em;
+      }
+      header span {
+        font-size: 0.88rem;
+      }
+      main {
+        border-radius: 18px;
+        border: 1px solid #cfdfd9;
+        background: white;
+        padding: clamp(16px, 4vw, 36px);
+        margin-top: 20px;
+      }
+      h1,
+      h2 {
+        font-size: clamp(23px, 4vw, 32px);
+        line-height: 1.34;
+        letter-spacing: -0.04em;
+        margin: 0.5em 0;
+      }
+      p {
+        margin: 12px 0 20px;
+      }
+      button {
+        font: inherit;
+        font-weight: 650;
+        padding: 10px 16px;
+        border: 1px solid #95b9b2;
+        background: #fff;
+        color: #15524b;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #e6f4ef;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      button.primary {
+        background: #0a6058;
+        color: white;
+        border-color: #0a6058;
+      }
+      button:focus-visible {
+        outline: 3px solid #bd630e;
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      nav button {
+        flex: 1 1 116px;
+      }
+      small,
+      footer {
+        font-size: 15px;
+        color: #445e59;
+      }
+      footer {
+        margin-top: 20px;
+      }
+      #rating {
+        margin-top: 30px;
+        padding-top: 16px;
+        border-top: 1px solid #dbe7e3;
+      }
+      #stop {
+        color: #973820;
+        border-color: #cfa798;
+      }
+      aside {
+        margin-top: 24px;
+      }
+      ol {
+        padding: 0;
+      }
+      li {
+        padding: 9px 0;
+        border-bottom: 1px solid #dbe7e3;
+      }
+
+      #steps {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin-bottom: 24px;
+        font-size: 15px;
+      }
+      #steps span {
+        padding: 10px 0;
+        border-top: 4px solid #dbe7e3;
+      }
+      #steps [aria-current] {
+        border-color: #0a6058;
+        color: #0a6058;
+        font-weight: bold;
+      }
+      @media print {
+        button,
+        footer {
+          display: none;
+        }
+        main {
+          border: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>TRACE <span>가상 학교　/　교사 체험</span></header>
+    <main>
+      <section id="welcome">
+        <h1 tabindex="-1">학생의 탐구를 따라가는 12분</h1>
+        <p>
+          성적을 읽고, 두 학년도의 질문을 비교하고, 세특에서 근거를 찾아 학생에게 보이는 범위까지
+          확인합니다.
+        </p>
+        <p>
+          가상 학교 창을 옆에 열어 주세요. 직접 조작한 뒤 진행자가 과제별로 결과를 선택합니다.
+          캡처만 본 과제는 ‘미실시’로 표시해 주세요. 길 찾기 도움말이나 구두 안내를 받고 성공하면
+          ‘도움받음’, 직접 시도했지만 마치지 못하면 ‘막힘’을 선택하세요.
+        </p>
+        <button class="primary" id="start">체험 시작</button>
+      </section>
+      <section id="run" hidden>
+        <div id="steps"></div>
+        <small id="count"></small>
+        <h2 id="title" tabindex="-1"></h2>
+        <p id="task"></p>
+        <details id="hint">
+          <summary>길 찾기 도움말 · 열면 ‘혼자 완료’를 선택할 수 없습니다</summary>
+          <p id="tip"></p>
+        </details>
+        <p id="rating">진행자가 관찰한 결과</p>
+        <nav aria-label="과제 판정"></nav>
+        <aside>
+          <small id="elapsed"></small><button id="previous" hidden>이전 판정 수정</button
+          ><button id="stop">즉시 중지</button>
+        </aside>
+      </section>
+      <section id="report" aria-label="체험 결과" hidden>
+        <h2 id="summary" tabindex="-1"></h2>
+        <p id="totals"></p>
+        <ol></ol>
+        <p id="follow"></p>
+        <aside>
+          <button id="last" hidden>마지막 판정 수정</button><button id="clear">기록 지우기</button
+          ><button id="print">결과 인쇄</button>
+        </aside>
+      </section>
+    </main>
+    <footer>
+      <strong>가상 자료만 사용하세요.</strong> 실제 정보는 입력하지 마세요. 저장·공유·공개 설정을
+      바꾸지 마세요. 다른 학생 정보, 학생 창의 비공개 자료, 예상 밖의 로그인 요청이나 오류가 보이면
+      즉시 중지하세요. 이 페이지의 선택은 서버로 보내지 않으며 새로고침하면 사라집니다.
+    </footer>
+    <script>
+      const tasks = [
+        [
+          "성적",
+          3,
+          "두 학기의 성적은 어떻게 달라졌나요?",
+          "가상하늘 학생의 전 교과 5등급제 가중평균을 첫 두 학기별로 읽어 보세요. 남은 네 학기에 점이 없는 이유를 설명해 주세요.",
+          "가상하늘 → 모의 서류평가 → 종합현황에서 ‘학업 기초 · 6학기 추이’를 찾으세요. 교과 범위와 성적 체계를 선택하고 그래프 아래 표를 읽으세요.",
+        ],
+        [
+          "질문",
+          3,
+          "실험에서 바꾼 조건을 찾아보세요",
+          "2학년 과학탐구실험1 세특과 학생의 두 학년도 질문을 함께 살펴보세요. 이번에는 공을 튀기는 실험에서 무엇을 바꾸려 하나요?",
+          "기록 지도 → 탐구 연결에서 2학년 1학기 과학탐구실험1 세특을 고르세요. 학생 질문 타임라인에서 2026년 질문을 누른 뒤 ‘다른 연도 질문’에서 2025년 질문을 선택하세요.",
+        ],
+        [
+          "근거",
+          4,
+          "기록에서 어디까지 확인할 수 있나요?",
+          "‘바닥별 공의 튀어 오름’ 사례와 ‘3-B 현상 분류형’을 살펴보세요. 원문에서 확인한 사실 하나와 학생에게 더 물어볼 질문 하나를 말해 주세요.",
+          "세특에서 찾은 단서 → 바닥별 공의 튀어 오름 → 탐구 지식 그래프 → 3-B 현상 분류형을 누르세요. 근거 위키의 ‘원문 대조’를 눌러 ‘평가 근거 확인’ 창을 읽고 닫으세요. ‘필요한 근거’와 ‘보류 조건’을 원문과 비교하세요.",
+        ],
+        [
+          "공개",
+          2,
+          "학생에게 무엇이 보일까요?",
+          "학생에게 보일 내용을 예상하고 가상 학생 창에서 확인하세요. 같은 두 질문과 교사가 공개한 피드백을 찾고, 학생에게 공개되지 않는 내용도 설명해 주세요.",
+          "학생 창의 내 포트폴리오 → 내 탐구 질문 비교에서 ‘기준 질문’과 ‘다른 학년도 질문’을 고르세요. 학년도별 탐구 기록에서 ‘공개된 피드백’ 건수를 누르고 아래 목록을 확인하세요.",
+        ],
+      ];
+      const byId = (id) => document.getElementById(id);
+      const labels = ["혼자 완료", "도움받음", "막힘", "미실시"];
+      const steps = tasks.map(([name]) => {
+        const span = document.createElement("span");
+        span.textContent = name;
+        byId("steps").append(span);
+        return span;
+      });
+      const results = [];
+      const helped = new Set();
+      const duration = tasks.map(() => 0);
+      let timer,
+        current,
+        taskIndex = 0;
+      function elapsed() {
+        return duration.reduce((total, value) => total + value, 0);
+      }
+      function pauseTask() {
+        duration[taskIndex] += performance.now() - current;
+        if (byId("hint").open) helped.add(taskIndex);
+      }
+      function show(id, focus) {
+        for (const panel of document.querySelectorAll("section")) panel.hidden = panel.id !== id;
+        byId(focus).focus();
+      }
+      function time(milliseconds) {
+        const s = Math.floor(milliseconds / 1000);
+        return Math.floor(s / 60) + "분 " + (s % 60) + "초";
+      }
+      function tick() {
+        byId("elapsed").textContent = "전체 경과 " + time(elapsed() + performance.now() - current);
+      }
+      function next() {
+        const i = taskIndex;
+        if (i === tasks.length) return finish(false);
+        const [, minutes, title, body, tip] = tasks[i];
+        steps.forEach((el, j) => {
+          if (i === j) el.setAttribute("aria-current", "step");
+          else el.removeAttribute("aria-current");
+        });
+        byId("count").textContent = "과제 " + (i + 1) + " / 4　·　권장 " + minutes + "분";
+        byId("title").textContent = title;
+        byId("task").textContent = body;
+        byId("hint").open = false;
+        byId("previous").hidden = i === 0;
+        byId("rating").textContent = results[i]
+          ? "기존 판정 ‘" + results[i].label + "’ · 새 판정을 선택하면 바뀝니다."
+          : "진행자가 관찰한 결과";
+        document.querySelector("nav button").disabled = helped.has(i);
+        byId("tip").textContent = tip;
+        current = performance.now();
+        tick();
+        show("run", "title");
+      }
+      function finish(stopped) {
+        clearInterval(timer);
+        const solo = results.filter((r) => r.label === labels[0]).length;
+        byId("summary").textContent = stopped ? "체험 중지" : "네 과제 기록 완료";
+        const attempted = results.filter(({ label }) => label !== labels[3]).length;
+        byId("last").hidden = stopped;
+        byId("totals").textContent =
+          `혼자 완료 ${solo}/4 · 직접 수행 ${attempted}건 · 미실시 ${tasks.length - attempted}건 · 전체 ${time(elapsed())}`;
+        const list = document.querySelector("ol");
+        list.replaceChildren();
+        const revisit = [];
+        tasks.forEach(([name], index) => {
+          const result = results[index];
+          const line = document.createElement("li"),
+            out = document.createElement("strong");
+          out.textContent = result ? result.label + " · " + time(duration[index]) : "미실시";
+          line.append(name, out);
+          list.append(line);
+          if (result?.label !== labels[0]) revisit.push(name);
+        });
+        byId("follow").textContent = stopped
+          ? "중지 사유를 먼저 확인하세요. 이번 회차는 완료로 집계하지 않습니다."
+          : revisit.length
+            ? "재확인할 과제　" + revisit.join(" · ")
+            : "네 과제를 모두 도움 없이 마쳤습니다.";
+        show("report", "summary");
+      }
+      labels.forEach((label) => {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.onclick = (event) => {
+          if (byId("run").hidden || event.detail > 1) return;
+          if (label === labels[0] && (helped.has(taskIndex) || byId("hint").open)) return;
+          pauseTask();
+          results[taskIndex++] = { label };
+          next();
+        };
+        document.querySelector("nav").append(button);
+      });
+      byId("hint").addEventListener("toggle", () => {
+        if (byId("hint").open && !byId("run").hidden) {
+          helped.add(taskIndex);
+          document.querySelector("nav button").disabled = true;
+        }
+      });
+      function resume() {
+        timer = setInterval(tick, 1000);
+        next();
+      }
+      byId("start").onclick = resume;
+      byId("previous").onclick = (event) => {
+        if (byId("run").hidden || !taskIndex || event.detail > 1) return;
+        pauseTask();
+        taskIndex--;
+        next();
+      };
+      byId("last").onclick = () => {
+        if (byId("report").hidden || byId("last").hidden) return;
+        taskIndex--;
+        resume();
+      };
+      byId("stop").onclick = () => {
+        pauseTask();
+        finish(true);
+      };
+      byId("clear").onclick = () => {
+        results.length = 0;
+        taskIndex = 0;
+        duration.fill(0);
+        helped.clear();
+        byId("rating").textContent = "진행자가 관찰한 결과";
+        document.querySelector("ol").replaceChildren();
+        for (const id of ["summary", "totals", "follow", "elapsed"]) byId(id).textContent = "";
+        show("welcome", "start");
+      };
+      byId("print").onclick = () => window.print();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,129 @@
+{
+  "date": "2026-11-01",
+  "scope": "test oracle only; not product or full P8 approval",
+  "cli": "2.1.316",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "authImmediatelyBefore": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "usagePercent": {
+    "beforeFailed": 54,
+    "beforeBounded": 54,
+    "after": 55,
+    "beforeFollowup": 55,
+    "source": "separate official interactive usage-only session; refreshed value"
+  },
+  "additionalUsage": "off per prior explicit user confirmation; unchanged",
+  "apiOverrideVariablesPresent": false,
+  "tools": [],
+  "mcpServers": {},
+  "safeMode": true,
+  "officialReferences": [
+    "https://code.claude.com/docs/en/env-vars",
+    "https://code.claude.com/docs/en/cli-reference"
+  ],
+  "calls": [
+    {
+      "name": "initial",
+      "inputBytes": 118853,
+      "inputSha256": "fab79e2d10fa9d7a46b2a51c6e5825c8b7840bef9fa799107730f0544263b48d",
+      "durationMs": 346682,
+      "numTurns": 4,
+      "isError": true,
+      "error": "max_output_tokens",
+      "modelUsage": {
+        "claude-opus-5-5": {
+          "inputTokens": 8,
+          "outputTokens": 32000,
+          "cacheReadInputTokens": 6276,
+          "cacheCreationInputTokens": 210976,
+          "webSearchRequests": 0,
+          "costUSD": 2.3290952000000003,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 31488,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 210976,
+          "canonicalModel": "claude-opus-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "requestedMaxOutputTokens": 8000,
+      "requestedMaxTurns": 1,
+      "maxRetries": "default",
+      "verdict": "NO_VERDICT_OUTPUT_LIMIT"
+    },
+    {
+      "name": "bounded",
+      "inputBytes": 54658,
+      "inputSha256": "abdeaf0735fea96fc3c981372a2dcee3051f4df42cd38b5108ad6e2100ce1eb1",
+      "durationMs": 139961,
+      "numTurns": 1,
+      "isError": false,
+      "error": null,
+      "modelUsage": {
+        "claude-opus-5-5": {
+          "inputTokens": 2,
+          "outputTokens": 13521,
+          "cacheReadInputTokens": 1569,
+          "cacheCreationInputTokens": 23725,
+          "webSearchRequests": 0,
+          "costUSD": 0.4605418,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 10846,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 23725,
+          "canonicalModel": "claude-opus-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "requestedMaxOutputTokens": 16000,
+      "requestedMaxTurns": 1,
+      "maxRetries": 0,
+      "verdict": "CHANGES_REQUIRED"
+    },
+    {
+      "name": "followup1",
+      "inputBytes": 32604,
+      "inputSha256": "fe66dff3f3344f48b2f3e277fa23ed2f5f09642eb12bf859dfc1292d69848454",
+      "durationMs": 59945,
+      "numTurns": 1,
+      "isError": false,
+      "modelUsage": {
+        "claude-opus-5-5": {
+          "inputTokens": 2,
+          "outputTokens": 5708,
+          "cacheReadInputTokens": 1569,
+          "cacheCreationInputTokens": 13784,
+          "webSearchRequests": 0,
+          "costUSD": 0.2247538,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 3112,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 13784,
+          "canonicalModel": "claude-opus-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "requestedMaxOutputTokens": 16000,
+      "requestedMaxTurns": 1,
+      "maxRetries": 0,
+      "verdict": "PASS_SCOPED_TEST_ORACLE"
+    }
+  ],
+  "limitsNote": "The first max-turns=1 invocation returned num_turns=4 after output-token errors. It is not recorded as a successful review. Cost basis list is not actual billed API usage.",
+  "usageSessionClosed": true,
+  "fileHashes": {
+    "tests/fixtures/record-extract/p1-independent-visit-manifest.mjs": "e12ba99eedd6c857b2eb657be62c59054b5b7cfbe34324a093fbbca3e322256c",
+    "tests/trace-p1-visit-manifest-frozen.test.mjs": "0e4c18e6d090ba16d49ad12f5131af8892669a50333c75a7f011fddf56f3f451"
+  }
+}

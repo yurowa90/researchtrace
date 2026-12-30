@@ -1,0 +1,36 @@
+{
+  "date": "2026-10-27",
+  "productCommit": "181dd38523c24abdf83e0f057f6db90a801737fe",
+  "bridgeSHA256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+  "evidence": "Separate resource-only CDP diagnosis on the same approved frozen local original; no text/pixels/fields collected for review",
+  "normalReadReference": "P8_BACKDROP_ACTUAL_RECHECK_20261027.json",
+  "diagnosticTimingPerturbed": true,
+  "accepted": 0,
+  "refusalCode": "PDF_RASTER_LIMIT",
+  "resourceState": {
+    "backdropObservationActive": false,
+    "backdropSupportActive": false,
+    "nominalPoolPositive": true,
+    "actualHeldPositive": false,
+    "constructorsReady": false,
+    "originalWindow": true,
+    "requestOverLiveLimit": true
+  },
+  "publicCodeLocation": {
+    "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+    "compiledLine": 659,
+    "originalLine": 975,
+    "statement": "reserve(backdropPool);",
+    "function": "before",
+    "mappingBoundary": "Compared CDP function/location to same-source same-Vite/profile reconstructed public compiled module; this is not a newly accepted normal read"
+  },
+  "originalUnchanged": true,
+  "codeUnchanged": true,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "rawResourceCounters": "kept private; omitted from public evidence and model inputs",
+  "conclusion": "Idle reservation was returned. Remaining denial is reacquiring nominal P before constructing the next candidate helpers, not a stale held lease. This does not clear actual25 reconciliation.",
+  "next": "Preserve verified lease candidate; independent public design for active helper peak reduction without cap increases",
+  "merge": false,
+  "deploy": false
+}

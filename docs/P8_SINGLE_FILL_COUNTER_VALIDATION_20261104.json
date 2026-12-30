@@ -1,0 +1,109 @@
+{
+  "scope": "local numeric diagnostics only; unchanged product/source files",
+  "pretestCommit": "d4cedda8e3d20534023382a49fff47528619ab88",
+  "implementationCommit": "a3c9ebde7b1434745139b426f6a0e52ce3180fee",
+  "bridgeSha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+  "candidateSha256": "f6615c7abc4ce25fd7841dad4bd39b0abbf7610773f8bb28b26c90fb9b0d78d6",
+  "red": {
+    "node": {
+      "passed": 15,
+      "failed": 15,
+      "compatibilityFailures": 5,
+      "apiAbsent": 10
+    },
+    "browser": {
+      "failedApiAbsent": 7,
+      "nativeExecuted": false
+    }
+  },
+  "local": {
+    "nodeUniqueChecks": 134,
+    "counterNodeAfterFormatting": {
+      "passed": 10,
+      "overlapsUniqueTotal": true,
+      "reviewedStructuralAstIdentical": true
+    },
+    "counterChromium": {
+      "passed": 7,
+      "failed": 0,
+      "offOnOff": true,
+      "durationMs": 28485.256583
+    },
+    "cdpChromium": {
+      "passed": 13,
+      "failed": 0,
+      "durationMs": 161067.787458
+    },
+    "execution": "browser outside macOS sandbox, loopback GET allowlist, coordinator only",
+    "typecheck": "PASS",
+    "targetEslint": "PASS",
+    "targetPrettier": "PASS",
+    "diffCheck": "PASS"
+  },
+  "testCorrections": [
+    "Vite Oxc normalizes associative OR grouping; raw/ESNext mutant refusal retained, Vite identical compiled bytes/AST accepted",
+    "counter valid is boolean; exact frozen five-key receipt retained, four numeric fields validated separately"
+  ],
+  "actualLocalOne": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "apiReads": 1,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "sourceHashesMatched": 1,
+    "closedPathObserved": true,
+    "singleFillCounters": [
+      {
+        "markerPages": 5,
+        "eligible": 6622,
+        "selected": 0,
+        "contributed": 0,
+        "valid": true
+      }
+    ],
+    "bridgeCompletion": [
+      {
+        "entered": 10,
+        "returned": 10,
+        "readerErrors": 0,
+        "traceOverflow": false
+      }
+    ],
+    "durationMs": 134259.108167,
+    "blocking": 283,
+    "issueCount": 285,
+    "pageCount": 10,
+    "fullResultEqualsPreviousOff": true,
+    "fullActualOffOnOff": false,
+    "actualRGBAParity": "not measured",
+    "normalExtractionSucceeded": false,
+    "targetAttribution": false,
+    "counterConclusiveAsAggregate": true
+  },
+  "unmeasured": [
+    "markerVisits",
+    "native forwarding call counts",
+    "actual full off/on/off RGBA/stats/cleanup"
+  ],
+  "next": [
+    "Identify selection rejection categories using public synthetic pretests and bounded numeric observation; aggregate does not identify the refused glyph",
+    "source bbox/support contract remains separate HOLD",
+    "normal reader 1 document field reconciliation then 25 documents; do not replace with existing kordoc evidence"
+  ],
+  "holds": {
+    "remoteCI": true,
+    "push": true,
+    "merge": true,
+    "deployment": true,
+    "liveDataChanges": true
+  }
+}

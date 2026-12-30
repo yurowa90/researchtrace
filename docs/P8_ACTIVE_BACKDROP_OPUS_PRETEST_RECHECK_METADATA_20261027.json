@@ -1,0 +1,33 @@
+{
+  "scope": "pretest correction B1/C1-C8 only; not final product",
+  "verdict": "GO_PRETEST_COMMIT",
+  "actualModel": "claude-opus-5-5",
+  "CLI": "2.1.310",
+  "effort": "medium",
+  "durationMs": 122390,
+  "turns": 1,
+  "isError": false,
+  "inputSHA256": "ddcf036136802024a11cf3aebe659b431819e8c84ba549e5ea323d0e3a7019cf",
+  "inputBytes": 414359,
+  "responseSHA256": "15e329445cb632b15a5d4be169e5ad856e0fe6f553e1979e47b3829f57577649",
+  "newBlockers": [],
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "subscriptionType": "max",
+  "separateInteractiveUsageBefore": {
+    "weeklyDisplayedPercent": 27,
+    "credits": "OFF"
+  },
+  "separateInteractiveUsageAfter": {
+    "weeklyDisplayedPercent": 27,
+    "credits": "OFF"
+  },
+  "usageLimit": "UI can initially show cached values; integer percent difference is not per-call consumption or billing evidence",
+  "productSourceSHA256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+  "studentDataSent": false,
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "finalProductOpus": "REQUIRED_AFTER_IMPLEMENTATION"
+}

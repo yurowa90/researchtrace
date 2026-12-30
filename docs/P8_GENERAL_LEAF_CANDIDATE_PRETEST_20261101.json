@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-01",
+  "base": "41e7003",
+  "scope": "public pretests before general P1 product change",
+  "productSourceSha256": "84d4d83e99bdf3b8465ea22877fc69a1e4277a85680fad7bed26d851440f00cc",
+  "execution": "chief, macOS outside sandbox local Chromium 151.0.7922.34, Node 24.19.0",
+  "candidatePretests": {
+    "tests": 20,
+    "passed": 3,
+    "geometryRed": 5,
+    "futureAddressSetupRefusals": 12,
+    "setupReason": "first unimplemented T0 at ordinal 5774; no target fault reached",
+    "durationMs": 252608.304208,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "rowMasks": {
+    "tests": 8,
+    "passed": 6,
+    "expectedGeometryRed": 2,
+    "durationMs": 10799.247125
+  },
+  "pureTests": {
+    "passed": 22,
+    "failed": 0,
+    "durationMs": 2261.50575
+  },
+  "independentReview": "Astra read-only scope: no blocker; native execution chief-only",
+  "frozenMixedImplicit": {
+    "case": "mixed-both-e0",
+    "source": "hash-pinned frozen source, not current candidate",
+    "sha256": "f61d54eaa81a51277e6c39907db6d049465ec422c08c81b9be767237bbeb32ee"
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ],
+  "notClaimed": [
+    "implemented optimization",
+    "target fault reached before product implementation",
+    "native mutant battery",
+    "full P8",
+    "actual PDF success"
+  ]
+}

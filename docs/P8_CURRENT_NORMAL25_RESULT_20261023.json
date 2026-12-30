@@ -1,0 +1,25 @@
+{
+  "codeUnchanged": true,
+  "digestMatches": 25,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 25,
+  "readAccepted": 0,
+  "readRefused": 25,
+  "refusalCodes": {
+    "PDF_TIMEOUT": 5,
+    "PDF_RASTER_LIMIT": 19,
+    "PDF_TEXT": 1
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 25
+}

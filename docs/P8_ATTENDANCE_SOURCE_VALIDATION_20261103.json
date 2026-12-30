@@ -1,0 +1,123 @@
+{
+  "date": "2026-11-03",
+  "base": "2d63d4482e4f0331cf40ab145dd8f4d7fd3287ad",
+  "scope": "local diagnostic only; product unchanged",
+  "files": {
+    "scripts/p8_capture_attendance_audit.mjs": "11e4ea737f6fb2652d11c9164a32bce1f2e3108e972b574ca79e6dbf80c8f76c",
+    "scripts/p8_attendance_source_audit.py": "6762f3a28dbfc60cc2c0140219b3f3772f92e59a1d3ee3a59a4e20859ed4c51b",
+    "scripts/p8_attendance_field_audit.py": "d7e3f6013839e79cfe866ba49e9c445962c5737ae590a0ba869111a5d96d9829",
+    "tests/test_p8_attendance_source_mapping.py": "cf766d675a60275908dd48efe51323d717944025ef8cf5bdd5ee3f073c3e8a67",
+    "tests/test_p8_attendance_field_audit.py": "4da28c58560504fc50a2ea792b237161df7bb2427339d5dfc0a34a61b8df1ed4",
+    "tests/trace-attendance-audit-capture.test.mjs": "5772763aa3ea3f68b97b83879c4207cd40ebe9cd1fe5eccf363fc3d0a53c4b5c"
+  },
+  "syntheticValidation": {
+    "python": "3.12.12",
+    "normal": {
+      "pass": 25,
+      "fail": 0
+    },
+    "optimized": {
+      "pass": 25,
+      "fail": 0
+    },
+    "fieldTests": 18,
+    "mappingTests": 7,
+    "captureCLI": {
+      "node": "24.19.0",
+      "pass": 1,
+      "fail": 0
+    },
+    "existingProductAttendance": {
+      "pass": 61,
+      "fail": 0
+    },
+    "uniqueTests": 87,
+    "targetedLint": "PASS",
+    "targetedFormat": "PASS",
+    "AST": "PASS",
+    "browser": "NOT_RUN_DIAGNOSTIC_ONLY",
+    "fullServer": "NOT_RUN_DIAGNOSTIC_ONLY",
+    "build": "NOT_RUN_DIAGNOSTIC_ONLY"
+  },
+  "pretestEvidence": {
+    "newAPIInitiallyAbsent": "not behavioral RED",
+    "JSWhitespaceBoundaryBeforeFix": {
+      "failure": 1,
+      "errors": 3,
+      "reportedBy": "implementation worker; final checked by coordinator"
+    },
+    "emptyRowDenominator": "Astra static counterexample corrected before actual run"
+  },
+  "actualLocalDiagnostic": {
+    "status": "diagnostic-not-source-approval",
+    "counts": {
+      "sourcePages": 269,
+      "sourceAttendanceCandidates": 25,
+      "sourceTables": 25,
+      "sourceBodyRows": 50,
+      "sourcePartitionRows": 100,
+      "sourceEmptyRows": 0,
+      "sourceUnsupportedRows": 0,
+      "sourceCandidateRows": 50,
+      "rows_checked": 50,
+      "source_mapping_unverified": 50,
+      "table_completeness_unverified": 50,
+      "identity_unverified": 50,
+      "consistency_issue_policy_unverified": 50,
+      "direct_fields_checked": 700,
+      "direct_value_fields": 180,
+      "value_fields_matched": 180,
+      "raw_redacted_fields": 0,
+      "source_blank_fields": 0,
+      "source_dot_missing_fields": 520,
+      "direct_missing_fields": 520,
+      "unverified_fields": 720,
+      "derived_fields_checked": 200,
+      "derived_missing_fields": 200,
+      "tablesMatched": 25,
+      "sourceTablesUnmatched": 0,
+      "documents": 25,
+      "frozenPDFAndInputsUnchanged": 25
+    },
+    "python": "3.12.12",
+    "pymupdf": "1.26.5",
+    "sourceDetection": "find_tables defaults and exact attendance headers",
+    "notesExcluded": true,
+    "pixelAndHumanApproval": false,
+    "operationalWrites": 0,
+    "auditHashes": {
+      "local-attendance.ts": "5f15a8351896479140513630c7a8a34f419df0a7a0eead35319a0f720eed0f37",
+      "contracts.ts": "2f4660be0f295bf0e03e1c10c404efcedd777d612426219e28745e056415aff3",
+      "p8_attendance_source_audit.py": "6762f3a28dbfc60cc2c0140219b3f3772f92e59a1d3ee3a59a4e20859ed4c51b",
+      "p8_attendance_field_audit.py": "d7e3f6013839e79cfe866ba49e9c445962c5737ae590a0ba869111a5d96d9829"
+    }
+  },
+  "officialOpus": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "actualModel": "claude-opus-5-5",
+    "codeAfterReviewUnchanged": true
+  },
+  "privacy": {
+    "actualDataSentToModels": false,
+    "privateDirectoryMode": "0700",
+    "privateFileMode": "0600",
+    "privateTrackedFiles": 0,
+    "productDiffEmpty": true
+  },
+  "retainedLimits": [
+    "find_tables/default closed headers only; missing nonstandard tables not approved",
+    "notes, header ownership, overlapping rect/ink and human review excluded",
+    "sourceRejected and unmatched counters are diagnostic, not an approval gate",
+    "Python wrapper whitespace and JS field whitespace differ on rare inputs; fail-closed",
+    "main physical mapping path lacks full synthetic integration",
+    "loader/transitive/import-time/signed provenance excluded",
+    "nonvalue policy, identity, duplicate grade warning completeness not approved",
+    "narrative source attribution and persistent operation remain pending"
+  ],
+  "remoteCI": "HELD",
+  "push": "HELD",
+  "merge": "HELD",
+  "deploy": "HELD",
+  "operationalWrites": 0
+}

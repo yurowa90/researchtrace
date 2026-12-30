@@ -1,0 +1,60 @@
+{
+  "verdict": "NO_BLOCKERS_FOUND_SCOPED_STATIC_REVIEW",
+  "blockers": [],
+  "nonblocking": [
+    {
+      "location": "lib/trace/record-extract/sparse-pixel-provenance.ts reserve() and the owned-pixel tile loop",
+      "claim": "Peak dominance holds by static argument. For every normal non-reentrant execution point, NEW resident = OLD resident − savings, with savings ≥ 0. The padding ledger is byte-identical. Changed U pairs are identical. Each unknown owned pixel prepays 16 before its packed reads in both versions. At sameSet migration NEW live is base + 16C + 8·I_m + 16 (pending) + B, and B ≤ 8·I_m because the threshold is evaluated with size ≥ 1 (padBytes ≥ 1 means size 0 never migrates). That is ≤ OLD's base + 16C + 16·I_m + 16. Every merge-phase reserve and refund is identical. Commit is startResident + permanent with an identical permanent. Consequences: (a) NEW cannot raise LIMIT anywhere OLD did not, so OLD success and OLD ERROR outcomes are preserved at the same stage. (b) The committed resident is identical, so the finish lease extra is identical. (c) When all U are changed, sameSet is empty and the reserve sequence is identical, so peak is equal.",
+      "reproduction": "Static. Consistent with the supplied COMBINED lease test (3944/4228) and the allChanged L/L-1 guard."
+    },
+    {
+      "location": "sparse-pixel-provenance.ts post-packed guard('open') and the refunds that follow",
+      "claim": "Static dominance confirmed. Every numeric refund is dominated by a state guard with no caller callout between the guard and the refund: the unchanged-U `resident -= 16` and `-= 8`, the sameSet migration `-= sameSet.size*8`, and the sameBits writes all follow the guard placed after both packed reads. Padding migration `-= padSet.size*8` follows reserve(padBytes), which now guards. Merge frees and the latest delete follow the post-loop guard and use only private state. Between those guards and the refunds, the only operations are internal Map/Set/Uint8Array ops, latest.get, and reject. The sentinel tests cannot observe this. The conclusion relies on this static reading and assumes intrinsics are not patched.",
+      "reproduction": "Static. The N1 sentinels observe only Set.add, Map.set and Uint8Array construction."
+    },
+    {
+      "location": "padBits branch (`else if (padBits)`) after a tile-level getter poison",
+      "claim": "Some caller reads can still happen after poison. If padBits was already allocated in this push and a later tile's `beforeRGBA`, `afterRGBA` or `length` getter disposes the session, the first padding pixel of that tile performs no reserve. It re-reads `tile.beforeRGBA` and `tile.afterRGBA` and up to 8 bytes before the post-packed guard rejects. No storage, refund or commit occurs. This is bounded and is strictly fewer reads than 8bd.",
+      "reproduction": "width 64, support [], tile A covering 0..39 (white, so padSet migrates at the 9th pixel when B=8), then tile B at x=40 whose beforeRGBA getter calls dispose(). Expect 8 byte reads on tile B, then ERROR on push and ERROR on finish."
+    },
+    {
+      "location": "charge()",
+      "claim": "Preexisting. charge has no state guard, so readBytes and memberships counters can advance after poison during tile validation or list(). This is not observable, because stats is behind checked() and the session is failed or disposed.",
+      "reproduction": "Static. Preexisting in 8bd."
+    },
+    {
+      "location": "merge `if (!bytes && !sameSeen(pixel)) reject()` and observedAfter's reject",
+      "claim": "Both checks are unreachable defensive rejections. Coverage already guarantees every clipped, overwrite and cleared pixel (all ⊆ support) is observed, and the D check guarantees every D pixel is in the changed Map. No initial-colour fallback is granted to an unseen id. Reconstruction reads latest before that pixel's own merge iteration mutates it. Each id is visited once because clipped and D are sorted, unique and merged. latest is not modified before the merge within the push. The continuity check therefore makes latest-or-initial equal the observed before=after.",
+      "reproduction": "Static."
+    },
+    {
+      "location": "Validation and D stage ordering",
+      "claim": "Preserved. The ordering is: duplicate check (now including sameSeen) before reserve(16) and before byte reads; coverage after the full tile loop; clipped/overwrite/cleared reserve; then D refusal (an unchanged D pixel is now absent from tileBytes, which is the same reject at the same stage); changed-authorization iterating changed entries in the same insertion order; padChanged; then overwrite/clear alpha on the reconstructed after. `unchanged` and `contributes` are equivalent rewrites.",
+      "reproduction": "Static. Matches the supplied unchangedDLaterBad, dupUnchangedU and late-limit trace tests."
+    },
+    {
+      "location": "Large-domain sameSet fallback (padBytes > BITSET_MAX_BYTES)",
+      "claim": "The dynamic boundary where 8·I ≥ B is reached and the cap is the only thing preventing migration is not exercised by tests. Statically, the `padBytes <= BITSET_MAX_BYTES` conjunct blocks allocation, and each Set entry costs a net 8 under peak. sameSeen and the Set path use Math.floor and %, not >>>, so ids ≥ 2^32 do not alias. HIGH covers only the tiny Set path.",
+      "reproduction": "Static. A full dynamic check needs I ≥ 2^23 unchanged owned pixels."
+    },
+    {
+      "location": "Preexisting and out of scope (not newly solved)",
+      "claim": "These are preexisting issues outside this diff: earlierTextSupport `>>>3` on huge domains; clippedSet, overwriteSet and clearedSet allocation before their reserve; per-push Set/Map object headers and engine RSS being unaccounted (now including an extra per-push sameSet); and `packed(tile.beforeRGBA, …)` re-reading the caller property on every pixel.",
+      "reproduction": "Preexisting in 8bd."
+    },
+    {
+      "location": "Constant comment `Larger domains retain the padding Set`",
+      "claim": "Cosmetic. The constant now also bounds the sameSet migration.",
+      "reproduction": "n/a"
+    }
+  ],
+  "reviewedSourceSha": "Not computed: tools were not executed, so no candidate SHA was taken. This review covers the source text and diff as supplied in the prompt, against baseline 8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99.",
+  "limitations": [
+    "Static review only. I did not execute the 145/145 related tests, the 3465 server tests, lint, typecheck or formatting, and I cannot attest to them.",
+    "Logical working-buffer accounting only. JS engine, Map/Set allocator, GC and RSS were not assessed.",
+    "No evidence about real PDF extraction, whole-P8, browser, CI or acceptance of real documents. Tests are synthetic arithmetic confirmation, not renderer evidence.",
+    "The refund and bit-write safety after poison rests on static dominance, assuming unpatched intrinsics. The sentinels do not observe primitive resident changes.",
+    "The dynamic large-domain no-migration boundary and patched-intrinsic reentry were not covered.",
+    "No merge or deploy authority is exercised or implied."
+  ]
+}

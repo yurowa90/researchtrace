@@ -1,0 +1,59 @@
+{
+  "scope": "Static review of public synthetic characterization only",
+  "requestedModel": "claude-opus-5-5",
+  "actualModels": ["claude-opus-5-5"],
+  "cliVersion": "2.1.318 (Claude Code)",
+  "effort": "medium",
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "subscriptionType": "max",
+  "lastObservedWeeklyUsedPercent": 69,
+  "additionalCredits": "off; official CLI usage screen checked in this work",
+  "apiFallback": false,
+  "exitCode": 0,
+  "durationSeconds": 78.975,
+  "inputManifest": {
+    "files": {
+      "scripts/generate-marker-single-owner-fixtures.py": "ec40ef2a1eddf070860a8b41e58ac72540a552ef453a127086ec176e956c4e2f",
+      "scripts/generate-marker-bbox-pair-fixtures.py": "1a1b42a82d3878879e64e7789efd4ddcdf3427fb1f89db91613321b2fd17d304",
+      "tests/fixtures/record-extract/marker-single-owner-contract.json": "e2989f11538bc89f851c1d0674afa8b84bcddabfd439e3d3090623b16b79e044",
+      "tests/browser/marker-single-owner-characterization.test.mjs": "b6c13f6ea8515bd90fa5fc9db5dd66ab2da5e3817c78a1ebd22bc3d4007567c6"
+    },
+    "inputSha256": "3827cb28b4c1383a62ab1d7649087c4ac765f08d3332dd2f2297df593e87f6c4",
+    "bytes": 56432
+  },
+  "studentMaterialProvided": false,
+  "realReconciliationAggregatesProvided": false,
+  "reviewerRanTests": false,
+  "review": {
+    "verdict": "PASS_WITH_ADVISORIES — 제한된 특성화(선언된 비대상 셀 포함 + 원본 PDF.js 기록 bbox의 대상 침범 + glyph alpha 무접촉) 범위에서 차단 사유 없음. 이후 owner proof 작업의 공개 합성 입력으로 사용 가능. 재실행하지 않은 정적 검토이며, 런타임 결과는 코디네이터 관측값으로만 인용함.",
+    "blockers": [],
+    "advisories": [
+      "침범 원인이 양자화임: fontBBox 합집합의 오른쪽 끝은 176.428571로 대상 x0=180보다 작음. 기록된 maxX .2421875×750=181.640625는 pdf.mjs:7354의 ceil(60.22)=61과 7198의 +1에서 나옴. 즉 글리프 기하가 아니라 256-bin 양자화(약 2.93pt/bin)가 만든 1.64pt 침범임. 주장 문구는 'recorded(quantized) bbox overreach'로 한정해야 하며, PDF.js 버전이나 양자화가 바뀌면 전제를 다시 검증해야 함.",
+      "관측된 bbox는 trusted-fontBBox 경로의 예측과 일치함. 그러나 테스트는 trust/measure 중 어느 경로였는지 단언하지 않고, 대상 침범 여부만 단언함. 수치 [.2265625,.4921875,.2421875,.5078125]는 diagnostic 관측값이며 assert된 기대값이 아님.",
+      "alpha 29와 기여도 11/18(합 29)은 글리프 지지 영역이 서로 겹치지 않음과 일치함. 다만 이 관계는 단언되지 않음. alpha와 픽셀 결과는 단일 로컬 Chromium·래스터 환경의 관측이며, 브라우저 버전과 렌더 설정은 고정되지 않음.",
+      "sourceLayout(높이 = 기준선−10..기준선, descent 미포함)은 테스트 내부 산술임. observed-read.ts:725의 product layoutItems 박스와 같다는 것은 입증되지 않음(범위 밖, pending 유지). 셀 3개도 하드코딩된 선언 구간이며 복구된 전체 셀이 아님.",
+      "계약 JSON의 status=SOURCE_DECLARED_NATIVE_UNVERIFIED와 limits 문구는 native 실행 전에 동결된 상태임. 해시 고정을 유지하려면 결과는 별도 산출물에 기록하고 계약 파일은 수정하지 않아야 함.",
+      "커밋 3c45cb1/1ac5991 순서, 파일 SHA256, 계약 해시는 제공된 텍스트만으로 독립 재계산하거나 검증할 수 없음. 진술된 그대로 수용함.",
+      "full-base의 다른 원본 텍스트 op의 recorded bbox, 그리고 bridge source proof와의 상호작용은 검사하지 않음(limits에 명시되어 있으며 차단 사유 아님)."
+    ],
+    "claims_supported": [
+      "선언된 소스 셀 3개 중 sourceLayout [170,515,174.285714,525]은 셀0 [75,509.25,180,556.5]에만 포함됨. 이 owner 선택은 렌더 전 소스 산술로만 이루어지고 alpha나 bbox를 사용하지 않음.",
+      "원본 소스 상태가 명시적이고 상속되지 않음: OPS를 재생해 Tz/Tc/Tw/Ts/Tr/Tf/Tm이 probe q 이후 probe showText 이전에 있음을 확인함. CTM은 identity, 글리프는 '12'/폭 500, 폰트 bbox와 matrix가 고정됨.",
+      "native fillText가 정확히 2회 호출되고 변환, 폰트, 그리기 상태가 소스와 결합됨. full, 단독 투명, 단독 흰 배경 렌더 간 호출 상태가 동일함.",
+      "원본 PDF.js recordedBBoxes(전체 렌더, 필터 없음)가 대상 내부로 양의 면적만큼 침범함. 반복 렌더에서 RGBA와 bbox가 같음.",
+      "glyph-only 투명 렌더에서 alpha>0 픽셀이 대상과 보수적 닫힌 envelope [179,508,391,558] 모두에 접촉 0임. 판정 기준은 엄격한 alpha>0.",
+      "픽셀 커버리지가 완결됨: full과 base의 차이는 glyph alpha 지지 영역 안에서만 발생함(NO_OUTSIDE_PROBE_CHANGE). 해당 픽셀에서 base는 흰색이며, full과 glyphWhite가 정확히 같음. 따라서 full의 모든 probe 변화가 무접촉 영역 안에 있음.",
+      "probe showText만 생략하면 base와 정확히 같아짐(나머지 probe op는 그리기 없음). 개별 글리프를 각각 생략했을 때 기여도가 양수임.",
+      "네트워크 차단(동일 출처 GET만 허용, 쿼리 거부), pageerror 0, 서빙된 PDF와 pdf.mjs의 SHA 확인. 개인정보, 자격증명, 실제 문서 데이터 없음."
+    ],
+    "claims_not_supported": [
+      "복구된 모든 셀에 대해 저장된 expectedOwners 또는 reader owner의 동일성",
+      "bridge private source proof와의 동일성 또는 two-pass 동등성",
+      "B1/B4/B7 전체 인증, hidden/clip 안전성, 수명이나 예산 통합",
+      "실제 추출, 마커 등록, 제품 수용·허용, 배포",
+      "양자화와 무관한 고유 글리프 기하의 침범(fontBBox 우측 176.43 < 180)",
+      "다른 Chromium, PDF.js, 래스터 환경으로의 일반화, 또는 검토자의 재실행"
+    ]
+  }
+}

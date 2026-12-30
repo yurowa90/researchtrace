@@ -1,0 +1,308 @@
+{
+  "status": "PASS_PAIRED_PUBLIC_LIFETIME_AND_ABORT",
+  "baselinePassed": 2,
+  "candidatePassed": 2,
+  "completeReportsEqual": true,
+  "reports": [
+    {
+      "fixture": "mode2-pass0-support",
+      "checks": [
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-retain-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-retain-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-release-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-release-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "successful fixture must return output",
+          "ok": true
+        },
+        {
+          "label": "original source calls and clip placement preserved",
+          "ok": true
+        },
+        {
+          "label": "final native pixels preserved",
+          "ok": true
+        },
+        {
+          "label": "normal bridge final frame verified",
+          "ok": true
+        },
+        {
+          "label": "pass0 survives ordinary glyph cleanup",
+          "ok": true
+        },
+        {
+          "label": "pass0 support actually replays",
+          "ok": true
+        },
+        {
+          "label": "pass1 shares live source bitmap reservation",
+          "ok": true
+        },
+        {
+          "label": "mirror and support exact CTM/clip placement",
+          "ok": true
+        },
+        {
+          "label": "each actual bitmap has one shared reservation and one refund",
+          "ok": true
+        },
+        {
+          "label": "observation exit releases all actual canvases",
+          "ok": true
+        },
+        {
+          "label": "exit revokes every retained test token",
+          "ok": true
+        },
+        {
+          "label": "revoked replay never executes target native",
+          "ok": true
+        }
+      ],
+      "configured": 2,
+      "support": [
+        3645,
+        56
+      ],
+      "clippedSupport": [
+        0,
+        0
+      ],
+      "mirrors": [
+        594,
+        594
+      ],
+      "mismatches": [],
+      "nativePremise": true,
+      "clipPremise": false,
+      "nativeClipPathsKnown": false,
+      "pass0Returned": true,
+      "pass0Snapshot": {
+        "resident": 13973330,
+        "sourceBytes": 3150000,
+        "allLive": true,
+        "bitmapOwnershipExact": true
+      },
+      "pass0GlyphRestored": true,
+      "pass0TransformOwned": true,
+      "pass1Snapshot": {
+        "resident": 93663442,
+        "sourceBytes": 6300000,
+        "allLive": true,
+        "bitmapOwnershipExact": true
+      },
+      "regionRetainedAfterDispose": 0,
+      "allFreshReleased": true,
+      "mirrorsReleased": true,
+      "passes": 2,
+      "bitmapLedger": [
+        {
+          "configured": true,
+          "allocations": 1,
+          "retains": 1,
+          "releases": 1,
+          "outstanding": 0,
+          "bridgeRetains": 1,
+          "bridgeReleases": 1,
+          "bytes": 3150000,
+          "reservedBeforeAllocation": true,
+          "zeroBeforeRefund": true
+        },
+        {
+          "configured": true,
+          "allocations": 1,
+          "retains": 1,
+          "releases": 1,
+          "outstanding": 0,
+          "bridgeRetains": 1,
+          "bridgeReleases": 1,
+          "bytes": 3150000,
+          "reservedBeforeAllocation": true,
+          "zeroBeforeRefund": true
+        }
+      ]
+    },
+    {
+      "fixture": "pass1-abort-settle",
+      "checks": [
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-retain-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-retain-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-release-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "bitmap boundary matches shared ledger delta",
+          "ok": true
+        },
+        {
+          "label": "bitmap-release-end matches accounting boundary",
+          "ok": true
+        },
+        {
+          "label": "real pass1 reached",
+          "ok": true
+        },
+        {
+          "label": "abort waits for adapter settle",
+          "ok": true
+        },
+        {
+          "label": "aborted result refused",
+          "ok": true
+        },
+        {
+          "label": "pass0 survives ordinary glyph cleanup",
+          "ok": true
+        },
+        {
+          "label": "pass0 support actually replays",
+          "ok": true
+        },
+        {
+          "label": "pass1 shares live source bitmap reservation",
+          "ok": true
+        },
+        {
+          "label": "mirror and support exact CTM/clip placement",
+          "ok": true
+        },
+        {
+          "label": "each actual bitmap has one shared reservation and one refund",
+          "ok": true
+        },
+        {
+          "label": "observation exit releases all actual canvases",
+          "ok": true
+        },
+        {
+          "label": "exit revokes every retained test token",
+          "ok": true
+        },
+        {
+          "label": "revoked replay never executes target native",
+          "ok": true
+        }
+      ],
+      "configured": 2,
+      "support": [
+        3558,
+        0
+      ],
+      "clippedSupport": [
+        0,
+        0
+      ],
+      "mirrors": [
+        594,
+        0
+      ],
+      "mismatches": [],
+      "nativePremise": true,
+      "clipPremise": false,
+      "nativeClipPathsKnown": false,
+      "pass0Returned": true,
+      "pass0Snapshot": {
+        "resident": 13973330,
+        "sourceBytes": 3150000,
+        "allLive": true,
+        "bitmapOwnershipExact": true
+      },
+      "pass0GlyphRestored": true,
+      "pass0TransformOwned": true,
+      "pass1Snapshot": {
+        "resident": 93663442,
+        "sourceBytes": 6300000,
+        "allLive": true,
+        "bitmapOwnershipExact": true
+      },
+      "beforeSettleGate": {
+        "nativeSettled": true,
+        "live": true,
+        "pass1Wrapped": true
+      },
+      "abortRejected": true,
+      "abortError": "PDF_TWO_PASS_PIXELS_NOT_VERIFIED",
+      "regionRetainedAfterDispose": 0,
+      "allFreshReleased": true,
+      "mirrorsReleased": true,
+      "passes": 2,
+      "bitmapLedger": [
+        {
+          "configured": true,
+          "allocations": 1,
+          "retains": 1,
+          "releases": 1,
+          "outstanding": 0,
+          "bridgeRetains": 1,
+          "bridgeReleases": 1,
+          "bytes": 3150000,
+          "reservedBeforeAllocation": true,
+          "zeroBeforeRefund": true
+        },
+        {
+          "configured": true,
+          "allocations": 1,
+          "retains": 1,
+          "releases": 1,
+          "outstanding": 0,
+          "bridgeRetains": 1,
+          "bridgeReleases": 1,
+          "bytes": 3150000,
+          "reservedBeforeAllocation": true,
+          "zeroBeforeRefund": true
+        }
+      ]
+    }
+  ],
+  "testCopySHA": "1caf25bf33f2038da75147f501df273d91f837806f50c97801d5d32f53e9ee18",
+  "adaptation": "ignored copy only; old retain/release sideband anchors matched to current invokeBridge boundaries; all original assertions retained",
+  "scope": "two synthetic cases; not all error/cleanup branches or real student extraction"
+}

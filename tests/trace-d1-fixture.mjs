@@ -5,20 +5,26 @@ import { D1Store } from "../lib/trace/d1-store.ts";
 import { MemoryStore } from "./trace-fixture.mjs";
 
 export class SQLiteD1 {
-  sql = new DatabaseSync(":memory:");
   batches = [];
   reads = [];
   beforeBatch = null;
   failAt = -1;
   loseResponse = false;
   queue = Promise.resolve();
-  constructor() {
-    this.sql.exec(
-      readFileSync(
-        new URL("../migrations/trace-school/0001_trace_school.sql", import.meta.url),
-        "utf8",
-      ),
-    );
+  constructor(path = ":memory:", { initialize = true } = {}) {
+    this.sql = new DatabaseSync(path);
+    if (!initialize) return;
+    try {
+      this.sql.exec(
+        readFileSync(
+          new URL("../migrations/trace-school/0001_trace_school.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+    } catch (error) {
+      this.close();
+      throw error;
+    }
   }
   prepare(query) {
     const create = (bindings) => {

@@ -1,0 +1,32 @@
+{
+  "scope": "public pretest review only",
+  "verdict": "CHANGES_REQUIRED",
+  "blockingItem": "B1: native retained helper budget premise logged but not asserted",
+  "conditions": "C1-C8 in verbatim response",
+  "canonicalModel": "claude-opus-5-5",
+  "CLI": "2.1.310",
+  "effort": "medium",
+  "durationMs": 277633,
+  "isError": false,
+  "turns": 1,
+  "inputSHA256": "0e4e37b391e8240b5969e411d15681ffaaf711f2086cee7a1a8c477f5b8c6c17",
+  "inputBytes": 314306,
+  "productChanged": false,
+  "testCommit": "BLOCKED pending corrected pretests rerun and GO recheck",
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "studentDataSent": false,
+  "separateInteractiveUsageBefore": {
+    "weeklyPercentDisplayedInitially": 26,
+    "credits": "OFF",
+    "measurementLimit": "Initial UI quota value may be cached; prior 29 entry was a reset-clock minute misread, not the weekly percentage. No per-call quota delta claim."
+  },
+  "usageAfter": {
+    "separateInteractive": true,
+    "weeklyPercentDisplayed": 27,
+    "credits": "OFF",
+    "measurementLimit": "UI refreshed cached values; do not infer call-specific quota consumption from percent difference"
+  }
+}

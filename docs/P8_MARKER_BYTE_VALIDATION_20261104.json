@@ -1,0 +1,320 @@
+{
+  "scope": "B8 local candidate; no release or actual-field-accuracy claim",
+  "pretestCommit": "d6f2db0a7b6abcb23ea5ed023503923a7576d450",
+  "independentNodeCommit": "6bade79643b79c701e5ef70b32724e7b610b716d",
+  "candidateSha256": "5fc1cba491e22276eaa68510ad30ab7c21a22d2021c153a616e9cc5783d45b12",
+  "pretest": {
+    "nativeOutsideSandbox": true,
+    "network": "localhost only",
+    "passed": 2,
+    "intendedBehaviorRed": 2,
+    "skipped": 0,
+    "durationMs": 50484.291875,
+    "firstAndSecondGuardOriginalResourceErrorObserved": true,
+    "beforeFixPublicError": "PDF_GLYPH_INK_NOT_VERIFIED",
+    "wantedError": "PDF_RASTER_LIMIT"
+  },
+  "node": {
+    "independentContract": 24,
+    "relatedRegressionIncludingContract": 107,
+    "failed": 0,
+    "skipped": 0
+  },
+  "typecheck": {
+    "baselineCount": 21,
+    "candidateCount": 21,
+    "newDiagnostics": [],
+    "removedDiagnostics": []
+  },
+  "syntheticFullReader": {
+    "mode": "synthetic off/on/off-after",
+    "wholeResultEqual": true,
+    "allFramesEqual": true,
+    "allPageAssessmentsEqual": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "cleanup": true,
+    "readAccepted": [
+      1,
+      1,
+      1
+    ],
+    "fieldCounts": {
+      "grades": 3,
+      "attendance": 2,
+      "activities": 7
+    },
+    "fullFieldAccuracyClaim": false,
+    "metrics": [
+      [
+        {
+          "factories": 3,
+          "closedComparisons": 12,
+          "genericComparisons": 1690,
+          "closedByteVisits": 112788,
+          "closedGuards": 12,
+          "closedGuardGenericComparisons": 0,
+          "activeClosedGuards": 0
+        }
+      ],
+      [
+        {
+          "factories": 3,
+          "closedComparisons": 16,
+          "genericComparisons": 1686,
+          "closedByteVisits": 150384,
+          "closedGuards": 16,
+          "closedGuardGenericComparisons": 0,
+          "activeClosedGuards": 0
+        }
+      ],
+      [
+        {
+          "factories": 3,
+          "closedComparisons": 12,
+          "genericComparisons": 1690,
+          "closedByteVisits": 112788,
+          "closedGuards": 12,
+          "closedGuardGenericComparisons": 0,
+          "activeClosedGuards": 0
+        }
+      ]
+    ]
+  },
+  "astraStatic": {
+    "lastD8BlockerResolved": true,
+    "runtimeNotRunByReviewer": true,
+    "memoryExpectationCorrection": "PASS_SCOPED based on raw workspace formula and observed initial debit/planner conservation"
+  },
+  "nativeCandidate": {
+    "firstRun": {
+      "environment": "outside sandbox local Chromium; localhost-only network",
+      "tests": 12,
+      "passed": 11,
+      "failed": 1,
+      "skipped": 0,
+      "durationMs": 127627.828833,
+      "failure": "H0 peak delta actual 0, expected 512; allocation premise under investigation",
+      "overflowFirstSecondAndFinalByte": true,
+      "abortReserveSwallowedReentryAndProducer": true,
+      "minimumVisitsNativeBranch": false,
+      "sourceMismatchBeforeLaterBudgetCompetition": false
+    },
+    "memoryPremiseCorrection": {
+      "beforeChangingAssertionObserved": {
+        "scope": "read-only reserve/init numeric observation; peak expectation unchanged",
+        "baseline": {
+          "stats": {
+            "readBytes": 157738692,
+            "peakBytes": 134217728,
+            "accounting": "observer-working-buffers-reserved-pool",
+            "regionRetainedBytes": 278088
+          },
+          "initCount": 0,
+          "initializations": 1,
+          "initMemory": null,
+          "initImagesEnabled": null,
+          "plannerWorkspace": [
+            [
+              0,
+              0,
+              134217728,
+              88686062,
+              88686062,
+              45531666
+            ],
+            [
+              1,
+              0,
+              134217728,
+              134217728,
+              134217728,
+              45531666
+            ]
+          ],
+          "reserveCalls": 87220,
+          "reserveBytes": 265349063,
+          "reserveBeforeInitCalls": 0,
+          "reserveBeforeInitBytes": 0,
+          "firstReservation": [
+            0,
+            0,
+            0,
+            134217728
+          ],
+          "largestReservation": [
+            66164896,
+            22460110,
+            22460110,
+            134217728
+          ],
+          "peakIncreaseCount": 96,
+          "lastPeakReservation": [
+            45531666,
+            88686062,
+            134217728,
+            134217728
+          ]
+        },
+        "candidate": {
+          "stats": {
+            "readBytes": 157738692,
+            "peakBytes": 134217728,
+            "accounting": "observer-working-buffers-reserved-pool",
+            "regionRetainedBytes": 278088
+          },
+          "initCount": 0,
+          "initializations": 1,
+          "initMemory": [
+            512,
+            512,
+            134217728
+          ],
+          "initImagesEnabled": 0,
+          "plannerWorkspace": [
+            [
+              0,
+              0,
+              134217728,
+              88686574,
+              88686574,
+              45531154
+            ],
+            [
+              1,
+              0,
+              134217728,
+              134217728,
+              134217728,
+              45531154
+            ]
+          ],
+          "reserveCalls": 87221,
+          "reserveBytes": 265348807,
+          "reserveBeforeInitCalls": 1,
+          "reserveBeforeInitBytes": 512,
+          "firstReservation": [
+            512,
+            0,
+            0,
+            134217728
+          ],
+          "largestReservation": [
+            66164896,
+            22460622,
+            22460622,
+            134217728
+          ],
+          "peakIncreaseCount": 97,
+          "lastPeakReservation": [
+            45531154,
+            88686574,
+            134217728,
+            134217728
+          ]
+        }
+      },
+      "rawOracle": "two-pass-pixel-bridge.ts:2481-2500; workspace=min(PEAK_LIMIT,maxPeak-resident)",
+      "candidateCodeChanged": false,
+      "revisedRequirement": "initial debit512 and planner resident+512/workspace-512; fixed peak and same read/retained"
+    },
+    "coreFinal": {
+      "tests": 12,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 128993.407667,
+      "testSha256": "36a1bd37c80bc722d1ad786e42bbcdffba75fc2796af0a8d005b91055e50d91b",
+      "environment": "outside sandbox local Chromium; localhost-only network",
+      "arithmeticOnlyIncluded": 1,
+      "minimumVisitsNativeBranch": false,
+      "sourceMismatchBeforeLaterBudgetCompetition": false
+    },
+    "allFinal": {
+      "tests": 14,
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 139231.46,
+      "testSha256": "1708c9a6aa4d16426a164cf1d2aeb41c08dd9e1fbc681a8b6b7a6e4171459937",
+      "environment": "outside sandbox local Chromium; localhost-only network",
+      "command": "/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip \"localhost:*\"))' fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/marker-byte-candidate.test.mjs",
+      "arithmeticOnlyIncluded": 1,
+      "minimumVisitsNativeBranch": true,
+      "sourceMismatchBeforeLaterBudgetCompetition": true,
+      "unsupportedBufferNativeFaultNotInjected": true,
+      "postObserveIdentityAndObserveOuterNormalizationAreSeparate": true
+    }
+  },
+  "officialOpusFinal": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "actualModel": "claude-opus-5-5",
+    "runtimeGatesPending": true,
+    "remainingScopeLimitations": [
+      "G5 unsupported-buffer native injection is not covered; independent Node refusal is covered.",
+      "G2 peak+512 premise corrected by raw planner formula and independently reviewed measurements. Official review did not rerun revised tests.",
+      "Late G1 and source-mismatch native tests completed after the actual-one comparison.",
+      "Full typecheck/browser suite/build and remote CI not claimed."
+    ]
+  },
+  "actualOne": {
+    "documents": 1,
+    "durationMs": 136855.846834,
+    "normalExtractionCompleted": false,
+    "returnedFieldArrays": false,
+    "readerError": "PDF_TEXT",
+    "underlyingFixedCode": "PDF_INK_GEOMETRY_LIMIT",
+    "firstResourceLocation": "ORIGIN:observed-read.ts:558",
+    "pages": 10,
+    "frames": 20,
+    "allFramesEqualPriorFrozenB7": true,
+    "allPageAssessmentsEqualPriorFrozenB7": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "cleanupFailed": false,
+    "canvasReleased": true,
+    "contextsRestored": true,
+    "bridgeCompletion": [
+      {
+        "entered": 10,
+        "returned": 10,
+        "readerErrors": 1,
+        "traceOverflow": false
+      }
+    ],
+    "byteMetrics": [
+      {
+        "factories": 10,
+        "closedComparisons": 56,
+        "genericComparisons": 41417,
+        "closedByteVisits": 3783416,
+        "closedGuards": 18,
+        "closedGuardGenericComparisons": 0,
+        "activeClosedGuards": 0
+      }
+    ],
+    "expandedTo25": false,
+    "fieldAccuracyCompared": false,
+    "studentDataInReviewOrGit": false,
+    "resourceSiteMapping": {
+      "probeInputSha256": "9b734cc7a4eb32140dc176a523e1c5df8fc963273a8d90fe9510089c352d6e24",
+      "freshCompositionMatchesCapturedProbeInput": true,
+      "transformedLine": 558,
+      "rawSource": "lib/trace/record-extract/observed-read.ts:422",
+      "guard": "reserveSource: invalid size OR cumulative sourceMetadataBytes exceeding 64MiB",
+      "sourceVisitCounter": false,
+      "whichPredicateTriggered": "not yet measured",
+      "nextDiagnostic": "bounded numeric allocation size/cumulative reservation/call-site counters only; no document contents; cap unchanged"
+    }
+  },
+  "remoteCI": "held",
+  "merge": "held",
+  "deploy": "held"
+}

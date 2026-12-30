@@ -1,0 +1,119 @@
+{
+  "date": "2026-11-26",
+  "candidateCommit": "ceb6257c4d3bf55ce645cf32fc7e05edbc7f4037",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 105.365
+  },
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "inputSHA256": "e925ace04ec5065f207ab2910d8b17b33ac05048903ddc6981931be1883bb79c",
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "reviewer": "claude-opus-5-5",
+    "mode": "read-only static review; no tools, models, test execution, or code changes",
+    "scope": "opt-in retirePrefix adapter in scripts/p8-planner-compact-candidate.mjs; tests/trace-planner-prefix-retirement.test.mjs pretests; single pinned-hash replacement in private observer copy (work/planner-prefix-observer-manifest-20261126.json, work/planner-prefix-observer-20261126.test.mjs)",
+    "blockers": [],
+    "contractChecksByReading": [
+      {
+        "contract": "Flag gating and default-off identity",
+        "location": "scripts/p8-planner-compact-candidate.mjs createPlannerCompactCandidate first three need() calls; manifest spread",
+        "finding": "Non-boolean retirePrefix, or retirePrefix without enabled && preserveSelection, rejects before readFile. retirePrefix=false/omitted pushes no edits and omits the manifest key, so the old code and manifest hashes can match exactly. This matches the snapshot test."
+      },
+      {
+        "contract": "Retire only fully validated nontext prefix, after the final mode0 step, and never borrowed storage",
+        "location": "retirePrefix edit anchored at '    previousMode0Fill = mode0Fill;'",
+        "finding": "Retirement is appended as the last statement of the validation loop. It runs after projectPaint, the id/kind checks, subsets, slot checks, the safe/strict-slot loop and the mode0 step(). prefixOpen is cleared by any 'text-' kind before the retire check, so empty, unsafe, stroke, nonzero-mode or boundary text all close the prefix permanently. Only the four owned PixelList copies are nulled. Caller arrays and views are untouched, and borrowed bytes (b*L) stay in resident."
+      },
+      {
+        "contract": "Owned amount derivation",
+        "location": "ownedPixelBytes in the projectPaint edit",
+        "finding": "Uses the same predicate as pixels(): area <= 2**24 && length >= 64. Compact lists release 96+4L and keep the 32-byte header plus borrowed bytes. Ordinary lists release 32+8L. resident + D + R therefore equals the raw resident at completed-paint boundaries: (32+bL) + (4L-96) + (96+4L) = 32+L(8+b). length is an own non-writable data property: defined via compactDefine for Float32Array, intrinsic for owned Array. Late prototype or global tampering is therefore not consulted."
+      },
+      {
+        "contract": "Atomic release: an error after the guard must not mutate refs, resident or R",
+        "location": "retirePaint body",
+        "finding": "All four livePixels checks, the amount computation and the safe-integer/<=resident/R-overflow guard run before any mutation. The subsequent null stores and two scalar updates cannot throw. A double retire rejects in livePixels(null) before any credit."
+      },
+      {
+        "contract": "D+R bound and selection equivalence",
+        "location": "available edit: peakLimit - resident - compactSavedBytes - retiredBytes",
+        "finding": "No charge occurs between the end of the loop and available on the candidate path. The virtual available therefore equals the raw available, and the dense test, rows and bands follow the raw decision. The dense charge is made against the lower actual resident, so it cannot fail where raw succeeds. Per-list D+R <= 32+8*area, which gives the stated n*4*(32+8*area) < 2^53 bound."
+      },
+      {
+        "contract": "Historical peak",
+        "location": "retirePaint; unchanged charge()",
+        "finding": "Retirement decrements resident only and never touches peak. peak remains max(resident) over charge events."
+      },
+      {
+        "contract": "Visits unchanged",
+        "location": "livePixels, retirePaint",
+        "finding": "Neither helper calls step(). Loop rewrites preserve the load-then-step order established by the prior compact edits."
+      },
+      {
+        "contract": "All post-validation reads guarded",
+        "location": "nine livePixels sites: dense history, dense classification, band range, band bucket, phase one, phase two support, phase two opaque, phase three, dense pair opaque",
+        "finding": "These are the only post-loop reads of pixel fields in the frozen module. clipped and fullyClearedPixels are not read after validation. Retired paints sit at indexes before the first text paint, which the seenText gate and the f cursor already skip. The guards are therefore defense-in-depth and throw the composition error, which the forced-tombstone tests exercise per site."
+      },
+      {
+        "contract": "Reversible, unique edits",
+        "location": "edit() helper; inverse loop",
+        "finding": "Retire edits that rewrite earlier 'after' strings ('    compactSavedBytes = 0;', available, the seenText/text-gate loops) are undone first in reverse order. The LivePaint duplicate of '  support: PixelList;' is introduced after the nullable edit and inverted before it. The generation-time need(inverse === raw) and the parse-diagnostic check cover this."
+      },
+      {
+        "contract": "Observer adaptation limited to one pinned hash",
+        "location": "work/planner-prefix-observer-manifest-20261126.json onlyEdit",
+        "finding": "The declared single change is dc60eb35… → 311cf5c1… (COMPACT_PLANNER), with inverseMatches. All planner anchors used by the observer remain unique in the retire output: charge, peak line, hasCandidate, charge(64), dense test, band comment, return."
+      }
+    ],
+    "nonBlockingObservations": [
+      {
+        "location": "retirePrefix edit at '    previousMode0Fill = mode0Fill;' (validation loop tail)",
+        "note": "After retirePaint(p), p is still typed LivePaint, but its fields are null at runtime. This is safe only because the retirement is the final loop statement. Any future code appended after it would type-check yet read null. Consider documenting this or re-typing p."
+      },
+      {
+        "location": "ownedPixelBytes",
+        "note": "Compact retirement keeps its 32-byte header charged while ordinary retirement releases its header. This is conservative under-crediting and is required for raw equivalence under the existing D=4L-96 definition. It is not a defect, but it is worth stating in the docs."
+      },
+      {
+        "location": "scripts/p8-owned-source-memory-observer.mjs planner insertions",
+        "note": "The observer has no release hook. Rows reflect resident only at charge and final events, not immediately after a retirement. The release ledger evidence comes from separate native hooks (__PUBLIC_PREFIX_BEFORE__/__PUBLIC_PREFIX_AFTER__) whose injection seam was not included in the reviewed material."
+      },
+      {
+        "location": "work/planner-prefix-observer-20261126.test.mjs import",
+        "note": "The test imports ./private/prefix-memory-observer-20261126.mjs, which was not shown. The 'only one hash replacement' claim rests on the manifest's base/output hashes, not on a visible diff."
+      }
+    ],
+    "limitations": [
+      "No tests, typecheck, lint or native runs were executed by this reviewer. All pass counts (pretest 3→29, 147/147 pure, observer 1/1, TS 21/21, lint/diffcheck) are reported evidence only.",
+      "Native evidence (3-page off/on/off, retirementCount 660 / R 1016872, genuine chain ledger) is root-run, instrumented and localhost-only outside the sandbox. It is not independent and was not reproduced here.",
+      "Below-cap native variants were not rerun after implementation.",
+      "The native harness assertion change (totalAllocations==peak replaced by the independent charged-minus-retired ledger) was reviewed only from the excerpt shown. The hook injection code was not provided.",
+      "Hashes (candidate script c5cf3240…, output 311cf5c1…, observer base/output) were not recomputed.",
+      "The actual-harness pipeline was not exercised: three temporary public dependencies are missing, there is no actual1 rerun and no normal25 run. Raw actual fails earlier, so no raw actual normal fields exist. Candidate actual verification would need an existing local independent reference.",
+      "The full project typecheck does not pass (21 preexisting diagnostics). The full P8 regression, remote CI, push, merge and deploy were not performed.",
+      "This verdict covers the scoped adapter and pretests only. It is not product release approval and does not authorize merge or deploy."
+    ]
+  },
+  "coordinatorNotes": [
+    "Ordinary owned Array.length is writable, unlike the compact own non-writable length; the safety reason is that the newly owned copies remain internal and no caller code runs during retirement.",
+    "The compact residual32 is the conservatively retained temporary descriptor accounting, not a live owned buffer header.",
+    "Native retirement hooks were root-inspected and tested but their insertion seams were not supplied to this review; do not call them independently reviewed here.",
+    "Actual pipeline dependency recovery and actual1 are separate pending checks; no release/merge/remote CI follows from PASS_SCOPED."
+  ]
+}
