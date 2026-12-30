@@ -109,6 +109,7 @@ test("private Apps Script package is complete, hashed, fresh and confined to ign
 test("release artifact gate rejects wrong auth mode, database bindings and embedded settings", () => {
   const config = {
     name: "researchtrace-school",
+    preview_urls: false,
     vars: { TRACE_AUTH_MODE: "google" },
     main: "index.js",
     assets: { directory: "../client" },
@@ -116,6 +117,8 @@ test("release artifact gate rejects wrong auth mode, database bindings and embed
   assert.deepEqual(checkSchoolArtifact(config), []);
   for (const bad of [
     { name: "sites" },
+    { preview_urls: true },
+    { preview_urls: undefined },
     { vars: {} },
     { vars: { TRACE_AUTH_MODE: "google", TRACE_AUTH_SECRET: key() } },
     { d1_databases: [{ binding: "DB" }] },
