@@ -48,6 +48,16 @@ const body = async (variant) => {
     calls = [],
     frames = [],
     bridgeCanvases = [];
+  // Re-render the Linux control collision independently of bridge support and
+  // composition. Compare A+B with B alone at pixels actually touched by both.
+  const targetIndex = 462; // zero-based native text call in both synthetic PDFs
+  let probeContext, omitFirst, probeIndex;
+  const snapshots = [];
+  const snapshot = () =>
+    new Uint32Array(
+      probeContext.getImageData(0, 0, probeContext.canvas.width, probeContext.canvas.height).data
+        .buffer,
+    );
   const nativeFill = CanvasRenderingContext2D.prototype.fillText,
     nativeStroke = CanvasRenderingContext2D.prototype.strokeText;
   for (const [method, native] of [
@@ -55,6 +65,16 @@ const body = async (variant) => {
     ["strokeText", nativeStroke],
   ])
     CanvasRenderingContext2D.prototype[method] = function (...args) {
+      if (this === probeContext) {
+        const index = probeIndex++;
+        if (index === targetIndex) {
+          if (omitFirst) return;
+          snapshots.push(snapshot());
+        }
+        const result = Reflect.apply(native, this, args);
+        if (index === targetIndex || index === targetIndex + 1) snapshots.push(snapshot());
+        return result;
+      }
       const value = Reflect.apply(native, this, args);
       if (contexts.has(this)) calls.push({ method, args: [...args] });
       return value;
@@ -263,6 +283,35 @@ const body = async (variant) => {
         ];
       }),
     };
+    let collision;
+    if (variant !== "native-suffix-background") {
+      for (omitFirst of [false, true]) {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        probeIndex = 0;
+        probeContext = canvas.getContext("2d", { willReadFrequently: true });
+        try {
+          await baselinePage.render({ canvas, canvasContext: probeContext, viewport }).promise;
+          if (probeIndex !== textRows.length) throw Error("native probe glyph census");
+          if (
+            !omitFirst &&
+            !eq(probeContext.getImageData(0, 0, canvas.width, canvas.height).data, expected)
+          )
+            throw Error("native probe baseline");
+        } finally {
+          probeContext = undefined;
+          canvas.width = canvas.height = 0;
+        }
+      }
+      const [before, a, ab, b] = snapshots;
+      const lost = [];
+      for (let i = 0; i < before.length; i++) {
+        if (before[i] !== a[i] && a[i] !== ab[i] && before[i] !== b[i] && ab[i] === b[i])
+          lost.push(i);
+      }
+      collision = { targetIndex, paintId: textPackets[targetIndex].source.paintId, lost };
+    }
     const packetSequence = textPackets.map((p) => ({
       kind: p.source.kind,
       args: p.args,
@@ -322,6 +371,7 @@ const body = async (variant) => {
     const retained = getPixelRegionStats(budget).retainedBytes;
     return {
       nativeEqual,
+      collision,
       passes: ok.renders,
       finalFrameVerified,
       variant,
@@ -467,13 +517,43 @@ test("native bridge preserves prefix-backed glyphs and withholds suffix-erased g
   console.log("PUBLIC_PREFIX_CONTROL=" + JSON.stringify(control));
   checkBaseline(control);
   assert.equal(control.baselineWhite, false);
-  assert.equal(control.verified, control.texts);
+  const checkContribution = (value) => {
+    if (process.platform !== "linux") {
+      assert.deepEqual(value.collision.lost, []);
+      return assert.equal(value.verified, value.texts);
+    }
+    // This pinned Linux raster must actually lose A's contribution. The bridge
+    // must refuse that exact glyph and no other, even after a white prefix.
+    assert.equal(value.texts, 523);
+    assert.ok(value.collision?.lost.length > 0, "Linux native A+B equals B on a shared pixel");
+    assert.equal(value.contributionDiagnostic.candidateCount, 1);
+    const [candidate] = value.contributionDiagnostic.firstCandidates;
+    const row = candidate.assessment;
+    assert.equal(row.paintId, value.collision.paintId);
+    assert.equal(row.disturbedAt, row.paintId + 1);
+    assert.equal(row.source.glyphOrdinal, 1);
+    assert.equal(row.source.callOrdinal, 1);
+    assert.equal(row.verified, false);
+    assert.equal(row.composed, false);
+    assert.equal(row.effectiveVerified, false);
+    assert.equal(row.clipLoss, 0);
+    assert.equal(row.occludedSameColor, 0);
+    assert.equal(row.boundaryContact, false);
+    assert.equal(candidate.missingPacket, false);
+    assert.equal(value.verified, value.texts - 1);
+  };
+  assert.equal(control.collision.paintId, 826);
+  checkContribution(control);
   assert.deepEqual(control.background, []);
   const prefix = await page.evaluate(body, "native-prefix-background");
   console.log("PUBLIC_PREFIX_BACKGROUND=" + JSON.stringify(prefix));
   checkBaseline(prefix);
   assert.equal(prefix.baselineEqualsControl, true);
-  assert.equal(prefix.verified, prefix.texts);
+  checkContribution(prefix);
+  if (process.platform === "linux") {
+    assert.equal(prefix.collision.paintId, 932);
+    assert.deepEqual(prefix.collision.lost, control.collision.lost);
+  }
   assert.equal(prefix.texts, control.texts);
   assert.ok(prefix.background.length > 1);
   assert.ok(

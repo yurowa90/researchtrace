@@ -57,14 +57,20 @@ jobs:
       - name: Verify D1 preview artifact
         run: pnpm check:school-artifact
   browser:
-    name: Browser regressions (${{ matrix.shard }}/4)
+    name: Browser regressions (${{ matrix.os }}, ${{ matrix.shard }})
     needs: checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        os: [ubuntu-24.04]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        include:
+          - { os: macos-15, shard: 1 }
+          - { os: macos-15, shard: 2 }
+          - { os: macos-15, shard: 3 }
+          - { os: macos-15, shard: 4 }
     env:
       CI: "true"
       NEXT_TELEMETRY_DISABLED: "1"
@@ -83,16 +89,22 @@ jobs:
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           run_install: false
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Prepare pinned same-origin PDF.js assets
-        run: pnpm exec node scripts/prepare-pdfjs-assets.mjs
-      - name: Install browser
-        run: pnpm exec playwright install --with-deps chromium
       - name: Browser regression tests
-        # Native Node sharding partitions the same complete file set.
-        # Each runner preserves serial file execution and all assertions.
-        run: pnpm exec node --test --test-concurrency=1 --test-reporter=tap --test-shard=${{ matrix.shard }}/4 tests/browser/*.test.mjs
+        shell: bash
+        env:
+          BROWSER_OS: ${{ matrix.os }}
+          BROWSER_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          # GitHub's checkout (and RUNNER_TEMP) can match Vite's **/work/** deny rule.
+          dir=$(mktemp -d /tmp/trace-ci.XXXXXXXX)
+          git archive --format=tar HEAD | tar -xf - -C "$dir"
+          cd "$dir"
+          mkdir -p work
+          pnpm install --frozen-lockfile
+          node scripts/prepare-pdfjs-assets.mjs
+          pnpm exec playwright install --with-deps chromium
+          node scripts/ci-browser.mjs "$BROWSER_OS" "$BROWSER_SHARD"
 
   verify:
     name: Lint, types, tests and build
