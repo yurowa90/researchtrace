@@ -1,0 +1,118 @@
+{
+  "scope": "Static review of frozen public synthetic stored-owner test only",
+  "requestedModel": "claude-opus-5-5",
+  "actualModels": ["claude-opus-5-5"],
+  "cliVersion": "2.1.318 (Claude Code)",
+  "effort": "medium",
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "subscriptionType": "max",
+  "lastObservedWeeklyUsedPercent": 69,
+  "additionalCredits": "off; official same-directory CLI usage freshly checked before this review",
+  "apiFallback": false,
+  "exitCode": 0,
+  "durationSeconds": 103.877,
+  "inputManifest": {
+    "files": {
+      "tests/browser/marker-single-owner-stored-preflight.test.mjs": "08058466342cc81d416c658faa6eef67d2f70a3042e864d56f2390d83abff6a4",
+      "tests/browser/marker-single-owner-characterization.test.mjs": "b6c13f6ea8515bd90fa5fc9db5dd66ab2da5e3817c78a1ebd22bc3d4007567c6",
+      "tests/fixtures/record-extract/marker-single-owner-contract.json": "e2989f11538bc89f851c1d0674afa8b84bcddabfd439e3d3090623b16b79e044"
+    },
+    "inputSha256": "82fa4107abcceee1ecb008afc1648d4f672cf442d4ed7dd15832de124899603f",
+    "bytes": 61993
+  },
+  "studentMaterialProvided": false,
+  "realReconciliationAggregatesProvided": false,
+  "reviewerRanTests": false,
+  "review": {
+    "verdict": "PASS_WITH_ADVISORIES",
+    "review_basis": "제공된 두 테스트 파일, 계약 JSON, 제품 발췌(observed-read.ts:655-748, glyph-ink-observer.ts:1177-1200/1345-1363, two-pass-pixel-bridge.ts:2520-2603/3018-3086)만 정적으로 검토함. 재실행, 해시 재계산, 외부 조회, 위임은 하지 않았음. native PASS, 6프레임 일치, cleanup 결과는 Root가 보고한 관측이며 본 검토가 독립적으로 재현한 것이 아님.",
+    "blockers": [],
+    "advisories": [
+      {
+        "id": "A1-unpinned-transitive-product",
+        "위치": "marker-single-owner-stored-preflight.test.mjs 상단 해시 검사 / route 허용 '/lib/trace/'",
+        "내용": "디스크 SHA로 고정된 제품 파일은 observed-read.ts와 two-pass-pixel-bridge.ts뿐임. glyph-ink-observer.ts를 포함한 나머지 /lib/trace/ 모듈은 route에서 전부 허용되지만 해시로 묶여 있지 않음. callOrdinal===i 판정은 glyph-ink-observer.ts:1197의 perCall=0 리셋과 :1358의 perCall++에 의존함. 따라서 '프로덕션은 원본 그대로'라는 전제는 테스트 런타임이 아니라 외부 provenance(커밋 b7d067b)에만 근거함. zod, vite, playwright/chromium 버전도 고정되지 않음.",
+        "권고": "/lib/trace 전체 import closure의 매니페스트 해시를 추가하거나, 최소한 glyph-ink-observer.ts SHA를 고정할 것."
+      },
+      {
+        "id": "A2-hook-scope-identifiers",
+        "위치": "hook 내부의 number, captured, OPS, output, structure, sourceCells",
+        "내용": "제공된 발췌에는 number, captured, OPS의 선언과 의미가 보이지 않음. hits===1과 JSON 불변이 성립했다면 런타임에 해당 식별자가 스코프에 있었다는 점은 지지됨. 그러나 number가 페이지 번호라는 점, captured가 브리지/리더가 실제로 사용한 동일 operator list라는 점은 정적으로 확인할 수 없음.",
+        "권고": "해당 선언부 발췌를 리뷰 패키지에 포함하거나, hook에서 captured와 리더 입력 operator list의 동일성 표지(예: fnArray 길이, 순서)를 함께 복사할 것."
+      },
+      {
+        "id": "A3-vacuous-constant-fields",
+        "위치": "hook의 page: 2, glyph 튜플 index 5의 상수 0 / 테스트의 s.page===2, g.slice(0,6)",
+        "내용": "page는 hook이 상수로 기록하므로 s.page===2 단언은 공허함. glyph 튜플 6번째 원소 0도 hook이 쓰는 상수라 단언에 정보가 없음. glyphOrdinal, codePoint, width도 hook 내부 soNeed에서 이미 강제되므로 Node 측 재단언은 중복임. 판정을 해치지는 않지만 '독립 검증'으로 계수하면 안 됨.",
+        "권고": "page에는 실제 number 값을 복사하고, 무의미한 0 슬롯은 제거하거나 실제 필드(kind 코드 등)로 대체할 것."
+      },
+      {
+        "id": "A4-hook-state-scan-weaker-than-characterization",
+        "위치": "hook의 soFont/soScale/... last-wins 스캔",
+        "내용": "hook은 save/restore를 추적하지 않고, 상태가 probe의 q 이후에 명시적으로 설정되었는지도 확인하지 않음. 상속된 값이어도 통과할 수 있음. 이 명시성 보장은 characterization 테스트(PROBE_EXPLICIT_STATE_NOT_INHERITED)에만 있으며, H1 단독으로는 약함. 동일 PDF SHA 고정으로 실질 위험은 낮음.",
+        "권고": "H1 주장에서 상태 명시성은 H0 characterization 근거로 인용한다고 명기할 것."
+      },
+      {
+        "id": "A5-frozen-bbox-provenance",
+        "위치": "originalNativeBBox 리터럴",
+        "내용": "H0 bbox는 해시된 산출물로 묶이지 않은 코드 리터럴임. 계약은 'no recorded bbox values are frozen'이라고 명시함. 다만 우측값 0.2421875×750=181.640625가 사전 고정된 계약의 recordedRightIfTrustedFontBBoxAndCurrentQuantizer와 일치하므로, 사후 튜닝이 아니라는 정황은 정적으로 지지됨. RECORDED_BBOX_INTRUDES_TARGET 단언은 리터럴 상수에 대한 것이라 그 자체로는 항상 참임. 의미는 앞선 s.proof deepEqual을 통해서만 생김.",
+        "권고": "H0 diagnostic 출력(또는 그 SHA)을 별도 고정 아티팩트로 남겨 리터럴 출처를 결속할 것."
+      },
+      {
+        "id": "A6-callOrdinal-correction-record",
+        "위치": "hook의 p.callOrdinal === i",
+        "내용": "operator 단위 카운터(glyph-ink-observer.ts:1197, :1358)와 브리지 키 key(order, glyphOrdinal, callOrdinal, kind)(bridge:3020-3038)에 비추어 i가 맞는 계약임. 소스 좌표, 폰트, 임계값 변경이 없으므로 retuning으로 보지 않음. 다만 '네이티브 실행 전 수정'이라는 시점은 정적으로 검증할 수 없음.",
+        "권고": "수정 전후 diff와 시점을 감사 기록에 남길 것."
+      },
+      {
+        "id": "A7-cell-reconstruction-dependency",
+        "위치": "containingCells(s.cells, s.layout), owners.length===1",
+        "내용": "owner 선택은 픽셀이 아니라 layout 기반이고, layout은 독립 산술(1e-12)로 검증되므로 순환적이지 않음. 소유 셀 좌표도 계약값과 정확히 일치해야 함. 버킷이 아닌 전체 셀 선형 스캔이라 제품의 버킷 인덱스(observed-read.ts:691-719)에 대한 부분적 교차검증도 됨. 그러나 '유일성'은 리더가 재구성한 sourceCells 집합에 대한 것임. 재구성 누락이 있으면 유일성이 허위로 성립할 수 있음. 이 한계는 범위 밖으로 올바르게 선언되어 있음.",
+        "권고": "주장 문구에서 '리더 재구성 셀 집합 기준 유일'로 한정할 것."
+      },
+      {
+        "id": "A8-comparison-environment",
+        "위치": "readCase off→on 순서, 공유 browser",
+        "내용": "서버와 context는 각각 새로 생성되지만 chromium 프로세스는 공유되고, off→on 순서도 고정되어 있음. getPage/render 래퍼는 양쪽에 동일하게 적용되므로 비교는 공정함. 그러나 이는 '래핑된 환경에서의 off/on 동치'이지 무래핑 제품 경로의 증명은 아님. 캡처는 render 완료 시점 프레임이므로, 브리지가 실제로 읽은 버퍼와의 동일성은 별도 사항임.",
+        "권고": "필요하면 on→off 역순 반복 1회를 추가할 것."
+      },
+      {
+        "id": "A9-contract-status-stale",
+        "위치": "marker-single-owner-contract.json status/unverifiedNativePremises",
+        "내용": "계약 SHA가 고정되어 있어 status가 'SOURCE_DECLARED_NATIVE_UNVERIFIED'로 남아 있음. 이는 올바른 동결이지만, 검증 결과가 계약 밖(테스트 diagnostic)에만 존재하게 됨.",
+        "권고": "H0/H1 결과를 계약을 수정하지 않는 별도 결과 매니페스트로 기록할 것."
+      }
+    ],
+    "supported_scope": [
+      "단일 seam 주입의 정적 결속: enforce:pre에서 원시 observed-read.ts SHA 일치, 앵커 유일성, 정확한 원본 복원, 단일 변환을 강제함. 위치는 expectedOwners 루프(observed-read.ts:725-734) 직후, covers(:735) 직전임.",
+      "hook의 비간섭성 설계: 읽기 전용 filter/map/Array.from/스프레드 복사와 structuredClone을 사용함. step()/reserveSource를 호출하지 않아 예산 회계에 개입하지 않음. hook 실패 시 hits===1 또는 JSON 동치 단언에서 검출되도록 구성됨.",
+      "owner 선택의 비순환성: 저장 owner(expectedOwners)는 독립 산술로 검증된 layout과 계약 고정 셀 좌표로 판정되며, 픽셀 bbox로 선택되지 않음. 실제 paint의 clipped-support bbox는 일치 확인에만 쓰임.",
+      "callOrdinal=i는 operator 단위 카운터 계약 및 브리지 키 구조와 정적으로 일관됨.",
+      "Root 보고 기준(본 검토가 재실행하지 않음): native 1/1 PASS, off/on 리더 JSON 완전 동일, 3페이지×2패스=6프레임 RGBA 바이트 동일, cleanup 양성, 저장 owner가 선언된 비대상 셀과 일치하고 ambiguous=0, 두 glyph의 paint bbox 포함 셀 일치, 리더 소스 proof bbox가 H0 원본 bbox와 동일.",
+      "주장 경계 문구(privateBridgeTwoPassProofEquality: NOT_PROVEN, productAcceptance: NOT_ASSERTED)가 테스트 코드와 계약 limits에 일관되게 반영됨. marker 질의, 우회, 추가 직접 inspect는 정적으로 보이지 않음."
+    ],
+    "pending_scope": [
+      "clipped-support bbox와 실제 alpha 지지의 동일성",
+      "브리지 private 두 패스 proof 목록 전체 및 패스 간 동일성",
+      "B1/B4/B7 완전 인증 및 전체 소스 커버리지",
+      "sourceCells 재구성의 정확성(셀 집합 완전성 포함)",
+      "number/captured/OPS 식별자 의미의 정적 확인(A2)",
+      "/lib/trace 전이 모듈 및 런타임 의존성 해시 결속(A1)",
+      "marker 수용, 등록, 실제 추출 성공, 광범위 회귀, 배포",
+      "hidden/clip 안전성, lifetime, 예산 통합",
+      "무래핑 제품 경로에서의 동작 및 실제 학생 문서에 대한 일반화"
+    ]
+  },
+  "coordinatorDisposition": {
+    "A1": "Limit retained: test runtime pins observed-read and bridge, not the whole transitive import closure. Checkout provenance does not replace runtime closure attestation.",
+    "A2": "Coordinator inspected current observed-read.ts:408,473-480,525-532: OPS is runtime.OPS; number is validated page number; captured is the owned operator snapshot passed to replay and bridge. This is coordinator source inspection, not expanded Opus scope.",
+    "A3": "Constant page/kind fields are redundant, not independent validation evidence; source guard and identity assertions remain the supporting checks.",
+    "A4": "Explicit source-state assurance is H0 with identical frozen PDF, not this last-wins scan alone.",
+    "A5": "Original H0 diagnostic recorded in separate P8_SINGLE_OWNER_VALIDATION_20261104.json; H1 literal is a reference to that original-only run.",
+    "A6": "Source correction committed before first native run at b7d067b; final review input byte-identical to tested file.",
+    "A7": "Uniqueness claim restricted to reader-reconstructed sourceCells, not independent reconstruction completeness.",
+    "A8": "Fresh servers/contexts share one Chromium process; both runs use the same frame-capture wrappers. Unwrapped execution equivalence and reverse order are not claimed.",
+    "A9": "Frozen declaration unchanged; H0/H1 observations kept in separate validation manifests."
+  }
+}

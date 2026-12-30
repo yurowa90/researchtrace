@@ -1,0 +1,23 @@
+{
+  "date": "2026-10-27",
+  "scope": "separate local CDP resource-state diagnostic, not normal performance",
+  "sourceSha256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+  "bridgeSourceSha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "readAccepted": 0,
+  "resourceStateCaptured": true,
+  "backdropActive": false,
+  "backdropSupportActive": false,
+  "backdropPoolReserved": true,
+  "witnessPresence": "not captured / unknown",
+  "rawResourceNumbers": "retained only in ignored private local diagnostic, not published or sent to reviewers",
+  "privateSourceOrPixelsCollected": false,
+  "safeCandidateHypothesis": "Preserve initial planning/reservations, scope idle pool lifetime to active observation if cleanup and adaptive hints are proven",
+  "implementationApprovedByThisObservation": false,
+  "limitsChanged": false,
+  "merge": false,
+  "deployment": false
+}

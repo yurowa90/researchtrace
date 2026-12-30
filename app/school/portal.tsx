@@ -9,6 +9,7 @@ import { StudentRegisterPanel } from "./student-register-panel";
 import { StudentDriveImport, StudentFileActions, StudentFileDetach } from "./student-drive-import";
 import { PilotFeedback } from "./pilot-feedback";
 import { RecordExtraction } from "./record-extraction";
+import { studentNotes } from "@/lib/trace/inquiry-links";
 import { DocumentReview } from "./document-review";
 import { ReviewSheetImport } from "./review-sheet-import";
 import { RosterPanel, download } from "./roster-panel";
@@ -17,6 +18,7 @@ import { LibraryPanel, CitationLink } from "./library-panel";
 import { AdminTransferPanel, AdminTransferAccept } from "./admin-transfer-panel";
 import { TeacherPasswordPanel } from "./teacher-password-panel";
 import { requestSchoolLogout, logoutMessage, type LogoutResult } from "./logout";
+import { PDF_READ_LIMIT, recordPdfSize } from "@/lib/trace/record-extract/readiness";
 import { parseStudentNumber } from "@/lib/trace/student-number";
 import "./school-login.css";
 import type { Citation } from "@/lib/trace/library";
@@ -74,11 +76,15 @@ type Result = {
 };
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { ...init, cache: "no-store" });
-  const v = (await r.json()) as T & { error?: string; code?: string };
-  if (!r.ok)
-    throw Object.assign(new Error(v.error || "처리하지 못했습니다."), {
+  const v = (await r.json().catch(() => {
+    throw Object.assign(new Error("응답을 확인하지 못했습니다. 다시 확인해 주세요."), {
       status: r.status,
-      code: v.code,
+    });
+  })) as T & { error?: string; code?: string };
+  if (!r.ok || !v)
+    throw Object.assign(new Error(v?.error || "처리하지 못했습니다."), {
+      status: r.status,
+      code: v?.code,
     });
   return v;
 }
@@ -164,24 +170,54 @@ function Issued({
   );
 }
 
-export function SchoolPortal({
-  enabled,
-  pilot = false,
-  feedback = false,
-  studentFeedback = false,
-  studentLogin = false,
-}: {
+type PortalProps = {
   enabled: boolean;
   pilot?: boolean;
   feedback?: boolean;
   studentFeedback?: boolean;
   studentLogin?: boolean;
-}) {
+};
+
+export function SchoolPortal(props: PortalProps) {
+  // Drop all child editors, previews and delayed UI results together on loss of access.
+  const [session, setSession] = useState({ epoch: 0, expired: false });
+  const reset = useCallback(
+    (expired: boolean) => {
+      setSession((current) =>
+        current.epoch === session.epoch ? { epoch: current.epoch + 1, expired } : current,
+      );
+    },
+    [session.epoch],
+  );
+  return (
+    <PortalSession
+      key={session.epoch}
+      {...props}
+      reset={reset}
+      expired={session.expired}
+      restarted={session.epoch > 0}
+    />
+  );
+}
+
+function PortalSession({
+  enabled,
+  pilot = false,
+  feedback = false,
+  studentFeedback = false,
+  studentLogin = false,
+  reset,
+  expired,
+  restarted,
+}: PortalProps & { reset: (expired: boolean) => void; expired: boolean; restarted: boolean }) {
   const [view, setView] = useState<View | null>(null),
     [error, setError] = useState(""),
-    [message, setMessage] = useState(""),
+    [message, setMessage] = useState(
+      restarted && !expired ? "계정 또는 접근 권한이 바뀌어 이전 화면을 닫았습니다." : "",
+    ),
+    [priorEntry, setPriorEntry] = useState(""),
     [busy, setBusy] = useState(false),
-    [login, setLogin] = useState(false);
+    [login, setLogin] = useState(expired);
   const [selection, setSelection] = useState(""),
     [archive, setArchive] = useState(false),
     [perspective, setPerspective] = useState(""),
@@ -197,64 +233,101 @@ export function SchoolPortal({
   const [logoutResult, setLogoutResult] = useState<LogoutResult | null>(null);
   const [logoutPending, setLogoutPending] = useState(false);
   const [loadWaiting, setLoadWaiting] = useState(false);
+  const [portfolioRefresh, setPortfolioRefresh] = useState(0);
   const [loadPending, setLoadPending] = useState(false);
   const loadRequest = useRef<AbortController | null>(null);
-  const endedSession = useRef(false);
+  const endedSession = useRef(expired);
+  const identity = useRef<string | null>(null);
   const dirty = useRef(false),
     loadNumber = useRef({ value: 0 });
+  const discard = useCallback(
+    (expired: boolean) => {
+      if (endedSession.current) return;
+      endedSession.current = true;
+      loadNumber.current.value++;
+      loadRequest.current?.abort();
+      reset(expired);
+    },
+    [reset],
+  );
   const pending = useRef<{ digest: string; id: string } | null>(null),
     inFlight = useRef(false);
-  const load = useCallback(async () => {
-    if (!enabled || endedSession.current) {
-      setLoadPending(false);
-      setLoadWaiting(false);
-      return;
-    }
-    const attempt = ++loadNumber.current.value,
-      q = new URLSearchParams({
-        student: selection,
-        archive: String(archive),
-        perspective,
-        page: String(page),
-      });
-    loadRequest.current?.abort();
-    const controller = new AbortController();
-    loadRequest.current = controller;
-    setLoadWaiting(false);
-    const waitingTimer = setTimeout(() => {
-      if (attempt === loadNumber.current.value && !controller.signal.aborted) setLoadWaiting(true);
-    }, 8000);
-    setLoadPending(true);
-    setError("");
-    try {
-      const data = await requestJson<View>(
-        "/api/trace/school?" + q,
-        { signal: controller.signal },
-        { timeoutMs: 45000 },
-      );
-      if (attempt !== loadNumber.current.value || controller.signal.aborted || endedSession.current)
-        return;
-      setView(data);
-      setLogin(false);
-    } catch (e) {
-      if (attempt !== loadNumber.current.value || controller.signal.aborted || endedSession.current)
-        return;
-      if ((e as { status?: number }).status === 401) {
-        setView(null);
-        setLogin(true);
-        setMessage("");
-        setIssued(null);
-        setPrompt("");
-      } else setError((e as Error).message);
-    } finally {
-      clearTimeout(waitingTimer);
-      if (attempt === loadNumber.current.value) {
-        loadRequest.current = null;
-        setLoadWaiting(false);
+  const load = useCallback(
+    async (requireFreshView = false) => {
+      if (!enabled || endedSession.current) {
         setLoadPending(false);
+        setLoadWaiting(false);
+        if (requireFreshView) throw new Error("접속 상태를 다시 확인하세요.");
+        return;
       }
-    }
-  }, [enabled, selection, archive, perspective, page]);
+      const attempt = ++loadNumber.current.value,
+        q = new URLSearchParams({
+          student: selection,
+          archive: String(archive),
+          perspective,
+          page: String(page),
+        });
+      loadRequest.current?.abort();
+      const controller = new AbortController();
+      loadRequest.current = controller;
+      setLoadWaiting(false);
+      const waitingTimer = setTimeout(() => {
+        if (attempt === loadNumber.current.value && !controller.signal.aborted)
+          setLoadWaiting(true);
+      }, 8000);
+      setLoadPending(true);
+      setError("");
+      try {
+        const data = await requestJson<View>(
+          "/api/trace/school?" + q,
+          { signal: controller.signal },
+          { timeoutMs: 45000 },
+        );
+        if (
+          attempt !== loadNumber.current.value ||
+          controller.signal.aborted ||
+          endedSession.current
+        )
+          return;
+        const nextIdentity = JSON.stringify([data.viewer.id, data.viewer.role]);
+        if (identity.current !== null && identity.current !== nextIdentity) return discard(false);
+        identity.current = nextIdentity;
+        setPriorEntry("");
+        setPrompt("");
+        setSelectedEntries([]);
+        setView(data);
+        // A successful reload may change published grades or questions outside this 30-row page.
+        setPortfolioRefresh(attempt);
+        setLogin(false);
+      } catch (e) {
+        if (
+          attempt !== loadNumber.current.value ||
+          controller.signal.aborted ||
+          endedSession.current
+        )
+          return;
+        const status = (e as { status?: number }).status;
+        if (identity.current !== null && (status === 401 || status === 403 || status === 404))
+          return discard(status === 401);
+        if (status === 401) {
+          setView(null);
+          setLogin(true);
+          setMessage("");
+          setIssued(null);
+          setPrompt("");
+        } else setError((e as Error).message);
+        if (requireFreshView) throw e;
+      } finally {
+        clearTimeout(waitingTimer);
+        if (attempt === loadNumber.current.value) {
+          loadRequest.current = null;
+          setLoadWaiting(false);
+          setLoadPending(false);
+        }
+      }
+    },
+    [enabled, selection, archive, perspective, page, discard],
+  );
   useEffect(() => {
     const counter = loadNumber.current;
     let active = true;
@@ -288,6 +361,7 @@ export function SchoolPortal({
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
+    setPriorEntry("");
     setError("");
     setMessage("");
     try {
@@ -302,11 +376,24 @@ export function SchoolPortal({
   async function save(action: string, input: unknown) {
     const digest = JSON.stringify({ action, input });
     if (pending.current?.digest !== digest) pending.current = { digest, id: crypto.randomUUID() };
-    const r = await post<Result>("/api/trace/school", {
-      requestId: pending.current.id,
-      action,
-      input,
-    });
+    let r: Result;
+    try {
+      r = await post<Result>("/api/trace/school", {
+        requestId: pending.current.id,
+        ...(action === "saveEntry" ? { viewerId: view?.viewer.id } : {}),
+        action,
+        input,
+      });
+    } catch (error) {
+      const { status, code } = error as { status?: number; code?: string };
+      if (
+        status === 401 ||
+        status === 403 ||
+        (action === "saveEntry" && status === 404 && code !== "CITATION_UNAVAILABLE")
+      )
+        discard(status === 401);
+      throw error;
+    }
     pending.current = null;
     if (r.issuedKey) {
       const member =
@@ -327,6 +414,7 @@ export function SchoolPortal({
       // Hide records immediately, including while Google or the network is unavailable.
       // Outstanding reads must not restore the previous user's view afterward.
       endedSession.current = true;
+      identity.current = null;
       loadNumber.current.value++;
       loadRequest.current?.abort();
       setLoadWaiting(false);
@@ -367,6 +455,7 @@ export function SchoolPortal({
     setPage(0);
     setEdit(null);
     setPrompt("");
+    setPriorEntry("");
     setMessage("");
     setSelectedEntries([]);
     setIssued(null);
@@ -439,6 +528,11 @@ export function SchoolPortal({
           {view
             ? "입력 내용은 그대로 두었습니다. 다시 저장하거나 새로 불러와 확인하세요."
             : "입력한 내용을 확인한 뒤 다시 시도해 주세요."}
+        </p>
+      )}
+      {priorEntry && (
+        <p role="status" className="trace-status">
+          {priorEntry}
         </p>
       )}
       {message && (
@@ -671,7 +765,7 @@ export function SchoolPortal({
                   <StudentGradePanel
                     studentId={view.student.id}
                     role={preview ? "student" : admin ? "admin" : student ? "student" : "teacher"}
-                    refreshToken={String(view.revision)}
+                    refreshToken={String(portfolioRefresh)}
                   />
                 )}
                 {studentTab === "files" && canViewFiles ? (
@@ -681,12 +775,19 @@ export function SchoolPortal({
                       선택한 학생의 학생부를 학년도별로 보관하고 확인합니다. 학생에게는 원문이
                       공개되지 않습니다.
                     </p>
+                    {!preview && (
+                      <Button disabled={busy} onClick={() => changeStudentTab("review")}>
+                        검수한 성적 대시보드 열기
+                      </Button>
+                    )}
                     {admin && !readonly ? (
                       <>
                         <h3>PDF 등록</h3>
                         <p>
-                          학년도가 맞는지 확인하고 PDF를 선택하세요. 파일 하나는 20MB 이하로
-                          준비하세요.
+                          학년도를 확인하세요. PDF 한 개당 최대 20MiB(20,971,520바이트)까지 보관할
+                          수 있습니다. 자동 추출은 글자층이 있는 {recordPdfSize(PDF_READ_LIMIT)}{" "}
+                          이하의 PDF에서 시도할 수 있습니다. 40쪽 또는 60초를 넘기거나 원문을 확인할
+                          수 없으면 중단합니다.
                         </p>
                         <Upload
                           key={view.student.id}
@@ -706,10 +807,16 @@ export function SchoolPortal({
                           : "PDF 등록은 관리자에게 요청하세요."}
                       </p>
                     )}
-                    <p>
-                      관리자는 PDF 글자층에서 성적·출결·활동 초안을 읽고 원문 대조 후 반영할 수
-                      있습니다. 읽기 어려운 PDF는 시트 양식으로 등록하세요.
-                    </p>
+                    {!readonly &&
+                      (admin ? (
+                        <p>
+                          ‘성적·활동 추출’에서 ‘PDF 읽기’를 누르고 원문과 초안을 대조하세요. 자동
+                          추출이 어려우면 모의 서류평가 → 관리자 · 시트 양식과 자료 가져오기에서
+                          CSV를 확인하세요. 반영하면 선택한 종류의 기존 자료 전체가 교체됩니다.
+                        </p>
+                      ) : (
+                        <p>성적·출결·활동 자료 반영은 관리자에게 요청하세요.</p>
+                      ))}
                     <h3>등록된 PDF ({view.document?.files.length || 0})</h3>
                     <StudentFileActions
                       key={view.student!.id + ":" + String(preview)}
@@ -723,8 +830,9 @@ export function SchoolPortal({
                               target="_blank"
                               rel="noreferrer"
                             >
-                              {f.year}학년도 · {f.name} ({(f.bytes / 1024 / 1024).toFixed(1)}MB)
+                              {f.year}학년도 · {f.name} ({recordPdfSize(f.bytes)})
                             </a>
+
                             {admin &&
                               !preview &&
                               !pilot &&
@@ -732,6 +840,7 @@ export function SchoolPortal({
                               !view.maintenance &&
                               typeof view.revision === "number" && (
                                 <RecordExtraction
+                                  onAccessLost={discard}
                                   key={[
                                     view.viewer.id,
                                     view.student!.id,
@@ -753,7 +862,13 @@ export function SchoolPortal({
                                 studentId={view.student!.id}
                                 file={f}
                                 disabled={busy || view.maintenance}
-                                reload={load}
+                                reload={async () => {
+                                  // A revoked session can still be mounted until React commits the reset.
+                                  const expected = loadNumber.current.value + 1;
+                                  await load(true);
+                                  if (endedSession.current || loadNumber.current.value !== expected)
+                                    throw new Error("접속 상태를 다시 확인하세요.");
+                                }}
                               />
                             )}
                           </div>
@@ -790,6 +905,8 @@ export function SchoolPortal({
                       </details>
                     )}
                     <DocumentReview
+                      onAccessLost={discard}
+                      notes={studentNotes(view.student.accountId, view.document?.entries ?? [])}
                       key={view.student.id + "_" + view.viewer.id}
                       studentId={view.student.id}
                       viewerId={view.viewer.id}
@@ -895,13 +1012,16 @@ export function SchoolPortal({
                             )}
                             {!preview && e.revision > 1 && (
                               <Button
-                                disabled={busy}
+                                disabled={busy || loadPending}
                                 onClick={() =>
                                   void run(async () => {
+                                    if (loadRequest.current) return;
+                                    const attempt = loadNumber.current.value;
                                     const old = await api<Entry>(
                                       `/api/trace/history?student=${view.student!.id}&entry=${e.id}&revision=${e.revision - 1}`,
                                     );
-                                    setMessage("직전 기록: " + old.title + "\n" + old.body);
+                                    if (attempt === loadNumber.current.value)
+                                      setPriorEntry("직전 기록: " + old.title + "\n" + old.body);
                                   })
                                 }
                               >
@@ -925,9 +1045,7 @@ export function SchoolPortal({
                     {student && view.student && (
                       <StudentPortfolioPanel
                         studentId={view.student.id}
-                        refreshToken={(view.document?.entries || [])
-                          .map((e) => e.id + ":" + e.revision + ":" + e.updatedAt)
-                          .join("|")}
+                        refreshToken={String(portfolioRefresh)}
                       />
                     )}
                     {!preview && (
@@ -938,14 +1056,16 @@ export function SchoolPortal({
                           질문 문구를 만들고, 개인정보를 확인한 뒤 원하는 AI에 직접 붙여 넣으세요.
                         </p>
                         <Button
-                          disabled={busy || !selectedEntries.length}
+                          disabled={busy || loadPending || !selectedEntries.length}
                           onClick={() =>
                             void run(async () => {
+                              if (loadRequest.current) return;
+                              const attempt = loadNumber.current.value;
                               const r = await post<{ prompt: string }>("/api/trace/prompt", {
                                 studentId: selection,
                                 entryIds: selectedEntries,
                               });
-                              setPrompt(r.prompt);
+                              if (attempt === loadNumber.current.value) setPrompt(r.prompt);
                             })
                           }
                         >
@@ -1359,7 +1479,7 @@ function LoginPanel({
                 <li>
                   <strong>등록된 Google 계정으로 확인</strong>
                   <p>
-                    관리자에게 미리 알려 준 계정을 사용해 주세요. 가입 신청 없이 등록된 계정만
+                    관리자에게 등록한 Google 계정을 사용해 주세요. 별도 가입 없이 등록된 계정만
                     접속할 수 있습니다.
                   </p>
                 </li>
@@ -1432,7 +1552,7 @@ function LoginPanel({
           </a>
           {busy && (
             <p className="trace-login-guidance" id="trace-google-busy-help">
-              로그인 확인 중에는 Google 계정 확인을 시작할 수 없습니다.
+              로그인 확인 중에는 Google 계정 확인을 진행할 수 없습니다. 잠시만 기다려 주세요.
             </p>
           )}
           <p className="trace-login-account-note">
@@ -1497,7 +1617,8 @@ function LoginPanel({
             </div>
             {!verifiedRole && (
               <p className="trace-login-guidance" id="trace-login-verify-help" role="status">
-                먼저 Google 계정을 확인해 주세요. 돌아오면 아래에서 로그인을 이어갈 수 있습니다.
+                먼저 &apos;1. Google 계정 확인&apos;을 진행하세요. 확인 후 이 화면에서 인증키로
+                로그인할 수 있습니다.
               </p>
             )}
             {studentVerification && (
@@ -2330,7 +2451,10 @@ function Upload({
           void run(async () => {
             setSaved(false);
             if (!file?.size) throw new Error("PDF를 선택하세요.");
-            if (file.size > 20 * 1024 * 1024) throw new Error("파일은 20MB 이하로 나누어 주세요.");
+            if (file.size > 20 * 1024 * 1024)
+              throw new Error(
+                "보관 한도는 파일당 20MiB(20,971,520바이트)입니다. 파일 크기를 확인하세요.",
+              );
             if (
               !request.current ||
               request.current.file.name !== file.name ||

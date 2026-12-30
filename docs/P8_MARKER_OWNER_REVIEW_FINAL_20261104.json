@@ -1,0 +1,130 @@
+{
+  "scope": "Corrective final static review of public synthetic owner preflight only; product design remains IMPLEMENTATION HOLD",
+  "inputSha256": "af53793b1726853a092e444060e1620cf094bdbf0043fdd6cad8f4f4dacf7876",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "official same-directory CLI /usage: credits off earlier in this same-directory scoped review sequence",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 106.568
+  },
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 36344,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 10400,
+    "output_tokens_details": {
+      "thinking_tokens": 6551
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 36344,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 10400,
+        "cache_read_input_tokens": 1511,
+        "cache_creation_input_tokens": 36344,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 36344
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "reviewedFiles": {
+    "tests/browser/marker-owner-preflight.test.mjs": "0b435eff24206b9755a3564b523b4bb0d8d213313da9c65d20e92a713b56320e",
+    "tests/browser/marker-bbox-alpha-characterization.test.mjs": "604bfca36864d8bf826f68e4511e3ca7d0c45aa34668bdc7b12d58c474983a66",
+    "tests/fixtures/record-extract/marker-native-bbox-reference.json": "318a91a1b9b0018699a05a779443f4fa23d6479594d52d4d88ca013d4dfbd927",
+    "docs/P8_MARKER_SUPPORT_PREFLIGHT_20261104.md": "85d2c7270b2d09bb8ea6cded15e4829f62328975d801264aeeff2164546149d1"
+  },
+  "review": {
+    "verdict": "보정된 B2 귀속은 정적으로 SCOPED_PASS입니다. 지적했던 두 blocker는 해소되었습니다. 총괄이 보고한 샌드박스 밖 로컬 실행(독립 native 1, owner 브라우저 3, 순수 산술 1, 총 5/5 PASS, fail/cancel/skip 0)을 함께 보면, 고정 가상 fixture 특성화는 범위 안에서 PASS입니다. 이 실행 결과는 보고값이며 본 검토에서 재현하지 않았습니다. 귀속 범위는 'reader structure.textPaints 목록 안에서, 원본 native bbox와 정확히 일치하는 probe 행만 표적과 교차한다'는 데까지입니다. bridge 내부 sourceTextPaints와 같은 목록이라는 점, 비계측 reader와 동등하다는 점은 증명하지 않았습니다. B1 특성화(같은 유일 비표적 owner 불충족)는 유지됩니다. source bbox 예외는 B1~B8 IMPLEMENTATION HOLD 상태 그대로입니다. 이 결과는 제품 완화, hard reject 약화, CI·push·병합·배포의 근거가 아닙니다. 반쪽 덮임과 index 검사의 SCOPED_PASS는 이 판정과 별개입니다.",
+    "blockers": [],
+    "nonblocking": [
+      {
+        "scope": "frozen 귀속 명확성",
+        "issue": "owner 테스트는 '교차 행 = 원본 기준 교차 부분집합'을 deepEqual로만 단언합니다. 그래서 양쪽이 모두 빈 배열이어도 통과합니다. 현재는 두 경로가 비공집합을 보장합니다. 하나는 기준 JSON과의 exact 일치이고, 다른 하나는 독립 테스트의 SOURCE_OPERATOR_BBOX_INTRUSION_WITHOUT_ALPHA입니다. 다만 이 보장은 같은 테스트 안에서 직접 드러나지 않습니다. status/reason도 단언하지 않는 관측값이라서, 'source-text 거부 ⇒ reader 교차 행 존재'라는 연결도 테스트로 고정되어 있지 않습니다.",
+        "action": "intersecting.length>=1을 단언하십시오. 또 reason이 source-text-in-target-tiles이면 intersecting이 비어 있지 않아야 한다는 조건부 단언을 추가하십시오. 관측값을 기대값으로 바꾸지 않고도 해석의 연결을 고정할 수 있습니다."
+      },
+      {
+        "scope": "기준 결속",
+        "issue": "기준 JSON은 probe operator order 번호를 저장하지 않습니다. expectedProofs는 s.layouts[index][0]과 기준 배열 index를 짝지어 만듭니다. 즉 두 하네스가 같은 '마지막 의미 있는 12' 주소 규칙을 각자 적용한다는 전제에 의존합니다. 공백 판정식도 미세하게 다릅니다(/\\S/ 필터와 replace(/\\s/) 비교). 현 fixture에서는 개수 1/2/1과 exact bbox 일치가 이 차이를 막습니다.",
+        "action": "재사용하거나 확장할 때 기준 JSON에 source rank와 독립 측 order를 기록하십시오. reader order는 별도 필드로 두고 대조하십시오."
+      },
+      {
+        "scope": "증거 강도",
+        "issue": "rpDirectCalls는 inspectMarker를 감싸지 않습니다. 호출 직전에 지역 변수를 0에서 1로 올리는 리터럴이라 사실상 상수입니다. '정확히 1회 직접 호출'의 실제 근거는 hook 안 호출 지점이 하나뿐이라는 정적 사실과 hits===1입니다.",
+        "action": "문서에 그 근거를 명시하십시오. 강화하려면 output.pixels.inspectMarker를 hook 범위 안에서 래핑해 세는 방식을 고려하십시오. 필수는 아닙니다."
+      },
+      {
+        "scope": "핀 범위",
+        "issue": "observedSha는 observed-read.ts만 고정합니다. two-pass-pixel-bridge.ts, pdf-structure.ts, pdf-text-layout.ts와 pdf.worker.mjs는 해시로 고정되지 않습니다. 버전 확인은 main 측 pdfjs.version뿐입니다. operator list와 bridge 거부 순서는 이 미고정 파일들에서 나옵니다.",
+        "action": "검증 기록에 실행 시점의 해당 파일 해시를 함께 남기십시오. 결과는 그 해시에 대한 관측으로 한정하십시오."
+      },
+      {
+        "scope": "기하 해석",
+        "issue": "split의 첫 operator '(1) Tj'는 glyph 하나입니다. 그런데 recorded bbox는 [0.199,0.547]로 둘째 glyph 위치까지 덮습니다. 이 bbox는 glyph 산술(약 [0.2,0.203])로 설명되지 않습니다. 하네스는 이 값을 원인 설명 없이 관측값으로 동결했으며, 이는 올바른 처리입니다. 다만 이 폭이 PDF.js recordOperations의 기록 방식(누적, flush, index 귀속) 때문인지는 확인되지 않았습니다. 값은 1/256 단위로 양자화되어 있습니다.",
+        "action": "B7과 향후 예외 설계에서 recorded bbox를 glyph 범위나 operator 범위의 대리값으로 쓰지 마십시오. 원인 규명은 별도 과제로 두십시오."
+      },
+      {
+        "scope": "경계 산술",
+        "issue": "hook은 타일 오른쪽을 x0+(x1-x0)으로 계산합니다. 테스트는 390/750을 직접 씁니다. 부동소수상 두 값이 1ulp 다를 수 있습니다. 현 기준 bbox는 경계에서 충분히 떨어져 있어 영향이 없습니다. 180/750, 390/750, 509.25/1050, 556.5/1050은 각각 리터럴 .24, .52, .485, .53과 같은 double입니다.",
+        "action": "없음. 경계에 붙은 fixture를 쓸 때는 bridge와 같은 xywh 식으로 계산하십시오."
+      },
+      {
+        "scope": "문서",
+        "issue": "문서에 '5/5'가 두 번 나옵니다. 하나는 반쪽 덮임과 기존 4종, 다른 하나는 이번 독립 native 1, owner 3, 산술 1입니다. 구성이 다른데 표기가 같아 혼동될 수 있습니다. B2 표 행은 '도달했다'고 단정하지만, 그 근거는 단언이 아니라 diagnostic 관측입니다.",
+        "action": "두 실행의 구성을 각각 명시하십시오. B2 행에 '진단 관측, 테스트 강제 아님, reader 목록 귀속'을 덧붙이십시오."
+      },
+      {
+        "scope": "일반·가상 견고성(현 fixture 결함 아님)",
+        "issue": "첫 검토의 지적이 그대로 남아 있습니다. setGState의 /Font, moveText/nextLine, form 행렬, Type3 상태 추적 미지원과 prefix 전역 금지가 과도하게 엄격하다는 점입니다. 둘 다 fail-closed이므로 거짓 PASS 위험은 없습니다.",
+        "action": "다른 fixture에 재사용할 때만 조치하십시오."
+      }
+    ],
+    "evidenceLimits": [
+      "해소 확인: target[5]===0 단언이 있습니다. sourceProofs는 structure.textPaints 전체 행을 숫자로 복사합니다. hook의 교차 목록과 테스트가 독립 상수로 다시 계산한 교차 목록이 exact 일치합니다. 교차 전체가 원본 기준 부분집합과 exact 일치하므로 probe가 아닌 행이 끼어 있으면 실패합니다. 이로써 첫 검토의 B2 두 blocker는 정적으로 닫혔습니다.",
+      "기준 JSON이 owner 보정 전에 동결되었다는 시간 순서는 정적으로 확인할 수 없습니다. 다만 독립 테스트가 TRACE를 import하지 않는 원본 PDF.js 렌더에서 같은 값을 매번 다시 얻는지 exact로 검사합니다. 따라서 값의 독립성은 시간 순서와 무관하게 성립합니다. xyxy→xywh 변환은 1/256 단위 dyadic 값이라 exact 비교가 안전합니다.",
+      "귀속 대상은 reader의 structure.textPaints입니다. inspectMarker 2815행이 순회하는 bridge sourceTextPaints와 같은 목록인지는 증명하지 않았습니다(B4/B7 미완료). 따라서 거부를 일으킨 실제 bridge 행이 무엇인지는 추론일 뿐입니다.",
+      "source-text 거부에 도달했다는 것은 그보다 앞선 검사들(group 완결, corner 일치, 경계 닫힘, textOverlap 거짓)을 통과했다는 관측입니다. hook이 cell에서 만든 타일 인자에 대한 결과일 뿐입니다. 제품 prepareMarkers가 같은 타일을 넘기는지, 비계측 reader가 같은 결과를 내는지는 증명하지 않았습니다. reader 결과는 probe-perturbed로 표기되어 있습니다.",
+      "Tc/Tw/Ts와 identity CTM의 기록값은 상수입니다. 실제 보장은 hook 안 rpNeed가 source OPS를 검사하는 데서 나옵니다. fontMatrix .001과 size 10, Tz 42.85714 상속 순서는 PDF.js operator list 기준입니다.",
+      "split은 첫 operator의 recorded bbox만 표적과 교차하고 둘째([0.535,0.547])는 교차하지 않습니다. 이 결과는 철회된 '둘째 TJ 간격' 가정과 반대이며, layout 산술로 추론한 것이 아니라 원본 관측입니다.",
+      "실행 결과는 총괄 보고에 의존하며 본 검토는 실행하지 않았습니다. 실제 학생 자료, mask17 원인, 정상 reader의 실제 1건·25건 성공, 제품 완화, 원격 CI·push·병합·배포에 대한 증거는 없습니다."
+    ]
+  },
+  "postReviewChanges": [
+    "two non-vacuity assertions recommended by reviewer; no implementation or source changes",
+    "native reference JSON formatting only; values unchanged",
+    "documentation clarification and runtime dependency hashes recorded"
+  ],
+  "postReviewBrowser": "PASS: outside-sandbox local Chromium4 browser cases plus1 pure arithmetic; two added assertions verified; see validation JSON",
+  "postReviewFinalFiles": {
+    "tests/browser/marker-owner-preflight.test.mjs": "ef6a25197809f075be9a385d1def298827be448fbfb98b956b50b96d4d3b9c58",
+    "tests/browser/marker-bbox-alpha-characterization.test.mjs": "604bfca36864d8bf826f68e4511e3ca7d0c45aa34668bdc7b12d58c474983a66",
+    "tests/fixtures/record-extract/marker-native-bbox-reference.json": "7a581da136dd21265b1608e6d316f75b97766ac144bdc2df16c8f7f8cadde9f1"
+  }
+}

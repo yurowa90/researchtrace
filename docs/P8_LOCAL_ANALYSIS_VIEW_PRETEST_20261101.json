@@ -1,0 +1,131 @@
+{
+  "date": "2026-11-01",
+  "baseCommit": "c47461d",
+  "scope": "public local candidate result view and input navigation only",
+  "officialDesign": {
+    "modelIds": ["claude-opus-5-5"],
+    "cli": "2.1.316",
+    "effort": "medium",
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max",
+    "studentDataSent": false,
+    "durationMs": 54456,
+    "inputSha256": "1880e7d5c69839f72657b49fe0690c95ffe87d830aabd02fb3c46f653e5726cf",
+    "result": {
+      "verdict": "GO_FOR_PRETESTS",
+      "contract": [
+        "순수 view-model(예: lib/trace/record-extract/local-analysis-view.ts)이 LocalJointAnalysisResult를 받아 표시 모델만 만든다. 계산·추론·결과 변경·I/O를 하지 않으며, 입력 객체는 freeze 상태여도 그대로 둔다.",
+        "Field는 state별로 표시한다. value=String(value)이며 0은 '0'이다. missing/invalid/ambiguous/not-applicable/not-calculated는 각각 다른 한국어 라벨로 보여주고 value 칸은 비운다. ||, ?? 0, Number() 같은 보정을 쓰지 않는다. raw는 항상 따로 보여주고, 빈 문자열은 '(빈 칸)'으로 표시한다. Record 값은 키:값 목록으로 보여준다.",
+        "알 수 없는 field 키, state, issue code는 버리지 않고 원래 키 그대로 보여준다.",
+        "성적표마다 profile, creditUnitCaption, rawCaptions, 행별 scale, summary.credits를 표시한다. 학점·단위 열과 등급(5/9) 열은 서로 다른 라벨과 열로 둔다.",
+        "성적과 출결 모두 coverage.state가 partial이면 경고를 보여준다. accounting 수치, ledger disposition과 code, issues(code/blockId/row/col)를 그대로 나열한다.",
+        "세특은 narrative, narrativeJoint, narrativeLinks를 결과별로 별도 섹션에 둔다. entry 사이, segment 사이를 병합하지 않는다. kind, association.rule, unverified, bodyState를 표시한다. joint/links에서 이번 범위에 들지 않는 overlay는 '상세 JSON 참조'라고 명시한다.",
+        "sourceRecordMarkers는 '추출 원문에 「해당 사항 없음」 기재(미검증)'라고 표시한다. '기록 없음 확인'이라고 표현하지 않는다.",
+        "모든 위치 링크에 '추출 블록 입력 주소 · PDF 위치 아님'을 표시한다.",
+        "이동 대상은 blockId가 candidate.blocks[].id와 정확히 일치할 때만 정한다. 셀은 BlockEditor의 행 우선 cells에서 row/col이 정확히 일치하는 항목이다. 대상이 없거나 타입이 틀리거나 범위를 벗어나면 이동하지 않고 '이동 불가(입력 주소 확인 안 됨)'만 표시한다.",
+        "텍스트 범위 강조는 0≤start≤end≤cell.text.length일 때만 한다. 원문 slice를 먼저 나눈 뒤 각 조각에 localDisplayText를 적용하고, 읽기 전용 pre에서만 강조한다. textarea 값과 dirty는 바꾸지 않는다.",
+        "busy이거나 dirty이면 이동 버튼을 disabled로 둔다. 핸들러에서도 같은 조건을 한 번 더 확인한다.",
+        "이동은 selected와 초기 cell만 바꾼다. markLocalBlock, setResults, setContexts, store 호출이 없다. seenBlocks와 contexts도 바뀌지 않는다.",
+        "기존 pre[data-local-analysis-results]는 <details>(고급) 안으로 옮기되 텍스트는 JSON.stringify(results,null,2)와 바이트 단위로 같게 유지한다.",
+        "결과 수명은 기존과 같다. 수정, context 변경, dirty 상태에서는 사라지고, 저장 후 다시 불러오면 최신 결과가 표시된다.",
+        "렌더링은 React 텍스트 노드로만 한다. dangerouslySetInnerHTML, fetch, storage, 새 route, 새 prop 노출을 추가하지 않는다. data-private 컨테이너 안에서만 렌더링한다."
+      ],
+      "requiredPretests": [
+        {
+          "name": "zero-vs-missing",
+          "input": "grade/attendance에서 value 0 field와 missing(raw '') field",
+          "expected": "앞의 것은 '0', 뒤의 것은 '누락'+'(빈 칸)'. 누락이 0으로 바뀌지 않는다."
+        },
+        {
+          "name": "six-states-distinct",
+          "input": "각 state 1개씩(value 포함)",
+          "expected": "6개 라벨이 모두 다르다. 비값 state에서 value 칸이 비어 있고 raw가 그대로 나온다."
+        },
+        {
+          "name": "unknown-key-state-code",
+          "input": "알 수 없는 field 키, state, issue code",
+          "expected": "원래 문자열로 표시된다. 예외가 나거나 빠지지 않는다."
+        },
+        {
+          "name": "credit-vs-scale",
+          "input": "학점 3, 등급 3, scale 5와 9 행",
+          "expected": "creditUnitCaption/scale 라벨이 별도 열에 나온다. 학점 값이 등급 열에 나타나지 않는다."
+        },
+        {
+          "name": "partial-coverage-issues",
+          "input": "coverage partial, issues, unsupported ledger",
+          "expected": "경고, 수치, 각 issue가 모두 보인다."
+        },
+        {
+          "name": "narrative-no-merge",
+          "input": "local-five-context-corpus 기본·joint·links",
+          "expected": "섹션 3개가 생기고 segment 수가 원본과 같다. 이어짐 텍스트가 연결되지 않는다. overlay에는 'JSON 참조' 문구가 붙는다."
+        },
+        {
+          "name": "marker-wording",
+          "input": "fixture markerId 결과",
+          "expected": "'미검증' 문구가 있고 '기록 없음 확인'은 없다."
+        },
+        {
+          "name": "id-mapping",
+          "input": "fixture의 모든 inputs/segments blockId",
+          "expected": "모두 candidate.blocks[].id 집합에 들어 있다. 들어 있지 않으면 RED로 보고 설계로 되돌린다."
+        },
+        {
+          "name": "navigate-cell-range",
+          "input": "segment 클릭",
+          "expected": "해당 블록과 row/col이 선택되고 [start,end) 강조가 나온다. seenBlocks, results, contexts는 그대로다."
+        },
+        {
+          "name": "reject-invalid-input",
+          "input": "없는 blockId, row/col 범위 밖, start>end, end>len, 음수·NaN·문자열 위치",
+          "expected": "선택이 바뀌지 않는다. '이동 불가'가 표시되고 검증을 주장하지 않는다."
+        },
+        {
+          "name": "busy-dirty-lock",
+          "input": "편집 중 또는 처리 중에 링크 클릭",
+          "expected": "disabled 상태이고 상태 변화가 없다."
+        },
+        {
+          "name": "json-exact",
+          "input": "분석 결과",
+          "expected": "details 안 pre 텍스트가 JSON.stringify(results,null,2)와 같다."
+        },
+        {
+          "name": "lifecycle",
+          "input": "분석 후 수정, context 변경, 저장, 다시 불러오기",
+          "expected": "수정·변경 시 표와 pre가 사라진다. 다시 불러오면 최신 결과가 나온다."
+        },
+        {
+          "name": "no-egress-xss",
+          "input": "셀 텍스트 '<img src=x onerror=…>', 결과 렌더",
+          "expected": "텍스트로만 표시되고 img 요소가 없다. fetch, XHR, sendBeacon, local/sessionStorage, indexedDB 호출이 0이다."
+        }
+      ],
+      "blocking": [],
+      "limitations": [
+        "analysis blockId와 candidate.blocks[].id가 같다는 점은 코드로 확인하지 못했다. id-mapping 사전검사로 확인해야 한다.",
+        "narrativeJoint/links와 sourceRecordMarkers 외 overlay의 형상은 제공되지 않아 JSON 참조로만 처리한다.",
+        "BlockEditor의 cell 상태를 초기값 prop이나 key로 끌어올려야 한다(내부 변경).",
+        "DOM 테스트 환경이 있는지 확인되지 않았다. 없으면 view-model과 target-resolver 단위테스트를 우선하고, 이동·lock·lifecycle은 브라우저 수동 확인으로 대체한다.",
+        "rowSpan/colSpan 병합 셀은 정확히 일치하는 row/col이 없으면 이동하지 않는다.",
+        "UI 가독성 개선일 뿐이며 원문 PDF 검증, identity 승격, P8 완료를 뜻하지 않는다."
+      ]
+    }
+  },
+  "browserPretest": {
+    "environment": "outside-sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "tests": 1,
+    "pass": 0,
+    "fail": 1,
+    "durationMs": 10686.7595,
+    "failure": "UI_RED: local candidate analysis needs structured comparison view",
+    "failureType": "AssertionError 0 !== 1 after valid synthetic grade/attendance/source marker results",
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "unitPretests": "written, not executed before implementation; missing module is not behavioral RED",
+  "implementation": "NOT_STARTED",
+  "holds": ["remote CI", "push", "merge", "deploy", "operational writes"]
+}

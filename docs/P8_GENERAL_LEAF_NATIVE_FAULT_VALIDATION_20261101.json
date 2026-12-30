@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-01",
+  "scope": "frozen original callback fault premises only; not future T-stage, candidate P1, product or P8 approval",
+  "sourceHash": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+  "addressNamespace": "frozen-original-charge",
+  "syntheticCase": "sparse-both-e0",
+  "firstRun": {
+    "passed": 1,
+    "failed": 5,
+    "causes": [
+      "capture omits expected field; evaluator independently renders it",
+      "recovery.parity is a structured object, not boolean"
+    ],
+    "classification": "chief assertion DTO mismatch, not product failure"
+  },
+  "chiefRetest": {
+    "environment": "macOS outside-sandbox local Chromium 151.0.7922.34",
+    "node": "24.19.0",
+    "command": "fnm exec --using=.node-version node --test tests/browser/p1-addressed-fault-premises.test.mjs",
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 42108.764167
+  },
+  "verified": [
+    "no-fault native four-channel oracle, stored output/accounting/native sequence parity",
+    "visit/read ordinary and LIMIT faults each reached exact original callback once",
+    "attempted prefix includes failed callback, committed totals stop before it",
+    "LIMIT same-realm object identity and ordinary error normalization",
+    "no later observed production paint/read callbacks",
+    "scratch canvases released before harness cleanup",
+    "same-page fresh-capture recovery equals frozen values/stats/charges/debt/visits/audit/read sequence",
+    "mismatched target rejects setup without retargeting"
+  ],
+  "notVerified": [
+    "same-lease recovery",
+    "future candidate T0/T1/T2/T3 fault positions",
+    "grouped64 temporary memory lifetime",
+    "native read wrapper fault/descriptor/reentry cases",
+    "candidate memory limits",
+    "real student normal-reader extraction",
+    "whole browser suite",
+    "operational or persistent storage"
+  ],
+  "independentReview": "ASTRA_PASS_STATIC_SCOPE_AFTER_CHIEF_ASSERTION_DTO_CORRECTIONS",
+  "files": {
+    "tests/fixtures/record-extract/p1-addressed-fault-harness.mjs": "57e101dee56620e5851811ec9bd6fe6f9ebeb73abd663a8adb39ca5287fb7f81",
+    "tests/browser/p1-addressed-fault-premises.test.mjs": "3b991358d3af86682d7dfa7cf8f2d08d4d97880727c8702099a8c68821f0be4a",
+    "tests/fixtures/record-extract/p1-frozen-browser-harness.mjs": "e4c002f05a8177cd0ec4f36737d9be8b3a565eafb8aa30cd745ecf52042a3909"
+  },
+  "snapshotMatchesCurrentFiles": true,
+  "productChanged": false,
+  "studentDataIncluded": false,
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "operationalWrites": 0
+}

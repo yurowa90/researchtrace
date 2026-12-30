@@ -1,0 +1,85 @@
+{
+  "scope": "public numeric API browser pair; not real PDF or native renderer authority",
+  "execution": "outside sandbox local Chromium",
+  "pass": true,
+  "variants": 2,
+  "casesEach": 2,
+  "normalAccepted": true,
+  "naturalResourceRefusal": true,
+  "behaviorAccountingByteTraceLeaseEqual": true,
+  "refusedPixelAndTailByteReads": 0,
+  "diagnosticNormal": [
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1
+  ],
+  "diagnosticRefusal": [
+    164,
+    149,
+    16,
+    1,
+    1,
+    2
+  ],
+  "sourceUnchanged": true,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "viteManifest": {
+    "pluginSHA": "b6e790bbd7935c9d69ce99a9c4e571f1c131ffb56121b7c18aee5400ae32ab13",
+    "profilePluginSHA": "702e3550f1209af66860fa5c90e290ca8b5c6807442f1af46a870b87690d288c",
+    "files": [
+      {
+        "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "sourceSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+        "transformedSHA": "67bf437440c4c2742087f4bcd6a63da11d86752b7a74b5a2106e7ac8e048738c",
+        "inverseSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+        "count": 1,
+        "anchors": [
+          {
+            "name": "push counters",
+            "line": 278
+          },
+          {
+            "name": "owned first refusal",
+            "line": 352
+          },
+          {
+            "name": "owned successful insertion count",
+            "line": 370
+          },
+          {
+            "name": "padding successful insertion count",
+            "line": 374
+          }
+        ]
+      }
+    ],
+    "slots": [
+      "__p8OwnedCap",
+      "__p8OwnedUsed",
+      "__p8OwnedRequest",
+      "__p8OwnedUnchanged",
+      "__p8OwnedChanged",
+      "__p8OwnedPadding"
+    ],
+    "runtimeLoads": [
+      {
+        "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "inputSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+        "transformedSHA": "67bf437440c4c2742087f4bcd6a63da11d86752b7a74b5a2106e7ac8e048738c",
+        "serverConfigured": true
+      }
+    ],
+    "serveConfigured": true,
+    "serverConfigured": true,
+    "runtimeEvidence": false,
+    "evidenceLimit": "Vite configureServer and transform receipts prove hook delivery and source bytes only; browser namespace import/read is required separately.",
+    "countPhase": "successfully inserted prefix of current push before refused owned pixel; pending padding-change rejection is not acceptance",
+    "otherGuardsObserved": false
+  },
+  "runtimeEvidence": "Actual namespace import plus six primitive export read after settled public normal/refusal; Vite hook receipt alone is insufficient"
+}

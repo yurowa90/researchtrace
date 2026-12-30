@@ -1,0 +1,263 @@
+{
+  "review": {
+    "role": "Opus 5.5 independent PRETEST design review, B8 (local opt-in follow-up to B7)",
+    "release_approval": "NOT GRANTED. This is a design and pretest review only. No tools, data, CI, merge or deploy were used.",
+    "verdict": "CHANGES_REQUIRED. Proceed with option (b) only, narrowed as specified below. Option (a) is rejected.",
+    "summary": "The defect is real. B7 hands glyph a generic {visit: visitMarker, reserve}. When genuine exhaustion occurs, resourceError() is caught in the glyph catch (glyph-ink-observer.ts:1710-1718). That catch only preserves PDF_INK_GEOMETRY_LIMIT, so it calls reject(). pixels.assertCurrentSourceFonts then revokes and rethrows a generic error, and the resource limit surfaces as a parse error. The smallest safe fix keeps the glyph catch and the generic policy byte-identical. It adds one runtime-owned counter, branded only for closed comparison (unit8). It then restores the first counter failure in the bridge's fontGuard wrapper, after glyph normalization and bridge revocation have run.",
+    "choice_rationale": {
+      "option_b_chosen": "No change to the glyph catch or the generic policy. No marker brand is needed in glyph. Glyph still latches sourceGuardFailed, still normalizes, and the bridge still revokes. The only new behavior is that the bridge substitutes its own first failure, which it already owns. This matches exactly what an ordinary visitMarker exhaustion produces at the same B7 call site.",
+      "option_a_rejected": "It edits the shared catch, which is also used by the reader's closed path. It adds a second brand that glyph must trust. It forwards arbitrary callbackFailure values (including undefined) across the first/verification guard pair. That is more trust surface, and nothing is gained."
+    },
+    "blocking_design_changes": [
+      {
+        "id": "D1",
+        "title": "Single brand",
+        "text": "createClosedMarkerAccounting(reserve, fail) is inserted inside the same runtime IIFE as the source-byte candidate, so it shares the `closed` WeakSet. It registers only its own freshly allocated frozen object in `closed`. Do not create a separate marker brand. Glyph's existing `closedComparison = isClosedSourceAccounting(requested)` is the only consumer."
+      },
+      {
+        "id": "D2",
+        "title": "Exact legacy counter semantics",
+        "text": "visit(n = 1) must match the old visitMarker exactly. If `!isSafeInteger(n) || n < 0 || n > 8_000_000 - count`, call fail() with count unchanged. Otherwise count += n. The counter does not latch, so visit(0) at the cap succeeds and a smaller n after a failed larger n can still succeed, as today. The unit is fixed at 8 bytes and the cap at 8M. There are no cap, initial, unit or visit parameters. count() returns the number. Methods are closure-based, not `this`-based, so `const v = acc.visit` works."
+      },
+      {
+        "id": "D3",
+        "title": "Fail callback hardening",
+        "text": "Keep a private `failing` latch. If visit is entered while fail() is running, throw a fixed Error('SOURCE_FONT_MARKER_REENTRY') without calling fail. If fail() returns normally, poison the counter (every later visit throws a fixed Error('SOURCE_FONT_MARKER_FAIL_RETURNED')) and throw. Count never changes on any failure path. Neither fail nor reserve can add budget or cause acceptance."
+      },
+      {
+        "id": "D4",
+        "title": "Captured intrinsics",
+        "text": "Capture WeakSet.prototype.add, Number.isSafeInteger and Object.freeze when the IIFE loads, and call them via captured references. The proposal's uncaptured `closed.add(x)` lets a tampered WeakSet.prototype.add brand foreign objects. Validate that reserve and fail are functions. Otherwise throw TypeError."
+      },
+      {
+        "id": "D5",
+        "title": "TDZ ordering and complete replacement",
+        "text": "The bridge must create the counter after `const reserve` (two-pass-pixel-bridge.ts:728-734) has executed. Replace the scalar declaration with `const visitMarker = (n = 1) => markerCounter.visit(n)` or a direct alias. Prove that no visitMarker call can run before the counter is assigned. The transformer must enumerate every `markerVisits` occurrence (expected: the declaration, 3 in the body, and line 2671) and fail on any count mismatch. Afterwards zero must remain, and line 2671 becomes `8_000_000 - markerCounter.count()`. Exactly one factory call per observePage, and no lazy creation."
+      },
+      {
+        "id": "D6",
+        "title": "Metadata charge",
+        "text": "Make one fixed-constant reserve(K) per page, called immediately before the factory and outside any measuringPrelude window. This changes resident/peak on every page, including pages that never reach B7. Tests must therefore pin the stats delta at exactly K versus B7, with RGBA unchanged. Keep B7's existing 384 at the call site unchanged, as a conservative overcharge. Remove the per-site `{visit, reserve}` allocation."
+      },
+      {
+        "id": "D7",
+        "title": "fontGuard wrapper (sole restoration point)",
+        "text": "Bridge-private state: guardActive, guardFailed and guardFirst. fail = () => { const e = resourceError(); if (guardActive && !guardFailed) { guardFailed = true; guardFirst = e; } throw e; }. Because resourceError() is still the original function, producer and born registration are unchanged. fontGuard = () => { if (guardActive) reject(); guardActive = true; try { pixels.assertCurrentSourceFonts(markerCounter); } catch (e) { if (guardFailed) throw guardFirst; throw e; } finally-not-used-for-return; if (guardFailed) throw guardFirst; } with reset in finally. The success-path check fails closed if any inner code swallowed the counter failure. First-failure rule: a counter failure during this guard wins over any later normalized, revocation or reentry error. A source mismatch, abort, reentry, reserve or unsupported-buffer failure that happens first stays generic, because the guard stops at the first throw."
+      },
+      {
+        "id": "D8",
+        "title": "No silent fallback",
+        "text": "Factory creation and the brand check must not be wrapped in try/catch, and there must be no fallback to `{visit, reserve}`. A factory TypeError propagates."
+      },
+      {
+        "id": "D9",
+        "title": "Composition",
+        "text": "Plugins cannot be chained: source-byte and B7 both pin the raw observed-read SHA in transform(). Write a pure-function composer: raw (hash-pinned) → source-byte → B7 → B8 delta. Every layer is a pure insertion with unique anchors, and its reverse removal must equal the previous layer exactly. The glyph delta inserts the factory before `\\nreturn Object.freeze({ ` and adds the name to the exposed and export lists. Default enabled=false, HMR must be false, canonical ids only (a `?query` id throws). Raw product files and the normal Vite config are untouched."
+      },
+      {
+        "id": "D10",
+        "title": "Module graph",
+        "text": "The bridge gains a value import from the canonical glyph module. Assert a single module instance (isClosedSourceAccounting(markerCounter) is true inside glyph), no import cycle, and no query or alias ids."
+      },
+      {
+        "id": "D11",
+        "title": "Test-hook layer",
+        "text": "The test hook exists only in a separate test composer layer, also inverse-proven, that inserts `__b8Hook?.(markerCounter, guardIndex)` as the first statement inside the fontGuard wrapper. The production composer output must not contain `__b8Hook`. The hook can only call the public markerCounter.visit(n). It never throws by itself."
+      }
+    ],
+    "trust_loopholes_flagged": [
+      "Uncaptured WeakSet add allows brand forging. Fixed by D4.",
+      "A recursive or returning fail could loop or accept. Fixed by D3.",
+      "A per-guard or new counter, reset, or cache would grant fresh budget. Forbidden: one counter per page, and count() is shared with minimumVisits.",
+      "Brand is not trust: reserve and fail are still caller-supplied. The factory export lets any importer mint branded counters with no-op reserve. This is no escalation over the generic path, which already accepts a no-op visit with unbounded work. Do not widen the public exports beyond bridge use.",
+      "Residual, out of scope: reserve() exhaustion inside the guard (requested.reserve(256)) is still normalized to generic, exactly as in B7. Pin it with a characterization test, and plan a follow-up."
+    ],
+    "minimal_test_plan_RED_first": [
+      {
+        "id": "T1",
+        "title": "Pure counter boundary",
+        "pseudocode": "c=create(r,f=throwSentinel); c.visit(8e6) ok; count==8e6; expectThrows(()=>c.visit(),S); count==8e6; c.visit(0) ok; c2: visit(7_999_999); throws on visit(2), count unchanged; visit(1) ok."
+      },
+      {
+        "id": "T2",
+        "title": "Invalid n",
+        "pseudocode": "for n of [NaN,-1,1.5,2**53,'1',null,Infinity]: throws S, count unchanged; visit(undefined)==+1."
+      },
+      {
+        "id": "T3",
+        "title": "Fail hardening",
+        "pseudocode": "fail returns → throws FAIL_RETURNED and later visit(0) throws FAIL_RETURNED; fail calls c.visit() → inner REENTRY, fail called once; create(1,f)/create(r,1) TypeError; Object.isFrozen(c); WeakSet.prototype.add patched AFTER load → no foreign object branded."
+      },
+      {
+        "id": "T4",
+        "title": "Unit8 visit schedule",
+        "pseudocode": "for n of [0,1,7,8,9,15,16,17,4097]: equal → visits==1+ceil(n/8); for every mismatch p in [0..n): visits==1+floor(p/8)+1, false; length mismatch → 1 visit, false; remaining=need-1 with mismatch only at last byte → throws (not false)."
+      },
+      {
+        "id": "T5",
+        "title": "Buffer types",
+        "pseudocode": "detached, resizable, SharedArrayBuffer-backed, Uint8ClampedArray, DataView → UNSUPPORTED via closed path; under glyph guard → generic error, guardFailed false, revoked."
+      },
+      {
+        "id": "T6",
+        "title": "Unbranded copies",
+        "pseudocode": "{...c}, Object.create(c), new Proxy(c,{}), {visit:c.visit,reserve} → isClosed false; generic path → 1 visit per byte (shared count still advances); raw-glyph log == candidate log for the generic accounting visit/read order, including throwing undefined."
+      },
+      {
+        "id": "T7",
+        "title": "Generic policy unchanged",
+        "pseudocode": "glyph guard with generic accounting whose visit throws Error('PDF_RASTER_LIMIT') / sentinel / undefined → normalized generic exactly as raw; Error('PDF_INK_GEOMETRY_LIMIT') same identity rethrown as raw."
+      },
+      {
+        "id": "T8",
+        "title": "Shared count",
+        "pseudocode": "native H0 baseline: record count at bridge entry, before/after guard1, after queries, before/after guard2, minimumVisits check; assert monotone, guard2 starts at guard1 end, total == sum; minimumVisits uses count() (boundary: remaining==min passes, min+1 throws resourceError)."
+      },
+      {
+        "id": "T9",
+        "title": "Baseline H0",
+        "pseudocode": "single-owner synthetic public PDF; enabled B8 vs B7: two guards, two completed region queries, direct verified, identical RGBA two-pass, stats delta==K only."
+      },
+      {
+        "id": "T10",
+        "title": "Genuine exhaustion in guard 1 and guard 2 (differential oracle)",
+        "pseudocode": "hook(gi): if gi==target c.visit(8e6-c.count()); run → E. Control: exhaust via ordinary env.visit just before the same fontGuard call → C. assert E.constructor/message/own-ness == C, message != PARSE_ERROR/ERROR, guardFirst===error seen at markerSupportTextFree boundary; session revoked, reuse denied, retained==0. Variant k: fill to 8e6-(baselineGuardDelta-1) so failure lands on the LAST byte-chunk visit (metrics.closedByteVisits>0 at failure). Guard-2 case asserts 2 completed region queries before failure."
+      },
+      {
+        "id": "T11",
+        "title": "First vs later failure",
+        "pseudocode": "(a) source mismatch first, then would-exhaust → generic; (b) exhaustion first, then reentry/checked() failure → resource error; (c) signal aborted before guard → generic, count unchanged; (d) abort after a visit → generic; (e) bridge reserve exhausted at requested.reserve(256) → generic (characterization)."
+      },
+      {
+        "id": "T12",
+        "title": "Swallowed failure",
+        "pseudocode": "stub inner guard catching visit error and returning normally → fontGuard throws guardFirst."
+      },
+      {
+        "id": "T13",
+        "title": "Reentrant fontGuard",
+        "pseudocode": "hook calls fontGuard → reject, no counter change, outer guard fails closed."
+      },
+      {
+        "id": "T14",
+        "title": "Producer ownership",
+        "pseudocode": "error from fail registered in current born iff bridgeInvocation.producer===producer (same as control C); foreign-producer error thrown by a test reserve never becomes own."
+      },
+      {
+        "id": "T15",
+        "title": "Composer",
+        "pseudocode": "inverse proof per layer; raw hash mismatch → throw; `?v=1` id → throw; hmr!==false → throw; disabled → transform returns undefined and no reads; production output lacks '__b8Hook' and 'markerVisits'; exactly one createClosedMarkerAccounting call; TS parseDiagnostics==0; no try/catch around the factory."
+      }
+    ],
+    "required_runtime_gates": [
+      "enabled===true is explicit, HMR is false, canonical ids only, all three raw SHAs and the fixture SHA are pinned, and assertApplied covers glyph, observed and bridge",
+      "Single glyph module instance, verified by a brand round-trip at bridge init",
+      "Counter created after reserve is initialized, exactly once per page, with no per-guard counters",
+      "Zero `markerVisits` tokens remain, and the minimumVisits check uses count()",
+      "The fontGuard wrapper is the only place where the failure is restored, and the glyph catch is byte-identical to raw",
+      "There is no increased cap, no reset, no skipped bytes, and no caching of comparison results",
+      "No product file or Vite config diff, and no remote CI, paid API or real data"
+    ],
+    "scope_assessment": "Small enough: one glyph runtime insertion (factory and exposure), one bridge counter replacement, one fontGuard wrapper, one test-hook layer and a pure composer. Do not expand B8 to reserve-failure preservation or to reader-side changes beyond what the source-byte candidate already does."
+  },
+  "verbatim_result": "```json\n{\n  \"role\": \"Opus 5.5 independent PRETEST design review, B8 (local opt-in follow-up to B7)\",\n  \"release_approval\": \"NOT GRANTED. This is a design and pretest review only. No tools, data, CI, merge or deploy were used.\",\n  \"verdict\": \"CHANGES_REQUIRED. Proceed with option (b) only, narrowed as specified below. Option (a) is rejected.\",\n  \"summary\": \"The defect is real. B7 hands glyph a generic {visit: visitMarker, reserve}. When genuine exhaustion occurs, resourceError() is caught in the glyph catch (glyph-ink-observer.ts:1710-1718). That catch only preserves PDF_INK_GEOMETRY_LIMIT, so it calls reject(). pixels.assertCurrentSourceFonts then revokes and rethrows a generic error, and the resource limit surfaces as a parse error. The smallest safe fix keeps the glyph catch and the generic policy byte-identical. It adds one runtime-owned counter, branded only for closed comparison (unit8). It then restores the first counter failure in the bridge's fontGuard wrapper, after glyph normalization and bridge revocation have run.\",\n  \"choice_rationale\": {\n    \"option_b_chosen\": \"No change to the glyph catch or the generic policy. No marker brand is needed in glyph. Glyph still latches sourceGuardFailed, still normalizes, and the bridge still revokes. The only new behavior is that the bridge substitutes its own first failure, which it already owns. This matches exactly what an ordinary visitMarker exhaustion produces at the same B7 call site.\",\n    \"option_a_rejected\": \"It edits the shared catch, which is also used by the reader's closed path. It adds a second brand that glyph must trust. It forwards arbitrary callbackFailure values (including undefined) across the first/verification guard pair. That is more trust surface, and nothing is gained.\"\n  },\n  \"blocking_design_changes\": [\n    {\"id\": \"D1\", \"title\": \"Single brand\", \"text\": \"createClosedMarkerAccounting(reserve, fail) is inserted inside the same runtime IIFE as the source-byte candidate, so it shares the `closed` WeakSet. It registers only its own freshly allocated frozen object in `closed`. Do not create a separate marker brand. Glyph's existing `closedComparison = isClosedSourceAccounting(requested)` is the only consumer.\"},\n    {\"id\": \"D2\", \"title\": \"Exact legacy counter semantics\", \"text\": \"visit(n = 1) must match the old visitMarker exactly. If `!isSafeInteger(n) || n < 0 || n > 8_000_000 - count`, call fail() with count unchanged. Otherwise count += n. The counter does not latch, so visit(0) at the cap succeeds and a smaller n after a failed larger n can still succeed, as today. The unit is fixed at 8 bytes and the cap at 8M. There are no cap, initial, unit or visit parameters. count() returns the number. Methods are closure-based, not `this`-based, so `const v = acc.visit` works.\"},\n    {\"id\": \"D3\", \"title\": \"Fail callback hardening\", \"text\": \"Keep a private `failing` latch. If visit is entered while fail() is running, throw a fixed Error('SOURCE_FONT_MARKER_REENTRY') without calling fail. If fail() returns normally, poison the counter (every later visit throws a fixed Error('SOURCE_FONT_MARKER_FAIL_RETURNED')) and throw. Count never changes on any failure path. Neither fail nor reserve can add budget or cause acceptance.\"},\n    {\"id\": \"D4\", \"title\": \"Captured intrinsics\", \"text\": \"Capture WeakSet.prototype.add, Number.isSafeInteger and Object.freeze when the IIFE loads, and call them via captured references. The proposal's uncaptured `closed.add(x)` lets a tampered WeakSet.prototype.add brand foreign objects. Validate that reserve and fail are functions. Otherwise throw TypeError.\"},\n    {\"id\": \"D5\", \"title\": \"TDZ ordering and complete replacement\", \"text\": \"The bridge must create the counter after `const reserve` (two-pass-pixel-bridge.ts:728-734) has executed. Replace the scalar declaration with `const visitMarker = (n = 1) => markerCounter.visit(n)` or a direct alias. Prove that no visitMarker call can run before the counter is assigned. The transformer must enumerate every `markerVisits` occurrence (expected: the declaration, 3 in the body, and line 2671) and fail on any count mismatch. Afterwards zero must remain, and line 2671 becomes `8_000_000 - markerCounter.count()`. Exactly one factory call per observePage, and no lazy creation.\"},\n    {\"id\": \"D6\", \"title\": \"Metadata charge\", \"text\": \"Make one fixed-constant reserve(K) per page, called immediately before the factory and outside any measuringPrelude window. This changes resident/peak on every page, including pages that never reach B7. Tests must therefore pin the stats delta at exactly K versus B7, with RGBA unchanged. Keep B7's existing 384 at the call site unchanged, as a conservative overcharge. Remove the per-site `{visit, reserve}` allocation.\"},\n    {\"id\": \"D7\", \"title\": \"fontGuard wrapper (sole restoration point)\", \"text\": \"Bridge-private state: guardActive, guardFailed and guardFirst. fail = () => { const e = resourceError(); if (guardActive && !guardFailed) { guardFailed = true; guardFirst = e; } throw e; }. Because resourceError() is still the original function, producer and born registration are unchanged. fontGuard = () => { if (guardActive) reject(); guardActive = true; try { pixels.assertCurrentSourceFonts(markerCounter); } catch (e) { if (guardFailed) throw guardFirst; throw e; } finally-not-used-for-return; if (guardFailed) throw guardFirst; } with reset in finally. The success-path check fails closed if any inner code swallowed the counter failure. First-failure rule: a counter failure during this guard wins over any later normalized, revocation or reentry error. A source mismatch, abort, reentry, reserve or unsupported-buffer failure that happens first stays generic, because the guard stops at the first throw.\"},\n    {\"id\": \"D8\", \"title\": \"No silent fallback\", \"text\": \"Factory creation and the brand check must not be wrapped in try/catch, and there must be no fallback to `{visit, reserve}`. A factory TypeError propagates.\"},\n    {\"id\": \"D9\", \"title\": \"Composition\", \"text\": \"Plugins cannot be chained: source-byte and B7 both pin the raw observed-read SHA in transform(). Write a pure-function composer: raw (hash-pinned) → source-byte → B7 → B8 delta. Every layer is a pure insertion with unique anchors, and its reverse removal must equal the previous layer exactly. The glyph delta inserts the factory before `\\\\nreturn Object.freeze({ ` and adds the name to the exposed and export lists. Default enabled=false, HMR must be false, canonical ids only (a `?query` id throws). Raw product files and the normal Vite config are untouched.\"},\n    {\"id\": \"D10\", \"title\": \"Module graph\", \"text\": \"The bridge gains a value import from the canonical glyph module. Assert a single module instance (isClosedSourceAccounting(markerCounter) is true inside glyph), no import cycle, and no query or alias ids.\"},\n    {\"id\": \"D11\", \"title\": \"Test-hook layer\", \"text\": \"The test hook exists only in a separate test composer layer, also inverse-proven, that inserts `__b8Hook?.(markerCounter, guardIndex)` as the first statement inside the fontGuard wrapper. The production composer output must not contain `__b8Hook`. The hook can only call the public markerCounter.visit(n). It never throws by itself.\"}\n  ],\n  \"trust_loopholes_flagged\": [\n    \"Uncaptured WeakSet add allows brand forging. Fixed by D4.\",\n    \"A recursive or returning fail could loop or accept. Fixed by D3.\",\n    \"A per-guard or new counter, reset, or cache would grant fresh budget. Forbidden: one counter per page, and count() is shared with minimumVisits.\",\n    \"Brand is not trust: reserve and fail are still caller-supplied. The factory export lets any importer mint branded counters with no-op reserve. This is no escalation over the generic path, which already accepts a no-op visit with unbounded work. Do not widen the public exports beyond bridge use.\",\n    \"Residual, out of scope: reserve() exhaustion inside the guard (requested.reserve(256)) is still normalized to generic, exactly as in B7. Pin it with a characterization test, and plan a follow-up.\"\n  ],\n  \"minimal_test_plan_RED_first\": [\n    {\"id\": \"T1\", \"title\": \"Pure counter boundary\", \"pseudocode\": \"c=create(r,f=throwSentinel); c.visit(8e6) ok; count==8e6; expectThrows(()=>c.visit(),S); count==8e6; c.visit(0) ok; c2: visit(7_999_999); throws on visit(2), count unchanged; visit(1) ok.\"},\n    {\"id\": \"T2\", \"title\": \"Invalid n\", \"pseudocode\": \"for n of [NaN,-1,1.5,2**53,'1',null,Infinity]: throws S, count unchanged; visit(undefined)==+1.\"},\n    {\"id\": \"T3\", \"title\": \"Fail hardening\", \"pseudocode\": \"fail returns → throws FAIL_RETURNED and later visit(0) throws FAIL_RETURNED; fail calls c.visit() → inner REENTRY, fail called once; create(1,f)/create(r,1) TypeError; Object.isFrozen(c); WeakSet.prototype.add patched AFTER load → no foreign object branded.\"},\n    {\"id\": \"T4\", \"title\": \"Unit8 visit schedule\", \"pseudocode\": \"for n of [0,1,7,8,9,15,16,17,4097]: equal → visits==1+ceil(n/8); for every mismatch p in [0..n): visits==1+floor(p/8)+1, false; length mismatch → 1 visit, false; remaining=need-1 with mismatch only at last byte → throws (not false).\"},\n    {\"id\": \"T5\", \"title\": \"Buffer types\", \"pseudocode\": \"detached, resizable, SharedArrayBuffer-backed, Uint8ClampedArray, DataView → UNSUPPORTED via closed path; under glyph guard → generic error, guardFailed false, revoked.\"},\n    {\"id\": \"T6\", \"title\": \"Unbranded copies\", \"pseudocode\": \"{...c}, Object.create(c), new Proxy(c,{}), {visit:c.visit,reserve} → isClosed false; generic path → 1 visit per byte (shared count still advances); raw-glyph log == candidate log for the generic accounting visit/read order, including throwing undefined.\"},\n    {\"id\": \"T7\", \"title\": \"Generic policy unchanged\", \"pseudocode\": \"glyph guard with generic accounting whose visit throws Error('PDF_RASTER_LIMIT') / sentinel / undefined → normalized generic exactly as raw; Error('PDF_INK_GEOMETRY_LIMIT') same identity rethrown as raw.\"},\n    {\"id\": \"T8\", \"title\": \"Shared count\", \"pseudocode\": \"native H0 baseline: record count at bridge entry, before/after guard1, after queries, before/after guard2, minimumVisits check; assert monotone, guard2 starts at guard1 end, total == sum; minimumVisits uses count() (boundary: remaining==min passes, min+1 throws resourceError).\"},\n    {\"id\": \"T9\", \"title\": \"Baseline H0\", \"pseudocode\": \"single-owner synthetic public PDF; enabled B8 vs B7: two guards, two completed region queries, direct verified, identical RGBA two-pass, stats delta==K only.\"},\n    {\"id\": \"T10\", \"title\": \"Genuine exhaustion in guard 1 and guard 2 (differential oracle)\", \"pseudocode\": \"hook(gi): if gi==target c.visit(8e6-c.count()); run → E. Control: exhaust via ordinary env.visit just before the same fontGuard call → C. assert E.constructor/message/own-ness == C, message != PARSE_ERROR/ERROR, guardFirst===error seen at markerSupportTextFree boundary; session revoked, reuse denied, retained==0. Variant k: fill to 8e6-(baselineGuardDelta-1) so failure lands on the LAST byte-chunk visit (metrics.closedByteVisits>0 at failure). Guard-2 case asserts 2 completed region queries before failure.\"},\n    {\"id\": \"T11\", \"title\": \"First vs later failure\", \"pseudocode\": \"(a) source mismatch first, then would-exhaust → generic; (b) exhaustion first, then reentry/checked() failure → resource error; (c) signal aborted before guard → generic, count unchanged; (d) abort after a visit → generic; (e) bridge reserve exhausted at requested.reserve(256) → generic (characterization).\"},\n    {\"id\": \"T12\", \"title\": \"Swallowed failure\", \"pseudocode\": \"stub inner guard catching visit error and returning normally → fontGuard throws guardFirst.\"},\n    {\"id\": \"T13\", \"title\": \"Reentrant fontGuard\", \"pseudocode\": \"hook calls fontGuard → reject, no counter change, outer guard fails closed.\"},\n    {\"id\": \"T14\", \"title\": \"Producer ownership\", \"pseudocode\": \"error from fail registered in current born iff bridgeInvocation.producer===producer (same as control C); foreign-producer error thrown by a test reserve never becomes own.\"},\n    {\"id\": \"T15\", \"title\": \"Composer\", \"pseudocode\": \"inverse proof per layer; raw hash mismatch → throw; `?v=1` id → throw; hmr!==false → throw; disabled → transform returns undefined and no reads; production output lacks '__b8Hook' and 'markerVisits'; exactly one createClosedMarkerAccounting call; TS parseDiagnostics==0; no try/catch around the factory.\"}\n  ],\n  \"required_runtime_gates\": [\n    \"enabled===true is explicit, HMR is false, canonical ids only, all three raw SHAs and the fixture SHA are pinned, and assertApplied covers glyph, observed and bridge\",\n    \"Single glyph module instance, verified by a brand round-trip at bridge init\",\n    \"Counter created after reserve is initialized, exactly once per page, with no per-guard counters\",\n    \"Zero `markerVisits` tokens remain, and the minimumVisits check uses count()\",\n    \"The fontGuard wrapper is the only place where the failure is restored, and the glyph catch is byte-identical to raw\",\n    \"There is no increased cap, no reset, no skipped bytes, and no caching of comparison results\",\n    \"No product file or Vite config diff, and no remote CI, paid API or real data\"\n  ],\n  \"scope_assessment\": \"Small enough: one glyph runtime insertion (factory and exposure), one bridge counter replacement, one fontGuard wrapper, one test-hook layer and a pure composer. Do not expand B8 to reserve-failure preservation or to reader-side changes beyond what the source-byte candidate already does.\"\n}\n```",
+  "reviewer": "official Claude Code / claude-opus-5-5",
+  "effort": "medium",
+  "scope": "public code and synthetic tests only; local candidate; no remote CI, merge, deployment or student data",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before implementation and this review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 199.823
+  },
+  "inputManifest": {
+    "inputSha256": "1247e86f528b54c5c70e41ab642b133870295cf40ebd3e40f364fdf25c8e28d2",
+    "files": [
+      {
+        "path": "scripts/p8-marker-support-candidate.mjs",
+        "sha256": "18eaa48e915136d6315399605055fc211db1d0b57602651c0d37f282a63e78cc"
+      },
+      {
+        "path": "scripts/p8-source-font-byte-candidate.mjs",
+        "sha256": "43d0ac22f85ff3200085903790e97d98c4a536c2f2589bf85f3df8ce0ca7bd9a"
+      },
+      {
+        "path": "tests/fixtures/record-extract/source-font-byte-proposal.mjs",
+        "sha256": "430e23e7d41257759b6204d49f03e1376c9ddb5c0887fe60c5623b8d48bd30a6"
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+        "excerpts": [
+          [
+            1610,
+            1727
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+        "excerpts": [
+          [
+            468,
+            526
+          ],
+          [
+            675,
+            693
+          ],
+          [
+            717,
+            757
+          ],
+          [
+            2659,
+            2680
+          ],
+          [
+            3219,
+            3258
+          ],
+          [
+            3405,
+            3422
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/observed-read.ts",
+        "sha256": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+        "excerpts": [
+          [
+            99,
+            121
+          ],
+          [
+            579,
+            613
+          ],
+          [
+            1835,
+            1855
+          ]
+        ]
+      }
+    ]
+  },
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "isError": false
+}

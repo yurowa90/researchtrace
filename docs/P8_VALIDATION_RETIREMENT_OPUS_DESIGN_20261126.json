@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-26",
+  "baselineCommit": "ceb6257c4d3bf55ce645cf32fc7e05edbc7f4037",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 131.183
+  },
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "inputSHA256": "7bdc4234e5eef7c9ed931c83b6e163ee478d9f7ec29e7d6b32b32a2f85b7f720",
+  "review": {
+    "verdict": "PASS_DESIGN",
+    "scope_note": "Design-gate opinion from reading the source in the packet. I ran nothing, so no test, hash or measured value here is claimed as an executed result. Figures marked 'derived' are hand arithmetic from the packet's charge formulas and must be recomputed by the independent ledger before any RED commit. This is not release approval and does not extend the prefix-adapter PASS at ceb6257.",
+    "blockers": [],
+    "findings": [
+      "Dead-after-validation claim holds in the packet source. clipped is read only in subsets() and in the in-loop safe expression (support.length === clipped.length). fullyClearedPixels is read only in subsets() and in safe (length === 0). Both reads happen before the proposed tail call. None of the nine post-loop livePixels sites or any other post-loop statement reads either field. The band phase-two 'opaque subset clipped subset support' text is a comment that relies on an already-validated relation, not a read.",
+      "Counterexamples are preserved by ordering. Nonempty clear and a clipped strict subset set invalid[i]=1 inside the loop before retirement. Nothing downstream re-derives safety from clipped or clear, so the unsafe decision is fixed once retirement happens.",
+      "Suffix and text support, and text opaque, are still read by dense history, dense classification, all band phases and the dense pair opaque scan. They must stay live, which the whole=false path does.",
+      "Geometry opaque after the prefix is not read downstream either: band phase two skips nontext, and the dense pair scan only sees text endpoints. Keeping it live is conservative and correct. Do not widen retirement to it in this gate.",
+      "One call per completed paint, retirePaint(p, prefixOpen), gives exactly one credit path. Any second call on the same paint hits livePixels(clipped) === null and rejects before any credit, for both whole and partial. A partial call cannot see support === null with clipped !== null, because whole retirement nulls all four fields at once.",
+      "Ledger invariant is maintained. Each retirement moves the same amount from resident to R, so rawResident = resident + D + R holds at every completed-paint boundary after the compact D for that paint is booked. available = cap - resident - D - R equals raw available, so the dense/band/rows choice is unchanged. Actual resident is always <= raw resident, so raw success implies candidate success.",
+      "D+R bound per list still holds. Compact lists give D+R = 8L; ordinary lists give R = 32+8L. Both are <= 32+8L, and each list is retired at most once, so the existing 4*n*(32+8*area) bound covers the new path unchanged.",
+      "Peak can only be lowered by charges made after a retirement. Retirement of the current paint cannot rescue that paint's own charges.",
+      "A single helper with a boolean branch is safe on three conditions. All reads, the length computation and the validation must finish before the first write. The write tail must be infallible: three nulls or four, one subtraction, one addition. The helper must perform no step(), charge() or new global lookup."
+    ],
+    "mandatory_pretests": [
+      "Defaults and byte identity. Four configurations: {} / {enabled} / {enabled, preserveSelection} / {enabled, preserveSelection, retirePrefix:true}. Each is run with retireValidationOnly omitted, undefined and false. Code SHA and manifest SHA must equal the existing three snapshots plus a newly recorded ceb6257 retirePrefix=true snapshot. The manifest has no own retireValidationOnly key.",
+      "Illegal options reject with PLANNER_COMPACT_CANDIDATE_PREMISE against a missing root, before any file read. Cases: retireValidationOnly:true with enabled=false, with preserveSelection=false, and with retirePrefix=false (each other flag true). Also retireValidationOnly set to 1, null, 'true' or {} with all three flags true.",
+      "Enabled manifest. retireValidationOnly:true and retirePrefix:true are both present. The outputSHA differs from the ceb6257 retirePrefix output. Reverse application of the edits reproduces the raw PIN, and inverseSHA256 equals PIN. The source parses cleanly. A second transform throws. Exactly one 'retiredBytes += amount' assignment exists. Exactly nine post-loop livePixels sites exist. An AST scan finds zero post-validation-loop property accesses named clipped or fullyClearedPixels.",
+      "Independent ledger. expectedV(input) is written without importing candidate code. For each paint in order: if the kind starts with 'text-', prefix=false. If prefix, amount = sum over all four lists; otherwise amount = clipped + clear only. Per list the owned amount is (area <= 2^24 && L >= 64) ? 96+4L : 32+8L. D is accumulated as in the existing expected(). Assert the per-paint retirement events (paintId, amount, cumulative R) equal the instrumented __retirements in order.",
+      "Derived ledger for pair() with no prefix. Two text-fill paints, each with support 64, clipped 64, opaque 0, clear 0, area 256. Per-paint partial amount = 352 + 32 = 384, so R = 768 and D = 640. Completed fields per paint must be [64, null, 0, null], i.e. support and opaque live, clipped and clear null. pairs, eligiblePaintIds, visits and -0 identity must equal the raw oracle.",
+      "Derived ledger for prefixPair('dense' | 'band' | 'rows'). D = 960 (unchanged). R = 768 (prefix) + 384 + 384 = 1536. The branch event must show resident = 9062 - 768 = 8294, recomputed independently, with available equal to the raw oracle's available. rows, bands, rowSpan, fixed and tailUpper equal the raw oracle. For every completed paint, resident + D + R equals the raw oracle's completed resident. pairs, eligible and visits are identical. Peak equals the historic maximum of the charge events and is <= the ceb6257 retirePrefix peak.",
+      "Owned-size boundaries on post-prefix text clipped and clear. Clipped L=63 as a strict subset of support 64: ordinary amount 536, and the paint stays unsafe/invalid exactly as in raw. Clipped L=64: compact 352. Clipped L=65: compact 356. Nonempty clear L=1 (ordinary 40) on a text-fill: unsafe as in raw. The caller passes clipped as a Uint32Array of the same lengths: the owned amount is identical and the borrowed bytes are never credited. Area > 2^24 (e.g. 16384x1025) text clipped 64: ordinary 544.",
+      "No-text inputs: geometry(0 | 63 | 64 | 65, typed) and twoGeometry(). Retirement events, R, final stats and peak must equal the ceb6257 retirePrefix results exactly. whole is always true there, and this proves the shared helper did not regress the whole path.",
+      "Prefix closing on the first text paint, for each first-text variant: empty, unsafe advance, text-stroke, mode1 and boundaryContact. Earlier image and geometry-stroke paints are fully retired. The first text paint and every later paint, including a later image, are partially retired: fields [L, null, L, null]. Exactly one retirement event per completed paint. R equals the independent ledger. pairs and eligible equal raw.",
+      "Liveness of suffix geometry support. A text pair with a geometry-fill interleaved between them on a shared pixel must be invalidated exactly as raw, in both the dense and band branches. Pass the geometry paint nonempty clipped and clear so retirement actually removes something.",
+      "Liveness of text opaque. A text pair whose opaqueOverwritePixels hits a shared pixel must be invalidated in the dense pair scan and in the band opaqueHit path. Use the cap that selects each branch. The same fixture without opaque must pair. Both outcomes must match raw.",
+      "Exact and one-short cap. Let P be the independent-ledger peak for prefixPair('dense') and for pair() under the new flag. At cap = P: success with raw-equal outcomes and stats.peakBytes = P. At cap = P - 1: PDF_RASTER_LIMIT. Show at least one cap where the new flag succeeds and ceb6257 retirePrefix fails with LIMIT. For that cap, document the outcome as an allowed advance beyond an earlier resource failure, not as raw equivalence.",
+      "Cap failure inside a paint's own charges, e.g. the second text paint's clipped projection. Earlier retirements are visible, the failing paint has no retirement event and no completed record, and the error is LIMIT.",
+      "Atomic post-throw state, partial path, at the first text paint's helper. (a) Inject retiredBytes = MAX_SAFE_INTEGER. (b) Inject resident below the amount. In both: reject with PDF_TEXT_COMPOSITION_NOT_VERIFIED, all four fields still non-null with their original lengths, resident and R unchanged in the failure record, and no retirement event. Repeat (a) on the whole path.",
+      "Double retirement. Hook a second retirePaint(p,false) and a second retirePaint(p,true) after the partial retirement on a text paint, and a second call of each kind after a whole retirement on a prefix paint. Every second attempt rejects. Exactly one credit is recorded. The second attempt observes the post-first-retirement resident and R.",
+      "Late global/prototype tampering inside the partial helper. Replace ArrayBuffer.isView, Float32Array[Symbol.hasInstance], the TypedArray prototype length getter and an Object.prototype 'length' accessor with throwing counters. Zero calls. R and amount are unchanged versus the untampered run. Planner outputs and stats are unchanged.",
+      "Caller aliasing. Pass support === clipped as the same caller array, and opaque === clear as the same empty array, on prefix and post-prefix paints. Each owned copy is charged and credited separately per the ledger. Support remains live and correct downstream (pairing matches raw). The caller arrays, views, descriptors, prototypes and values are unchanged on reread.",
+      "Failed paints. Malformed clipped order, a subset violation, a duplicate id, a non-boolean boundaryContact, or exhausting visits at the last step of paint B: B gets no retirement, and earlier paints' retirements stand. The error equals raw's. Visits are identical to raw on success, proving the helper performs no step().",
+      "Reset. After a successful prefixPair run, and after a failure in mid-partial validation, a following geometry(0) call and a following pair() call reproduce their fresh-context results exactly. No R, D, prefixOpen or peak leakage.",
+      "The hasCandidate=false early return under the new flag. Non-adjacent mode0 fills retire partially and the result is frozen with empty pairs. Visits equal raw. Peak is the historic maximum."
+    ],
+    "implementation_constraints": [
+      "Layer the new edits strictly after the existing retirePrefix edit block, as additional edit() calls on the already-edited code, e.g. replace the unique ceb6257 helper text and the unique 'if (prefixOpen) retirePaint(p);' text. The false path must then produce an identical edits array, code and manifest, rather than relying on conditional string variants.",
+      "Factory validation: typeof retireValidationOnly === 'boolean', with a default of false, and !retireValidationOnly || (enabled && preserveSelection && retirePrefix). Both checks run before readFile. The manifest spreads retireValidationOnly:true only when it is true.",
+      "Helper signature retirePaint(p, whole). Always read livePixels(clipped) and livePixels(clear). Read support and opaque only when whole === true. Compute every ownedPixelBytes from the owned lists' own length and the closure area. Validate safe-integer amount, amount <= resident and safe retiredBytes + amount. Only then null the chosen fields, then resident -= amount, then retiredBytes += amount. No throwing operation after the first write.",
+      "The helper performs no step(), no charge(), no peak update and no new global or prototype lookup beyond what the ceb6257 helper already uses. No instanceof, ArrayBuffer.isView, Reflect or iterator calls.",
+      "Tail call: keep the existing prefixOpen update ('if text, prefixOpen = false') as is. Follow it with exactly one retirePaint(p, prefixOpen) as the final statement of the validation loop body. No call in failed paths, catch or finally. p is not read after the call.",
+      "Do not change the nine downstream livePixels guards, the charge formulas, the limits, the D booking, the available formula, the rows/tailUpper formulas or any validation.",
+      "Keep the ceb6257 retirePrefix-only tests unchanged, including EVERY_PAINT_AFTER_FIRST_TEXT_STAYS_LIVE, as regression tests for that mode. Add the new-flag expectations as separate tests rather than editing old assertions.",
+      "Update the design doc. State that partial retirement applies to every completed paint, including the first text paint. Replace line-number references (348-349, 585) with AST-located statements. Narrow 'rawResident = candidateResident + D + R' explicitly to completed-paint boundaries after compact D is booked."
+    ],
+    "limitations": [
+      "All accounting is logical, not RSS. No claim is made about GC timing, actual memory reduction or real-document extraction success.",
+      "Retirement cannot lower the peak of the charges that produced the retired lists. The benefit is limited to later paints and the post-loop phases.",
+      "Inputs that failed with PDF_RASTER_LIMIT in raw, D-only or ceb6257 may now succeed or fail later with a different first error. Equivalence is guaranteed only for raw-success inputs: outputs, visits, branch and rows.",
+      "Pre-existing exposure, unchanged by this design: Proxy objects passing plain/Array.isArray checks can run caller code via descriptor or prototype traps during projection and could tamper with Number.isSafeInteger or Math.max mid-call. This affects the frozen product module as well and is not addressed here.",
+      "Geometry opaque and support for nontext after the prefix, and post-loop support after its final read, are intentionally not retired. Further reductions require a separate design gate.",
+      "The numeric expectations above are derived by hand from the packet formulas and are not executed. The independent ledger and the raw oracle are authoritative, and any mismatch must be resolved before the RED commit."
+    ]
+  },
+  "coordinatorNotes": [
+    "The mutation tail clears two fields for partial retirement or four for whole; the review phrase three nulls or four is not the contract.",
+    "Derived peak expectations and exact/one-short cases must be recomputed with the selected branch at that cap; no hand-derived number is accepted merely because it is in the review.",
+    "No actual data or actual diagnostic numbers were included in this review input.",
+    "Tests and implementation remain pending; this is not final review, normal-reader success, CI, merge or deployment approval.",
+    "Astra checked the pretest proposals independently: use adjacent [A,B,G] with G overlapping versus disjoint control; [A,G,B] cannot prove support liveness because adjacency is already broken.",
+    "Partial completed fields preserve original support length and original opaque length separately, not equal L placeholders.",
+    "A clipped length65 retirement test requires support of at least65; clipped63/support64 is a separate valid-but-unsafe case.",
+    "Late global tampering must be scoped to a single/last-paint helper or restored after it; otherwise later projection legitimately fails on existing global calls."
+  ]
+}

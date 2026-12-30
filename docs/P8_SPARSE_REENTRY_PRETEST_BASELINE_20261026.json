@@ -1,0 +1,61 @@
+{
+  "scope": "second corrective pre-design; public synthetic only",
+  "modelIds": [
+    "claude-opus-5-5"
+  ],
+  "turns": 1,
+  "duration_ms": 226503,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 19028,
+    "cache_read_input_tokens": 1568,
+    "output_tokens": 23301,
+    "output_tokens_details": {
+      "thinking_tokens": 15373
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 19028,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 23301,
+        "cache_read_input_tokens": 1568,
+        "cache_creation_input_tokens": 19028,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 19028
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "rawSHA256": "8e1e81a1730fdfb57d28f1b03264bd93e16d3d867af132ab0fa8ffbbb436c292",
+  "correctionToModelPrediction": "code contains 8 cases, not9: root actually1PASS/7RED. Combined with revised tile tests and explicitdispose contract:22 cases7PASS/15RED",
+  "adaptation": "only import path and TypeScript erasure via existing transpileModule to mjs; then prettier; assertion expectations unchanged except officially required dispose contract in other file",
+  "rootExitCode": 1,
+  "eslint": "PASS",
+  "sourceSHA256": "704598a6f6d1bb276aeafc942398d252a51d42d0da9e7bdabd8b1e812c4d13d6",
+  "implementation": "not started",
+  "privateInput": false,
+  "merge": false,
+  "deployment": false,
+  "postflight": {
+    "CLI": "2.1.310",
+    "interactivePlan": "Claude Max",
+    "sessionUsedPercent": 10,
+    "weekUsedPercent": 19,
+    "usageCredits": "off",
+    "interactiveModelTokens": 0,
+    "meaning": "Local slash-command session; not the print session itself. No actual billing claim from list cost."
+  }
+}

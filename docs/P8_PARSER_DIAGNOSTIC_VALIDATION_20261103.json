@@ -1,0 +1,157 @@
+{
+  "baseCommit": "2babb479e0680914721a32577d530a2e44a28973",
+  "productChanged": false,
+  "sourceHashes": {
+    "scripts/p8-parser-breakpoint-diagnostic.mjs": "a1f8c289433b5a6962675cd5e0a903a8d4eca653094e0a23bf30a87afac982e2",
+    "tests/browser/parser-breakpoint-diagnostic.test.mjs": "573f2c03b9ee82b69ec4e6bc7452db9a86e201cf0a3c51a0d0b9f8f07bc3b881",
+    "tests/browser/parser-breakpoint-native.test.mjs": "6c6cc53191dd99bc9b2dfed47c95a0944f38254759a5a8cadbe57c441ae72d50"
+  },
+  "officialReviews": [
+    {
+      "round": "final",
+      "verdict": "CHANGES_REQUESTED_B1",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "readOnly": true,
+      "studentMaterialProvided": false,
+      "scope": "local numeric-only CDP diagnostic code and synthetic tests"
+    },
+    {
+      "round": "followup",
+      "verdict": "CHANGES_REQUESTED_R1",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "readOnly": true,
+      "studentMaterialProvided": false,
+      "scope": "local numeric-only CDP diagnostic code and synthetic tests"
+    },
+    {
+      "round": "r1",
+      "verdict": "PASS_SCOPED_R1_CLOSURE",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "readOnly": true,
+      "studentMaterialProvided": false,
+      "scope": "local numeric-only CDP diagnostic code and synthetic tests"
+    }
+  ],
+  "astraReview": "PASS_SCOPED two reported issues closed; static only",
+  "privateLocalRead": {
+    "documents": 1,
+    "durationMs": 135742.459459,
+    "originalProductUnchanged": true,
+    "outsideRequests": 0,
+    "writes": 0,
+    "pageErrors": 0,
+    "parserDiagnostic": {
+      "compiledSha256": "7adcd571368162b0a35982f9f416e6bbb9d97b089ecf7dde9ed7c5b07aa557c9",
+      "ready": true,
+      "valid": true,
+      "stopped": true,
+      "events": 286,
+      "errors": [],
+      "sites": [
+        {
+          "id": "issue:0",
+          "line": 222,
+          "code": "DYNAMIC",
+          "count": 1
+        },
+        {
+          "id": "issue:9",
+          "line": 747,
+          "code": "ATTENDANCE_INCOMPLETE",
+          "count": 2
+        },
+        {
+          "id": "issue:12",
+          "line": 811,
+          "code": "TABLE_UNRECOGNIZED",
+          "count": 1
+        },
+        {
+          "id": "issue:14",
+          "line": 853,
+          "code": "AMBIGUOUS_ROW",
+          "count": 2
+        },
+        {
+          "id": "issue:24",
+          "line": 1298,
+          "code": "NUMERIC_INVALID",
+          "count": 1
+        },
+        {
+          "id": "issue:36",
+          "line": 1546,
+          "code": "NUMERIC_INVALID",
+          "count": 6
+        },
+        {
+          "id": "issue:38",
+          "line": 1564,
+          "code": "TABLE_UNRECOGNIZED",
+          "count": 6
+        },
+        {
+          "id": "issue:45",
+          "line": 1711,
+          "code": "CONTINUATION_AMBIGUOUS",
+          "count": 193
+        },
+        {
+          "id": "issue:51",
+          "line": 1802,
+          "code": "TABLE_UNRECOGNIZED",
+          "count": 72
+        },
+        {
+          "id": "issue:52",
+          "line": 1811,
+          "code": "SECTION_NOT_FOUND",
+          "count": 1
+        },
+        {
+          "id": "fail:32",
+          "line": 1817,
+          "code": "UNSUPPORTED_CONTENT",
+          "count": 1
+        }
+      ],
+      "snapshots": [
+        {
+          "kind": "fail",
+          "site": "fail:32",
+          "counts": [0, 2, 6]
+        }
+      ]
+    },
+    "fullResultEqualsPrior": true,
+    "finalFieldCounts": [0, 0, 0],
+    "blocking": 283,
+    "issues": {
+      "ATTENDANCE_INCOMPLETE": 2,
+      "AMBIGUOUS_ROW": 2,
+      "TABLE_UNRECOGNIZED": 79,
+      "NUMERIC_INVALID": 7,
+      "CONTINUATION_AMBIGUOUS": 193,
+      "SECTION_NOT_FOUND": 1,
+      "UNSUPPORTED_CONTENT": 1
+    },
+    "fieldReconciliationComplete": false
+  },
+  "finalBrowserTests": {
+    "environment": "outside Codex sandbox, local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/parser-breakpoint-diagnostic.test.mjs tests/browser/parser-breakpoint-native.test.mjs",
+    "passed": 14,
+    "failed": 0,
+    "skipped": 0,
+    "nativeResultAndSixFramesEqual": true
+  },
+  "fullSuiteRun": false,
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "targetedLintFormatDiff": "PASS"
+}

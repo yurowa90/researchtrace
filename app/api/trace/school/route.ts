@@ -1,3 +1,4 @@
+import { TraceError } from "@/lib/trace/model";
 import {
   context,
   readCookie,
@@ -32,6 +33,12 @@ export async function POST(request: Request) {
     const { auth, service } = context(),
       actor = await auth.session(readCookie(request, sessionCookie)),
       data = await parseBody(request);
+    if (data.action === "saveEntry") {
+      if (typeof data.viewerId !== "string" || !data.viewerId)
+        throw new TraceError("기록 화면을 새로 열어 주세요.", 400);
+      if (data.viewerId !== actor.id)
+        throw new TraceError("로그인한 계정이 바뀌었습니다. 기록 화면을 다시 열어 주세요.", 403);
+    }
     return json(await service.write(actor.id, data.requestId, data.action, data.input));
   } catch (e) {
     return failure(e);

@@ -1,0 +1,145 @@
+{
+  "date": "2026-11-03",
+  "base": "b1e4c6e4ef844fe8e263b2d6594b5aeba3910b28",
+  "scope": "local diagnostic only; product unchanged",
+  "fileSha256": {
+    "scripts/p8_capture_grade_audit.mjs": "947511a698b7436e2f91d401cf732746de041a8b793ed1fdf0789ceeaf42c2fd",
+    "scripts/p8_grade_source_audit.py": "46f1408011a970cc0fbab7bcf15d9f036203fd31590dda410b025ed6de6247a1",
+    "scripts/p8_grade_field_audit.py": "2d99cff4930e98e44e1718025b4cfac2836b1be9345165681512cb0425475256",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "tests/trace-grade-audit-capture.test.mjs": "9d971a9040b008a08cf2d8b5b47d7ca0b82fb25ba57a263001c4e8f020bcca48",
+    "tests/test_p8_grade_capture_binding.py": "0a03a0c4482902704f69d0bf6bd76efae8fc87b1ee9f4ab3fc18a7a475b11e43",
+    "tests/test_p8_grade_field_audit.py": "54506ceb6ffa484db84e345b15d5d8dc05007208d6fee4c92c4abd41e8ee63a8",
+    "tests/test_p8_grade_range_audit.py": "d8709916613a27cd92c8f37a2e41627e679d5ab54a51f4a772073de092fc2d29"
+  },
+  "syntheticValidation": {
+    "python": "3.12.12",
+    "normal": {
+      "pass": 60,
+      "fail": 0
+    },
+    "optimized": {
+      "pass": 60,
+      "fail": 0
+    },
+    "node": "24.19.0",
+    "captureCLI": {
+      "pass": 1,
+      "fail": 0
+    },
+    "targetedESLint": "PASS",
+    "targetedPrettier": "PASS",
+    "productBrowser": "NOT_RUN_DIAGNOSTIC_ONLY",
+    "fullServer": "NOT_RUN_DIAGNOSTIC_ONLY",
+    "productBuild": "NOT_RUN_DIAGNOSTIC_ONLY",
+    "falsePassPretests": {
+      "cases": 3,
+      "failedBeforeFix": 3,
+      "failure": "expected fixed-code rejection did not occur for summary/repeated header/changed second header"
+    }
+  },
+  "actualLocalDiagnostic": {
+    "status": "diagnostic-complete-not-approval",
+    "counts": {
+      "sourcePagesVisited": 269,
+      "sourceAllTableResidualRows": 1972,
+      "sourceGradeTableResidualRows": 148,
+      "irAllTableResidualRows": 2458,
+      "irGradeTableResidualRows": 0,
+      "documentsOneToOneExact": 0,
+      "documentsZeroSourceSegments": 0,
+      "range.total": 161,
+      "range.unique": 135,
+      "range.ambiguous": 0,
+      "range.absent": 0,
+      "range.unresolved": 26,
+      "range.reusedCandidates": 0,
+      "range.unmatchedCandidates": 26,
+      "sourceGradeSegments": 161,
+      "irGradeSegments": 161,
+      "fieldTablesConsidered": 161,
+      "rows_checked": 752,
+      "profile_main2022": 527,
+      "curriculum_policy_unverified": 752,
+      "grade_scale_policy_unverified": 752,
+      "policy_excluded_fields": 1504,
+      "state_value": 7145,
+      "value_fields_matched": 7145,
+      "state_not-applicable": 1877,
+      "unverified_fields": 1879,
+      "na_policy_unverified": 1877,
+      "fieldRowsPassed": 752,
+      "summaryValuesExact": 125,
+      "profile_achievement": 200,
+      "profile_completion2022": 25,
+      "documents": 25,
+      "frozenPDFAndAllInputsUnchanged": 25,
+      "state_not-calculated": 2
+    },
+    "python": "3.12.12",
+    "pymupdf": "1.26.5",
+    "findTablesParameters": "library defaults",
+    "normalPythonMode": true,
+    "auditCodeSha256": {
+      "p8_grade_source_audit.py": "46f1408011a970cc0fbab7bcf15d9f036203fd31590dda410b025ed6de6247a1",
+      "p8_grade_field_audit.py": "2d99cff4930e98e44e1718025b4cfac2836b1be9345165681512cb0425475256",
+      "p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf"
+    },
+    "fieldsDoNotProveRangeCompleteness": true,
+    "curriculumConfirmed": false,
+    "operationalWrites": 0
+  },
+  "unmatchedCandidateClassification": {
+    "count": 26,
+    "zeroCandidateRows": 26,
+    "headerAndEmptyOnly": 25,
+    "summaryWithoutCourseRows": 1,
+    "sourceSemanticCompletenessApproved": false
+  },
+  "currentIssuesRetained": {
+    "INCONSISTENT_TOTAL": 10,
+    "SUMMARY_WITHOUT_COURSE_ROWS": 1
+  },
+  "sourceGradeTableResidualRowsNotAttributed": 148,
+  "priorEnvelopeBytesIdentical": 25,
+  "humanReview": {
+    "userStatement": "S001 all 10 pages no differences",
+    "appRecordedPages": 1,
+    "otherDocumentsStillPending": 24,
+    "generatedReviewMarks": 0
+  },
+  "officialOpusFollowup": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "actualModel": "claude-opus-5-5",
+    "reviewedFix": "BLK-1",
+    "codeAfterReviewUnchanged": true
+  },
+  "actualStudentDataSentToModels": false,
+  "remoteCI": "HELD",
+  "push": "HELD",
+  "merge": "HELD",
+  "deploy": "HELD",
+  "operationalWrites": 0,
+  "followupBlocker": "BLK-1 resolved for declared scope",
+  "privacyChecks": {
+    "privateTrackedFiles": 0,
+    "outputDirectoryMode": "0700",
+    "outputFileMode": "0600",
+    "modelInputExcludesActualData": true,
+    "productDiffEmpty": true
+  },
+  "actualSummaryRefPostcheck": {
+    "checked": 125,
+    "invalid": 0,
+    "allPositiveIntegerRowAtFirstSummary": true,
+    "productAndAuditCodeChanged": false
+  },
+  "remainingNonblocking": [
+    "summary address type/range guards need dedicated synthetic followup; current125 refs independently checked",
+    "mapping glue lacks full synthetic integration",
+    "nonstandard headers/totals can remain outside detection",
+    "hashes do not attest loader/import timing/all runtime dependencies or signed provenance",
+    "nonvalue policies, curriculum, identity, source continuity and human review excluded"
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "date": "2026-11-04",
+  "scope": "public synthetic RED and contract followup only",
+  "actualModel": [
+    "claude-opus-5-5"
+  ],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "official same-directory CLI /usage: credits off checked earlier in this work session; not re-polled for this followup",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 287.297
+  },
+  "inputSha256": "4da1878a01b5d6efecf13611e09fbaa1db8489b88728f647c4b25fd14e177c57",
+  "review": {
+    "testVerdict": {
+      "판정": "유효 — 차단 0",
+      "근거": [
+        "6사례 모두 두 페이지(제품 미적재 baseline, 무변환 제품)의 750×1050 전체 RGBA를 Node Buffer로 정확 비교한 뒤 행·정리 상태를 단언한다. pdf.mjs와 PDF 6종의 해시를 사전에 고정했고 plugin이나 소스 치환은 없다.",
+        "RED 1건(edge)은 모든 독립 불변식과 행 동결 단언 뒤 마지막에만 실패한다. 실패 사유가 glyph-contribution-not-verified 하나로 고정되어 있다.",
+        "판별력: edge-later-cover는 노출 행 상태가 edge와 같고 refuse를 기대한다. 따라서 'disturbedAt이 verified 텍스트 행이면 통과'처럼 약화한 구현은 이 사례에서 실패한다. edge-earlier-nontext(앞 AA31 접촉)는 '이후 비텍스트만 검사'하는 구현을, partial/covered(rear sameColor 20)는 기존 하드가드 약화를 잡는다. apart는 verified 유지로 회귀를 잡는다.",
+        "composedText와 glyphGroupContribution의 false 단언은 기존 composed/group 경로를 우회해 통과시키는 구현을 막는다. assessmentsUnchanged와 compact 행 동결은 assessment 변경을 막는다."
+      ],
+      "비차단_정정": [
+        "보고문의 'support 교집합29 allAA'는 테스트가 증명한 것보다 강하다. need는 rear 쪽 공유 픽셀 전부 alpha<255와 front 쪽 AA 개수>0만 확인한다(diff의 EDGE_SHARED_ALPHA_PREMISE). front도 전부 AA라고 주장하려면 frontAA===shared.length를 단언해야 하고, 아니면 문구를 'rear 공유 전부 AA, front AA≥1'로 고쳐야 한다. 계약은 rear 쪽만 사용하므로 차단은 아니다.",
+        "RED 파일은 bridge 해시를 고정하지 않는다. 의도된 것(구현 후 GREEN 전환용)이다. 그러나 single-fill-preflight.test.mjs의 bridgeSha 31ad767…은 구현과 함께 반드시 깨진다. 이 pin 갱신은 별도 커밋으로 명시해야 하며 묵시적으로 수정하면 안 된다."
+      ]
+    },
+    "blockers": {
+      "test": [],
+      "contractImplementation": [
+        {
+          "id": "C1-자원승인충돌",
+          "내용": "새 관측은 F 영역 tile을 매 paint 전후로 읽는다. read·peak·visit을 기존 READ_LIMIT/PEAK_LIMIT/8M 카운터와 공유하면 결과가 바뀔 수 있다. 현재 '성공(마커 refuse)'으로 끝나는 페이지가 새 소비 때문에 resourceError throw로 바뀔 수 있고, 이는 '현재제품불변' 위반이다. 기존 pass1 tile 읽기는 콜백마다 다시 경쟁하며 사전 적립이 없다(bridge 2139–2142 주석). 그래서 공유 상한 아래에서 '기존 작업 + 증명 작업 ≤ 상한'을 사전에 보장할 근거가 현재 코드에 없다. 별도 pool을 추가하면 상한 변경이다. 첫 오류 throw 정책은 기존 작업에는 맞지만, 신규 선택적 작업이 성공 페이지를 오류로 바꾸는 문제는 해결하지 못한다.",
+          "필요결정": "다음 중 하나를 명시 승인받아야 한다. (a) 첫 pass 자료만으로 증명 비용의 정확한 상한과 기존 pass1 소비의 결정적 상한을 계산한다. 합이 상한 안일 때만 선정하고, 아니면 아무것도 소비하기 전에 미선정하여 결과를 현행과 바이트 동일하게 둔다. 이는 '초과 후 drop'과 다르며, 기존 카운터가 건드려지기 전의 사전 비적격이다. 단 사용자가 drop을 거부했으므로 재확인이 필요하다. (b) 선정 후의 모든 초과는 기존 throw/cleanup을 따른다. 기존 pass1 소비의 정확한 상한을 계산할 수 없다면 (a)도 불가하며 HOLD를 유지한다."
+        },
+        {
+          "id": "C2-F자체기여미증명",
+          "내용": "row.verified는 text && contributes && support===clipped로 계산된다. 이후 disturbed 처리로 false가 덮어써지면(sparse 442–446, 481–483) F가 원래 기여했는지에 대한 정보가 사라진다. 예를 들어 F가 배경색으로 그려져 변화 0이어도 R이 F의 origin 픽셀을 바꾸면 disturbedAt=R이 되어 edge와 같은 행 상태가 된다. disturbedAt===R 일치만으로 OR 소비하면 기여 없는 F를 승인하게 된다.",
+          "필요관측": "둘째 pass에서 F 자신의 before/after를 supp(F) 위에서 비교한다. supp(F)에서 R과의 공유 픽셀을 뺀 영역에 변화가 1픽셀 이상 있어야 하고, 그 값이 최종 프레임까지 유지되어야 한다."
+        },
+        {
+          "id": "C3-이벤트사이·최종폐쇄",
+          "내용": "제안은 '각 paint 전후 관측'만 말한다. paint 이벤트 밖에서 일어나는 변이(전처리, 그룹 합성, 미관측 경로)는 전후 쌍만으로 잡히지 않는다. 이를 '모든 변이는 이벤트 안에서 일어난다'는 가정으로 메우면 미관측을 빈 집합으로 취급하는 것과 같다.",
+          "필요관측": "supp(F)에 대해 after(X_k)==before(X_{k+1}) 연쇄를 확인한다. 시작은 before(F)==인증된 배경값, 끝은 final frame(supp(F))==after(마지막 paint)이다."
+        },
+        {
+          "id": "C4-기존입력오염",
+          "내용": "증명용 tile을 pending.tiles, sparse.push, effects.changedPixels, backdrop covered map에 넣으면 tileBytes/sameSeen/contributes가 바뀌고 그 결과 assessments가 바뀐다(bridge 1046, 1183–1210). 제안은 이를 금지하는 문구가 없다.",
+          "필요": "별도 private 구조에만 보관하고, 기존 배열과 카운터 입력은 바이트 동일하게 유지한다."
+        },
+        {
+          "id": "C5-witness재사용범위",
+          "내용": "beginCapturedGroupWitnessObservation은 finish 시점에 생략 재생으로 final과 비교하는 엔진이다. outsideWitness가 항상 unknown이고 paint별 전후 관측을 제공하지 않는다(page-support 4393–4430). 또 hasMode2일 때만 열리므로(bridge 2045) non-mode2 페이지에서 쓰면 witnessGroups와 glyphGroupFlags가 생겨 기존 group 경로가 바뀐다.",
+          "필요": "'재사용'은 bridge의 read/charge/check 원시함수와 16px tile 규약으로 한정해야 한다. witness observation 자체는 사용하지 않는다."
+        }
+      ]
+    },
+    "contractVerdict": "설계 방향(사전 선정은 첫 pass, 증명 발급은 둘째 pass 사후 관측)은 타당하다. 다만 구현 승인은 할 수 없다. C1(자원 승인 정책)은 사용자 결정 사항이고, C2–C5는 아래 계약에 반영해야 한다. missingPretests를 현행 제품 characterization으로 먼저 동결해야 한다. 이번 RED 통과는 실제 학생부 정상 추출의 완료가 아니며, AA 기여 보존이 판독성을 보증하지도 않는다.",
+    "concreteMinimalContract": {
+      "선정(첫 pass 자료만, 둘째 pass 결과로 변경 금지)": [
+        "markerGroups.size>0일 때만 선정한다. 마커 후보가 없는 페이지는 read/peak/visit/retained 소비가 현행과 0바이트 차이여야 한다.",
+        "F는 text-fill, mode0, 해당 glyph의 native paint가 fill 1개뿐인 것이다. clipped.length===support.length>0, pageBoundaryContact=false, plan.eligiblePaintIds 및 witnessGroups 구성원이 아니어야 한다.",
+        "R은 F보다 뒤 순서의 paint이며 F와 같은 조건을 만족한다. alpha(R)∩supp(F)≠∅이고, 공유 픽셀이 opaqueOverwrite(R)·fullyCleared(R)와 겹치지 않아야 한다(공유 전부 alpha<255). R은 유일해야 하며, 둘 이상이면 미선정한다.",
+        "F·R이 아닌 모든 paint X(앞·뒤 모두)에 대해 support·opaqueOverwrite·fullyCleared ∩ supp(F)=∅이어야 한다. 정렬 병합으로 계산하고, 동색 opaque 재그리기 누락을 막는 근거는 이 검사뿐이다.",
+        "검사 영역은 supp(F)를 덮는 16px 정렬 tile 집합으로 고정한다. 비교 대상은 supp(F) 픽셀만이며, tile은 읽기 단위일 뿐이다.",
+        "비용(paint 수×2×tile 바이트, visit, peak)을 이 시점에 정확히 계산하고, C1 결정에 따라 승인하거나 사전 비적격 처리한다."
+      ],
+      "관측(둘째 pass, 별도 private 구조)": [
+        "before(F)에서 supp(F)의 모든 값이 인증된 배경값과 같아야 한다.",
+        "F 이후 모든 paint X에 대해 before/after를 읽고 연쇄 일치를 확인한다(C3).",
+        "X=F: 공유 픽셀을 제외한 supp(F)에서 변화 ≥1(C2).",
+        "X=R: supp(F) 안의 변화가 공유 픽셀 집합의 부분집합이어야 한다.",
+        "그 밖의 X: supp(F) 변화 0.",
+        "X가 backdropCandidate이면 actualBackdropChanges∩supp(F)와 증명 관측이 정확히 일치해야 하며, 불일치는 기존과 같이 reject한다. 후보가 아니어도 자체 관측을 생략하지 않는다(미관측≠0).",
+        "final frame(supp(F))==after(마지막 paint).",
+        "관측 결과가 불충분하면 증명을 발급하지 않을 뿐 오류가 아니다. 내부 불일치와 자원 초과는 기존 reject/resourceError/cleanup을 따른다."
+      ],
+      "발급·소비": [
+        "증명은 firstFrame==verification.final, sparse.finish().finalFrameVerified, 위 관측이 모두 성립한 뒤에만 Map<F,R>로 발급한다. retained는 reservePixelRegionRetained로 계상하고, dispose하면 해제·revoke한다(retainedBytes 0 유지).",
+        "inspectMarker에서는 text-fill 행에 대해 proofs.get(paintId)===row.disturbedAt일 때만 '!verified'와 'disturbedAt!==null' 두 절을 면제한다. clipLoss, occludedSameColor, boundaryContact, textOverlap, source-text-in-target-tiles, footprint 등 나머지 하드가드는 불변이다. R 행은 자기 증명 없이 일반 가드로 통과해야 한다.",
+        "assessments, composedFlags, glyphGroupFlags, effects, sparse 입력은 바이트 불변이다."
+      ]
+    },
+    "missingPretests": [
+      "invisible-front: F 색을 배경색(1 1 1 rg)으로 하고 R edge 배치. 현행 행 상태가 edge와 같은지 characterization 후, 구현에서 refuse를 기대한다(C2).",
+      "later-same-color-inside-core: R 뒤에 #121212 opaque 사각형을 정수 정렬(AA 없음)로 F alpha255 내부에만 둔다. 전체 RGBA가 edge와 바이트 동일함을 단언한 뒤 refuse를 기대한다. 이는 RGBA만으로 부족하고 alpha 교차가 필요함을 증명하는 사례다.",
+      "later-third-text: R과 대칭인 x=15의 세 번째 H(R 뒤 순서). F와는 AA만 접촉하고 R과는 비접촉이며, F.disturbedAt=R을 유지한 채 refuse를 기대한다. 이후 텍스트 방해를 판별한다.",
+      "rear-opaque-on-front-AA: 공유 픽셀 일부에서 R alpha=255이고 F는 그 픽셀에서 AA인 배치. 좌표는 산술로 제안하고 전제 검사가 실패하면 중단한다(자동 탐색 금지). refuse를 기대한다.",
+      "no-marker 대조: edge와 같은 glyph에 마커만 없는 원문. 구현 전후 getPixelRegionStats와 소비량이 동일함을 확인한다.",
+      "자원 경계: C1 결정 후, 증명 비용이 headroom을 넘는 공개 다glyph 원문에서 결과가 현행과 동일(또는 결정된 정책)함을 확인한다.",
+      "연쇄·폐쇄(C3) 음성: 제품 RED와 분리하여, 변환 harness임을 명시한 단위 수준의 이벤트 밖 변이 주입으로 증명 미발급을 확인한다."
+    ],
+    "implementationFiles": {
+      "변경": [
+        "lib/trace/record-extract/two-pass-pixel-bridge.ts (선정·관측·Map·inspectMarker OR만)"
+      ],
+      "불변": [
+        "lib/trace/record-extract/page-support.ts",
+        "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "witness/composition/backdrop 엔진"
+      ],
+      "테스트": [
+        "tests/browser/single-fill-edge-red.test.mjs (단언 불변, GREEN 전환만)",
+        "corpus와 새 PDF/해시는 native 실행 전 별도 커밋으로 동결",
+        "tests/browser/single-fill-preflight.test.mjs의 bridgeSha 갱신은 별도 명시 커밋"
+      ]
+    },
+    "remainingHold": [
+      "C1 자원 승인 정책(사용자 결정 필요)",
+      "source bbox 예외(별도 HOLD 유지)",
+      "밀집 실제 페이지에서 인접 glyph AA 겹침이 흔하면 비용이 O(선정 F×paint)로 커진다. tile 합집합 중복 제거로도 실학생부가 상한 안에 든다는 근거가 없다.",
+      "실제 학생부 정상 추출 실패는 미해제. AA 기여 보존은 판독성 보증이 아님.",
+      "이번 검토는 첨부된 공개 코드 발췌만 읽은 것이다. 브라우저 실행, 학생 원문 확인, 제품 수정, 원격CI, push, merge, deploy는 수행하지 않았다."
+    ]
+  },
+  "studentMaterialProvided": false,
+  "coordinatorResolution": {
+    "test": "valid, blockers0; no product implementation approval claimed",
+    "resourcePolicy": "choose existing shared caps and resourceError/first-error/cleanup policy; no cap or counter-unit change, no silent drop, no paid service",
+    "authorization": "existing local implementation and verification authorization; reviewer request for new user permission is a recommendation, not an additional user restriction",
+    "technicalHold": [
+      "self-contribution and event continuity/final closure pretests",
+      "separate private evidence; preserve existing assessments/effects/group/composed inputs",
+      "resolve witness reuse versus standalone observation before implementation"
+    ],
+    "actualStudentNormalExtraction": "still incomplete; no rerun of unchanged product"
+  }
+}

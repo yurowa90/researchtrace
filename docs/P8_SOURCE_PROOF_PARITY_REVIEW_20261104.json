@@ -1,0 +1,182 @@
+{
+  "scope": "B4 local candidate static final review; no B7, real data, CI or release claim",
+  "inputSha256": "ed2adf22092b4ddabbf0f6739cba76dd56a883ec3d3fd2d62e1ca92f306792db",
+  "inputFiles": [
+    {
+      "path": "scripts/p8-marker-source-proof-candidate.mjs",
+      "sha256": "d51aa4b1ff3de0e31656ced470d54c32dc1d79a35f7bd3f9f444ae2cb6fff65f",
+      "bytes": 2805
+    },
+    {
+      "path": "tests/trace-marker-source-proof-candidate.test.mjs",
+      "sha256": "dbad90a100efdb86c329127168fa4b1a73a2c8388847e118db5c7a4072a89319",
+      "bytes": 9869
+    },
+    {
+      "path": "tests/browser/marker-source-proof-parity.test.mjs",
+      "sha256": "aa44381a09134464fa7c894111545ab1c959456ac54367230850fcf2e4e4610e",
+      "bytes": 19834
+    },
+    {
+      "path": "docs/P8_SOURCE_PROOF_PARITY_20261104.md",
+      "sha256": "7e69fbe1cccae34e6a45b4b53eb249bfde93fa2ad57884685778d68d0f68495d",
+      "bytes": 2658
+    },
+    {
+      "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+      "excerpts": [
+        [128, 165],
+        [460, 512],
+        [567, 609],
+        [675, 693],
+        [1850, 1895],
+        [2890, 2930]
+      ]
+    },
+    {
+      "path": "lib/trace/record-extract/pdf-text-layout.ts",
+      "sha256": "66614820dc4642a293930f7ca8ccb2b9d95057523935318dd027b639fea4026b",
+      "excerpts": [
+        [170, 198],
+        [668, 682]
+      ]
+    },
+    {
+      "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+      "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+      "excerpts": [[1450, 1506]]
+    }
+  ],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before implementation and this review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 118.461,
+    "postReviewWeeklyUsedPercent": 69,
+    "postReviewUsageSource": "separate same-directory official CLI /usage; no inference request"
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 23528,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 11868,
+    "output_tokens_details": {
+      "thinking_tokens": 7726
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 23528,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 11868,
+        "cache_read_input_tokens": 1511,
+        "cache_creation_input_tokens": 23528,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 23528
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "reviewerRanTests": false,
+  "review": {
+    "verdict": "PASS_WITH_ADVISORIES",
+    "reviewBasis": "Static reading of the supplied excerpts only. Nothing was executed. No candidate-mode (enabled) Node or Chromium results were supplied. The only recorded runs are the pre-implementation baseline in docs/P8_SOURCE_PROOF_PARITY_20261104.md:17.",
+    "blockers": [],
+    "functionalAssessment": {
+      "insertion": "scripts/p8-marker-source-proof-candidate.mjs:8-27,43 appends one `else { ... }` directly after the `if (pass === 0) sourceTextPaints = texts;` expression statement at two-pass-pixel-bridge.ts:1861. This forms a valid if/else. The pinned SHA, the single-anchor check, removal-recovers-source and a parse-diagnostics check (lines 41-48) make the edit unique and reversible. `visitMarker` (bridge:681) and `sourceTextPaints` (bridge:677) are in lexical scope of getTextPaints (bridge:1856). Both are initialized before run() executes.",
+      "semantics": "Pass 1 compares the owned copy `texts` against the pass-0 owned copy, after the existing check()/proofRead/copyOwned steps and before `return texts`. It checks length, then per index order/visible/bbox shape, then each bbox coordinate with Object.is. Because the comparison is per index, row reordering is detected. +0 vs -0 is rejected. Because both sides are always distinct copyOwned results, fresh equal objects pass by construction.",
+      "accounting": "Equal inputs cost exactly 1 + 4*... no: 1 + N*(1+4) = 1+5N visitMarker(1) calls (lines 10, 14, 21). Mismatches stop early with a partial charge. copyOwned/owned (bridge:136-164) uses its own entry counter, not visitMarker, so existing copy costs stay separate. No retained state, cache or lease is added.",
+      "firstErrorAndLifetime": "visitMarker throws the existing resourceError() (bridge:681-683). That error is registered as producer-born through the existing registerCall/invoke path (bridge:472-476, 478-494), because getTextPaints is registered at bridge:502. The added block has no try/catch, so neither a visit error nor an earlier error can be replaced. On reject, `texts` is not stored. sourceTextPaints keeps the pass-0 copy until releaseStrokeBuffers clears it (bridge:599). Nothing new needs releasing.",
+      "legacyVsNew": "Length, order and visible differences were already refused downstream by collectTextLayouts (pdf-text-layout.ts:182-193, 673-676). In candidate mode the new else block rejects them earlier. Row-order, the four bbox coordinates and signed zero are new rejections: the legacy layout reads bbox only through range checks (pdf-text-layout.ts:675-676), and -0 passes `px < 0`. The browser test labels these sets correctly (marker-source-proof-parity.test.mjs:27-30, 402).",
+      "baselineRed": "In baseline-red mode, new-mismatch cases first require mismatchReached, error === null, accepted === true, finalFrameVerified and output equal to the original (test lines 437-442). Only then do they fail at RP6_SOURCE_PROOF_MISMATCH_ACCEPTED_RED (line 444). Setup, import and producer failures are caught earlier by lines 34-75 and 408-418, so they cannot count as behavior RED. This matches the doc's reported 7 passed / 6 failed-after-acceptance split."
+    },
+    "pinsAndDefaultOff": "enabled defaults to false and must be a boolean (line 34). When disabled, the plugin does not read the file and transform returns undefined (line 61); this is tested at Node test lines 125-130 and browser test lines 50-55. When enabled: the source hash is pinned (lines 7, 41, 62), transform-time input must equal the read bytes (line 62), configResolved requires hmr === false (line 58), and assertApplied fails closed (line 67). The manifest pins bridgeSHA256 and pretestCommit. Disk bytes are re-verified unchanged (Node test lines 134-135).",
+    "advisories": [
+      {
+        "id": "A1",
+        "location": "scripts/p8-marker-source-proof-candidate.mjs:16-19",
+        "issue": "The new rule rejects any row without a 4-element array bbox, even when both passes are identical. The legacy layout only requires bbox for visible drawn proofs (pdf-text-layout.ts:673). If a real producer can emit hidden or unreferenced rows with bbox undefined, null or another shape, equal inputs that were previously accepted would now be rejected. That would violate RP6's 'fresh equal objects pass'. The test name at Node test line 145 suggests hidden rows carry a PAGE bbox [0,0,1,1], but neither the PageInput['getTextPaints'] type nor the collectPageStructure textPaints contract is in the excerpts.",
+        "action": "Confirm the producer contract (type and collectPageStructure) guarantees a 4-number bbox on every row, including visible:false rows, or document this as an intentional new shape requirement."
+      },
+      {
+        "id": "A2",
+        "location": "scripts/p8-marker-source-proof-candidate.mjs:10,14,21; bridge:681-682",
+        "issue": "The extra 1+5N comes out of the shared 8,000,000 markerVisits budget. Pages with large text-paint counts that previously stayed under the cap could now fail with a resource error. This fails closed and the cap is not raised (consistent with the doc), but it reduces effective capacity. pdf-text-layout's LIMIT is not shown.",
+        "action": "State the worst-case N against the 8M budget in the doc, or confirm LIMIT*5 plus existing marker visits stays within budget."
+      },
+      {
+        "id": "A3",
+        "location": "scripts/p8-marker-source-proof-candidate.mjs:63,66-68",
+        "issue": "`applied` is sticky. After the first non-native case, assertApplied() no longer proves that later cases loaded the transformed module. This is currently mitigated because the route handler denies any request with a query string (browser test line 99) and Vite's module cache reuses the transformed result. It is still a weak per-case guarantee.",
+        "action": "Optionally count transform applications, or expose a per-case marker, if per-case proof is needed."
+      },
+      {
+        "id": "A4",
+        "location": "scripts/p8-marker-source-proof-candidate.mjs:45-48",
+        "issue": "Only parse diagnostics are checked. Vite/esbuild strips types, so the transformed bridge is never type-checked; for example, narrowing after `!Array.isArray(texts)` against the declared TextPaint type is unchecked. This has no runtime impact, but it is not a tsc-clean product patch.",
+        "action": "Before any later productization, run tsc over the transformed source. Not required for this local default-off candidate."
+      },
+      {
+        "id": "A5",
+        "location": "scripts/p8-marker-source-proof-candidate.mjs:22",
+        "issue": "Number.isFinite on bbox values is redundant: owned() already rejects nonfinite numbers during copyOwned (bridge:142-143). This is harmless defense in depth, and it means the Node nonfinite probes (test lines 201-228) exercise a path that is unreachable inside the real bridge.",
+        "action": "None required. Optionally note this in the test comment."
+      },
+      {
+        "id": "A6",
+        "location": "tests/browser/marker-source-proof-parity.test.mjs:399,434-435,442",
+        "issue": "Equal-clone, zero-control and baseline-red RAW_OUTPUT_UNCHANGED depend on originalOutput, which is set by the 'original' test. Running a filtered subset (for example --test-name-pattern) compares against undefined and fails with a misleading label.",
+        "action": "Assert originalOutput !== undefined with an explicit premise label, or compute it in before()."
+      },
+      {
+        "id": "A7",
+        "location": "docs/P8_SOURCE_PROOF_PARITY_20261104.md:15-17",
+        "issue": "The doc records only pre-implementation results. The plan's post-implementation 'Node·샌드박스 밖 native 검사' step (line 11) is not recorded, so candidate-mode pass evidence is absent from the review input.",
+        "action": "Append the candidate-mode Node 10/10 and Chromium 13/13 results, including the exact rejection message, before this candidate is treated as verified."
+      }
+    ],
+    "testGaps": [
+      "The Node extracted-function tests never pass a non-array `texts` (the line 11 Array.isArray branch), a null/undefined row (the line 16 `!a || !b` branch), or a non-array bbox such as null or an object (the line 17 branches).",
+      "No test checks that sourceTextPaints still holds the pass-0 copy when pass 1 runs, i.e. that releaseStrokeBuffers (bridge:583-599) or another reset is not called between run(0) and run(1). The call sites are not in the excerpts. A reset between passes would make every non-empty control reject; only the not-yet-reported candidate-mode browser controls would expose it.",
+      "The browser test asserts the exact error {name:'Error', message:'PDF_TWO_PASS_PIXELS_NOT_VERIFIED'} for rejections that now originate inside the registered getTextPaints invoker (bridge:483-490, sink(error, own=false)). The excerpts do not show whether glyph-ink-observer (glyph-ink-observer.ts:1467) or the bridge's outer handler maps this path to that message. The existing `if (proofRead) reject()` at bridge:1858 suggests the same path, but there is no candidate-mode run evidence.",
+      "In candidate mode the browser test cannot tell whether a legacy case was rejected by the new else block or by the downstream layout. A regression in the new length/order/visible checks is caught only by the Node tests.",
+      "No test confirms that a real collectPageStructure producer with visible:false rows passes equal-clone parity (see A1). The browser fixture has two visible rows only.",
+      "The pdf.worker.mjs hash is not pinned in the browser test; only pdf.mjs is (lines 38-41)."
+    ],
+    "oracleIndependence": "The browser oracle is independent of the candidate. It uses a native-only page with all /lib/trace requests denied (lines 74, 112-120), a test-local sameRows/validBox, a full RGBA comparison of both passes against native, and a producer-side check (EXACT_PARITY_MUTATION, ONE_BBOX_VALUE_CHANGED, ZERO_BITS_DIFFER) that each mutation was real and kept valid boxes. The Node tests run the extracted else body itself, but their expected outcomes (1+5N, reject sentinel identity, zero rejects on visit fault, no input mutation) are fixed independently of the implementation.",
+    "scopeLimitations": [
+      "The definition of reject() and its error message are not in the excerpts. The review assumes it throws unconditionally (never-returning); if it can return, the loop would continue past a mismatch.",
+      "The call sites of releaseStrokeBuffers and the full run()/pass structure between bridge lines 1610-1850 are not shown.",
+      "The PageInput['getTextPaints'] row type, collectPageStructure's textPaints shape, and pdf-text-layout LIMIT are not shown.",
+      "The glyph-ink-observer handling of errors thrown from the invokeBridge(getTextPaints) callback is not shown.",
+      "No execution evidence for enabled-candidate mode was supplied, and none is claimed here.",
+      "Out of scope and not evaluated: B7 owner/tile support intersection, bbox relaxation, cap changes, new proof APIs, CI, push, merge, deploy, real student data."
+    ]
+  },
+  "disposition": "Nonblocking producer/limit assumptions checked in live code; test premise and shape coverage improved after review, implementation unchanged. See P8_SOURCE_PROOF_PARITY_20261104.md."
+}

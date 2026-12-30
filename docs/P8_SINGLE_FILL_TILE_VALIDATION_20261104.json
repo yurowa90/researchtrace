@@ -1,0 +1,124 @@
+{
+  "date": "2026-11-04",
+  "scope": "local public-source bounded singleton tile candidate fix",
+  "implementationCommit": "145ae72873fdb9a33015b35389211067981c0d26",
+  "explicitPinCommit": "8d93c7a598ddcd38ae63519f3e39a94be25b2064",
+  "bridgeSha256": "77c282dca71dc8007c4189711c2406f8e7981a491616d9ee66e35f6aa48c9b0a",
+  "pretestCommit": "8e81aad05769a78533ba2456ae34fd9a3b9084d9",
+  "browserEnvironment": "outside-sandbox local Chromium; loopback GET only",
+  "denseNativeBefore": {
+    "oldProduct": "PASS",
+    "initialProofCandidate": "RED PDF_RASTER_LIMIT",
+    "boundedIndexCandidate": "PASS; original full RGBA, rows digest and native read/retained stats unchanged"
+  },
+  "checks": {
+    "edgeNegativeDense": {
+      "tests": 12,
+      "pass": 12,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 20469.515542
+    },
+    "numericIndex": {
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 351.629625
+    },
+    "existingNode": {
+      "tests": 62,
+      "pass": 62,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 102.249375
+    },
+    "finalBrowser": {
+      "tests": 49,
+      "pass": 49,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 310314.516917
+    }
+  },
+  "typecheck": "PASS",
+  "targetLint": "PASS",
+  "astraStaticReview": {
+    "blockers": 0,
+    "basis": "all three channels indexed; exact predicates retained; trusted first-pass IDs; allocation accounted before ownership and released; independent static only"
+  },
+  "capsAndAccountingUnitsChangedByThisFix": false,
+  "remaining": [
+    "second B1-R correction and official Opus review",
+    "actual one local comparison",
+    "source bbox remains separate HOLD",
+    "25 normal-reader comparisons",
+    "persistent save and role validation"
+  ],
+  "remoteCi": "held",
+  "pushMergeDeploy": "held",
+  "operationalWrites": false,
+  "actualDataInReview": false,
+  "officialOpusRereview": "CHANGES_REQUIRED B1-R large support overlap merge cost",
+  "denseNativeCost": {
+    "current": {
+      "bridgeSourceSha256": "77c282dca71dc8007c4189711c2406f8e7981a491616d9ee66e35f6aa48c9b0a",
+      "markerVisitsBeforeInspection": 1502900,
+      "markerVisitsAfterInspection": 1506514,
+      "markerVisitsInspectionDelta": 3614,
+      "pixelStats": {
+        "readBytes": 198004640,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 414080
+      },
+      "regionStats": {
+        "retainedBytes": 639648,
+        "peakBytes": 1966608,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    "old": {
+      "bridgeSourceSha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+      "markerVisitsBeforeInspection": 1017607,
+      "markerVisitsAfterInspection": 1021221,
+      "markerVisitsInspectionDelta": 3614,
+      "pixelStats": {
+        "readBytes": 198004640,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 414080
+      },
+      "regionStats": {
+        "retainedBytes": 639648,
+        "peakBytes": 1966608,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    "delta": 485293
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-04",
+  "scope": "public code and synthetic tests only",
+  "actualModel": [
+    "claude-opus-5-5"
+  ],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: 68% weekly used and usage credits off freshly verified before this call",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 240.79
+  },
+  "inputSha256": "23e6e2182a17fcf5c4b71c3a5dbd0ce75b617705f0541bad487e394d68e44173",
+  "review": {
+    "verdict": "CHANGES_REQUIRED",
+    "blockers": [
+      {
+        "id": "P1-선정단계-전수교차-비용",
+        "severity": "high",
+        "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "line": 2398,
+        "reason": "[정적 분석, 런타임 미확인] 선정 루프는 적격 F마다 support.paints 전체를 돌며 overlaps()를 최대 3회 호출한다(opaque, clear, support). 정렬 병합은 두 배열이 서로 떨어져 있어도 한쪽 배열을 끝까지 걷는다. 그래서 F 하나의 비용은 대략 P×|F| + Σ|other|이고, 전체 비용은 O(E×(P×|F|+Σ|support|))가 된다. 이 비용은 모두 공유 markerVisits 8M에 계상된다. 예를 들어 glyph 2000개, support 약 150px인 페이지에서 F 하나에 약 0.6M 단위가 든다. 적격 F가 십수 개만 되어도 관측을 하나도 선정하기 전에 resourceError가 발생한다. 더구나 이 비용은 '증명에 필요한 작업'이 아니다. 고립 F(rear<0)처럼 증명이 원천적으로 불가능한 경우에도 전부 소비되는 구현상 낭비다. 그 결과 apart형처럼 현재 verified로 끝나는 밀집 마커 페이지가 증명 이익 없이 PDF_RASTER_LIMIT로 바뀐다. 정책 (b)가 공개 기록을 전제로 허용한 것은 '신규 증명 비용 때문에 기존 결과가 resourceError로 바뀌는 경우'다. 회피 가능한 계획 단계의 낭비로 마커 기능 전체가 실문서에서 무력화되는 것까지 포함한다고 해석할 수는 없다. 상한을 늘리지 않고 고칠 수 있으므로 필수 최소 최적화로 분류한다. 이와 달리 런타임의 사건별 픽셀 관측 비용(events×pixels)은 증명에 본질적인 비용이므로 비차단으로 분리했다(nonblocking N1).",
+        "minimalFix": "상한, 카운터 단위, 선정 규칙은 그대로 두고 후보 열거만 정확하게 바꾼다. (1) selection 시작 시 모든 paint의 support ∪ opaqueOverwritePixels ∪ fullyClearedPixels를 16px tile key로 버킷화한 tile→paintId 목록을 만든다. 생성 비용은 실제 픽셀 수만큼 visitMarker로 계상하고, 메모리는 scratch로 reserve/release한다. 선정 시점에는 sparse의 부분집합 검증이 아직 없으므로 세 배열을 모두 넣는다. (2) 각 F에 대해 F tile들의 버킷 합집합을 중복 없이 모아 후보로 삼고, 기존 overlaps() 판정은 후보에만 적용한다. 픽셀이 교차하면 같은 tile을 공유하므로 비후보는 교차가 불가능함이 증명된다. 판정 결과는 id 순회 순서와 무관하다. 어떤 실격 조건도 순서에 의존하지 않기 때문이다. 따라서 결과는 기존 전수 스캔과 동일하다. (3) 선택 사항으로, 계획 시점에 모든 markerGroup에 reason이 있으면 선정을 생략한다. inspectMarker가 assessments 루프 전에 group.reason으로 반환하므로 증명은 소비되지 않는다. 이 생략 역시 결과를 바꾸지 않는 정확한 생략이다.",
+        "test": "native 실행 전에 해시를 동결한 공개 밀집 원문을 추가한다. 서로 AA로 접촉하지 않는 mode0 H 수백 개와 edge와 동일한 마커를 담는다. 먼저 구 제품(31ad767)의 결과(inspection, rows, stats)를 characterization으로 동결한다. 그다음 현재 후보가 선정 단계에서 PDF_RASTER_LIMIT를 내는 RED를 기록한다. 최적화 후에는 구 제품과 동일한 결과, 그리고 diagnosticMarkerVisits 증가분이 '버킷 픽셀 수 + 후보 병합'으로 제한됨을 단언한다. 기존 edge-red 6PASS, negative 5/5, no-marker 동결 stats(8001/35681, 69433120/134217728/6480)는 변하면 안 된다."
+      }
+    ],
+    "nonblocking": [
+      "N1 [정적] 런타임 관측 비용은 본질적이다. 선정된 관측 하나당 (paints.length-front)×(2+2×tiles+2×pixels) 단위를 쓴다. 페이지 앞쪽 F 하나가 약 0.6M 단위이므로 8M 안에 관측 십수 개 정도가 한계다. 증명 정의상 미관측 사건을 생략할 수 없고 단위 변경도 금지되어 있으므로, 이 부분은 정책 (b)의 공개 제한으로 기록한다. 실제 1건 재확인 전에 실측 소비량과 결과 변화를 공개 기록에 남겨야 한다.",
+      "N2 [정적] 관측마다 같은 tile을 따로 읽는다. 관측들이 tile을 공유하면 read가 중복된다. tile 합집합으로 사건당 한 번만 읽으면 read는 줄지만 visit은 줄지 않는다. requiredReads 계산도 함께 바꿔야 하므로 후속 과제로 둔다.",
+      "N3 [정적] minimumVisits 조기 검사는 마지막으로 '선정된' F에서만 수행된다. 이후 비선정 F의 선정 작업과 pass1 그룹 작업이 markerVisits를 더 소비한다. 주석대로 하한일 뿐이며, 실제 초과는 런타임 카운터가 resourceError로 잡는다. 정책과 일치하지만 '조기 탐지'의 범위가 좁다는 점을 문서에 명시한다.",
+      "N4 [정적] 정책 실행 확인 결과: 모든 신규 버퍼는 reserve와 singleFillWorking으로 계상된다. 실패, 성공, revoke 경로 모두에서 closeSingleFillWork/releaseStrokeBuffers가 멱등적으로 반환한다. 증명 Map은 reservePixelRegionRetained로 계상하고 nowRetained에서 중복을 차감한다. 초과 시 resourceError가 첫 오류로 전파되며 catch, retry, 상한 확대는 없다. 결론: 정책 (b)는 코드상 실행된다.",
+      "N5 [정적] C2–C5 대응을 확인했다. before(F)는 0xffffffff, 비공유 픽셀의 변화는 contributed, R은 공유 픽셀만 변화, 그 밖의 X는 변화 0이다. 연쇄 previous 비교와 final 폐쇄가 있다. 모든 타 paint의 support/opaque/clear 교차는 선정에서 배제되며, R의 opaque 교차도 배제된다(partial 커버). D 일치는 reject로 처리한다. private 구조만 사용하고 pending.tiles, sparse, effects, covered에는 섞이지 않는다. 발급은 frame 동일성과 finalFrameVerified 확인 뒤에만 한다. inspectMarker는 text-fill이고 proofs.get===disturbedAt일 때만 OR하며, 나머지 하드가드는 유지된다. 이 범위에서 깊은 정합성 결함은 찾지 못했다.",
+      "N6 [정적] 이벤트 밖 미후킹 변이도 사슬 구조로 잡힌다. F 이전 변이는 white 검사, 사건 사이 변이는 previous 대비, 마지막 이후 변이는 closure가 잡는다. 같은 구간 안에서 변이와 복원이 함께 일어나 순변화가 0인 경우만 관측되지 않는데, 이는 관측 가능한 영향이 없으므로 허용 가능하다.",
+      "N7 테스트 판별력 공백(mutation survivor 후보) 1: afterSingleFill의 'id!==rear인 X의 변화 → valid=false' 분기와 'R의 비공유 픽셀 변화 → valid=false' 분기를 지워도 실패하는 테스트가 없다. negative 사례들은 모두 선정 단계에서 걸러진다.",
+      "N8 테스트 판별력 공백 2: 'D 불일치 → reject' 분기, 그리고 'backdropCandidates인데 actualBackdropChanges가 없음 → reject' 분기를 실행하는 테스트가 없다.",
+      "N9 테스트 판별력 공백 3: chain fault는 R의 before 훅 안에서 주입된다. 따라서 'F 이후 사건 사이' 일반 경로는 검증하지만, R이 아닌 X 사건 중의 변화는 검증하지 않는다.",
+      "N10 [정적] 기존 테스트의 약화는 발견하지 못했다. edge-red와 negative의 단언은 동결 상태이고, no-marker는 stats 바이트 동결과 diagnosticMarkerVisits=0을 단언한다. fault harness는 bridge SHA 고정, exact-once 삽입, 원 조건 불치환 방식이다. 다만 resource/abort 사례의 proofCount=0 단언은 issued 훅이 호출되지 않아도 기본값 0으로 통과하므로 판별력이 없다. error 값과 readsAfterFault 단언이 실질적인 판별을 맡는다.",
+      "N11 이전 검토의 missingPretests 중 '자원 경계: 공개 다glyph 원문' 사례는 구현되지 않았다. fault의 reads=READ_LIMIT 주입은 실패 경로 확인일 뿐 밀집 비용의 증거가 아니다(B1 test로 흡수)."
+    ],
+    "testConditions": [
+      "B1 수정 전후로 기존 browser 회귀 전체와 새 single-fill-proof-fault 6건을 실제로 실행하고 출력을 첨부한다. 현재는 미실행 상태이며 통과로 간주하지 않는다.",
+      "edge-red 6/6 PASS(edge의 SINGLETON_EDGE_CONTRIBUTION_RED 해소), negative 5/5 PASS, fault의 control/chain/closure/resource/abort/no-marker PASS를 확인한다.",
+      "B1 test의 밀집 공개 원문으로 구 제품과 동일한 결과를 확인하고 비용 델타를 기록한다. 기존 결과가 resourceError로 바뀌면 숨기지 말고 명시한다.",
+      "N7과 N8 보강용 fault를 추가한다. 비R 사건(예: 마커 stroke) 전후 사이, 즉 afterSingleFill 직전에 F의 비공유 픽셀을 일시 변경했다가 다음 before 전에 복원한다. 기대 결과는 proofCount 0, refuse, rows/frames 불변이다. D 불일치 경로는 변환 harness에서 별도로 단언한다.",
+      "bridge SHA pin(fault harness 51f76a2…, preflight bridgeSha) 갱신은 B1 수정과 분리된 명시 커밋으로 한다."
+    ],
+    "remainingUnverified": [
+      "기존 browser 회귀와 새 fault test의 최종 런타임 결과(진행 중이거나 미실행)",
+      "밀집 실제 문서의 비용과 결과 변화(정적 추정만 있음, 실측 없음)",
+      "Astra 확인 사항(actualBackdropChanges 증가 순서, sourceSlot의 glyph당 동일 참조)을 본 검토는 코드 읽기로만 재확인했고 런타임으로 확인하지 않았다",
+      "probe, witness, group observer가 native context에 그리지 않는다는 전제. page-support 일부만 제공되어 정적 확인이 부분적이다",
+      "실제 학생부 1건 정상 추출, 25건 확대, 배포는 모두 미완료이며 주장하지 않는다",
+      "source bbox 예외는 HOLD 유지",
+      "본 검토는 제공된 공개 코드와 가상 데이터에 대한 정적 검토만 수행했다. 도구, 실행, 수정, 외부 연결은 없었다."
+    ]
+  },
+  "subsequentRuntimeChecks": {
+    "existingBrowser": {
+      "passed": 38,
+      "failed": 0
+    },
+    "fault": {
+      "passed": 6,
+      "failed": 0
+    },
+    "preflight": {
+      "passed": 1,
+      "failed": 0
+    }
+  },
+  "testOnlyCorrectionAfterReviewSubmission": "fault asset path added public directory; assertions and product unchanged",
+  "next": "freeze dense public source, characterize old product, reproduce candidate resource regression, bounded exact candidate index and additional faults; official rereview required"
+}

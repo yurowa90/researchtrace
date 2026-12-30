@@ -1,0 +1,124 @@
+{
+  "scope": "narrow private clipped bounded leaf implementation; not whole P8 completion",
+  "baselineCommit": "f59432c",
+  "productSource": "lib/trace/record-extract/page-support.ts",
+  "productSHA256": "84d4d83e99bdf3b8465ea22877fc69a1e4277a85680fad7bed26d851440f00cc",
+  "implementationDiff": "one product file;61 insertions4 deletions inside the existing leaf try",
+  "snapshotFilesUnchanged": 10,
+  "native": {
+    "environment": "outside sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/captured-group-witness-frozen-reference.test.mjs tests/browser/captured-group-witness-leaf-fault-controls.test.mjs tests/browser/captured-group-witness-native-scenes.test.mjs tests/browser/p11-native-scene-premises.test.mjs tests/browser/captured-group-witness-leaf-grouping-pretests.test.mjs tests/browser/captured-group-witness-boundary-controls.test.mjs",
+    "passed": 32,
+    "failed": 0,
+    "skipped": 0,
+    "P11": {
+      "accepted": true,
+      "alphaReads": 3841,
+      "bytes": 89248,
+      "peak": 89504,
+      "eligiblePairs": 0
+    },
+    "scenes": [
+      {
+        "scene": "tall18",
+        "captures": 129,
+        "originalLeafReads": 2322,
+        "predictedLeafReads": 258,
+        "actualLeafReads": 258,
+        "readBytes": 411648,
+        "peakBytes": 444936
+      },
+      {
+        "scene": "gap",
+        "captures": 129,
+        "originalLeafReads": 258,
+        "predictedLeafReads": 258,
+        "actualLeafReads": 258,
+        "readBytes": 395264,
+        "peakBytes": 443912
+      },
+      {
+        "scene": "widthStep",
+        "captures": 129,
+        "originalLeafReads": 258,
+        "predictedLeafReads": 258,
+        "actualLeafReads": 258,
+        "readBytes": 396288,
+        "peakBytes": 443912
+      },
+      {
+        "scene": "intervening",
+        "captures": 129,
+        "originalLeafReads": 516,
+        "predictedLeafReads": 516,
+        "actualLeafReads": 516,
+        "readBytes": 397312,
+        "peakBytes": 444040
+      }
+    ],
+    "exactVisitManifest": {
+      "original": 1912109,
+      "actualAndPredicted": 1903595,
+      "exactAndOneShort": "PASS",
+      "T2_T3_cutoffs": "PASS"
+    },
+    "groupStartInteriorFaults": "PASS at same containing grouped callback; not separate per-interior-row native events",
+    "descriptorReadPeak": "PASS",
+    "wholeSuite": "not run"
+  },
+  "wholeServerBeforeHashReview": {
+    "passed": 4360,
+    "failed": 1,
+    "failure": "AP HB4 pinned source6d6ff3a2 changed and explicitly requires review; AST read/chunk checks remain unchanged",
+    "hashPinChanged": false
+  },
+  "localChecks": {
+    "fullLint": "PASS",
+    "typecheck": "PASS",
+    "changedFormat": "PASS",
+    "schoolBuild": "PASS",
+    "schoolArtifact": "PASS",
+    "adapterUI": {
+      "passed": 5,
+      "failed": 0,
+      "scope": "public synthetic actual TRACE component local memory drafts; no operational writes"
+    }
+  },
+  "actualSourceFieldAudit": "unchanged earlier kordoc local route; no new actual PDF normal-reader claim",
+  "humanVisualReview": {
+    "confirmed": 1,
+    "total": 269,
+    "notExpandedByModel": true
+  },
+  "officialFinalReview": {
+    "verdict": "PASS_SCOPED_P11",
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "sourceSHA256": "84d4d83e99bdf3b8465ea22877fc69a1e4277a85680fad7bed26d851440f00cc",
+    "studentDataProvided": false,
+    "notWholeP8Release": true
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ],
+  "remaining": [
+    "remaining semantic glyph/planner diagnostic seams",
+    "full local browser suite and final build matrix as needed",
+    "human original review1/269 and curriculum decision",
+    "actual25 normal-reader success remains unproven; separate kordoc local audit retained",
+    "final P8 review and exact HEAD remote CI/merge held by user"
+  ],
+  "productCommit": "fd1df50",
+  "wholeServerAfterApprovedHashReview": {
+    "passed": 4361,
+    "failed": 0,
+    "skipped": 0,
+    "command": "fnm exec --using=.node-version pnpm test",
+    "HB4Change": "one literal6d=>reviewed84d4; all AST assertions and frozen pins unchanged",
+    "readBodyByteIdenticalToPreimplementation": true
+  }
+}

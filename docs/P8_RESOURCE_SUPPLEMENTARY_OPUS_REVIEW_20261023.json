@@ -1,0 +1,48 @@
+{
+  "verdict": "CHANGES_REQUIRED",
+  "scope": "Two approved P8 issues only: (1) another operation's resource Error must not authenticate this glyph operation; (2) native first-failure ordering must survive even `throw undefined`. This is not a full-P8 approval.",
+  "findings": [
+    {
+      "id": "F1",
+      "issue": 1,
+      "severity": "high",
+      "file": "lib/trace/record-extract/native-transform-recipe.ts",
+      "line": "approx. 519 (replayNativeTransform: `if (!Number.isSafeInteger(cost) || cost > ceiling) throw t.resourceError();`); see also approx. 120-127 (resourceError latches and reports to the claimed glyph channel)",
+      "reason": "A replay operation's refusal is reported as this glyph observation's resource failure. `replayNativeTransform` is a separate exported operation. Its ceiling (`limits.visits`) is chosen by whoever calls it and is not the tracker's budget. When the ceiling is too small, the replay mints its error with `t.resourceError()`. That uses the tracker's channel-owned producer and immediately calls `latch` -> `report` -> the glyph `reportFailure(error, true)`. A render callback, standalone or the user render inside the bridge, receives the glyph-owned `context`. It can call `captureNativeTransform(context)` to get a token, then call `replayNativeTransform(token, anyOtherContext, { visits: 0 })`. That produces a genuine owned PDF_RASTER_LIMIT and makes it the glyph's first failure, without exhausting any glyph, tracker or bridge budget. `rejectFailure` then rethrows it as an authenticated resource failure. The counterexample suite already assumes callers can reach the exported `native-transform-recipe` module: it builds the donor with this exact replay call. It only tests the replay against a separate pre-observation tracker, never against the current observation's tracker, so the 22/22 browser pass does not cover this path. Pinning the intrinsics does not help, because the error really is producer-owned. The fault is that a replay-ceiling refusal is attributed to the glyph channel.",
+      "repro": "Use tests/browser/glyph-resource-review-counterexamples.test.mjs, adding a mode 'replay-current'. In render({context}), before creating the replay task: `const tok = N.captureNativeTransform(context); const other = document.createElement('canvas').getContext('2d'); try { N.replayNativeTransform(tok, other, { visits: 0 }); } catch {}`, then continue the normal render task. Expected: refused, error === 'PDF_GLYPH_INK_NOT_VERIFIED', debt < 100000, resourceFaults === 0. Predicted from static analysis: error === 'PDF_RASTER_LIMIT' while debt < 100000. The same applies through createTwoPassPixelBridge, because the user render receives the same glyph context through the bridge's render wrapper.",
+      "suggested_fix_direction": "Do not route a refusal caused by a caller-supplied ceiling through the tracker's channel-owned producer or its latch. Options: replay throws an error from an unscoped producer (or `reject()`) and does not latch the tracker; or `resourceError` reports to the channel only from guards on the tracker's own budgets (visitLimit, byteLimit, nodeLimit, depthLimit). Add a counterexample for replay against the current tracker, plus a positive control showing a genuine tracker-budget exhaustion is still preserved."
+    }
+  ],
+  "issue_assessments": {
+    "issue_1_cross_operation_reuse": {
+      "status": "not upheld (F1)",
+      "upheld_parts": [
+        "Each glyph page and each bridge page creates a fresh producer, and `owns()` only recognises errors that producer created. Donor errors from other trackers, from page A after disposal, or from the legacy producer cannot authenticate.",
+        "The native channel is registered on a fresh private context and claimed synchronously during observeNativeTransforms initialization, with no external callback between register and claim. Afterwards `claimOwnedNativeFailureChannel` returns undefined to any caller.",
+        "Collection and apply intrinsics are pinned at module load in internal-resource-error.ts and two-pass-pixel-bridge.ts. Mutating `WeakMap.prototype.get`, `WeakSet.prototype.has` or `Reflect.apply` after load cannot redirect registry lookups or ownership checks.",
+        "Bridge `born` sets are per invocation and are only filled when `bridgeInvocation.producer === producer`. Nested invocations restore the previous invocation in `finally`. An error created in an outer invocation but thrown out of an inner one is classified false at the outer level.",
+        "Every function registered with the bridge is created by the bridge. User render, getTextPaints and resolveFont are never registered, so their thrown values reach the sink with resource=false.",
+        "The channel's `live` flag is cleared before the glyph's final `rejectFailure`, so a handed-off lease's later tracker failures cannot report into a finished page."
+      ]
+    },
+    "issue_2_undefined_first_ordering": {
+      "status": "upheld for classification",
+      "evidence": [
+        "The glyph records the first failure with a boolean `failed` and the tracker with a boolean `hasFailure`, so a first value of `undefined` is recorded and is never treated as 'no failure yet'.",
+        "A tracker latch of `undefined` reports through the channel as `owns(undefined) === false`. Any later owned resourceError still latches into the tracker, but that latch is a no-op and nothing is reported. If the error reaches the glyph by being thrown, the glyph latches it with resource=false.",
+        "In the bridge path, a registered accounting callback that throws `undefined` is reported via `sink(undefined, false)` in the registered invoke's catch, before the tracker sees it.",
+        "An `undefined` thrown during initialization reaches the glyph through `observeNativeTransforms`' catch -> `channel.report`, or through the glyph's own catch. Both are first-wins with resource=false.",
+        "Final classification depends only on `firstResource`, so masking between two ordinary failures cannot change the outcome."
+      ]
+    }
+  },
+  "limitations": [
+    "Static review only. Nothing was executed, and the chief's 22/22 and 12/12 results were neither reproduced nor refuted, except that F1 is a path those suites do not exercise.",
+    "No line-numbered source was provided. Line references are estimated from the diff hunk offsets.",
+    "F1's reachability assumes a render callback can import lib/trace/record-extract/native-transform-recipe.ts. I took this from the counterexample suite's own threat model. If the deployment guarantees that module is unreachable from render adapters, F1 drops to a latent defect.",
+    "Collaborator modules were not provided: rect-clip-observer, native-geometry-owner, image-source-authority, page-support, pixel-region-index, sparse-pixel-provenance and pinned-page-replay. Their catch, rethrow and latch behaviour, and whether they keep their own unpinned intrinsics, was not verified.",
+    "Genuine resource failures from collaborators that are rethrown inside bridge hooks (e.g. via stopGroup or numericProbe) are not `born`, so they are classified as ordinary. That is a false negative, not a boundary violation, and was not scored.",
+    "`initializeNativeTransforms` dispose-on-failure calls `releaseBytes`. If that throws, it could mask an earlier `undefined` as the reported first failure. Both values are ordinary, so classification is unaffected, and the declared contract says release does not throw. This was not scored.",
+    "Explicitly out of scope and not assessed: the bridge's outer `message === LIMIT` string classification, witness-finally first-failure masking, normal25 acceptance, field reconciliation, full E2E and exact-HEAD CI, and pre-load realm trust."
+  ]
+}

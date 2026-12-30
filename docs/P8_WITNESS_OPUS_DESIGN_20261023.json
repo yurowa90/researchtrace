@@ -1,0 +1,197 @@
+{
+  "designVerdict": {
+    "status": "APPROVE_WITH_CONDITIONS",
+    "summary": "The RED diagnosis matches the source. In page-support.ts:3788-3837 (witness replay), the body's original bridge guard throws a LIMIT from consumeShared (3356-3372), which sets sharedFailed=true. The finally block then calls apply(restore), whose light() -> visit() -> consumeShared() -> sharedState() calls refuse() (3600). That throw from finally replaces the first error with PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED. The bridge's outer catch (two-pass-pixel-bridge.ts:3053-3062) then maps that to PDF_TWO_PASS_PIXELS_NOT_VERIFIED. The proposed repair is the minimal correct one: a boolean primary-failure flag, an always-attempted guarded restore, a swallowed secondary only when a primary exists, and restore-only failure propagating. It adds no authority, because every path still ends in a throw, failed() sets phase='failed', and sharedFailed stays set. Conditions: (1) the test anchors must survive the fix (finding F2); (2) the 'body-success then restore LIMIT' case is a GREEN-before/GREEN-after regression guard, not a RED (finding F3); (3) failed(error)->cleanup masking stays out of scope (finding F5).",
+    "scopeDecision": "Change only the witness replay closure in beginCapturedGroupWitnessObservation. Make no change to failed()/cleanup(), the bridge, caps, ledgers, guards, native order, or any other observer."
+  },
+  "minimalFixContract": {
+    "file": "lib/trace/record-extract/page-support.ts",
+    "location": "beginCapturedGroupWitnessObservation -> const replay (3788-3837)",
+    "pseudocode": [
+      "const replay = (member: Member) => {",
+      "  const capture = member.capture;",
+      "  light(member);",
+      "  const target = scratch!;",
+      "  const apply = (...unchanged...);",
+      "  // Declarations precede save so `apply(owner.backdrop.save, []);\\n    try {` stays adjacent (test anchor).",
+      "  let bodyFailed = false,",
+      "    bodyError: unknown;",
+      "  apply(owner.backdrop.save, []);",
+      "  try {",
+      "    ...body unchanged (clips, properties, dash, CTM, witness method, light)...",
+      "  } catch (error) {",
+      "    bodyFailed = true; // undefined is a valid first failure",
+      "    bodyError = error;",
+      "  }",
+      "  try {",
+      "    apply(owner.backdrop.restore, []);",
+      "  } catch (error) {",
+      "    // Attempt guarded restoration without replacing the original failure.",
+      "    if (!bodyFailed) throw error;",
+      "  }",
+      "  if (bodyFailed) throw bodyError;",
+      "  light(member);",
+      "};"
+    ],
+    "invariants": [
+      "Exactly one textual `apply(owner.backdrop.restore, []);` in witness scope. The restore is always the guarded apply (light precheck) and never a raw Reflect.apply(owner.backdrop.restore, ...) or a call on target.restore.",
+      "save stays outside the try. A save failure behaves exactly as today: no restore attempt.",
+      "The trailing light(member) runs only on the full-success path.",
+      "No new accounting call. The restore attempt pays its existing single light() visit through the original visit/consumeShared path. No prepay, refund, cap, ledger, or guard change.",
+      "Do not name the flag `failed`. That would shadow the outer failed(error) helper at 3622.",
+      "Do not change consumeShared, sharedState, light, guard, failed, cleanup, finish's catch, or any bridge code.",
+      "Use the existing idiom: the secondary-swallow comment wording mirrors surface() at 243-257 ('preserve the original error')."
+    ],
+    "semantics": {
+      "body throws X (any value, including undefined), restore OK": "throw X",
+      "body throws X, restore guard throws Y": "throw X; Y is discarded, while sharedFailed/phase effects of Y remain",
+      "body OK, restore throws Y": "throw Y (unchanged from today)",
+      "body OK, restore OK": "trailing light(member), return"
+    },
+    "explicitNonGoals": [
+      "failed(error)->cleanup() throw masking (see F5)",
+      "bridge closeWitness/closeHelperReservation/cleanupFailed masking",
+      "message-based or brand-based error authentication",
+      "any source/CTM/contribution/font relaxation"
+    ]
+  },
+  "requiredPretests": {
+    "commitDiscipline": "Every test and anchor change below lands in the RED commit, before any product edit. After the fix, test files must not be edited to reach GREEN.",
+    "anchorChanges": {
+      "why": "The current transform anchors on \"    } finally {\\n      apply(owner.backdrop.restore, []);\" and uses a duplicate-finally replace hack (test lines 54-62). That text disappears after the fix, so replaceOnce would throw 'peak diagnostic anchor changed'. That is a false failure, not evidence about the fix.",
+      "replace": [
+        "Remove the __WF_FINALLY__ before()/replace pair.",
+        "Add a static assertion inside the witness slice: assert.equal(source.split('owner.backdrop.restore').length, 2, 'single guarded restore'); assert.equal(source.split('apply(owner.backdrop.restore, []);').length, 2).",
+        "Add before('      apply(owner.backdrop.restore, []);', \"      globalThis.__WF_RESTORE__?.(scratch, sharedReceiver, sharedVisit);\\n\"). Indentation must match both pre-fix (inside finally, 6 spaces) and post-fix (inside try, 6 spaces).",
+        "Keep the save anchor \"    apply(owner.backdrop.save, []);\\n    try {\". The fix contract preserves it.",
+        "Change __WF_FIRST__ to record every refusal: trace.refusals.push({ message, amount, counter: readCounter(), stage: trace.stage }). Keep firstError as the first such error.",
+        "__WF_BOUNDARY__ must record boundarySeen=true plus boundaryIsFirst = (error === expectedPrimary), comparing with Object.is so undefined is handled."
+      ]
+    },
+    "sharedHarness": {
+      "faultPrimitive": "drain(): const amount = sharedLimit - readCounter(); require Number.isSafeInteger(amount) && amount > 0; Reflect.apply(consume, receiver, [amount]); assert readCounter() === sharedLimit. This is the original bridge consumeVisits (two-pass-pixel-bridge.ts:1419-1428): an explicit numeric debt fault, not CPU work.",
+      "armOnce": "Each mode arms only on its first eligible hook invocation, which is the first witness control replay in finish() at 3929.",
+      "noFabrication": "Hooks never construct an Error with message PDF_RASTER_LIMIT or PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED. The only synthetic value is the ordinary fault object, or undefined."
+    },
+    "cases": [
+      {
+        "id": "T0-control",
+        "expectBeforeFix": "GREEN",
+        "expectAfterFix": "GREEN",
+        "assert": "Native RGBA premise; frames [true,true]; success; assessments>0; contributing>0; refusals empty; restore attempts === saves; finalCounter < sharedLimit; cleanup() helper passes."
+      },
+      {
+        "id": "T1-existing-body-LIMIT-first (current RED test)",
+        "hook": "__WF_SAVE__ (mode 'fault'): drain(), no throw. The next body light->visit is refused by the original guard.",
+        "expectBeforeFix": "RED at sameFirstError",
+        "expectAfterFix": "GREEN",
+        "assert": "refusals[0] is {message:'PDF_RASTER_LIMIT', amount>0, counter===sharedLimit}; boundary error === firstError; sameFirstErrorAfterCleanup; afterFaultIO empty; partialReceipts 0; cleanup {retained:0, lease:0, noScratch:true}; finalCounter===sharedLimit; r.error==='PDF_RASTER_LIMIT'; success/assessments undefined. A restore attempt hook firing is allowed, but do not assert that the native restore executed."
+      },
+      {
+        "id": "T2-ordinary-first-then-actual-restore-LIMIT",
+        "hook": "__WF_SAVE__ (mode 'ordinary'): drain(); trace.primary = new Error('WF_SYNTHETIC_ORDINARY_FAULT'); throw trace.primary.",
+        "expectBeforeFix": "RED (the finally's restore LIMIT replaces the ordinary error; outward becomes LIMIT)",
+        "expectAfterFix": "GREEN",
+        "assert": [
+          "restoreAttemptsAfterArm === 1 (__WF_RESTORE__ fired after the body throw)",
+          "refusals.length === 1 && refusals[0].message==='PDF_RASTER_LIMIT' && refusals[0].amount===1 && refusals[0].counter===sharedLimit. This proves the secondary came from the original guard reached by the restore's light(), not from the hook.",
+          "boundary error === trace.primary (identity) && sameFirstErrorAfterCleanup",
+          "r.error === 'PDF_TWO_PASS_PIXELS_NOT_VERIFIED'. The ordinary primary wins; LIMIT must not leak outward.",
+          "afterFaultIO empty, partialReceipts 0, cleanup snapshot, finalCounter===sharedLimit, cleanup() helper"
+        ]
+      },
+      {
+        "id": "T3-undefined-first-then-actual-restore-LIMIT",
+        "hook": "__WF_SAVE__ (mode 'undefined'): drain(); trace.threwUndefined = true; throw undefined.",
+        "expectBeforeFix": "RED",
+        "expectAfterFix": "GREEN",
+        "assert": [
+          "Same refusal assertions as T2 (exactly one original-guard LIMIT, at the restore attempt).",
+          "boundarySeen === true && boundaryArgIsUndefined === true (Object.is(error, undefined)); the cleanup hook also saw undefined.",
+          "r.error === 'PDF_TWO_PASS_PIXELS_NOT_VERIFIED'",
+          "Same IO/receipt/cleanup/debt assertions."
+        ],
+        "killsMutant": "Primary captured via `bodyError !== undefined` instead of a boolean."
+      },
+      {
+        "id": "T4-body-success-then-first-restore-LIMIT",
+        "hook": "__WF_RESTORE__ (mode 'restore'): on the first call where trace.paintsBeforeArm >= 1 (the __WF_IO__('paint') hook fired in this replay), drain(), no throw.",
+        "expectBeforeFix": "GREEN (characterization; label it as such, not as a RED)",
+        "expectAfterFix": "GREEN",
+        "assert": [
+          "refusals[0] is the original-guard LIMIT with amount 1 at counter===sharedLimit, and it is the first refusal",
+          "boundary error === firstError; r.error === 'PDF_RASTER_LIMIT'",
+          "afterFaultIO empty (no next member paint, no read), partialReceipts 0, cleanup snapshot, debt not refunded"
+        ],
+        "killsMutant": "An unconditional try{restore}catch{}. The swallow would fall through to the trailing light(), which refuses generically; the boundary would then differ from firstError and the outward error would not be LIMIT."
+      }
+    ],
+    "mutationMatrix": {
+      "current source (rethrow from finally)": "T1,T2,T3 RED; T4 GREEN",
+      "unconditional restore swallow": "T4 RED",
+      "undefined-sentinel capture": "T3 RED",
+      "raw native restore bypass": "Static single-guarded-restore assertion fails; T2/T3 refusals.length===0 RED",
+      "correct contract": "all GREEN"
+    },
+    "originalGuardAndNativePrerequisites": [
+      "Bridge shared guard: two-pass-pixel-bridge.ts:1419-1428 consumeVisits (amount > COMPOSITION_VISIT_LIMIT - compositionVisits -> resourceError(), with message PDF_RASTER_LIMIT; COMPOSITION_VISIT_LIMIT=32_000_000 at :95).",
+      "Witness visit: page-support.ts:3442-3448 (local visitLimit check, then consumeShared, then sharedState).",
+      "consumeShared: 3356-3372 (reentry flag, sets sharedFailed and rethrows); sharedState: 3599-3601 (refuse on sharedFailed or phase failed/disposed).",
+      "light: 3657-3684; replay: 3788-3837; reset/scratch: 3838-3846; control replay loop in finish: 3929.",
+      "finish catch: 4336-4338 -> failed: 3622-3626 -> cleanup: 3603-3621 (scratch release, releaseFinishLease -> bridge releaseBytes :1395-1405).",
+      "Bridge witness construction: afterGeometry preamble :1346-1441, which requires witnessGroups.length>0, i.e. mode-2 glyph pairs on the fixture page. Control's contributing>0 is the premise check.",
+      "Bridge finish site: render continuation :1468-1513 (finally closeWitness :398-409); outer classification :3053-3062 (LIMIT message -> new Error(LIMIT), else reject()).",
+      "Native: real Chromium 2D canvas; owner.backdrop.save/restore captured at createPageSupportOwner (160-170); fixture synthetic-resource-depth-24.pdf page 2; external network aborted; pageerror list empty."
+    ]
+  },
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "high",
+      "where": "page-support.ts:3833-3835",
+      "issue": "A throw from finally replaces any body failure. Once sharedFailed is set, the guarded restore deterministically throws a generic refusal, so a real LIMIT is reclassified outward as PDF_TWO_PASS_PIXELS_NOT_VERIFIED. This is confirmed by the chief's 1/1 genuine RED.",
+      "fix": "minimalFixContract"
+    },
+    {
+      "id": "F2",
+      "severity": "high (test validity)",
+      "where": "tests/browser/witness-first-failure-pretests.test.mjs:54-62",
+      "issue": "The __WF_FINALLY__ anchor and the duplicate-finally replace hack depend on the pre-fix text. After the fix, replaceOnce throws before any browser run, which produces a false failure. If left as is, the test would have to be edited after the fix, which breaks RED-before-fix discipline.",
+      "fix": "Move to the restore-call anchor and add the static single-restore assertion in the RED commit."
+    },
+    {
+      "id": "F3",
+      "severity": "medium (test classification)",
+      "issue": "'Body-success then first restore LIMIT' already passes on da06a88, because no primary exists and the restore's LIMIT propagates naturally. It is a regression guard against an over-broad swallow, not evidence of the bug. Report it as GREEN-before."
+    },
+    {
+      "id": "F4",
+      "severity": "info",
+      "issue": "Other restore-in-cleanup sites are already safe and must not be touched: replayAdditive (1012-1019) prepays visit(2) and its cleanup never calls accounting; the captured-group replay (3071-3073) and the contribution probe (1976-1978) restore without accounting."
+    },
+    {
+      "id": "F5",
+      "severity": "low (excluded from scope)",
+      "where": "page-support.ts:3603-3626",
+      "issue": "failed(error)->cleanup() can mask error if cleanup throws. No original resource guard reaches this: cleanup makes no visit/accounting calls; release(scratch) is a native setter on an unwrapped surface; bridge releaseBytes rejects only on an amount !== finishHeld invariant break. Related latent issue: alphaReceipt?.dispose() sits outside any try, so a throw there would skip releaseFinishLease. Wrapping cleanup to preserve the primary error would also hide genuine resource-return failures, which the bridge currently surfaces via cleanupFailed->reject (:3125-3132).",
+      "decision": "Exclude from this repair. Include it only after a separate counterexample proves it reachable without injecting a fault into cleanup itself, with its own design review."
+    },
+    {
+      "id": "F6",
+      "severity": "low (excluded)",
+      "issue": "Analogous bridge-level masking paths exist: closeWitness's try/finally (:398-409), run()'s finally closeHelperReservation (:1541), and the outer cleanupFailed->reject (:3129-3132). None is reached in this scenario, because the second witness dispose is a no-op after failed(). Record them; do not change them."
+    },
+    {
+      "id": "F7",
+      "severity": "info",
+      "issue": "The bridge preserves only the LIMIT classification, not error identity (:3061 throws new Error(LIMIT)). The outward assertion must stay message-level; identity assertions belong only at the witness boundary and cleanup hooks."
+    }
+  ],
+  "limitations": [
+    "Static review of the supplied text only. No tools, tests, or model calls were run, and no files were written.",
+    "glyph-ink-observer.ts, internal-resource-error.ts and native-transform-recipe.ts were not supplied. Whether observeCandidatePage or the registered-invocation sink remaps a rejected render continuation is unverified, so the outward-class assertions in T2/T3 (TWO_PASS) and T1/T4 (LIMIT) rely on the chief's observed RED behavior and must be confirmed by the actual run.",
+    "That the native restore is skipped once sharedFailed is set is inferred from light() ordering. Tests must not assert native restore execution either way.",
+    "Private 25 PDFs were not supplied or used. Whole P8 remains incomplete (accepted0 prior f94c0da, field reconciliation false). Full E2E and final-HEAD remote CI are unresolved. No deployment, operating-data change, merge, or limit increase is implied.",
+    "This is the single authorized design review. The official final review follows the chief's RED commit, the minimal implementation, and the actual test results."
+  ]
+}

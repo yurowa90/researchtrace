@@ -1,0 +1,145 @@
+{
+  "scope": "same single approved frozen local PDF; document contents and identity excluded",
+  "candidateCommit": "329b6fbb77286117648b3bc34947d12ba2db441d",
+  "candidateDefaultEnabled": false,
+  "readPath": "browserRecordSession",
+  "documents": 1,
+  "accepted": 0,
+  "refused": 1,
+  "code": "PDF_RASTER_LIMIT",
+  "durationMs": 92728.687916,
+  "failure": {
+    "pageOrdinal": 6,
+    "plannerBranch": "unreached; projection charge, not dense tail",
+    "failedBytes": 1510,
+    "resident": 17920800,
+    "limit": 17921857,
+    "remainingBeforeFailure": 1057,
+    "singleChargeShortfall": 453,
+    "totalRemainingMemoryRequired": "unknown; single-charge shortfall is not an estimate of completion cost",
+    "chargeSiteInference": "1510 cannot be a multiple-of-four object/list envelope; kind<=64 and fontRef<=400. Before branch selection, signature UTF16 charge is the remaining matching site. String contents were not inspected or exported."
+  },
+  "priorFailure": {
+    "failedBytes": 3846160,
+    "resident": 17304114,
+    "sameLimit": 17921857
+  },
+  "knownDenseTailRegression": {
+    "publicCap": 10700,
+    "rawResult": "band success10384B/1187visits",
+    "candidateResult": "dense tail PDF_RASTER_LIMIT",
+    "reproduced": true,
+    "causedThisActualRefusal": false,
+    "promotionBlocked": true
+  },
+  "completedPages": 5,
+  "observedFrames": 11,
+  "completedObservationExactlyEqualToPrior": true,
+  "nativeSourceOrProductWrites": false,
+  "productUnchanged": true,
+  "originalsUnchanged": true,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "cleanupFailed": false,
+  "exactPinnedObservedPlannerVerified": true,
+  "rawPlannerSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "candidatePlannerSHA256": "dc60eb3593aad47cb2e6d0e506157a87d9e35783a0edb014a9ab51c2b4563bb4",
+  "observerManifest": {
+    "rawSHA256": {
+      "lib/trace/record-extract/two-pass-pixel-bridge.ts": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+      "lib/trace/record-extract/text-composition-plan.ts": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771"
+    },
+    "candidateEnabled": true,
+    "inputSHA256": {
+      "lib/trace/record-extract/two-pass-pixel-bridge.ts": "c3b40b8c510d41e9a87e822a48ad6b412ec6452705b012966c75a135bfcc6455",
+      "lib/trace/record-extract/text-composition-plan.ts": "dc60eb3593aad47cb2e6d0e506157a87d9e35783a0edb014a9ab51c2b4563bb4"
+    },
+    "rows": 64,
+    "columns": 12,
+    "evidence": [
+      {
+        "module": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "inputSHA256": "c3b40b8c510d41e9a87e822a48ad6b412ec6452705b012966c75a135bfcc6455",
+        "outputSHA256": "4160814facc784386209876e8ca94d0a62c62fbe920971dea0f84512b5e5d513",
+        "inverseSHA256": "c3b40b8c510d41e9a87e822a48ad6b412ec6452705b012966c75a135bfcc6455",
+        "anchors": [
+          {
+            "label": "module helper",
+            "anchor": "type PageInput = Omit<"
+          },
+          {
+            "label": "bridge row",
+            "anchor": "      let reads = 0,\n        resident = 0,\n        peak = 0;"
+          },
+          {
+            "label": "prior retained",
+            "anchor": "        reserve(priorRegionRetained);"
+          },
+          {
+            "label": "producer M",
+            "anchor": "        const operators = ownedSourcePage.operators, OPS = ownedSourcePage.OPS, viewport = ownedSourcePage.viewport;"
+          },
+          {
+            "label": "preplanner workspace",
+            "anchor": "          const workspace = Math.min(PEAK_LIMIT, maxPeak - resident);"
+          }
+        ]
+      },
+      {
+        "module": "lib/trace/record-extract/text-composition-plan.ts",
+        "inputSHA256": "dc60eb3593aad47cb2e6d0e506157a87d9e35783a0edb014a9ab51c2b4563bb4",
+        "outputSHA256": "9821f73ae779180e0c837f8e50d553cdf0de67caad2667145c7a5f56266c408a",
+        "inverseSHA256": "dc60eb3593aad47cb2e6d0e506157a87d9e35783a0edb014a9ab51c2b4563bb4",
+        "anchors": [
+          {
+            "label": "module helper",
+            "anchor": "export function planTextCompositions(input: unknown) {"
+          },
+          {
+            "label": "planner row",
+            "anchor": "  let peakLimit = 128 * 2 ** 20,\n    visitLimit = 8_000_000;"
+          },
+          {
+            "label": "first failed charge",
+            "anchor": "  const charge = (bytes: number) => {"
+          },
+          {
+            "label": "charged peak",
+            "anchor": "    peak = Math.max(peak, resident);"
+          },
+          {
+            "label": "no candidate",
+            "anchor": "  if (!hasCandidate) {"
+          },
+          {
+            "label": "empty completion",
+            "anchor": "    charge(64); // result, stats and both empty arrays, before allocation"
+          },
+          {
+            "label": "dense choice",
+            "anchor": "  if (area * 13 <= available) {"
+          },
+          {
+            "label": "band choice",
+            "anchor": "    // Only owned, validated projections enter this fallback."
+          },
+          {
+            "label": "final stats",
+            "anchor": "  return Object.freeze({\n    pairs: Object.freeze(pairs),"
+          }
+        ]
+      }
+    ]
+  },
+  "documentTimeoutMs": 300000,
+  "nativeVisitsLimit": 64000000,
+  "sharedVisitsLimit": 128000000,
+  "limitsUnchangedFromApprovedLocalProfile": true,
+  "fieldReconciliationCompleted": false,
+  "normalReader25Completed": false,
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deployment": false
+}

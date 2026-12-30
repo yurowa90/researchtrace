@@ -1,0 +1,37 @@
+{
+  "productCandidate": "sparse-tile-candidate",
+  "sparseSourceSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+  "sparseRuntimeLoads": 1,
+  "plannerRuntimeLoads": 1,
+  "normalSingleRead": true,
+  "comparisonProfile": "local1536-native64-shared128-deadline300",
+  "rendererCpuMs": null,
+  "perTrackerVisits": "not exposed by unmodified production API",
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 1,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_TEXT": 1
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 1,
+  "scope": "one original document, normal production reader plus isolated approved local profile; not25 and not field reconciliation",
+  "timing": {
+    "elapsedMs": 95521,
+    "debugger": false
+  },
+  "identityNote": "Refused before accepted identity result; zero is not an identity mismatch finding"
+}

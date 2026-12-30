@@ -1,0 +1,64 @@
+{
+  "scope": "default-off local same-paint opaque copy sharing; no product integration",
+  "pretestCommit": "74e8209fc73023e0aa5819d11572ba6bf0179bb6",
+  "sourceSHA256": "2db404a489cde7dd1f80473a1f4f1628ed2531aee67e8ff590a9a39c9f5232a9",
+  "outputSHA256": "d2e0ee0aaeb4c01956ed10a1e1568833fd1e316901fb62e7c859b0f4b2780b30",
+  "pure": {
+    "tests": 214,
+    "pass": 214,
+    "fail": 0,
+    "skip": 0
+  },
+  "type": {
+    "baseline": 21,
+    "candidate": 21,
+    "new": 0,
+    "removed": 0,
+    "exactMultisetEqual": true,
+    "planner": 0,
+    "fullProjectPass": false
+  },
+  "native": {
+    "environment": "outside workspace sandbox, localhost-only Chromium",
+    "tests": 1,
+    "pass": 1,
+    "durationMs": 72712.926042,
+    "modes": [
+      "default-off",
+      "on",
+      "explicit-off"
+    ],
+    "normalReaderFields": {
+      "grades": 4,
+      "attendance": 2,
+      "activities": 7
+    },
+    "framesPerMode": 6,
+    "fullRGBAEqualToOriginal": true,
+    "wholeResultEqual": true,
+    "pdfAliasCounts": [
+      0,
+      0,
+      0
+    ],
+    "separateSyntheticPlannerShares": [
+      0,
+      2,
+      0
+    ],
+    "firstHarnessAttempt": "failed branch-coverage premise: unchanged PDF did not exercise sharing; retained separate record; no product fix made",
+    "syntheticHighCapPeakBefore": 10062,
+    "syntheticHighCapPeakAfter": 9358,
+    "syntheticHighCapVisits": 1547,
+    "syntheticCapacityCap": 9912,
+    "syntheticCapacityBefore": "PDF_RASTER_LIMIT",
+    "syntheticCapacityAfter": "PASS, visits1686"
+  },
+  "lint": "PASS targeted",
+  "format": "PASS targeted",
+  "officialFinal": "PASS_SCOPED, blockers 0; official Claude Opus5.5 medium",
+  "actual1": "Executed root-only locally: sharing exercised; still page6 PDF_RASTER_LIMIT. See actual1 record.",
+  "remoteCI": false,
+  "merge": false,
+  "deploy": false
+}

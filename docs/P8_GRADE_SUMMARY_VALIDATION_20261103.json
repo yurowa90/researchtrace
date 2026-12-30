@@ -1,0 +1,120 @@
+{
+  "date": "2026-11-03",
+  "base": "36edfb7544e1bd4f4ae37872cd49974e27a228c8",
+  "scope": "local grade summary address diagnostic only; product unchanged",
+  "fileSha256": {
+    "scripts/p8_grade_source_audit.py": "24b43ed3c1010a06560564720c52e43cf7b9c1ad762e42b8fc400050b03bc98f",
+    "tests/test_p8_grade_summary_address.py": "bb1214dd4f59830a6cf018e2e933d2105cf65f56c9ae15ac44fb327142fd1fcd"
+  },
+  "pretests": {
+    "commit": "36edfb7",
+    "testMethods": 15,
+    "falsePassReproductions": 3,
+    "failuresIncludingSubtests": 10,
+    "errorsIncludingSubtests": 9,
+    "note": "failures/errors count subtests; not a disjoint method count"
+  },
+  "syntheticValidation": {
+    "python": "3.12.12",
+    "normal": {
+      "pass": 81,
+      "fail": 0
+    },
+    "optimized": {
+      "pass": 81,
+      "fail": 0
+    },
+    "summaryMethods": 21,
+    "captureCLI": {
+      "node": "24.19.0",
+      "pass": 1,
+      "fail": 0
+    },
+    "uniqueTests": 82,
+    "fullServer": "NOT_RUN_DIAGNOSTIC_ONLY",
+    "browser": "NOT_RUN_DIAGNOSTIC_ONLY",
+    "build": "NOT_RUN_DIAGNOSTIC_ONLY"
+  },
+  "actualLocalDiagnostic": {
+    "status": "diagnostic-complete-not-approval",
+    "counts": {
+      "sourcePagesVisited": 269,
+      "sourceAllTableResidualRows": 1972,
+      "sourceGradeTableResidualRows": 148,
+      "irAllTableResidualRows": 2458,
+      "irGradeTableResidualRows": 0,
+      "documentsOneToOneExact": 0,
+      "documentsZeroSourceSegments": 0,
+      "range.total": 161,
+      "range.unique": 135,
+      "range.ambiguous": 0,
+      "range.absent": 0,
+      "range.unresolved": 26,
+      "range.reusedCandidates": 0,
+      "range.unmatchedCandidates": 26,
+      "sourceGradeSegments": 161,
+      "irGradeSegments": 161,
+      "fieldTablesConsidered": 161,
+      "rows_checked": 752,
+      "profile_main2022": 527,
+      "curriculum_policy_unverified": 752,
+      "grade_scale_policy_unverified": 752,
+      "policy_excluded_fields": 1504,
+      "state_value": 7145,
+      "value_fields_matched": 7145,
+      "state_not-applicable": 1877,
+      "unverified_fields": 1879,
+      "na_policy_unverified": 1877,
+      "fieldRowsPassed": 752,
+      "summaryValuesExact": 125,
+      "profile_achievement": 200,
+      "profile_completion2022": 25,
+      "documents": 25,
+      "frozenPDFAndAllInputsUnchanged": 25,
+      "state_not-calculated": 2
+    },
+    "python": "3.12.12",
+    "pymupdf": "1.26.5",
+    "findTablesParameters": "library defaults",
+    "normalPythonMode": true,
+    "auditCodeSha256": {
+      "p8_grade_source_audit.py": "24b43ed3c1010a06560564720c52e43cf7b9c1ad762e42b8fc400050b03bc98f",
+      "p8_grade_field_audit.py": "2d99cff4930e98e44e1718025b4cfac2836b1be9345165681512cb0425475256",
+      "p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf"
+    },
+    "fieldsDoNotProveRangeCompleteness": true,
+    "curriculumConfirmed": false,
+    "operationalWrites": 0
+  },
+  "comparisonToPrevious": {
+    "aggregateCountsUnchanged": true,
+    "privateDetailsByteIdentical": true
+  },
+  "officialOpus": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "actualModel": "claude-opus-5-5",
+    "codeAfterReviewUnchanged": true
+  },
+  "retainedLimits": [
+    "source range unresolved26; no document-wide one-to-one completeness",
+    "residual148 rows and nonvalue1879 policies unverified",
+    "curriculum/year/continuity and human review of other24 documents pending",
+    "summary fail-closed abort; caller AST counts calls but not exact arguments",
+    "summary numeric equivalence does not approve DTO raw spelling or policy sum",
+    "mapping glue, loader/transitive provenance and unknown headers excluded",
+    "normal PDF reader, legacy regressions and persistent operation unverified"
+  ],
+  "privacyChecks": {
+    "actualStudentDataSentToModels": false,
+    "outputDirectoryMode": "0700",
+    "outputFileMode": "0600",
+    "privateTrackedFiles": 0,
+    "productDiffEmpty": true
+  },
+  "remoteCI": "HELD",
+  "push": "HELD",
+  "merge": "HELD",
+  "deploy": "HELD",
+  "operationalWrites": 0
+}

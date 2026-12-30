@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "file": "synthetic-resource-depth-24.pdf",
+  "sha256": "fa0109cacd7c0917f9271dacb95e22e4cdada2a74387b84805fea5cebaa0ae50",
+  "bytes": 54479,
+  "recipeDepthInput": 24,
+  "nativeValidated": true,
+  "validationScope": {
+    "page": 2,
+    "twoNativeFramesEqual": true,
+    "sharedVisitsAbove16000000": true,
+    "nativeCumulativeVisitsAbove8000000": true,
+    "wholeDocumentValidated": false,
+    "test": "tests/browser/composition-shared-budget-pretests.test.mjs: resource policy native16M supports public depth24 full native oracle"
+  }
+}

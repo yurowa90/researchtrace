@@ -1,0 +1,124 @@
+{
+  "status": "LOCAL_SCOPED_PASS_OPUS_PASS_ACTUAL1_REFUSED",
+  "pretestCommit": "b2f5def325451869ee0bd2706be907081589d282",
+  "candidateSHA256": "6ae0a726692511332dd308e7eff09ca5b7201429b852a5949916dac6deae3b42",
+  "pure": {
+    "pass": 164,
+    "fail": 0,
+    "skip": 0,
+    "todo": 0
+  },
+  "browser": {
+    "pass": 3,
+    "fail": 0,
+    "skip": 0,
+    "todo": 0,
+    "durationMs": 77975.749167,
+    "environment": "outside Codex sandbox, local Chromium, outbound denied except localhost",
+    "originalFullRGBA": true,
+    "wholeReaderOffOnOff": true,
+    "guards": 718,
+    "lastVisitRevokeRejected": true,
+    "foreignInputsRejectedBeforeCore": true
+  },
+  "typecheckComparison": {
+    "baselineCount": 21,
+    "candidateCount": 21,
+    "newDiagnostics": [],
+    "removedDiagnostics": []
+  },
+  "targetedESLint": "PASS",
+  "publicMemory": [
+    {
+      "page": 1,
+      "previousM": 645280,
+      "currentM": 569960,
+      "releasedLeafVectorBytes": 75320,
+      "workspaceRecoveredBytes": 75320
+    },
+    {
+      "page": 2,
+      "previousM": 441000,
+      "currentM": 389072,
+      "releasedLeafVectorBytes": 51928,
+      "workspaceRecoveredBytes": 127248
+    },
+    {
+      "page": 3,
+      "previousM": 151344,
+      "currentM": 120360,
+      "releasedLeafVectorBytes": 30984,
+      "workspaceRecoveredBytes": 158232
+    }
+  ],
+  "publicResults": [
+    {
+      "mode": "default-off",
+      "published": {
+        "grades": 4,
+        "attendance": 2,
+        "activities": 7,
+        "blocking": []
+      },
+      "guards": 718,
+      "metadataReserved": 7835808,
+      "cleanup": {
+        "signalAborted": true,
+        "canvasesReleased": true,
+        "contextsRestored": true,
+        "repeatRejected": true
+      }
+    },
+    {
+      "mode": "on",
+      "published": {
+        "grades": 4,
+        "attendance": 2,
+        "activities": 7,
+        "blocking": []
+      },
+      "guards": 718,
+      "metadataReserved": 1472160,
+      "cleanup": {
+        "signalAborted": true,
+        "canvasesReleased": true,
+        "contextsRestored": true,
+        "repeatRejected": true
+      }
+    },
+    {
+      "mode": "explicit-off",
+      "published": {
+        "grades": 4,
+        "attendance": 2,
+        "activities": 7,
+        "blocking": []
+      },
+      "guards": 718,
+      "metadataReserved": 7835808,
+      "cleanup": {
+        "signalAborted": true,
+        "canvasesReleased": true,
+        "contextsRestored": true,
+        "repeatRejected": true
+      }
+    }
+  ],
+  "rawProductChanged": false,
+  "capsChanged": false,
+  "remoteCI": false,
+  "merge": false,
+  "deployment": false,
+  "realStudentDataInReview": false,
+  "limitation": "Public three-page only; does not establish full private PDF acceptance, full P8 suite or persistent operations.",
+  "officialFinal": {
+    "verdict": "PASS_SCOPED",
+    "blockers": 0,
+    "report": "P8_OWNED_SOURCE_LEAF_OPUS_FINAL_20261104.json"
+  },
+  "actual1": {
+    "accepted": 0,
+    "refused": 1,
+    "report": "P8_OWNED_SOURCE_LEAF_ACTUAL1_LOCAL_20261104.json"
+  }
+}

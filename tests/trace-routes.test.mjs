@@ -129,6 +129,7 @@ test("actual route handlers connect OAuth, pending/session cookies, signed stora
       req("/api/trace/school", session, {
         requestId: randomUUID(),
         action: "saveEntry",
+        viewerId: s.account.id,
         input: {
           studentId: s.student.id,
           revision: 0,

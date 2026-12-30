@@ -1,0 +1,55 @@
+{
+  "scope": "default-off owned-source candidate on B8; public tests only",
+  "candidateSHA256": "b617de2387b9c00e15a6dd002ddf10a3bfb0bb120ebc989064b91e1b6c799a82",
+  "pure": {
+    "passed": 49,
+    "failed": 0,
+    "todo": 0
+  },
+  "virtualTypecheck": {
+    "baselineDiagnostics": 21,
+    "candidateDiagnostics": 21,
+    "new": 0,
+    "removed": 0,
+    "meaning": "same diagnostics by file/code/source/message; not a clean global typecheck"
+  },
+  "nativeAuthority": "PASS",
+  "nativeThreePage": {
+    "defaultOff": "same original RGBA and 4 grades/2 attendance/7 activities",
+    "on": "same original RGBA and 4 grades/2 attendance/7 activities",
+    "explicitOff": "not reached; initial test had cleanup timing expectation error",
+    "harnessCorrections": [
+      "event14 occurs after session.revoke has already detached page",
+      "direct factory abort does not guarantee immediate retained release; explicit disposal remains required"
+    ]
+  },
+  "genuineRed": {
+    "lateGenericRevoke": {
+      "baselineVisits": 163782,
+      "faultVisits": 163782,
+      "revokeCalls": 1,
+      "revokeCompleted": true,
+      "guardRefused": false,
+      "workingAfter": 0,
+      "retainedAfter": 0
+    },
+    "bindingAccounting": {
+      "controlPass": 1,
+      "failure": 6,
+      "scope": "actual producer/factory/binding with stub core; not native",
+      "expectedBytes": 320,
+      "observedBytes": 64
+    }
+  },
+  "plannedRepair": [
+    "Remove repeated four-key array and precharge each of four descriptors",
+    "Add callback-free final owned liveness check after last generic comparison"
+  ],
+  "gates": {
+    "officialFinalOpus": "pending",
+    "actualOne": "not run on this candidate",
+    "remoteCI": "withheld",
+    "merge": "withheld",
+    "deploy": "withheld"
+  }
+}

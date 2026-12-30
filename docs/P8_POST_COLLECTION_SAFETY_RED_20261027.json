@@ -1,0 +1,24 @@
+{
+  "date": "2026-10-27",
+  "sourceSha256": "03f62c9da795e0b9409d1f2e67a52a43070049aaf9b2b08b4c24866bd514eebc",
+  "pretestSha256": "7f2519f8a0336ba71ab24099ca09254436b2b7f5d1777581f09b254ced4e18a7",
+  "tests": 38,
+  "pass": 35,
+  "expectedFailures": 3,
+  "skip": 0,
+  "genuineFailures": [
+    "post-collection reserve cap1200 after512 byte reads",
+    "all-changed duplicate24 debt cap324",
+    "duplicate Set structure still present"
+  ],
+  "baselinePremises": [
+    "geometry old1684 success /1683 LIMIT",
+    "allchanged old348 success /347 LIMIT",
+    "old cap1200 first error mapped to exact postcollection reserve"
+  ],
+  "officialPreDesign": "still running; no product implementation before return/verification",
+  "implementationStarted": false,
+  "real25Completed": false,
+  "merge": false,
+  "deployment": false
+}

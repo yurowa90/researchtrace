@@ -1,0 +1,96 @@
+{
+  "date": "2026-11-26",
+  "pretestCommit": "7951d9c5d4d624afa8f1473cecfe44d9c01a23e2",
+  "candidateScriptSHA256": "4461c201917d312e756fb914201e9b1bfcb991c2f490472e8f889dbcf39e2482",
+  "rawSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "outputSHA256": "2d00dc8fa6887a27de4712270f759d4614a2a4992b1087f431a574f2fb21ac4b",
+  "pretest": {
+    "frozenTests": 27,
+    "passBefore": 3,
+    "failBefore": 24,
+    "passAfter": 27,
+    "supplementalNegativeVirtualAvailableTests": 1,
+    "supplementAddedAfterImplementation": true,
+    "currentPass": 28
+  },
+  "pureRegression": {
+    "pass": 175,
+    "skip": 0,
+    "todo": 0
+  },
+  "pinnedObserverCopy": {
+    "pass": 1,
+    "logicChanged": false,
+    "onlyEdit": "compact output hash updated to this exact candidate",
+    "inverseMatches": true
+  },
+  "atomicityMutant": {
+    "expectedFailure": true,
+    "assertion": "actual failure snapshot resident differs from unchanged pre-release state",
+    "wrongResident": 3286,
+    "expectedResident": 3670
+  },
+  "native": {
+    "pass": 2,
+    "environment": "outside Codex sandbox; localhost-only outbound; sequential",
+    "instrumented": true,
+    "publicReader": {
+      "pages": 3,
+      "offOnOff": true,
+      "originalRGBAIdentical": true,
+      "completeReaderFieldsIdentical": true,
+      "retirementCount": 1718,
+      "wholeRetirementCount": 660,
+      "partialRetirementCount": 1058,
+      "retiredBytes": 1334352,
+      "durationMs": 72491.604625
+    },
+    "genuineGlyphControl": {
+      "retirementCount": 887,
+      "wholeRetirementCount": 364,
+      "partialRetirementCount": 523,
+      "retiredBytes": 643976,
+      "accountingMismatches": 0,
+      "everyChargeAndReleaseLedgerChecked": true,
+      "durationMs": 16423.0765
+    },
+    "belowCapVariantsRerun": false,
+    "previousAssertionsRetained": true
+  },
+  "typecheck": {
+    "baseline": 21,
+    "candidate": 21,
+    "newDiagnostics": 0,
+    "removedDiagnostics": 0,
+    "plannerDiagnostics": 0,
+    "fullProjectPass": false
+  },
+  "targetedLint": "PASS",
+  "diffCheck": "PASS",
+  "astraStaticCodeReview": "no blockers; tests not independently rerun; supplemental negative available case added by coordinator",
+  "officialFinal": "official Opus5.5 PASS_SCOPED, blockers0",
+  "actual1Rerun": true,
+  "fullP8Regression": false,
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "productChanged": false,
+  "productionWrites": false,
+  "reviewEvidence": "P8_VALIDATION_RETIREMENT_OPUS_FINAL_20261126.json",
+  "postReviewTestStrengthening": {
+    "implementationBytesChanged": false,
+    "relatedPurePass": 175,
+    "newTestCount": 0,
+    "changes": [
+      "completed count equality",
+      "raw cap success/failure precondition verified and parity scoped",
+      "both paths late tampering",
+      "peak label scope corrected"
+    ],
+    "officialReviewerSawModifiedTestBytes": false,
+    "astraStaticReview": "no weakened assertions or invalid equivalence; did not rerun tests"
+  },
+  "actual1Result": "refused on page6 with PDF_RASTER_LIMIT; completed5/observed11 frames identical to prefix candidate",
+  "actual1Evidence": "P8_VALIDATION_RETIREMENT_ACTUAL1_LOCAL_20261126.json"
+}

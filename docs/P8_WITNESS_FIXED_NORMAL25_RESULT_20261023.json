@@ -1,0 +1,29 @@
+{
+  "codeUnchanged": true,
+  "digestMatches": 25,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 25,
+  "readAccepted": 0,
+  "readRefused": 25,
+  "refusalCodes": {
+    "PDF_TIMEOUT": 9,
+    "PDF_RASTER_LIMIT": 16
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 25,
+  "sourceCommit": "90f3800",
+  "postRunOriginals": 25,
+  "postRunDigestMatches": 25,
+  "scope": "frozen local originals; no live permission or field reconciliation verification",
+  "interpretation": "Zero field counts reflect rejected reads, not empty original records or identity mismatch."
+}

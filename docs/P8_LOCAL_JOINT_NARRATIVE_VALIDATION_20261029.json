@@ -1,0 +1,178 @@
+{
+  "scope": "local unverified joint-subject overlay; no operational integration or human approval",
+  "pretestCommits": [
+    "f1f9de5",
+    "b288ea6",
+    "a192b0b",
+    "6da8b09"
+  ],
+  "preImplementation": {
+    "tests": 34,
+    "fixturePremisePassed": 1,
+    "apiAbsent": 33,
+    "behavioralRed": false
+  },
+  "independentInputs": {
+    "astra": "read-only public source and synthetic 25-case proposal",
+    "opusDesign": "conditional GO_FOR_PRETESTS after explicit X1-X6 contract decisions",
+    "studentContentSent": false
+  },
+  "verifiedDefect": {
+    "case": "excluded table hides same course name with all spaces removed",
+    "observedBeforeFix": "joined1 expected0",
+    "testCommit": "a192b0b",
+    "afterFix": "34/34 pass"
+  },
+  "localChecks": {
+    "targeted": {
+      "passed": 39,
+      "failed": 0,
+      "skipped": 0
+    },
+    "frozenLinksAndFrames": {
+      "passed": 124,
+      "failed": 0,
+      "skipped": 0
+    },
+    "server": {
+      "passed": 4163,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "schoolBuild": "PASS",
+    "schoolArtifact": "PASS",
+    "browser": "not rerun in this slice: pure module only, no UI integration changes"
+  },
+  "sourceCorroboration": {
+    "documents": 25,
+    "sourceHashesUnchanged": 25,
+    "newTitleSuggestions": 54,
+    "samePageTitleUnique": 54,
+    "samePageTitleMissing": 0,
+    "samePageTitleMultiple": 0,
+    "componentSamePagePresent": 108,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0
+  },
+  "exclusionSourceCorroboration": {
+    "documents": 25,
+    "excludedTableSuggestions": 188,
+    "cells": 846,
+    "emptyCellsNotInkVerified": 0,
+    "nonemptyCells": 846,
+    "cellSamePagePresent": 846,
+    "cellBottom80Present": 846,
+    "cellSamePageMissing": 0,
+    "cellBottom80Missing": 0,
+    "irBoxesWithinBottom80": 188,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0
+  },
+  "realLocalResults": {
+    "documents": 25,
+    "candidates": 54,
+    "joined": 54,
+    "deferred": 0,
+    "components": 108,
+    "titleSlices": 108,
+    "catalogueRefs": 108,
+    "bodySegments": 54,
+    "bodySliceMismatches": 0,
+    "titleSliceMismatches": 0,
+    "catalogueValueMismatches": 0,
+    "baseChanges": 0,
+    "excludedTableDeclarations": 188,
+    "issues": {},
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0,
+    "scope": "conditional unverified caller catalogue scope; no semantic or human source approval"
+  },
+  "unlabelledShapeDiagnosis": {
+    "documents": 25,
+    "fragments": 66,
+    "wholeCell": 37,
+    "prefix": 29,
+    "noPriorEntry": 0,
+    "previousGradeDifferent": 25,
+    "sameGradePreviousJointCandidate": 31,
+    "sameGradePreviousScalar": 0,
+    "sameGradePreviousUnresolved": 10,
+    "firstBodyOnPage": 44,
+    "lastBodyOnPage": 24,
+    "interveningContentTables": 0,
+    "publicCaptions": {},
+    "linksCreated": 0,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0
+  },
+  "humanVisualReview": {
+    "confirmedPages": 1,
+    "flaggedPages": 0,
+    "totalPages": 269,
+    "automatedApprovalsAdded": 0
+  },
+  "officialFinalReview": {
+    "initial": "CHALLENGE",
+    "blockers": [
+      "C1 catalogue whole/component whitespace variants lost from negative proof",
+      "C2 unresolved subject-name row dropped"
+    ],
+    "nonblocking": [
+      "C3 repeated header normalization per candidate",
+      "C4 historical status unclear"
+    ],
+    "pretestCommit": "6da8b09",
+    "genuineRed": {
+      "unsafeAccepts": 4,
+      "headerWork": {
+        "oneCandidate": 16,
+        "twoCandidates": 18
+      }
+    },
+    "afterFix": "39/39 and 25-document repeat PASS; code C1-C3 PASS; C4 prose-only condition fulfilled by chief",
+    "followup": {
+      "model": "claude-opus-5-5",
+      "cli": "2.1.312",
+      "effort": "medium",
+      "isError": false,
+      "codeFindings": "C1/C2/C3 PASS; no new unsafe-accept counterexample",
+      "returnedVerdict": "CHALLENGE only C4 document present-tense timing",
+      "condition": "once that line is relabeled, this slice is PASS_STATIC_SCOPE",
+      "conditionFulfillment": "chief relabeled historical line and frozen baseline; verified supplied product source bytes unchanged",
+      "additionalModelReview": "not performed after prose-only condition fulfillment",
+      "scope": "static module slice only; not human/PDF/release approval",
+      "authBeforeFinalCalls": "claude.ai Max firstParty; API environment overrides absent",
+      "usageStart": {
+        "sessionUsedPercent": 10,
+        "weekAllModelsUsedPercent": 49
+      },
+      "usageEnd": "unknown"
+    }
+  },
+  "notPerformed": [
+    "new joint overlay UI/store integration",
+    "compound root continuation link extension",
+    "complete human original review",
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ],
+  "interpretation": [
+    "All54 explicit location proposals yield two-course candidates under caller-declared noncatalogue scope, with unchanged raw body and evidence slices.",
+    "Same-page text and bottom80-point corroboration do not prove rendered geometry, semantic subject truth, or human approval.",
+    "Frozen base unassigned184 remains unchanged; overlay output must not replace that accounting.",
+    "No title66 fragments remain to interpret; 25 cross grade transitions cannot be linked by nearest prior course."
+  ],
+  "reviewedCandidateSHA256": "4d98e96ef1045fdd186d8b9263b2dc4675fab01cd7adb10e65358e16c3075de9",
+  "residualLimits": [
+    "Catalogue content in paragraph/image blocks outside table accounting",
+    "Exclusion name collision uses whole-cell NFC/whitespace equality, not arbitrary embedded prose",
+    "Spaced grade-marker divergence follows frozen strict base; later semantic names are unbound, no new base policy here",
+    "Output has shared references and must be treated as immutable",
+    "No joint overlay UI/store or compound continuation links yet"
+  ]
+}

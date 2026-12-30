@@ -1,0 +1,82 @@
+{
+  "state": "IMPLEMENTED_UNVERIFIED_LOCAL_CANDIDATES_STATIC_REVIEW_PASS",
+  "officialModel": "claude-opus-5-5",
+  "scope": "frame export design only; not implementation or release",
+  "goldenCases": 63,
+  "goldenPass": 63,
+  "implemented": true,
+  "realFrameLinksAccepted": 0,
+  "humanApprovalAdded": false,
+  "held": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ],
+  "pretests": {
+    "fixturePremisePass": 1,
+    "apiAbsent": 27,
+    "behavioralRed": 0,
+    "commit": "4141462"
+  },
+  "rootTargeted": {
+    "tests": 124,
+    "pass": 124,
+    "includesV1Goldens": 66
+  },
+  "fullServer": {
+    "tests": 4110,
+    "pass": 4110,
+    "fail": 0,
+    "skip": 0
+  },
+  "typecheck": "PASS",
+  "scopedLint": "PASS",
+  "officialFinal": {
+    "model": "claude-opus-5-5",
+    "verdict": "PASS_STATIC_SCOPE",
+    "scope": "public supplied engine/design/synthetic tests only; not source, CI or release"
+  },
+  "actualLocalCandidate": {
+    "documents": 25,
+    "documentsWithStructurallyAcceptedRequests": 24,
+    "emptyRequestDocuments": 1,
+    "linksSuggested": 64,
+    "linksAccepted": 64,
+    "skippedInputs": 252,
+    "rawSegments": 128,
+    "segmentMismatches": 0,
+    "baseChanges": 0,
+    "operationalWrites": 0,
+    "newHumanApproval": false,
+    "qualification": "automatic positional frame proposals; not teacher semantic approval"
+  },
+  "unlinkedFragments": {
+    "baseUnassigned": 184,
+    "linkedAsUnverifiedFollowers": 64,
+    "notLinked": 120,
+    "contentBarriers": 25,
+    "noReachableRoot": 95
+  },
+  "remaining": [
+    "frame context UI and atomic local storage integration",
+    "unlinked fragment interpretation and original visual review",
+    "all required final CI/PR gates subject to explicit current hold"
+  ],
+  "nonBlockingLimitations": [
+    "profile treats raw IR as claimed bottom-left coordinates, not verified ink",
+    "same-shaped content can be nominated by caller; output remains unverified",
+    "frame block/table extra fields are not rejected by current profile",
+    "no target-page headers or arbitrary content-table skipping"
+  ],
+  "sourceSHA256": "9ec2a33ab805b392956509602bae49702a6942166f0f1c76d8a9710bb8582135",
+  "independentAstra": {
+    "verdict": "PASS scoped public inspection",
+    "syntheticAssertions": 8,
+    "pass": 8,
+    "actualDataAccess": false
+  },
+  "schoolBuild": "PASS",
+  "schoolArtifact": "PASS"
+}

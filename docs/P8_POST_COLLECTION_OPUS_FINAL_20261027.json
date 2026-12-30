@@ -1,0 +1,50 @@
+{
+  "verdict": "PASS (scoped static review only). No blocking defects found in the one-file product diff 03f→7779dc9. No merge, deploy, whole-P8 or CI authority is implied.",
+  "blockers": [],
+  "nonblocking": [
+    {
+      "location": "lib/trace/record-extract/sparse-pixel-provenance.ts sortedHas / list()",
+      "claim": "Replacing Set.has with sortedHas is equivalent for these inputs. Membership lists have already passed list(), so they are owned arrays of safe nonnegative integers, strictly increasing, and taken before any byte read. Pixel 0 written as -0 also behaves the same: Set uses SameValueZero, `-0 < 0` is false, and `-0 === 0` is true. sortedHas and subset() both rely on list() continuing to reject `p <= prior`. If that check is ever weakened, both helpers break silently.",
+      "publicReproduction": "Static reasoning. Existing coverage is edges (overwrite ids at first, middle and last positions, gap id 1) and the mutating() snapshot guard."
+    },
+    {
+      "location": "push(): coverage loop → guard(\"open\") → D loop",
+      "claim": "The checkpoint is kept. It reproduces the only state check the removed reserve() made (`state !== \"open\"` → reject). No caller code can run between the two consecutive guards: tileBytes, sameSet, sameBits and support are all private. So this guard is defensive and test-pinned rather than reachable. Keeping it is harmless.",
+      "publicReproduction": "Static. The static test asserts the exact token sequence."
+    },
+    {
+      "location": "push() merge loop, isOverwrite/isCleared",
+      "claim": "Hoisting the flags above the prior-origin loop is safe. The old Set.has calls had no side effects, and short-circuiting changed no observable behaviour. Each merged pixel now does two binary searches, once, regardless of how many origins it has. A D-only pixel can never return true, because overwrite and cleared are subsets of clipped. One thing changed: the old Set construction cost O(c+o+cl), and per-pixel cost is now O(log n). This CPU work is uncharged, as the old Set work was. It is bounded by the memberships cap.",
+      "publicReproduction": "The static test checks one lookup site per list and no `.has(` or sortedHas inside the prior loop."
+    },
+    {
+      "location": "Δ monotonicity (allowed peak reduction)",
+      "claim": "The removed Δ=(c+o+cl)·8 was never added to permanent. So from the old reserve site to the end-of-push reset, F03 resident equals NEW resident plus Δ, and both are equal everywhere else. Every later reserve that succeeds in F03 therefore also succeeds in NEW. NEW's result at cap L is either F03's unlimited result or LIMIT, and NEW peak ≤ F03 peak, with reduction ≤ Δ. Committed resident after push (startResident+permanent) is identical, so finish leases are identical at any shared cap.",
+      "publicReproduction": "Hand-checked figures. G64: 1100 (lists) + 8 (sameBits) + 64 = 1172, against F03 1172+512 = 1684. G1024: peak 1492 at the sameBits migration (1348+16+128), post-push resident 260, lease 260+4096−1600 = 2756 and 260+4096−1924 = 2432; F03 1348+512+64 = 1924. DERR: peak 1141, 1109+512 > 1200 in F03; NEW reaches the pixel-64 D ERROR. Single-Δ literals match: 740→732, 4268→3756, 276→260, 317→309, 229→221, 236→228, 230→222, 381→365 (Δ16), 365→349 (Δ16), 365→357, 373→365."
+    },
+    {
+      "location": "Δ0 cases and unchanged guards/caps",
+      "claim": "Cases where clipped, overwrite and cleared are all empty have Δ=0, so peak is unchanged. U64 652, COMBINED 276, K16/17/18 and COEXIST are consistent with that. No code changed in the following, and I found no regression in them: list/subset validation, tile geometry snapshot, pad/same ledgers and bitset migration, readBytes/memberships/originVisits charging, coverage, D-change and D-only checks, padChanged, alpha checks for overwrite and clear, noop/earlierTextSupport, origin free/reserve, latest accounting, reentry/poison and finish lease.",
+      "publicReproduction": "Static diff inspection. The hunks touch only the four sites shown."
+    },
+    {
+      "location": "tests/trace-extract-p8-sparse-owned-memory.test.mjs all-changed guards",
+      "claim": "NEW is no longer held to an exact peak for the three allChanged SEM cases. The new guard checks only F03-equivalence at the historical L and LIMIT-or-same at L−1. This is a deliberate relaxation, not a lowered literal: F03 keeps the strict 8bd exact check and `same()` still enforces peak ≤. Optionally, pin each case's exact NEW peak at L/L−1 for symmetry with the other rebased literals.",
+      "publicReproduction": "Read the diff of the 'NEW all-changed post-collection boundaries' test."
+    },
+    {
+      "location": "push() comments",
+      "claim": "Optional: the comment 'D membership uses binary search instead of another temporary Set' could now also mention clipped, overwrite and cleared. The existing comment is not inaccurate.",
+      "publicReproduction": "n/a"
+    }
+  ],
+  "limitations": [
+    "Static review only. I ran nothing, and the root PASS counts (3519/3519, Sol199, 38/15 RED/PASS splits) are taken as reported.",
+    "I hand-derived the G64, G1024, DERR and lease literals. The remaining literals I checked only as old − Δ, not by tracing their full peak timeline. For the multi-packet cases (opaqueSame, clearSame, changedToInitial, nontextSame), whether the reduction equals the later packet's Δ depends on where the peak falls, and only root execution covers that.",
+    "I saw only the diff hunks of the tile-memory and tile-safety test files, not their full CASES, so the highIds and heavy Δ8 values rest on the inline comments and root execution.",
+    "I did not verify the frozen 03f fixture's bytes or SHA.",
+    "JS engine allocation, Map/Set overhead, RSS and CPU time are not claimed. Binary-search CPU is uncharged by design.",
+    "The B4 huge-domain earlierTextSupport `>>> 3` behaviour is out of scope as stated.",
+    "The real extraction retry is not acceptance evidence. No renderer authenticity is implied; this is a synthetic arithmetic reference."
+  ]
+}

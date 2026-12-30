@@ -1,0 +1,135 @@
+{
+  "date": "2026-10-27",
+  "evidence": "Chief outside-sandbox local Chromium, reused existing public observation probe; baseline controls only, not new A capability tests",
+  "bridgeSourceSha256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+  "transformedSourceSHA": "8c2b14f56ddaa13ce377a298238542955f06985be5169358d6e1ddeee50d3f1a",
+  "controls": [
+    {
+      "fixture": "synthetic-marker-observation-cell-down.pdf",
+      "sha256": "33343b1c366714cbd1e4b1b8e829dde53d8ab5a9e76ec2374583b2069f6e87ff",
+      "pageNumber": 2,
+      "sourceRules": true,
+      "status": "PASS",
+      "sameVerdict": true,
+      "finalFrameVerified": true,
+      "passes": 2,
+      "renders": 2,
+      "setup": {
+        "phase": "setup",
+        "candidateOrdinals": [
+          633
+        ],
+        "witnessGroupCount": 0,
+        "nominalP": 66164896,
+        "sparsePool": 13341197
+      },
+      "blockedRequests": 0
+    },
+    {
+      "fixture": "synthetic-marker-observation-text-second-tile.pdf",
+      "sha256": "7afe50e7481abb3f83b477ab90220fe1c9e644fbdcbce20079779602f401dd78",
+      "pageNumber": 2,
+      "sourceRules": true,
+      "status": "PASS",
+      "sameVerdict": true,
+      "finalFrameVerified": true,
+      "passes": 2,
+      "renders": 2,
+      "setup": {
+        "phase": "setup",
+        "candidateOrdinals": [
+          635
+        ],
+        "witnessGroupCount": 0,
+        "nominalP": 66167800,
+        "sparsePool": 13288513
+      },
+      "blockedRequests": 0
+    },
+    {
+      "fixture": "synthetic-marker-observation-cell-neighbor-up.pdf",
+      "sha256": "c0aa6784c87de100f75fe17c37b2d25e85bea0720d6d0f80a4654751ad8fa340",
+      "pageNumber": 2,
+      "sourceRules": true,
+      "status": "PASS",
+      "sameVerdict": true,
+      "finalFrameVerified": true,
+      "passes": 2,
+      "renders": 2,
+      "setup": {
+        "phase": "setup",
+        "candidateOrdinals": [
+          633,
+          634
+        ],
+        "witnessGroupCount": 0,
+        "nominalP": 66164896,
+        "sparsePool": 13009547
+      },
+      "blockedRequests": 0
+    },
+    {
+      "fixture": "synthetic-mode2-marker-minimal-normal.pdf",
+      "sha256": "79b18c839e08b808b07c416cfadb8b071efb1e18c12a56a35a441491e96ac870",
+      "pageNumber": 1,
+      "sourceRules": true,
+      "status": "PASS",
+      "sameVerdict": true,
+      "finalFrameVerified": true,
+      "passes": 2,
+      "renders": 2,
+      "setup": {
+        "phase": "setup",
+        "candidateOrdinals": [
+          12
+        ],
+        "witnessGroupCount": 2,
+        "nominalP": 66164896,
+        "sparsePool": 18015397
+      },
+      "blockedRequests": 0
+    },
+    {
+      "fixture": "synthetic-marker-observation-global-future-glyph.pdf",
+      "sha256": "3ff837d31129e5d4e55dc5e5fd034cceae2f55185ebfd475a2ab0c588536b417",
+      "pageNumber": 2,
+      "sourceRules": true,
+      "status": "PASS",
+      "sameVerdict": true,
+      "finalFrameVerified": true,
+      "passes": 2,
+      "renders": 2,
+      "setup": {
+        "phase": "setup",
+        "candidateOrdinals": [
+          633
+        ],
+        "witnessGroupCount": 0,
+        "nominalP": 66167800,
+        "sparsePool": 13292291
+      },
+      "blockedRequests": 0
+    },
+    {
+      "fixture": "synthetic-native-2022.pdf",
+      "sha256": "45e667125973f594c9797da06cbd9577ecb10fd4bbb2836673c2dddaad7c2e5f",
+      "pageNumber": 1,
+      "sourceRules": false,
+      "status": "PASS",
+      "sameVerdict": true,
+      "finalFrameVerified": true,
+      "passes": 2,
+      "renders": 2,
+      "setup": {
+        "phase": "setup",
+        "candidateOrdinals": [],
+        "witnessGroupCount": 0,
+        "nominalP": 0,
+        "sparsePool": 49004153
+      },
+      "blockedRequests": 0
+    }
+  ],
+  "productChanged": false,
+  "actualData": false
+}

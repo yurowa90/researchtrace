@@ -11,6 +11,7 @@ type Props = {
   revision: number;
   evidenceId: string;
   archive?: boolean;
+  onAccessLost?: (expired: boolean) => void;
   onClose: () => void;
 };
 
@@ -31,6 +32,7 @@ function EvidenceDialog({
   revision,
   evidenceId,
   archive = false,
+  onAccessLost,
   onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null),
@@ -63,15 +65,26 @@ function EvidenceDialog({
           signal: controller.signal,
           cache: "no-store",
         });
-        const body = (await response.json()) as ReviewEvidence & { error?: unknown };
+        const body = (await response.json().catch(() => null)) as
+          (ReviewEvidence & { error?: unknown; code?: unknown }) | null;
+        if (controller.signal.aborted) return;
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          (response.status === 404 && body?.code !== "REVIEW_TARGET_MISSING") ||
+          (response.ok && typeof body?.viewerId === "string" && body.viewerId !== viewerId)
+        ) {
+          onAccessLost?.(response.status === 401);
+          throw new Error("현재 계정의 자료 접근 권한을 확인하지 못했습니다.");
+        }
         if (!body || typeof body !== "object") throw new Error("근거 응답을 확인하지 못했습니다.");
         if (!response.ok)
           throw new Error(
             typeof body.error === "string" ? body.error : "근거를 불러오지 못했습니다.",
           );
         if (
-          body.studentId !== studentId ||
           body.viewerId !== viewerId ||
+          body.studentId !== studentId ||
           body.evidenceId !== evidenceId ||
           body.dataRevision !== revision ||
           body.row?.id !== evidenceId ||
@@ -89,7 +102,7 @@ function EvidenceDialog({
       }
     })();
     return () => controller.abort();
-  }, [studentId, viewerId, revision, evidenceId, archive]);
+  }, [studentId, viewerId, revision, evidenceId, archive, onAccessLost]);
   return (
     <dialog
       ref={dialog}

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { SchoolService } from "../lib/trace/service.ts";
 import { benchmarkD1School } from "../scripts/benchmark-d1-school.mjs";
 
 for (const count of [300, 900, 1140])
@@ -26,7 +27,10 @@ for (const count of [300, 900, 1140])
         }
       }
       assert.equal(result.authorization.unassignedTeacherDenied, true);
+      assert.equal(result.authorization.homeroomVisible, count / 10);
       assert.equal(result.authorization.wholeSchoolTeacherVisible, count);
+      assert.equal(result.authorization.matchedTeacherRosters, 20);
+      assert.equal(result.authorization.handoffVerified, true);
       assert.equal(result.authorization.studentRowsOnlyOwn, true);
       assert.ok(result.databaseBytesAfter > result.initialDocumentBytes);
       assert.ok(
@@ -35,3 +39,32 @@ for (const count of [300, 900, 1140])
       );
     },
   );
+
+test("D1 scope checks catch swapped IDs and duplicates even when numbers and counts match", async (t) => {
+  const original = SchoolService.prototype.view;
+  t.mock.method(SchoolService.prototype, "view", async function (actor, sid, ...args) {
+    const view = await original.call(this, actor, sid, ...args);
+    if (actor.role === "student") {
+      // Leave the visible student numbers and all list lengths unchanged.
+      if (sid === "scale-record-0000") view.student.id = "scale-record-0001";
+      if (sid === "scale-record-0001") view.students[0].id = "scale-record-0000";
+      if (sid === "scale-record-0002") view.student.accountId = "scale-student-0000";
+      if (sid === "scale-record-0003") view.students[0].accountId = "scale-student-0000";
+      if (sid === "scale-record-0004") view.viewer.id = "scale-student-0000";
+      if (sid === "scale-record-0005") view.viewer.studentId = "scale-record-0000";
+      if (sid === "scale-record-0006") view.document.entries[0].authorId = "scale-student-0000";
+    } else if (!sid) {
+      if (actor.id === "scale-teacher-05") view.students[0].id = "scale-record-0000";
+      if (actor.id === "scale-teacher-10") view.students[0].id = view.students[1].id;
+      if (actor.id === "scale-teacher-19") view.students[0].id = "scale-hidden-alumnus";
+    }
+    return view;
+  });
+  const { authorization, scenarios } = await benchmarkD1School({ count: 300 });
+  assert.equal(authorization.studentRowsOnlyOwn, false);
+  assert.deepEqual(
+    scenarios.filter((s) => s.kind === "student-read").map((s) => s.failures),
+    [7, 7],
+  );
+  assert.equal(authorization.matchedTeacherRosters, 17);
+});

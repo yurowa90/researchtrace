@@ -1,0 +1,46 @@
+{
+  "verdict": "조건부 승인. A안을 선택한다. 다만 아래 blockingFindings B1~B3을 해소하고 pretests의 RED·GREEN이 실제로 통과하기 전에는 25건 비교를 시작하지 않는다. 이 판정은 설계 검토일 뿐이며, 25건 정상 reader 실행, 원문 필드 대조, 최종 Opus 검토, HEAD CI를 대신하지 않는다.",
+  "chosenApproach": "A안: ignored 로컬 Vite plugin. enforce:'pre'로 두고 비교 단계에서만 load한다. 두 정책과 다섯 위치만 바꾼다. ①bridge `const READ_LIMIT = 768 * 2 ** 20,` → `1536 * 2 ** 20,` ②`const COMPOSITION_VISIT_LIMIT = 32_000_000,` → `128_000_000,` ③nativeTransformLifetime 블록은 `bytes: Math.min(maxPeak, 128 * 2 ** 20),\\n                  visits: 32_000_000,` 두 줄을 anchor로 잡아 `64_000_000`으로 바꾼다 ④recipe `integer(data<number>(limits, \"visits\"), 32_000_000);` → `64_000_000` ⑤browser `destroy(\"timeout\"), 60_000);` → `300_000`. B안은 운영 TS에 import/flag 분기를 추가해야 하므로 원 source SHA와 baseline 시험이 바뀐다. 또 build env를 잘못 설정하면 운영 번들로 새어 나갈 수 있어 최소안이 아니다.",
+  "blockingFindings": [
+    "B1 '다섯 위치만' 전제를 공개 코드로 증명할 수 없다. observed-read.ts, glyph-ink-observer.ts, page-support.ts에 bridge가 넘긴 lifetime visits를 32M 이하로 다시 검증하는 코드나 독자 60초·768MiB 상수가 있을 수 있다. 이 경우 후보가 거부해도 원인이 엉뚱하게 귀속된다. 해당 파일 SHA를 고정하고 32_000_000|768|60_000|visits 전수 목록을 manifest에 남긴 뒤, 실제 bridge→glyph 경로에서 64M 생성 RED 시험이 통과해야 한다.",
+    "B2 비교 런타임이 이 Vite 모듈 그래프를 실제로 통과하는지 증명되지 않았다. Next/webpack 번들로 돌면 transform 없이 baseline이 조용히 실행된다. 서버에 load된 transformedSHA 기록과 64M 생성 RED 확인이 25건 실행 전에 같은 서버에서 선행돼야 한다.",
+    "B3 `32_000_000`은 bridge에 두 번, recipe에 한 번 나온다. 숫자만으로 치환하면 안 된다. 위 다중행·전체행 anchor의 split 길이가 2이고, 치환 후 원 anchor가 0회인지 확인해야 한다."
+  ],
+  "conditions": [
+    "plugin은 transform 입력 SHA-256과 디스크 원본 SHA를 모두 기대값(b096494)과 대조한다. 불일치, anchor 0회 또는 2회 이상, 입력이 이미 변환본이면 throw하고 skip이나 fallback 없이 서버를 중단한다.",
+    "치환은 replace(a,()=>b)로 하여 `$` 패턴 해석을 피한다. 파일당 정해진 횟수만 바꾸고 총 5회를 확인한다.",
+    "manifest에는 다음을 고정한다: {commit, file, sourceSHA, transformedSHA, anchors, count, pluginSHA, vite/pdfjs asset SHA, 비대상 파일 SHA}.",
+    "plugin과 config는 .gitignore 경로에 둔다. 비교 후 git status가 clean이고, plugin 없이 한 vite/next build 결과 SHA가 baseline과 같아야 한다.",
+    "cacheDir는 실행마다 새로 만든다. 다른 transform이 끼어 원 source가 다시 변환되지 않는지 확인한다.",
+    "정상 browserRecordSession→observedReader→bridge 경로만 사용한다. 진단 hook은 시험 전용 별도 plugin에만 두고 비교 plugin에는 넣지 않는다.",
+    "한도에 도달하면 해당 문서를 거부로 기록한다. 자동 확대나 재시도는 하지 않으며, 실패나 미확인을 0 또는 빈값으로 대체하지 않는다.",
+    "native64M은 tracker 단위 상한이다. pass마다 tracker가 생기면 페이지 native 합계는 공유128M으로만 묶인다(2×64M이면 planner와 witness 여유가 0이 될 수 있다). 따라서 tracker 수와 tracker별·pass별 visits를 함께 기록한다."
+  ],
+  "pretests": {
+    "RED(baseline 실패·후보 통과)": [
+      "recipe visitLimit (anchor ④): observeNativeTransforms({limits:{visits:64_000_000}})는 baseline에서 NOT_VERIFIED, 후보에서 생성된다. 후보에서 64_000_001은 NOT_VERIFIED다.",
+      "기존 lifetime 루프에 64_000_000을 추가한다(별도 파일로 두며 기존 루프는 수정하지 않는다): `visit(L-before)`→atExact==L, debt==L; `visit(1)`→PDF_RASTER_LIMIT; afterNext와 debt는 그대로, held는 원복; capture는 거부.",
+      "bridge 공유 ledger (anchor ②, 시험 hook 1개로 visitComposition/consumeVisits/charge/readAllowance 노출): consumeVisits(128_000_000-v)는 통과, 그다음 +1은 RASTER_LIMIT이고 debt는 128M 유지. visitComposition 경로는 ++ 후에 검사하므로 128_000_001로 overshoot하는 기존 비원자성을 구분해 기록한다.",
+      "native→shared 선청구: limitedAccounting cap을 128M 잔여보다 작게 둔다. replay 시 rejectedAmount>0, targetCalls==0, target 행렬 불변, sharedVisits 불변, held==0.",
+      "charge (anchor ①): 1536MiB-reads를 charge하면 통과, 그다음 +1은 RASTER_LIMIT이고 reads 불변. baseline에서는 768MiB+1에서 거부된다.",
+      "timer (anchor ⑤): page.clock.install()로 setTimeout을 감싼다. 지연 300000 등록이 1회이고, 299_999ms에서는 미중단, +1ms에 PDF_TIMEOUT. task.destroy·reader 정리가 1회이고, 두 번째 read는 거부된다. fetch는 route로 보류한다."
+    ],
+    "GREEN(양쪽 동일)": [
+      "기존 32M source assertion은 unchanged 원 source에 그대로 실행한다. 삭제하거나 skip하지 않는다. 후보 assertion은 transformed text에 따로 실행한다.",
+      "16M/32M 소형 호출의 exact 및 +1과 debt 보존.",
+      "replay 8_000_000 통과·8_000_001 거부, target 불변.",
+      "nodes/depth 8M, bytes 128MiB, COMPOSITION_CALL 8M, LOCAL 512MiB, PEAK 128MiB, image pool 128/64/32MiB, 40쪽, 1MB 제한.",
+      "readAllowance(f): 잔여<f이면 거부, 잔여=f+k이면 min(512MiB,k), 잔여가 크면 정확히 512MiB(future frame 예약 유지).",
+      "integer() 입력 NaN, -1, 1.5, 2**53, '64000000'은 모두 거부."
+    ],
+    "추출위치": "TS AST로 declaration(bridge,'READ_LIMIT'|'COMPOSITION_VISIT_LIMIT'), prop(nativeTransformLifetime.limits,'visits'), integerCap(native,'visitLimit'|'ceiling'), browser의 setTimeout 2번째 인자 NumericLiteral을 읽는다. 기존 시험의 find/declaration을 재사용한다."
+  },
+  "remainingGates": [
+    "정직한 한계①: 1536MiB=1,610,612,736으로 signed32와 안전정수 범위 안이다. 그러나 bridge charge()는 NaN과 음수를 검증하지 않는다(support.stats.readBytes 등). 기존 결함이며 이번에 고치지 않는다. stats 직렬화나 집계가 Int32·비트연산을 쓰는지는 비공개 파일 점검이 필요하다.",
+    "정직한 한계②: 300초는 hard interrupt가 아니다. 동기 JS가 도는 동안 timer가 늦게 실행될 수 있으므로 취소 지연, CPU 시간, 정리 결과를 기록한다.",
+    "25건을 순차 로컬 정상 reader로 실행하고 성적·출결·세특 원문 대조(미완료).",
+    "768/32M/32M/60초 후보와 결과를 분리 보고한다. 후보 성공이 운영 승인은 아니다.",
+    "최종 공식 Opus 검토와 HEAD CI 통과 전에는 병합 금지. 배포, 유료 전환, 원문 외부 전송 금지.",
+    "이전 witness/rowgrouping 판정을 이 설계의 승인 근거로 쓰지 않는다."
+  ]
+}

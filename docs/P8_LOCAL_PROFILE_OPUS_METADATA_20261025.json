@@ -1,0 +1,60 @@
+{
+  "sourceCommit": "20bb878",
+  "files": [
+    {
+      "path": "lib/trace/record-extract/browser.ts",
+      "bytes": 12245,
+      "sha256": "99917b23f4a0295fac47a3069c4311a346a760073664c861af4246154648579d"
+    },
+    {
+      "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "bytes": 127746,
+      "sha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5"
+    },
+    {
+      "path": "lib/trace/record-extract/native-transform-recipe.ts",
+      "bytes": 21018,
+      "sha256": "3c2ebf29795d7ac01d63446b711f12846bb8979977947f16c6ed511bceebed02"
+    },
+    {
+      "path": "tests/browser/native-transform-lifetime32-candidate-pretests.test.mjs",
+      "bytes": 15925,
+      "sha256": "2159889b72688a412078ab2b8823b95aedfd9263aaee85b0d78c452e78e79bb9"
+    },
+    {
+      "path": "docs/P8_LOCAL_COMPLETION_PROFILE_PROPOSAL.md",
+      "bytes": 3584,
+      "sha256": "83ddea947ce34a7e8e509075f0054cb7bb8b22a51697ffd84f3e699ace7a3c40"
+    }
+  ],
+  "inputBytes": 183016,
+  "inputSha256": "59a7db405b32d995a482d963a7f70819abc1fdf29acde607d876455844db3223",
+  "cliVersion": "2.1.310",
+  "preflight": {
+    "authMethod": "claude.ai",
+    "provider": "firstParty",
+    "subscription": "max",
+    "weeklyUsedPercent": 12,
+    "usageCredits": "off"
+  },
+  "is_error": false,
+  "duration_ms": 97788,
+  "num_turns": 1,
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 9348,
+      "cacheReadInputTokens": 649,
+      "cacheCreationInputTokens": 67400,
+      "webSearchRequests": 0,
+      "costUSD": 0.7262978,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 5877,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "postflight": "not yet checked; do not infer current usage from prior preflight"
+}

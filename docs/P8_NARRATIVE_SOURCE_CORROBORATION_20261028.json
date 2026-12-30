@@ -1,0 +1,65 @@
+{
+  "state": "PARTIAL_SOURCE_CORROBORATION",
+  "date": "2026-10-28",
+  "method": "Independent local PyMuPDF original-page text comparison; only NFC and whitespace normalization; source file hashes rechecked",
+  "samePageBodies": {
+    "documents": 25,
+    "bodies": 270,
+    "uniqueMatches": 270,
+    "missing": 0,
+    "multiple": 0
+  },
+  "tableBoundaryAttempt": {
+    "matched": 0,
+    "unmatched": 270,
+    "interpretation": "PyMuPDF grid detection did not enclose narrative text; not 270 proven extraction errors. Whole-page text comparison is a different, weaker geometry claim."
+  },
+  "sourceAnchors": {
+    "documents": 25,
+    "sectionMarkers": 25,
+    "sectionMarkerMismatches": 0,
+    "gradeMarkers": 50,
+    "gradeMarkerMismatches": 0,
+    "suggestedAnchors": 377,
+    "anchorPageMismatches": 0,
+    "associatedGradeRefs": 377,
+    "associatedGradeRefMismatches": 0,
+    "sourceHashUnchanged": 25,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0,
+    "scope": "same-page source text corroboration only; NFC/whitespace normalization; not original semantic label approval"
+  },
+  "unassignedShape": {
+    "documents": 25,
+    "unassigned": 184,
+    "wholeCellNoHint": 97,
+    "prefixBeforeAnchor": 87,
+    "noEarlierAssociated": 62,
+    "earlierAssociatedDifferentGrade": 25,
+    "earlierAssociatedSameGrade": 97,
+    "samePage": 19,
+    "nextPage": 78,
+    "fartherPageGap": 0,
+    "linksCreated": 0,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0
+  },
+  "manualReview": {
+    "confirmedPages": 1,
+    "flaggedPages": 0,
+    "newApprovalGenerated": false
+  },
+  "notProven": [
+    "pixel geometry or table/cell boundaries",
+    "semantic distinction between real subject labels and quoted label-looking lines",
+    "all cross-cell and cross-page continuation",
+    "complete human visual review"
+  ],
+  "held": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ]
+}

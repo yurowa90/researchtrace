@@ -1,0 +1,89 @@
+{
+  "date": "2026-11-26",
+  "pretestCommit": "e97e049a210fb81e44c6371318869f70af8c52e9",
+  "candidateScriptSHA256": "c5cf32402bded9bedee94f74691e0fc11cd49245af92ea4230be0ee492c166d3",
+  "rawSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "outputSHA256": "311cf5c1ba7e2e1ccb9699e07fa2104e4ad271cff1f94e0d6f20617c854de006",
+  "inverseSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "productChanged": false,
+  "defaultsChanged": false,
+  "pretest": {
+    "tests": 29,
+    "passBefore": 3,
+    "failBefore": 26,
+    "passAfter": 29
+  },
+  "pureRegression": {
+    "pass": 147,
+    "skip": 0,
+    "todo": 0
+  },
+  "pinnedObserverCopy": {
+    "pass": 1,
+    "onlyChange": "fixed compact output hash switched to reviewed prefix candidate hash; observer logic unchanged",
+    "retirementSpecificCap": 2490,
+    "oneShortCap": 2489
+  },
+  "atomicityMutant": {
+    "expectedFailure": true,
+    "failureAssertion": "FAILED_RELEASE_LEAVES_ACTUAL_ACCOUNTING_UNCHANGED",
+    "wrongResident": 1722,
+    "expectedResident": 2490
+  },
+  "native": {
+    "environment": "outside Codex sandbox, localhost-only outbound; sequential",
+    "pass": 2,
+    "publicReader": {
+      "pages": 3,
+      "offOnOff": true,
+      "originalRGBAIdentical": true,
+      "completeReaderFieldsIdentical": true,
+      "onRetirementCount": 660,
+      "onRetiredBytes": 1016872,
+      "offRetirementCount": 0,
+      "durationMs": 73993.6185
+    },
+    "genuineOverlappingGlyphControl": {
+      "durationMs": 16318.304667,
+      "rows": [
+        {
+          "compactAllocations": 605,
+          "compactBytes": 327836,
+          "retirementCount": 364,
+          "retiredBytes": 487996,
+          "accountingMismatches": 0
+        }
+      ],
+      "allChargeAndReleaseLedgerChecks": true,
+      "constrainedBelowCapCasesRerun": false
+    },
+    "harnessCorrections": [
+      "First stage run failed obsolete cumulative allocation == peak assertion (14399641 != 13911645); new independent release amount ledger checks every charge/release/final resident and historic peak.",
+      "Second run reached independent ledger assertions but diagnostic used undefined value instead of control; reporting identifier corrected and final run passed."
+    ],
+    "instrumented": true
+  },
+  "typecheck": {
+    "baseline": 21,
+    "candidate": 21,
+    "newDiagnostics": 0,
+    "removedDiagnostics": 0,
+    "plannerModuleDiagnostics": 0,
+    "fullProjectPass": false
+  },
+  "targetedLint": "PASS",
+  "diffCheck": "PASS",
+  "astraCodeReview": "no blockers, read-only, did not independently rerun tests",
+  "officialFinal": "official Opus5.5 PASS_SCOPED, blockers0",
+  "actual1Rerun": true,
+  "actualHarnessDependencyStatus": "three previous public helpers restored; 12 module/17 transforms parse checks passed",
+  "fullP8Regression": false,
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "productionWrites": false,
+  "reviewEvidence": "P8_PREFIX_RETIREMENT_OPUS_FINAL_20261126.json",
+  "actual1Result": "refused PDF_RASTER_LIMIT on page6; completed5, observed11 frames exactly equal to prior",
+  "actual1Evidence": "P8_PREFIX_RETIREMENT_ACTUAL1_LOCAL_20261126.json"
+}

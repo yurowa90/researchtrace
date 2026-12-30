@@ -1,0 +1,135 @@
+{
+  "scope": "generic code and synthetic tests only; static review; not blind source audit",
+  "inputFiles": [
+    {
+      "file": "scripts/p8_narrative_catalogue_binding.py",
+      "sha256": "e9daa2673173e21a284a6081c4d2209360b57a9d3bfd126d0a0cca221ec7b569",
+      "bytes": 10331
+    },
+    {
+      "file": "scripts/p8_narrative_catalogue_audit.py",
+      "sha256": "cd3f261b3a75296c852fa4993114033c198b6a1d7deed874662268e77b710f90",
+      "bytes": 8890
+    },
+    {
+      "file": "tests/test_p8_narrative_catalogue_binding.py",
+      "sha256": "798a062e99c10b15a5d15886db0fa13653fb6cd0b8b1b67a7093b0d4c7665c04",
+      "bytes": 14703
+    },
+    {
+      "file": "tests/test_p8_narrative_catalogue_audit.py",
+      "sha256": "8a49d53393986d2c0553012480a07010f102796877174794209530755c6f7f18",
+      "bytes": 5681
+    },
+    {
+      "file": "scripts/p8_grade_range_audit.py",
+      "sha256": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+      "bytes": 10415
+    },
+    {
+      "file": "scripts/p8_narrative_source_audit.py",
+      "sha256": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c",
+      "bytes": 15610
+    }
+  ],
+  "rounds": [
+    {
+      "round": "review",
+      "verdict": "CHANGES_REQUIRED",
+      "blockers": ["B1", "B2"],
+      "model": "claude-opus-5-5",
+      "cliVersion": "2.1.317 (Claude Code)",
+      "effort": "medium",
+      "durationSeconds": 208.416,
+      "auth": {
+        "loggedIn": true,
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty",
+        "subscriptionType": "max"
+      },
+      "weeklyUsedPercentBefore": 67,
+      "weeklyUsedPercentAfter": "unknown",
+      "extraCredits": "prior user-confirmed off; not freshly reverified; no change",
+      "usage": {
+        "inputTokens": 2,
+        "outputTokens": 20273,
+        "cacheReadInputTokens": 1551,
+        "cacheCreationInputTokens": 26469,
+        "webSearchRequests": 0,
+        "costUSD": 0.6175302,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 15551,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 26469,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    {
+      "round": "followup",
+      "verdict": "PASS_SCOPED",
+      "blockers": [],
+      "model": "claude-opus-5-5",
+      "cliVersion": "2.1.317 (Claude Code)",
+      "effort": "medium",
+      "durationSeconds": 119.504,
+      "auth": {
+        "loggedIn": true,
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty",
+        "subscriptionType": "max"
+      },
+      "weeklyUsedPercentBefore": 67,
+      "weeklyUsedPercentAfter": "unknown",
+      "extraCredits": "prior user-confirmed off; not freshly reverified; no change",
+      "usage": {
+        "inputTokens": 2,
+        "outputTokens": 11599,
+        "cacheReadInputTokens": 1551,
+        "cacheCreationInputTokens": 32365,
+        "webSearchRequests": 0,
+        "costUSD": 0.4912182,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 8102,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 32365,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    }
+  ],
+  "sourceAndAuditTestUnchangedAfterPass": true,
+  "postReviewChange": {
+    "file": "tests/test_p8_narrative_catalogue_binding.py",
+    "description": "One recommended nonadjacent row-band regression, coordinator verified a removed-monotonic-guard mutant fails; implementation unchanged",
+    "reviewedByOpus": false
+  },
+  "notVerified": [
+    "horizontal geometry and column ownership",
+    "grade/semester/subject semantics",
+    "complete source inventory",
+    "pixel or human visual correctness",
+    "production persistence",
+    "remote CI, merge, deployment"
+  ],
+  "nonblocking": [
+    "floating-boundary false rejection",
+    "merged credit may reject valid subject",
+    "table-wide unresolved for a row without geometry",
+    "ref counts are not field counts",
+    "self-described hashes are not external trust",
+    "unexpected malformed IR may raise non-fixed exception",
+    "some text cells rely on other column geometry for row top"
+  ],
+  "costInterpretation": "CLI list-price estimate is not a billed-charge receipt; no API fallback or payment change",
+  "postReviewUsage": {
+    "weeklyUsedPercent": 67,
+    "usageCredits": "off",
+    "source": "official CLI /usage, separate interactive session in the same review directory after follow-up",
+    "paymentSettingsChanged": false
+  }
+}

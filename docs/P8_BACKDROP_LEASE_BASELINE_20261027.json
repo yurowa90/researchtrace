@@ -1,0 +1,24 @@
+{
+  "date": "2026-10-27",
+  "parent": "5a74f69",
+  "branch": "codex/p8-backdrop-pool-lease",
+  "bridgeSourceSha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+  "sparseSourceSha256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+  "frozenBridgeTextByteIdentical": true,
+  "node": "24.19.0",
+  "pnpm": "11.25.0",
+  "baselineServer": {
+    "total": 3519,
+    "pass": 3519,
+    "skip": 0
+  },
+  "pdfjsPublicAssets": "prepared from pinned6.3.289 installed distribution",
+  "productChanged": false,
+  "officialInitialDesign": "RUNNING",
+  "capsChanged": false,
+  "realAccepted": 0,
+  "fieldReconciliationStarted": false,
+  "ci": "pending free-use confirmation",
+  "merge": false,
+  "deployment": false
+}

@@ -1,0 +1,180 @@
+{
+  "status": "PASS_SCOPED_TEST_DIAGNOSTICS_ONLY",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before this public test-harness review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 127.682
+  },
+  "usageAfter": {
+    "weeklyUsedPercent": 69,
+    "usageCredits": "off",
+    "method": "separate official same-directory safe-mode /usage session after review"
+  },
+  "actualModelIds": ["claude-opus-5-5"],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 63721,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 12143,
+    "output_tokens_details": {
+      "thinking_tokens": 8182
+    }
+  },
+  "reviewedManifest": {
+    "files": [
+      {
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "sha256": "016facb8a1d4586c91bf41954ced326260874d1393fa495a343069838fa699f8",
+        "bytes": 60280
+      },
+      {
+        "file": "tests/trace-source-pixel-membership.test.mjs",
+        "sha256": "83302d2d65dc81c410e749287941d5bde045a57a077bd6c3c30dd22006ac51a9",
+        "bytes": 6266
+      },
+      {
+        "file": "tests/fixtures/record-extract/source-capacity-rejection-probe.mjs",
+        "sha256": "d427e3b3ca200fc02f3296de5cf523f6a20d5cb897398b0fba6d3bf8117e0a45",
+        "bytes": 18620
+      },
+      {
+        "file": "tests/trace-source-capacity-rejection-probe.test.mjs",
+        "sha256": "bd6c08b88a23efbfe7c9422812569363cf8f2234b4580dbac13b6e96f2ce2a05",
+        "bytes": 29445
+      },
+      {
+        "file": "docs/P8_SOURCE_ROW_TUPLE_MEMBERSHIP_20261104.json",
+        "sha256": "d418501cae596066e6328ffa067f268d27327c2380c4fd053daf3fce2bbf91c1",
+        "bytes": 22900
+      }
+    ],
+    "sections": [
+      ["tests/browser/source-reservation-practical.red.mjs", 305, 401],
+      ["tests/browser/source-reservation-practical.red.mjs", 632, 735],
+      ["lib/trace/record-extract/observed-read.ts", 1440, 1516],
+      ["lib/trace/record-extract/two-pass-pixel-bridge.ts", 3490, 3555],
+      ["lib/trace/record-extract/pixel-region-index.ts", 313, 380]
+    ],
+    "inputSha256": "b25e41c6c74bee50183e80b0db5230ef5c21e814ccf9223e1b50f226dc576a6d",
+    "inputBytes": 155970,
+    "privacy": "allowlisted source and synthetic-only result; no tools or workspace access"
+  },
+  "verdict": {
+    "verdict": "PASS_SCOPED",
+    "scopeStatement": "ef66140 이후 테스트 전용 2개 추가(① reader reject 분기의 기존 계산값 고정길이 숫자 진단, ② 독립 원본 F/D/공동 omission 변경 mask를 동일 bridge session의 pixels.visit support/clipped로 질의)에 대한 정적 검토. 제품 파일·한도·승인 정책 변경 없음, full reader RED(UNSUPPORTED_CONTENT) 기대값 유지 확인. 실행 수치는 root가 샌드박스 밖 loopback-only native에서 관측한 값이며 이 검토는 아무것도 실행하지 않았음.",
+    "blockingFindings": [],
+    "nonblockingFindings": [
+      {
+        "severity": "low",
+        "file": "tests/browser/source-reservation-practical.red.mjs",
+        "anchor": "__CAPACITY_REJECTION__ recorder: first.tuple[1]/[2] (line,page) 결속",
+        "reason": "event24/25를 직전 event23 실행이 아니라 (inputLine,page) 쌍으로 결속함. 현재는 23→24→25×4가 하나의 comma 식에서 동기적·연속적으로 방출되고, consumer가 ownerAndCell===null 및 queryBoxes<4로 첫 실행만 보존하므로 오결속 경로가 없음. 다만 event24가 hookFault(비유한 좌표 등)로 조기 return하면 ownerAndCell이 null로 남고, 같은 page/line의 이후 실행 값이 첫 tuple에 붙을 수 있음. hookFault=false가 assert되고 diagnostic에도 hookFault가 같이 출력되므로 오류 은닉은 아님.",
+        "requestedChange": "선택: event23 수신 시 기대 순서 카운터(다음 1개는 24, 그다음 4개는 slot 0..3의 25)를 두고, 순서가 어긋나면 hookFault로 표시하고 첫 tuple을 seal."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "anchor": "host: pair = ...pair(front, rear) → membership(...)",
+        "reason": "mask 출처는 원본 context의 pair()가 front/rear를 callHash/sourceHash로 인증한 뒤 생성함. product membership은 front/rear tuple을 selected[0]/rearTarget과 Object.is로 대조함. 그러나 host는 membership에 넘기기 전에 pair.front/pair.rear가 front.paintId/rear.paintId와 같은지 직접 assert하지 않음. 지금 코드 흐름상 동일 객체가 전달되므로 실제 결함은 아님.",
+        "requestedChange": "선택: membership 호출 전에 assert.equal(pair.front, front.paintId)와 assert.equal(pair.rear, rear.paintId) 추가."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "anchor": "membership: observation.pixels.length <= W*H (empty 허용)",
+        "reason": "변경 픽셀이 0개이면 membership은 공집합 질의만 하고 모든 group 일치 assert를 통과함. 의도된 '양성 기대 없음' 관측 설계와 일치하며 관측값 96도 보고되므로 과장은 아님. 다만 공집합 통과가 PASS 표시에 묻힐 수 있음.",
+        "requestedChange": "선택: diagnostic에 queriedPixels===0 여부를 명시 필드로 노출(assert로 바꿀 필요는 없음)."
+      },
+      {
+        "severity": "low",
+        "file": "tests/browser/source-row-contribution.test.mjs",
+        "anchor": "membership 반환값 callbacks / groups",
+        "reason": "callbacks(관측 194)와 group 카운트(support/clipped 각 front+rear 히트 합 = 49+48 ×2 = 194)가 일치하는데, 이 산술 일관성은 assert되지 않음. 현재 수치상 문제는 없음.",
+        "requestedChange": "선택: front/rear 이외 paintId 콜백 수를 별도로 집계하고 callbacks = pair-hit 합 + other-hit 합을 assert."
+      },
+      {
+        "severity": "info",
+        "file": "docs/P8_SOURCE_ROW_TUPLE_MEMBERSHIP_20261104.json",
+        "anchor": "membership.result.omissions[*].productSupportInsideOutside / testedHarnessSha256",
+        "reason": "문서의 omission 문구는 'unverified-no-public-pixel-enumerator'인데 현재 코드는 'individual-run-not-queried'임. testedHarnessSha256(0852ad…)도 files 항목의 현재 해시(016fac…)와 다름. wordingOnlyFollowup에 inverse 해시 확인과 nativeRerun 'pending final review'가 명시되어 있으므로 은닉이나 과장은 아님.",
+        "requestedChange": "최종 native 재실행 후 결과·testedHarnessSha256·review 필드를 새 실행값으로 갱신하고, 재실행 전에는 이 문서를 최종 통과 증거로 인용하지 말 것."
+      },
+      {
+        "severity": "info",
+        "file": "docs/P8_SOURCE_ROW_TUPLE_MEMBERSHIP_20261104.json",
+        "anchor": "crossRunJoin.firstRejectedGlyphEqualsSelectedFront",
+        "reason": "reader event23 [289,1,1,fill,363→364]와 membership selected[0]의 일치는 두 개의 별도 실행을 사람이 대조한 결과이며, 어떤 테스트도 이를 자동으로 assert하지 않음. meaning 필드에 '별개 실행 간 숫자 결속, 승인 아님'으로 표기되어 있어 범위 표현은 정확함.",
+        "requestedChange": "선택: 두 diagnostic 출력을 읽어 tuple 일치를 검사하는 순수 스크립트/테스트를 추가하거나, 문서에 'manual comparison'이라고 명시."
+      }
+    ],
+    "reviewedPropertiesHeld": [
+      "진단 주소 결속: event12 삽입 위치는 unsupportedPixels scope 전문 텍스트 일치(EXACT_PIXEL_REJECTION_CONTEXT), pixelContributionBranch 조건식 일치, raw 1508 핀, number의 원 page-loop lexical binding 검사로 고정됨. 23/24/25의 glyph/paint/row/expectedOwner/expectedCell/boxes/blank는 동일 scope 식별자이며 새 계산 없이 기존 값만 읽음(unicode.trim 추가 호출 0 테스트).",
+      "optional callback 부재: 모든 인자가 ?.() 호출 인자 위치에 있어 hook 미정의 시 평가되지 않음(throwing getter 미접근 테스트). 원래 true/false·fail 반환·undefined 포함 첫 예외 보존 테스트 존재.",
+      "숫자만 캡처: 고정 arity(23:9, 24:13, 25:9×4 슬롯 고정), 좌표 인덱스만 finite이고 나머지는 safe integer. 텍스트·폰트·문서 식별자 미방출. query 슬롯 4개 초과분은 queryCount로 truncation을 보고.",
+      "원본 mask 독립성: mask는 TRACE import·operationsFilter 없는 원본 context의 raster 차이로만 생성됨. product context는 정렬·유일·1..7 비트·W×H 상한을 검증하고 tuple 전 필드를 Object.is로 대조함.",
+      "normalized pixel 내부 질의: bridge의 x*W, (x+w)*W−x*W 산술과 index의 y+h 비교식을 동일하게 재현해 양 끝점이 픽셀 내부에 엄격히 있음을 검증. run 정수 경계상 정확히 그 픽셀 포함 여부와 동치. 순수 테스트로 코너·타일 경계·zero-area 접촉 확인.",
+      "범위 표기: 'changed-pixel membership only; no complete support or final-occlusion proof', nontextCallAudit 'not-observed', internalPlan/markerSingleFillProof 'unobserved-private'로 표기되어 완료 과장 없음.",
+      "session lifetime/cleanup: product session은 membership 1회 후 dispose되며, restore는 cleanupPromise ??=로 멱등. finally에서 양 context를 dispose/close함. pixelsRevoked·retainedBytes 0·prototype/context 복원·loadingDestroyed를 assert.",
+      "기존 budget/첫 오류: 새 index/budget 없음. delta.queries === 2×pixels, retainedBytes 증가 0. callback 내 오류나 cap 초과는 bridge catch가 budget·session을 revoke한 뒤 그대로 rethrow하며 부분 결과를 반환하지 않음(순수 테스트로 cap·sentinel·재진입·dispose 확인).",
+      "full reader RED 기대 유지: readError===undefined 행동 목표 assert가 그대로 실패로 남아 있고 기대값 변경 없음."
+    ],
+    "limitations": [
+      "정적 검토만 수행함. Opus는 어떤 테스트·native 브라우저도 실행하지 않았음. 285초 RED, 20 full RGBA 동일, membership 29.8초 PASS, F49/D48/공동96, 192 queries/957812 visits는 root가 보고한 관측값이며 독립 재현하지 않았음.",
+      "최종 native 재실행은 검토 이후로 예정되어 있음. 문구 2개 수정 후 실행 SHA 동일성은 inverse 확인 보고에 의존함.",
+      "pixel-region-index.ts와 two-pass-pixel-bridge.ts는 제시된 구간만 보았음(abort 시 session revoke 동작, 기본 query/visit cap 값, checked() 의미는 미확인).",
+      "source-reservation-practical.red.mjs는 일부 구간만 제공되어 rejectionHookAbsent 경로와 runPage 전체는 검토하지 않았음.",
+      "metadata allocation-cap 설계는 범위 밖이며 미해결.",
+      "nontext native 세부 감사와 private composition plan/marker proof는 미검증.",
+      "callback이 임의 Proxy/accessor에 무영향이라는 범용 주장은 검토 대상이 아니며 성립하지 않음(hook 존재 시 boxes[slot][k] 등 추가 읽기 발생).",
+      "변경 픽셀만 관측하므로 변경되지 않은 support 픽셀과 최종 가림은 판단하지 않음.",
+      "이 PASS_SCOPED는 실제 PDF 성공, 제품 승인, 배포·병합·push 승인이 아님. 실제 학생 자료는 사용하지 않았음."
+    ]
+  },
+  "coordinatorAdjudication": [
+    {
+      "issue": "full reader RED assertion",
+      "finding": "review incorrectly says readError assert failed",
+      "verified": "readError is undefined and its assertion passed; failure is blocking issue comparison at source-reservation-practical.red.mjs:733. UNSUPPORTED_CONTENT is still returned with zero fields."
+    },
+    {
+      "issue": "original renderer operation hook",
+      "finding": "review described all original masks as operationsFilter-free",
+      "verified": "only the pure initial reference has no wrapper or operationsFilter. Omission/reference audit renders use an operationsFilter returning true to observe every operator; exact native-call omission happens in wrapper. No product module is imported by the original context."
+    },
+    {
+      "issue": "cross-run comparison",
+      "finding": "review called the tuple comparison manual",
+      "verified": "coordinator executed Python assertions on both synthetic diagnostic JSON outputs, checking tuple equality and earlier counters/published result equality. This is a local execution record, not an additional committed test."
+    },
+    {
+      "issue": "optional recorder sequence/pair IDs/empty mask/callback arithmetic",
+      "disposition": "deferred optional hardening; no blocker for current fixed synchronous event source and observed nonempty96 list; no claim of arbitrary producer safety"
+    },
+    {
+      "issue": "final test bytes",
+      "disposition": "root final native rerun uses exactly the reviewed current test SHA; final results updated separately"
+    }
+  ],
+  "holds": [
+    "no product acceptance change",
+    "no real records sent",
+    "no remote CI",
+    "no push",
+    "no merge",
+    "no deploy",
+    "no production writes",
+    "no paid API/credits"
+  ]
+}

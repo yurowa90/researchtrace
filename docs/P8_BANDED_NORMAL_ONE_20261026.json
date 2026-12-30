@@ -1,0 +1,43 @@
+{
+  "productCandidate": "banded-planner-f213247",
+  "plannerRuntimeLoads": 1,
+  "normalSingleRead": true,
+  "comparisonProfile": "local1536-native64-shared128-deadline300",
+  "rendererCpuMs": null,
+  "perTrackerVisits": "not exposed by unmodified production API",
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 1,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_TEXT": 1
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 1,
+  "postRunHashMatches": 1,
+  "executionExitCode": 0,
+  "sourceHead": "d3a54c1",
+  "setupFirstAttempt": "missing generated PDF.js assets, failed public preflight before private loop; no private PDF read",
+  "publicPreflight": {
+    "native64Created": true,
+    "normalPublicReadAccepted": true,
+    "grades": 4,
+    "attendance": 2,
+    "activities": 7,
+    "externalRequests": 0,
+    "writeRequests": 0
+  },
+  "interpretation": "Normal first record still refused with PDF_TEXT; no field reconciliation. Changed wrapper code is not proof that a specific earlier error disappeared. Whole25 not rerun."
+}

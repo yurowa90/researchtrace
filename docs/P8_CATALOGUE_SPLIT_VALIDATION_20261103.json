@@ -1,0 +1,145 @@
+{
+  "scope": "offline split-tail original-table diagnostic; product/UI/storage unchanged",
+  "pretestCommit": "5a34112db9c06d15f61199bc566e8361f8c71276",
+  "pretests": {
+    "behavioralAssertionFailuresIncludingSubcases": 30,
+    "absentBinderApiOrSymbolErrors": 2,
+    "newHelper": "API_ABSENT import error; not behavioral RED"
+  },
+  "runtime": {
+    "python": "3.12.12",
+    "pymupdf": "1.26.5"
+  },
+  "tests": {
+    "narrative": 102,
+    "catalogueSourceEdges": 17,
+    "catalogueSplitTail": 35,
+    "grade": 81,
+    "uniqueTotal": 235,
+    "failures": 0,
+    "optimizedCatalogueRelated": 116,
+    "astFiles": 6
+  },
+  "actualLocalComparison": {
+    "status": "diagnostic-catalogue-location-only",
+    "counts": {
+      "sourcePages": 269,
+      "sourceTables": 752,
+      "single.nonvalueFields": 184,
+      "single.references": 377,
+      "tables.unique": 134,
+      "tables.matchKind.split-tail": 46,
+      "tables.residualRows": 121,
+      "tables.followingLiteralMatched": 46,
+      "single.matched": 377,
+      "tables.matchKind.edge-band": 75,
+      "tables.matchKind.whole-table": 13,
+      "joint.references": 108,
+      "joint.matched": 108,
+      "distinctCatalogueBlocks": 134,
+      "documents": 25
+    },
+    "pymupdf": "1.26.5",
+    "inputsUnchanged": 25,
+    "operationalWrites": 0,
+    "gradeSemesterOwnershipVerified": false,
+    "humanOrPixelApproval": false
+  },
+  "priorComparison": {
+    "comparedDocuments": 25,
+    "references": 485,
+    "priorMatchedLocationsPreserved": 262,
+    "newlyMatched": 223,
+    "changedPreviousLocations": 0,
+    "allReferenceInputsPreserved": true,
+    "operationalWrites": 0
+  },
+  "reviewInputHashes": {
+    "scripts/p8_catalogue_split_tail.py": "08ba783cf9aaf36d457f874ad5b07bd412080ce050b8a4363a41e2c79bc525d4",
+    "scripts/p8_narrative_catalogue_binding.py": "01e992e7b8010d71c4e085f1498ac7b030f46444c2aef66230ed5a91c5beee0e",
+    "scripts/p8_narrative_catalogue_audit.py": "fe6b0bbeed9a04258453e28f5322c5d842be2063ee29042ab94221fcb855f905",
+    "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c",
+    "tests/test_p8_catalogue_split_tail.py": "2da09fe9d4c7b62c6e1355890c7942211409e4d92fe535d90e19609e04963411",
+    "tests/test_p8_narrative_catalogue_binding.py": "a957074f368c50daf7ffb51c4062abeb95bcf0128fa8ef1348c578536ec6543c",
+    "tests/test_p8_narrative_catalogue_audit.py": "e512d82e01007156cc0a9dc11444cb7ab151d2d8d9c5506585717aa46674eaae",
+    "docs/P8_CATALOGUE_SPLIT_TAIL_20261103.md": "f916025b5534e2b97daa6d93adc97e751e8b15533abd1aa2896e8a0ea478d0aa"
+  },
+  "upstreamPublicSchema": {
+    "runtimeVersionVerified": false,
+    "converterExecutedThisPhase": false,
+    "sourceHashes": {
+      "src/pdf/block-detect.ts": "0a7c40eed80ee28d2a093d1f5dd5e23371fe0e8b1e81fda34daf0a6afdc01a4c",
+      "src/pdf/footnotes.ts": "01955a3e1b23950e8eac28e606915cd842b5c5479b62c055ec392ae533f959e7",
+      "src/pdf/frame-cell-blocks.ts": "91e185f4b75826a7d7dd1aa8668b4878de511a55466b078b31d2a773e8a5331b",
+      "src/pdf/page-blocks.ts": "11e07a2c76ffaa8d92b1ad593a7692ffda19ff34ddbedb199df511f38e8b942d",
+      "src/pdf/paragraph-lines.ts": "3b4222b84be8a403ded7b369baa123127106910ea86186ef36c576241f8220c7",
+      "src/pdf/parser.ts": "fd69b4c37465236bdadb07352d28406b61517e78cb281b3b82f96f82b61328ed",
+      "src/pdf/side-tab-blocks.ts": "e457d5e83de034140dab867217525f1b2723269b68198efb50c110d73a507b5d",
+      "src/pdf/text-line.ts": "ab5bbfdc58d1402107bcb4a2b752684791e673387bb1a01e7829848ab9ad1ae4",
+      "src/types.ts": "b26c7776f0df71561ed54cc592b34d4cbf6573e620031d3c25cce1e6454f9ec7"
+    }
+  },
+  "astraReview": "PASS_SCOPED; static only; no tests or actual material",
+  "officialReview": "PASS_SCOPED after B2 repair; static code and synthetic cases only",
+  "actualStudentMaterialSentToModels": false,
+  "humanMarksWritten": 0,
+  "remoteCi": "held",
+  "push": "held",
+  "merge": "held",
+  "deployment": "held",
+  "fullProductServerBrowserBuild": "not rerun for Python diagnostic",
+  "limitations": [
+    "location and literal equality only; no grade/semester/identity/curriculum approval",
+    "source inventory completeness and pixel evidence unverified",
+    "tail exclusivity inside one detected table only, not whole page",
+    "non-flat or unknown block fields conservatively rejected",
+    "floating-point x boundaries require exact equality",
+    "other 24 documents human review pending; S001 user statement separate from app page marks",
+    "remaining grade marker conflicts unchanged",
+    "persistent storage and production writes not validated",
+    "canonical Python/JS whitespace difference may fail closed with BIND_VARIANT_COLLISION",
+    "source-unresolved prefixes do not compete in bounded candidate matching"
+  ],
+  "b2PretestCommit": "de055073eb6548b2aa0b27bc01405715a5a3b520",
+  "b2BehavioralFailures": 12,
+  "astraB2Review": "PASS_SCOPED static only; exact non-tail rectangles constraint; no test execution",
+  "finalReviewInputHashes": {
+    "scripts/p8_catalogue_split_tail.py": "281fa2647472cb9df62108ac6fda18b5167bdaee1dbdaad546e4c413d49ed14c",
+    "scripts/p8_narrative_catalogue_binding.py": "01e992e7b8010d71c4e085f1498ac7b030f46444c2aef66230ed5a91c5beee0e",
+    "scripts/p8_narrative_catalogue_audit.py": "fe6b0bbeed9a04258453e28f5322c5d842be2063ee29042ab94221fcb855f905",
+    "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c",
+    "tests/test_p8_catalogue_split_tail.py": "878ee18ce6b6f0eb6e5efea4b6dd60d9c412a50fee5268c9a8505b7d5254ad85",
+    "tests/test_p8_narrative_catalogue_binding.py": "4da72f12182b6b5b801c97d37fc50bd058d5c8e5291757fcf6aded3744b0e432",
+    "tests/test_p8_narrative_catalogue_audit.py": "cf330e5d6927d6de7df581067c70eca190b8a6d6fdf46c22c4eda6d5f7b01299",
+    "docs/P8_CATALOGUE_SPLIT_TAIL_20261103.md": "f916025b5534e2b97daa6d93adc97e751e8b15533abd1aa2896e8a0ea478d0aa"
+  },
+  "postRepairComparison": {
+    "postB2CountsIdentical": true,
+    "postB2DetailsIdentical": true,
+    "originalsUnchanged": 25,
+    "auditCodeMatchesReview": true,
+    "priorMatchedLocationsPreserved": 262,
+    "additionalMatched": 223,
+    "allMatched": 485
+  },
+  "postReviewTests": {
+    "addedMethods": 2,
+    "coordinatorOnly": true,
+    "implementationUnchangedFromReview": true
+  },
+  "finalCodeAndTestHashes": {
+    "scripts/p8_catalogue_split_tail.py": "281fa2647472cb9df62108ac6fda18b5167bdaee1dbdaad546e4c413d49ed14c",
+    "scripts/p8_narrative_catalogue_binding.py": "01e992e7b8010d71c4e085f1498ac7b030f46444c2aef66230ed5a91c5beee0e",
+    "scripts/p8_narrative_catalogue_audit.py": "fe6b0bbeed9a04258453e28f5322c5d842be2063ee29042ab94221fcb855f905",
+    "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c",
+    "tests/test_p8_catalogue_split_tail.py": "89ccaf0dd85488586ce011ea930056c9907f00a9c51f37a11f6d3702cd07ca4a",
+    "tests/test_p8_narrative_catalogue_binding.py": "4da72f12182b6b5b801c97d37fc50bd058d5c8e5291757fcf6aded3744b0e432",
+    "tests/test_p8_narrative_catalogue_audit.py": "cf330e5d6927d6de7df581067c70eca190b8a6d6fdf46c22c4eda6d5f7b01299"
+  }
+}

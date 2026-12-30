@@ -1,0 +1,209 @@
+{
+  "verdict": "조건부 승인(구현 보류). 설계 방향(bounded-replay leaf에서만, 같은 x/폭·연속 y·배열상 인접한 canonical 높이1 run을 묶는 것)은 받아들일 수 있다. 다만 아래 B1–B6을 설계 문서에 고정하고, pretests를 구현 전 커밋으로 동결해 RED를 확인하기 전에는 제품 코드를 수정하지 않는다. 현재 문서만으로는 peak 사전선택, guard 지점 보존, 기존 assertion과의 충돌, readbackRows 미지정 경로가 미정이어서 구현 승인을 할 수 없다. 수치관측 8/8과 P8_ROW_READ_OPPORTUNITY JSON은 채택 근거로 쓰지 않았다. 이 문서는 이전 witness 승인·PASS와 무관하다.",
+  "blockingFindings": [
+    {
+      "id": "B1",
+      "title": "기존 공개 선회귀와 정면 충돌",
+      "detail": "tests/browser/page-support-row-mask-pretests.test.mjs의 sparse 테스트는 모든 비루트 read에 대해 partial.every(b => b.h === 1)과 4개 높이1 box의 deepEqual을 요구한다. mixed 테스트도 partial.every(h===1)을 요구한다. leaf 병합이 들어가면 [7,1,3,1]+[7,2,3,1]이 [7,1,3,2]가 되어 이 assertion이 깨진다. 설계는 'assertion 삭제 금지'를 선언하면서 이 충돌을 다루지 않는다. 해결: 해당 assertion을 지우지 말고, 같은 동결 커밋에서 '부모 probe read는 여전히 정확히 높이1'(부모 루프 불변 보존)과 'leaf read는 baseline leaf 시퀀스의 결정적 coalesce와 같다'로 분리하는 검토된 개정을 한다. debt 공식(2·101·83·4 + 2·129·14·4)은 그대로 둔다."
+    },
+    {
+      "id": "B2",
+      "title": "peak 사전선택이 chunk bytes만으로는 불충분",
+      "detail": "read() chunk는 reserve(chunkBytes)를 쥔 상태에서 onPixel→recordLeaf→store→reserve(8)을 수행한다. pass 1에서는 픽셀당 최대 2회(results[1] 외에 [2] 또는 [3])로 16B, pass 0과 clippedOnly에서는 8B다. 병합하면 큰 chunk를 쥔 채 여러 행의 store가 누적된다. 그래서 chunk reserve는 성공했는데 그 뒤 store reserve가 LIMIT를 내는 경우가 생기고, 비병합이라면 수락됐을 입력을 거부하게 된다. 이를 피하려고 작은 읽기로 재시도하면 금지된 실패후 fallback이 된다. 해결: 병합 높이 h는 읽기 전에 resident + 4wh + s·wh + 임시객체 ≤ min(peakBytes, 현재 peak high-water)로 고른다(s=16: pass1 전체경로, s=8: pass0/clippedOnly). 조건을 만족하지 않으면 h=1(현행과 동일)로 둔다. high-water 기준을 쓰면 모든 선행 reserve 시퀀스가 같으므로 stats.peakBytes가 baseline과 바이트 단위로 같다는 강한 oracle을 얻는다."
+    },
+    {
+      "id": "B3",
+      "title": "'기존 readbackRows 상한'이 주 경로에 존재하지 않음",
+      "detail": "two-pass-pixel-bridge의 본 support 호출(observePageSupport, bounded-replay)은 readbackRows와 accounting을 모두 넘기지 않는다. 그러면 read()는 chunk(0, tile.height) 한 번이다. 상한이 정의되지 않으므로 병합 높이가 무제한이 될 수 있다. 해결: cap = readbackRows ?? 16을 설계에 상수로 고정한다. 병합 구간은 항상 단일 chunk(h ≤ cap ≤ readbackRows)가 되게 해서 chunk 분할 로직과 상호작용하지 않게 한다."
+    },
+    {
+      "id": "B4",
+      "title": "원 guard 지점 소실(accounting 존재 시)",
+      "detail": "비병합에서는 행마다 visit.read→close()가 lease check/descriptors를 돈 다음 native read를 한다. 행 r의 pixel callback 중 일어난 descriptor 교체(예: lease.context.save 재정의)는 active()로 잡히지 않는다. 이 경우 행 r+1의 close가 다음 native 전에 거부한다. 병합에서는 그 close가 없어진다. 그룹이 leaf의 마지막 그룹이면 leaf를 빠져나가 다음 leaf의 surface 생성과 paint replay(native)가 탐지보다 먼저 실행된다. 이는 '실패후 native 추가 금지'와 '원guard 유지'를 위반한다. 해결: consume이 있고 leaf의 마지막 그룹 h>1이면, free/return 전에 close()(선결제 1회 callback 후 순수 guard)를 1회 실행한다. 중간 그룹은 다음 그룹 read의 close가 다음 native 앞에 있으므로 충분하다. dispose, 캔버스 크기 변경, 재진입은 visit의 사후 active()/state.failed 검사가 즉시 잡으므로 변동이 없다."
+    },
+    {
+      "id": "B5",
+      "title": "공유 tiles 배열과 경계 밖 인덱스",
+      "detail": "bounded-replay에서 한 부모의 next(또는 count≤128 shortcut의 tiles)는 모든 형제 leaf가 같은 배열로 공유한다. run 객체의 height를 제자리에서 늘리거나 병합 결과를 배열에 쓰면 형제 leaf의 읽기가 오염된다. 또 lookahead에서 tiles[i+1]을 i+1 < tiles.length 확인 없이 읽거나 이전 그룹을 tiles[-1]·arr[arr.length-1]로 참조하면 Array.prototype 상속 인덱스를 읽게 된다. 해결: 입력 tiles는 읽기 전용으로 다룬다. 인덱스 접근은 길이 확인 뒤에만 한다. 병합 범위는 지역 숫자 변수(x, y, w, h)로 보관한다. 병합 대상은 tiles !== full이고 모든 구성원 height===1일 때로 한정한다. 임시 Tile 객체를 만든다면 visit과 reserve(64)를 생성 전에 청구하고 B2 사전선택 예산에 포함한다."
+    },
+    {
+      "id": "B6",
+      "title": "scratch 소유권 근거가 문서에 없음",
+      "detail": "leaf surface는 owner.document.createElement와 canvas.getContext를 동적 조회로 만든다. 기존 테스트 하네스 자체가 createElement를 가로채 scratch를 수집하고 있다. 따라서 코드만으로 '외부에 노출되지 않는다'를 증명할 수는 없다. 허용 근거는 다음 범위로 명시해야 한다. (a) leaf raster는 모든 read 전에 완료되고 행 사이에는 순수 읽기만 있다. (b) accounting callback에는 정수 1개와 receiver만 전달되고 scratch 참조는 전달되지 않는다. (c) 전역/prototype 교체는 이미 지원 경계 밖이며, 같은 경계에서 getImageData 위조도 가능하므로 선snapshot이 새 능력을 주지 않는다. (d) accounting이 없으면 행 사이에 외부 코드가 전혀 실행되지 않는다. 이 범위 선언과 그것을 고정하는 테스트(P7) 없이 구현하지 않는다."
+    }
+  ],
+  "conditions": [
+    "적용 위치는 observePageSupportCore의 walk 안 end-start===1 leaf 분기, partitionStrategy==='bounded-replay', tiles!==full로만 한정한다. reference/adaptive, 부모 mask 생성 루프, finalFrontier/selectionQuota 산식, two-pass-pixel-bridge는 수정하지 않는다.",
+    "병합 조건: 연속 배열 인덱스 i, i+1에 대해 x 같음, width 같음, y_{i+1} = y_i + 1(누적 시 y_start + h), 각 height===1, 누적 h < cap. 배열 인접성이 깨지면(같은 행에 다른 run, 중간 run 존재) 병합하지 않는다. 이렇게 해야 bounded-replay가 생략한 sortPixels 전제(증가 순서)가 유지된다.",
+    "native 호출 경로는 기존과 동일하게 read() 내부의 context.getImageData(동적 dispatch)를 유지한다. owner.readFrame 등으로 바꾸지 않는다. 호출 경로가 바뀌면 관측·위협모델 동일성이 깨진다.",
+    "청구 순서는 기존 그대로: read 진입 visit → 크기 admission(size > readBytes - reads → LIMIT) → reserve → visit(rows) → visit(w·rows) → visit() → visit.read(chunkBytes)(→close) → reads += → native → pixel 루프 → finally unreserve.",
+    "lookahead 탐색 비용은 후속 후보 tile 객체를 읽기 전에 비교 1회당 visit(1)로 청구한다. 환급하지 않는다. 이 산식을 설계 문서에 고정한다(P2 oracle에 필요).",
+    "peak: B2의 high-water 기준 사전선택만 사용한다. reserve 실패, native 예외, 청구 callback 예외 뒤에는 어떤 재시도, h=1 분할 재읽기, 환급, latch 초기화도 하지 않는다. 최초 오류를 그대로 전파한다(LIMIT는 LIMIT, 그 외는 PDF_PIXEL_INK_NOT_VERIFIED).",
+    "성공 시 불변: values(4채널) == reference, stats.readBytes, stats.peakBytes, retainedBytes, drawCalls, 부모 read 시퀀스, leaf별 paint replay 로그가 baseline과 같다. 달라지는 것은 leaf read/consumeReadBytes/close 호출 수와 그에 따른 visits뿐이다.",
+    "B4의 trailing close를 적용한다. accounting이 없을 때 close는 no-op이므로 비용이 없다.",
+    "grouping 결정(어느 행을 묶는지)은 accounting 유무와 무관하게 동일해야 한다(peak 사전선택 결과 포함).",
+    "clippedOnly(witness same-pass-batched 내부) 경로는 P11 테스트가 동결될 때까지 병합을 비활성화한다.",
+    "baseline 고정: 구현 전 8611fdd(productSourceSha256 6d6ff3a2…)에서 하네스로 per-canvas read/paint 시퀀스, stats, visits를 기록한다. 이를 tests/browser/fixtures/p8-leaf-grouping-baseline-8611fdd.json으로 Chromium 버전과 함께 동결한다. 이것은 oracle 입력이지 채택 증거가 아니다.",
+    "채택 판정은 별도로 한다. 실제25건 reader의 실제 비용 감소(주 경로는 accounting이 없어 native 호출 수만 감소)가 확인되지 않으면 채택하지 않는다. 성적·출결·세특 원문 대조, 전체 공식 검토, 최종 HEAD CI가 여전히 필요하다."
+  ],
+  "pretests": [
+    {
+      "id": "P0-harness",
+      "location": "tests/browser/page-support-leaf-grouping-pretests.test.mjs (신규) + tests/browser/fixtures/p8-leaf-grouping-baseline-8611fdd.json",
+      "structure": "기존 row-mask 하네스를 복제·확장한다. active 동안 생성된 canvas에 id를 부여한다. prototype의 fillRect/clearRect/fill/stroke/fillText/drawImage/getImageData를 로깅해 단일 events 배열에 {kind:'native',op,canvas,box}를 기록한다. accounting의 consumeVisits/consumeReadBytes는 {kind:'charge',type,n,thisOk,argc}로 같은 배열에 기록한다. leaf 판정은 '센티넬 fillRect(0,0,W,H)를 제외한 paint 호출이 정확히 1회이고 drawImage가 아닌 canvas'로 한다. 신규 fixture: tall(짝수 fillRect(7,1,3,20), 홀수 fillRect(7,2,3,20)), fullwidth(짝수 fillRect(0,1,101,20), 홀수 fillRect(0,2,101,20), readbackRows:16), twin(같은 행 x=7/x=20 두 run), widthStep(짝수 (7,1,3,1), 홀수 (7,2,4,1)), gap(짝수 (7,1,3,1), 홀수 (7,3,3,1)). 모두 129 paint로 bounded-replay 루트 probe를 강제한다.",
+      "code": [
+        "const coalesce = (boxes, cap) => { const out = []; let cur; for (const b of boxes) { if (cur && b.h === 1 && cur.x === b.x && cur.w === b.w && cur.y + cur.h === b.y && cur.h < cap) cur.h++; else { cur = { ...b }; out.push(cur); } } return out; };",
+        "const leafSeqs = (r) => r.canvases.filter((c) => c.role === 'leaf').map((c) => c.reads.map(({ x, y, w, h }) => ({ x, y, w, h })));",
+        "const parentSeq = (r) => r.reads.filter((b) => b.role === 'parent').map(({ x, y, w, h }) => [x, y, w, h]);",
+        "const BASE = JSON.parse(await readFile(new URL('./fixtures/p8-leaf-grouping-baseline-8611fdd.json', import.meta.url)));"
+      ]
+    },
+    {
+      "id": "P1-coalesce-oracle",
+      "red": "현행 제품은 leaf read가 높이1이라 coalesce(baseline) ≠ actual이고 reads.length가 같다 → RED",
+      "code": [
+        "for (const [kind, cap] of [['sparse',16],['tall',16],['mixed',16],['fullwidth',16],['tall-rb4',4]]) {",
+        "  const base = BASE[kind], r = await runG(kind);",
+        "  positive(r); assert.deepEqual(r.values, r.expected);",
+        "  assert.deepEqual(parentSeq(r), base.parentSeq, 'parent probes unchanged, still h===1');",
+        "  assert.ok(parentSeq(r).slice(1).every((b) => b[3] === 1));",
+        "  const actual = leafSeqs(r); assert.equal(actual.length, base.leafSeqs.length);",
+        "  actual.forEach((seq, k) => assert.deepEqual(seq, coalesce(base.leafSeqs[k], cap)));",
+        "  for (const key of ['readBytes','peakBytes','retainedBytes','drawCalls']) assert.equal(r.stats[key], base.stats[key], key);",
+        "  assert.deepEqual(r.paintLog, base.paintLog, 'replay order/args identical');",
+        "  assert.ok(r.reads.length < base.reads.length);",
+        "}",
+        "const tall = leafSeqs(await runG('tall'))[0].map((b) => [b.x,b.y,b.w,b.h]);",
+        "assert.deepEqual(tall, [[7,1,3,16],[7,17,3,5]]);"
+      ]
+    },
+    {
+      "id": "P2-no-merge-and-scan-charge",
+      "red": "visits 산식이 lookahead 청구만큼 증가해야 하는데 현행은 Δ=0 → RED",
+      "code": [
+        "for (const kind of ['fragmented','twin','widthStep','gap']) {",
+        "  const base = BASE[kind], r = await runG(kind);",
+        "  positive(r); assert.deepEqual(r.values, r.expected);",
+        "  assert.deepEqual(leafSeqs(r), base.leafSeqs, 'no merge across gap/width/intervening run');",
+        "  const L = 1; const delta = base.leafSeqs.reduce((n, s) => n + Math.max(0, s.length - 1) * (1 + L), 0);",
+        "  assert.equal(r.visits, base.visits + delta, 'lookahead charged exactly, never free');",
+        "}"
+      ]
+    },
+    {
+      "id": "P3-existing-test-revision",
+      "location": "tests/browser/page-support-row-mask-pretests.test.mjs (같은 동결 커밋에서 검토된 개정)",
+      "code": [
+        "// partial.every(h===1) -> parent-only; leaf boxes via coalesce. debt formula unchanged.",
+        "assert.ok(parentSeq(rows).slice(1).every((b) => b[3] === 1), 'ROW_MASK_RED: parent reads exact one-row');",
+        "assert.deepEqual(leafSeqs(rows).flat().map((b) => [b.x,b.y,b.w,b.h]).filter(uniq).sort(), [[7,1,3,2],[97,80,4,2]].sort());",
+        "assert.equal(rows.debt, 2 * 101 * 83 * 4 + 2 * 129 * 14 * 4);"
+      ]
+    },
+    {
+      "id": "P4-peak-exact-short",
+      "red": "chunk만 예산화한 naive 구현은 fullwidth에서 store reserve가 high-water를 넘겨 peak가 증가하거나 exact 한도에서 LIMIT → RED(현행은 GREEN, naive 변이로 RED 확인)",
+      "code": [
+        "const base = BASE.fullwidth;",
+        "const ok = await runG('fullwidth', 'bounded-replay', { peakBytes: base.stats.peakBytes });",
+        "positive(ok); assert.equal(ok.stats.peakBytes, base.stats.peakBytes); assert.deepEqual(ok.values, ok.expected);",
+        "const short = await runG('fullwidth', 'bounded-replay', { peakBytes: base.stats.peakBytes - 1 });",
+        "assert.equal(short.accepted, false); assert.equal(short.error, 'PDF_RASTER_LIMIT'); assert.equal(short.values, undefined); assert.equal(short.released, true);",
+        "assert.ok(short.reads.length <= base.shortFail.reads && short.debt <= base.shortFail.debt);",
+        "assert.ok(!hasRetryAfter(short.events), 'no smaller re-read of a refused box');"
+      ]
+    },
+    {
+      "id": "P5-pixel-order",
+      "code": [
+        "for (const kind of ['sparse','tall','mixed','fullwidth']) { const r = await runG(kind);",
+        "  for (const p of r.values) for (const ch of ['support','clipped','opaqueOverwritePixels','fullyClearedPixels'])",
+        "    assert.ok(p[ch].every((v, i, a) => i === 0 || a[i - 1] < v), `${kind}/${ch} strictly increasing without sortPixels`); }"
+      ]
+    },
+    {
+      "id": "P6-fault-matrix",
+      "code": [
+        "// a) 그룹 read 청구 시점 throw/dispose/reenter (기존 attempts===2 → 이제 첫 병합 그룹)",
+        "for (const f of ['throw','dispose','reenter']) { const r = await runG('sparse','bounded-replay',{},f);",
+        "  assert.equal(r.accepted, false); assert.equal(r.reads.length, r.faultAt); assert.equal(r.values, undefined); assert.equal(r.released, true);",
+        "  if (f === 'throw') assert.equal(r.error, 'PDF_PIXEL_INK_NOT_VERIFIED'); }",
+        "// b) 병합 그룹 첫 행 pixel callback 중(그룹 read 청구 이후 2번째 consumeVisits) dispose / source 크기변경",
+        "for (const f of ['in-group-dispose','in-group-resize']) { const r = await runG('tall','bounded-replay',{},f);",
+        "  assert.equal(r.accepted, false); assert.equal(nativeAfter(r.events, r.faultEvent).length, 0, 'no native after fault'); }",
+        "// c) descriptor 교체(active()로 비탐지): 중간 그룹과 leaf 마지막 그룹 각각",
+        "for (const at of ['mid-group','last-group']) { const r = await runG('tall','bounded-replay',{},'tamper-' + at);",
+        "  assert.equal(r.accepted, false); assert.equal(r.error, 'PDF_PIXEL_INK_NOT_VERIFIED');",
+        "  assert.deepEqual(nativeAfter(r.events, r.faultEvent).filter((e) => e.op !== 'release'), [], 'B4: guard precedes next leaf raster'); }",
+        "// d) 병합 box(h>1) getImageData 1회 throw → fallback 없음",
+        "{ const r = await runG('sparse','bounded-replay',{},'merged-native-throw'); assert.equal(r.accepted, false);",
+        "  assert.equal(r.reads.filter((b) => b.index > r.faultAt).length, 0); assert.ok(!r.reads.some((b) => b.h === 1 && b.role === 'leaf' && b.y === r.faultBox.y && b.x === r.faultBox.x)); }",
+        "// e) 늦은 방문량 부족: 자기 성공 visits-1",
+        "{ const ok = await runG('sparse'); const r = await runG('sparse','bounded-replay',{ sharedVisits: ok.visits - 1 },'visits');",
+        "  assert.equal(r.error, 'PDF_RASTER_LIMIT'); assert.equal(r.reads.length, r.faultAt); assert.ok(r.debt >= r.reads.reduce((n,b)=>n+4*b.w*b.h,0)); assert.equal(r.values, undefined); }",
+        "// f) read 한도 부족: 정확 debt-1",
+        "{ const r = await runG('sparse','bounded-replay',{ readBytes: 2*101*83*4 + 2*129*14*4 - 1 });",
+        "  assert.equal(r.error, 'PDF_RASTER_LIMIT'); assert.ok(r.debt <= 2*101*83*4 + 2*129*14*4 - 1); assert.ok(!hasRetryAfter(r.events)); }"
+      ]
+    },
+    {
+      "id": "P7-callback-presence-and-exposure",
+      "red": "grouping이 accounting 유무로 달라지거나 callback 인자에 객체가 섞이면 RED",
+      "code": [
+        "for (const kind of ['sparse','tall','mixed']) { const a = await runG(kind,'bounded-replay',{},'',{ accounting: true }), n = await runG(kind,'bounded-replay',{},'',{ accounting: false });",
+        "  assert.deepEqual(a.values, a.expected); assert.deepEqual(n.values, n.expected); assert.deepEqual(leafSeqs(a), leafSeqs(n));",
+        "  assert.ok(a.events.filter((e) => e.kind === 'charge').every((e) => e.thisOk && e.argc === 1 && Number.isSafeInteger(e.n)));",
+        "  const readCharges = a.events.filter((e) => e.kind === 'charge' && e.type === 'read');",
+        "  assert.equal(readCharges.length, a.reads.length, 'one close per actual native read only');",
+        "  a.reads.forEach((b, i) => assert.equal(readCharges[i].n, 4 * b.w * b.h)); }"
+      ]
+    },
+    {
+      "id": "P8-prototype-index-poison",
+      "code": [
+        "// sparse leaf tiles length 4: Array.prototype['4'] getter returns fake adjacent successor",
+        "const r = await runG('sparse','bounded-replay',{},'poison-index-4', { poison: { key: '4', tile: { x: 97, y: 82, width: 4, height: 1 } } });",
+        "positive(r); assert.deepEqual(r.values, r.expected);",
+        "assert.ok(!r.reads.some((b) => b.x === 97 && b.y + b.h > 82), 'no read derived from inherited index');",
+        "assert.equal(r.debt, 2 * 101 * 83 * 4 + 2 * 129 * 14 * 4);",
+        "// 기존 '-1' poison 테스트 유지: poisonCalls === 0"
+      ]
+    },
+    {
+      "id": "P9-shared-tiles-not-mutated",
+      "code": [
+        "const r = await runG('sparse'); const seqs = leafSeqs(r).map((s) => JSON.stringify(s));",
+        "assert.ok(seqs.every((s) => s === seqs[0]), 'all siblings of root.next read identical grouped boxes; no in-place height mutation');"
+      ]
+    },
+    {
+      "id": "P10-receipt-and-recovery",
+      "code": [
+        "for (const f of ['throw','tamper-last-group','merged-native-throw']) { const r = await runG('tall','bounded-replay',{},f, { thenObserveFresh: true });",
+        "  assert.equal(r.result, undefined, 'no receipt object returned'); assert.equal(r.fresh.accepted, true, 'activeSupportObservations released'); assert.deepEqual(r.fresh.values, r.expected); }"
+      ]
+    },
+    {
+      "id": "P11-clippedOnly (선택, 미동결 시 해당 경로 병합 비활성)",
+      "location": "tests/browser/page-support-leaf-grouping-witness.test.mjs",
+      "structure": "beginCapturedGroupWitnessObservation strategy 'same-pass-batched'에 129개 이상의 fillText capture(같은 font, 세로로 겹치는 글리프 열)를 넣는다. clippedOnly 경로에서 leaf 병합이 일어나게 한다. groups 결과(status, differentWitnessPixels)와 stats.readBytes가 baseline과 같은지, witness의 consumeReadBytes 합이 reads와 같은지 확인한다. fault b·c를 그대로 적용한다.",
+      "code": [
+        "assert.deepEqual(w.groups, BASE.witness.groups); assert.equal(w.stats.readBytes, BASE.witness.readBytes); assert.ok(w.leafReads < BASE.witness.leafReads);"
+      ]
+    }
+  ],
+  "scope": {
+    "included": "page-support.ts observePageSupportCore walk의 leaf 분기(end-start===1), bounded-replay, tiles!==full, 높이1 canonical run. pass 0/1 공통. accounting 유무 공통(B4 trailing close는 accounting이 있을 때만 효과).",
+    "excluded": "부모 mask 생성/probe 루프, reference·adaptive 전략, finalFrontier·selectionQuota·deferredUpper 산식, readBytes/peakBytes/visit 상한, two-pass-pixel-bridge·witness·contribution·backdrop·region 관찰자, clippedOnly(P11 동결 전), 세로 이외의 병합(가로 run 합치기, 비인접 run).",
+    "notClaimed": "accounting callback 호출 횟수·청구 묶음·순서의 동일성. 실패 시 거부 지점(병합 그룹은 비병합보다 이르게 거부될 수 있음)과 실패 전 native 수의 동일성(≤만 주장)."
+  },
+  "remainingRisks": [
+    "실익 미입증: bridge 본 support 호출은 accounting이 없어 visit 절감이 0이다. 감소분은 getImageData 호출 수뿐이며, willReadFrequently CPU 캔버스에서 실제 시간 절감이 25건 완료로 이어지는지는 측정되지 않았다.",
+    "병합 불가 레이아웃(fragmented 유형)에서는 lookahead 청구로 visits가 오히려 증가한다(예: fragmented fixture +66,048). 32M 페이지 원장이나 8M 호출 한도 근처의 문서가 새로 거부될 수 있다.",
+    "신뢰 경계: createElement/getContext/getImageData/Array iterator 등 동적 조회는 기존과 같이 지원 경계 밖이다. 전역 교체로 scratch를 확보한 적대 코드가 행 사이에 그리는 경우는 병합·비병합 모두 탐지되지 않고 결과만 달라진다(B6로 범위 선언만 함). for-of에서 인덱스 루프로 바꾸면 iterator 오염 시의 관측 동작이 달라진다.",
+    "2D context 손실(contextlost) 같은 비결정적 native 이벤트는 기존과 마찬가지로 탐지되지 않는다. 병합은 그 창을 줄일 뿐 보증하지 않는다.",
+    "baseline 동결값은 Chromium 버전의 AA 래스터에 의존한다. 브라우저 갱신 시 baseline 재생성은 별도 검토 대상이며, 이를 근거로 assertion을 완화하면 안 된다.",
+    "P11 미동결 상태에서 clippedOnly 경로를 활성화하면 witness 비용·결과 동일성이 검증되지 않는다.",
+    "최종 채택에는 여전히 실제25건 reader 추출, 성적·출결·세특 원문 대조, 전체 공식검토, 최종 HEAD CI가 필요하다. 현재 real25Accepted 0, fieldReconciliation false 상태는 이 설계로 바뀌지 않는다."
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "date": "2026-11-03",
+  "scope": "NB-3 summary address and supplied synthetic tests only; static review",
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "scope": "NB-3 국소 보완: scripts/p8_grade_source_audit.py의 audit_summary_value와 main의 단일 호출 결속, tests/test_p8_grade_summary_address.py. 정적 검토만 했고 실행하지 않았습니다.",
+    "blockers": [],
+    "nonblocking": [
+      {
+        "id": "NB-S1",
+        "title": "요약 오류가 진단 전체를 중단시킴",
+        "detail": "main은 audit_summary_value를 try 없이 호출합니다. 문서 하나의 SUMMARY_* 실패(예: 정상 OCR 차이로 생긴 SUMMARY_VALUE)가 나면 25건 실행 전체가 aggregate 없이 종료됩니다. fail-closed라서 거짓통과는 아니고, 예외 메시지도 고정 코드라 값 누출은 없습니다. 다만 행 감사처럼 stats[\"rejectedSummary.\" + code]로 계수하면 진단으로서 더 유용합니다. 의도된 중단이라면 docstring에 명시하길 권합니다.",
+        "가상입력": "문서 S002에서 summary.credits={state:'value', value:6, inputs:[{row:2,col:3}]}이고 원문 토큰이 '5'인 경우 → ValueError('SUMMARY_VALUE')로 S001~S025 전체 결과가 출력되지 않음"
+      },
+      {
+        "id": "NB-S2",
+        "title": "main 결속 테스트가 인자 결속을 확인하지 않음",
+        "detail": "_load_seam의 pure-function 경로는 main 안에 audit_summary_value 호출이 정확히 1개 있다는 것만 확인합니다. 인자가 (summary['credits'], table['blockId'], raw, rects)인지, 호출 위치가 행 감사 뒤 같은 table 루프 안인지는 확인하지 않습니다. 예를 들어 실수로 raw[0:1]이나 다른 blockId를 넘기는 변이는 테스트를 통과합니다. AST로 args의 형태(Subscript/Name id)를 단언하면 결속이 닫힙니다. 수정 전 inline 분기는 이제 죽은 경로이므로 제거하거나 '함수 존재 필수'로 고정하길 권합니다."
+      },
+      {
+        "id": "NB-S3",
+        "title": "field.raw는 대조하지 않음",
+        "detail": "계약대로 value 숫자만 원문 토큰과 Decimal로 비교합니다. DTO의 raw 문자열(예: '50')이 원문 '5'와 달라도 value=5이면 통과합니다. 계약 위반은 아니지만, DTO raw가 원문 토큰의 strip 결과와 같아야 한다는 조건을 추가하면 '복구된 토큰' 검출이 강해집니다.",
+        "가상입력": "token='5', field={value:5, raw:'50'} → summaryValuesExact=1"
+      },
+      {
+        "id": "NB-S4",
+        "title": "수치 동치 수용 범위",
+        "detail": "Decimal은 수치 비교라서 원문 '05'·'5.00'과 value 5, 원문 '0'과 value -0.0(json.loads('-0.0'))이 모두 통과합니다. '0 허용 양의 십진 문법'의 의도 안이라고 판단하지만, 선행 0이나 음의 0을 거부하려면 정규식을 (?:0|[1-9][0-9]*)로 바꾸고 value의 부호 비트도 확인해야 합니다."
+      },
+      {
+        "id": "NB-S5",
+        "title": "거대 정수의 런타임 의존성",
+        "detail": "Python 3.11 이상에서는 str(10**5000)이 int_max_str_digits 제한으로 ValueError를 내고, 이것이 SUMMARY_VALUE로 처리됩니다. 3.10 이하에서는 문자열 변환이 성공하고 불일치로 거부됩니다. 결과 코드는 같지만 경로가 버전에 따라 다릅니다. 원문 자체가 4300자리 이상의 일치 토큰이면 3.11 이상에서 부당 거부되지만, 현실 입력에서는 무의미합니다. 보고서에 python 버전이 기록되므로 문제는 아닙니다."
+      },
+      {
+        "id": "NB-S6",
+        "title": "감사 대상 분모가 보이지 않음",
+        "detail": "main은 summary가 없거나 credits.state가 value가 아니면 아무것도 계수하지 않습니다. summaryConsidered나 summarySkippedNonValue 같은 카운터가 없어서 summaryValuesExact의 분모를 알 수 없습니다. 또 summary가 truthy인데 'credits' 키가 없으면 KeyError가 나서 고정 코드가 아닌 예외로 중단됩니다. 이 부분은 mapping glue라 범위 밖이지만 기록해 둡니다."
+      }
+    ],
+    "verified_by_reasoning": [
+      "음수 row(-1, -4)와 0, len(raw) 이상, bool(True/False), float/str/None은 조회 전에 type(r) is int와 0<r<len(raw) 조건에서 모두 SUMMARY_ADDRESS가 됩니다. col도 동일하고, 범위 안의 int인데 3이 아니면 SUMMARY_COLUMN입니다.",
+      "first 계산의 next()는 raw[r][0]이 이미 라벨임이 확인된 뒤 실행되므로 StopIteration이 날 수 없습니다. 나중 행의 duplicate는 SUMMARY_NOT_FIRST로 거부되고, 첫 행을 가리키는 정상 입력은 통과합니다.",
+      "[0-9]는 str 정규식에서도 ASCII만 매치합니다(\\d와 다름). 그래서 전각·아랍 숫자, 내부 공백, 지수, 부호, 빈 토큰, 'NaN', 'Infinity'는 SUMMARY_NUMBER입니다.",
+      "type(value) in (int, float)는 bool을 배제합니다. NaN과 ±inf는 Decimal('nan'/'inf')의 is_finite가 False라서 거부됩니다. float의 str은 최단 repr이므로 0.1 대 '0.1'처럼 정상 소수는 정확히 일치하고, 이진 근사가 다른 경우에는 보수적으로 거부합니다.",
+      "검사 순서상 모든 인덱싱 전에 직사각형 형태, 행 타입, rects 길이가 확인됩니다. 그래서 첨부된 기형 입력은 TypeError나 IndexError가 아니라 고정 코드 ValueError로 끝납니다. 예외 문자열에는 block_id나 원문 값이 들어가지 않습니다.",
+      "첨부 테스트의 기대 코드를 함수 분기와 하나씩 대조했고, 모두 일치합니다(실행하지는 않았습니다).",
+      "정상인 closed-label 요약행(공백·개행이 포함된 '이수 단위\\n합계', 앞뒤 공백이 있는 '0'·'5.0'·'0.5')에 대한 부당 거부 반례는 찾지 못했습니다."
+    ],
+    "limitations": [
+      "도구 실행 없이 첨부 텍스트만 정적으로 검토했습니다. 테스트 통과 여부는 직접 확인하지 않았습니다.",
+      "mapping glue(raw/rects 투영, canonical_grid 정렬, semantic_block), reader, audit_row, range 감사기는 이전처럼 미검증 범위입니다. raw[0]이 실제 헤더 행인지, raw 좌표가 IR 좌표와 일치하는지는 이 함수의 전제로 두었습니다.",
+      "한 표 안에 학기별 요약행이 여러 개 있는 경우, 두 번째 이후 요약을 참조하면 계약에 따라 SUMMARY_NOT_FIRST로 거부됩니다. 미지 라벨이나 병합 caption의 일반화와 함께 범위 밖입니다.",
+      "이 판정은 실제 학생 원문 전체에 대한 정확성, 학점 합산 정책, 배포나 운영 승인을 뜻하지 않습니다."
+    ]
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.316",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 66,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "prior user-confirmed off; no changes; not freshly reverified",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 80.295,
+    "postReviewUsageObservation": {
+      "source": "official CLI interactive /usage in same review directory",
+      "weeklyAllModelsUsedPercent": 67,
+      "observationPhase": "after review; fresh",
+      "additionalCreditsFreshlyVerified": false,
+      "modelTokensUsedByUsageSession": 0
+    }
+  },
+  "actualModelIds": ["claude-opus-5-5"],
+  "inputSha256": "f15b65c8ac2ef574f76dee00954835aceed9f2112ef5081f559c6aa3a45398f3",
+  "inputFiles": {
+    "scripts/p8_grade_source_audit.py": "24b43ed3c1010a06560564720c52e43cf7b9c1ad762e42b8fc400050b03bc98f",
+    "tests/test_p8_grade_summary_address.py": "bb1214dd4f59830a6cf018e2e933d2105cf65f56c9ae15ac44fb327142fd1fcd"
+  },
+  "actualDataIncluded": false,
+  "codeAfterReviewUnchanged": true
+}

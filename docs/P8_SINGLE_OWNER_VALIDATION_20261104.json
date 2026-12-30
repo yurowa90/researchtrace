@@ -1,0 +1,57 @@
+{
+  "sourceCommit": "3c45cb1e0834d9f1494fb6cf0bbe8efec91edbb2",
+  "pretestCommit": "1ac59915d44c9f51a9901a3d9b49510c198ce0da",
+  "hashes": {
+    "scripts/generate-marker-single-owner-fixtures.py": "ec40ef2a1eddf070860a8b41e58ac72540a552ef453a127086ec176e956c4e2f",
+    "tests/fixtures/record-extract/marker-single-owner-contract.json": "e2989f11538bc89f851c1d0674afa8b84bcddabfd439e3d3090623b16b79e044",
+    "tests/browser/marker-single-owner-characterization.test.mjs": "b6c13f6ea8515bd90fa5fc9db5dd66ab2da5e3817c78a1ebd22bc3d4007567c6"
+  },
+  "coordinatorNative": {
+    "environment": "outside Codex sandbox local Chromium with loopback-only OS outbound policy",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/marker-single-owner-characterization.test.mjs",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "durationMs": 1045.915625,
+    "report": {
+      "sourceLayout": [170, 515, 174.285714, 525],
+      "sourceDeclaredOwner": 0,
+      "bbox": [0.2265625, 0.4921875, 0.2421875, 0.5078125],
+      "alpha": 29,
+      "contributions": [11, 18],
+      "fullChanged": 29,
+      "targetContact": 0,
+      "envelopeContact": 0,
+      "repeatEqual": true,
+      "omissionRestoresBase": true,
+      "renders": 8
+    },
+    "traceModulesImported": false
+  },
+  "sourceChecks": {
+    "pythonAst": "PASS",
+    "generation": "PASS; existing project environment, no package installs",
+    "fontRawAndDecodedPreserved": true,
+    "originalPagesPreserved": true,
+    "originalCoordinatesRetunedAfterNative": false,
+    "javascriptSyntax": "PASS",
+    "targetedEslint": "PASS",
+    "targetedPrettier": "PASS"
+  },
+  "officialOpus": {
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "verdict": "PASS_WITH_ADVISORIES",
+    "blockers": 0,
+    "reviewerRanTests": false
+  },
+  "notEstablished": [
+    "stored expectedOwner against every recovered source cell",
+    "bridge private proof equality",
+    "complete B1/B4/B7",
+    "product acceptance",
+    "normal real-document extraction",
+    "cross-browser pixel equivalence"
+  ],
+  "holds": ["remote CI", "push", "merge", "deployment", "operational writes"]
+}

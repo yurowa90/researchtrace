@@ -1,0 +1,151 @@
+{
+  "date": "2026-11-01",
+  "pretestCommit": "fb21d84",
+  "scope": "local general P1 candidate; not full P8 completion",
+  "productSha256": "f0d229c85c20c8a0577a27dd7d6a5249c51134ab4e2be66e38a632cb7c861751",
+  "productChange": "57-line separate general-leaf grouping branch; read/private-P11/limits unchanged",
+  "implementationReview": {
+    "Astra": "no static blocker",
+    "officialOpus": "PASS_STATIC_SCOPE",
+    "blockingFindings": 0,
+    "sourceMatchesReviewedHash": true
+  },
+  "nativeCandidate": {
+    "environment": "macOS outside sandbox local Chromium 151.0.7922.34",
+    "node": "24.19.0",
+    "command": "node --test tests/browser/p1-current-candidate-pretests.test.mjs",
+    "tests": 20,
+    "passed": 20,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 324397.947167,
+    "covers": [
+      "five complete frozen-manifest/native geometry comparisons",
+      "12 fixed callback failure addresses, cleanup and fresh capture recovery",
+      "three original peak exact/one-byte-short pairs"
+    ],
+    "notCovered": [
+      "visits-only addressed failures",
+      "off-mode native addressed failures",
+      "descriptor tamper at trailing T3",
+      "all mutation controls",
+      "all ineligible modes"
+    ]
+  },
+  "sourceInvariantTests": {
+    "passed": 2,
+    "readBytesUnchanged": true,
+    "privateP11BytesUnchanged": true,
+    "finalDurationMs": 211.286417
+  },
+  "typecheck": "PASS",
+  "targetLint": "PASS",
+  "format": "PASS",
+  "regressions": {
+    "tests": 17,
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 37763.649,
+    "groups": {
+      "originalP1": 4,
+      "rowMask": 8,
+      "privateP11Grouping": 1,
+      "privateP11Fault": 4
+    }
+  },
+  "actualPdfRetry": {
+    "frozenLocalOnly": true,
+    "readPath": "browserRecordSession",
+    "livePermissionsVerified": false,
+    "fieldReconciliation": false,
+    "documents": 1,
+    "readAccepted": 0,
+    "readRefused": 1,
+    "identityMatched": 0,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "apiReads": 1,
+    "productUnchanged": true,
+    "refusalCodes": [
+      "PDF_TIMEOUT"
+    ],
+    "curriculumConfirmed": false,
+    "sourceHashesMatched": 1,
+    "productUnchangedMeaning": "same code before and after this run, not unchanged from 733a016",
+    "changedProductSha256": "f0d229c85c20c8a0577a27dd7d6a5249c51134ab4e2be66e38a632cb7c861751",
+    "originalAfterRetryMatchesApproved": true,
+    "previousAndCurrentOutcome": "PDF_TIMEOUT",
+    "no25Repeat": true
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ],
+  "fullLint": "PASS",
+  "mutations": {
+    "mutants": [
+      {
+        "name": "pass0-q20",
+        "exitCode": 1,
+        "assertion": "P1_CURRENT_GEOMETRY_RED leaf 68",
+        "setupFailure": false,
+        "durationMs": 30082,
+        "killed": true
+      },
+      {
+        "name": "pass1-q12",
+        "exitCode": 1,
+        "assertion": "P1_CURRENT_GEOMETRY_RED leaf 163",
+        "setupFailure": false,
+        "durationMs": 30165,
+        "killed": true
+      },
+      {
+        "name": "room-without64",
+        "exitCode": 1,
+        "assertion": "P1_CURRENT_GEOMETRY_RED leaf 69",
+        "setupFailure": false,
+        "durationMs": 29855,
+        "killed": true
+      },
+      {
+        "name": "cap32",
+        "exitCode": 1,
+        "assertion": "P1_CURRENT_GEOMETRY_RED leaf 0",
+        "setupFailure": false,
+        "durationMs": 30104,
+        "killed": true
+      },
+      {
+        "name": "missing-T3",
+        "exitCode": 1,
+        "assertion": "P1_CURRENT_MANIFEST_RED exact full callback stream",
+        "setupFailure": false,
+        "durationMs": 7884,
+        "killed": true
+      },
+      {
+        "name": "unconditional-T3",
+        "exitCode": 1,
+        "assertion": "P1_CURRENT_MANIFEST_RED exact full callback stream",
+        "setupFailure": false,
+        "durationMs": 7782,
+        "killed": true
+      }
+    ],
+    "sourceRestored": true,
+    "scope": "six local public-snapshot controls; not all fault or mutation gates",
+    "worktreeSourceUnchanged": true
+  }
+}

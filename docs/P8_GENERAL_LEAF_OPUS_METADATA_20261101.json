@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-01",
+  "scope": "P1 general leaf design follow-up; no product implementation approval",
+  "cli": "2.1.316",
+  "requestedModel": "claude-opus-5-5",
+  "effort": "medium",
+  "authImmediatelyBefore": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "usageBefore": {
+    "source": "separate interactive usage screen",
+    "allModelsWeeklyUsedPercent": 51,
+    "extraUsageOff": "prior explicit user confirmation; not reconfigured"
+  },
+  "safeMode": true,
+  "tools": [],
+  "mcpServers": {},
+  "inputBytes": 113340,
+  "inputSha256": "024dd417de4569deedef17c685437bbfdbc13de18bcf8a7465eaf3d45f73f57b",
+  "durationMs": 289991,
+  "isError": false,
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 27739,
+      "cacheReadInputTokens": 649,
+      "cacheCreationInputTokens": 50323,
+      "webSearchRequests": 0,
+      "costUSD": 0.9575018,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 22226,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 50323,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "costInterpretation": "costBasis=list is not proof of an actual API bill",
+  "blind": false,
+  "privateStudentDataIncluded": false,
+  "remoteCI": "HELD_BY_USER"
+}

@@ -1,0 +1,116 @@
+{
+  "date": "2026-11-01",
+  "branch": "codex/p8-local-context-ui",
+  "baseline": "c6ad4d8",
+  "pretestCommit": "01e64b0",
+  "productCommit": "9de0791",
+  "scope": "failed replacement-file read preserves current local draft; no storage/authorization/schema/limit or copy changes",
+  "productSha256": "42c686c26ebec0f953b7f8d7bb24ea3f2053aa88e8e9e6663733ea5264a73207",
+  "change": [
+    "reset selection and five contexts only in current successful upload callback",
+    "retain editor until successful upload; failed analysis cache is still discarded"
+  ],
+  "pretest": {
+    "environment": "macOS outside sandbox Chromium",
+    "tests": 1,
+    "passed": 0,
+    "failed": 1,
+    "expectedRed": true,
+    "failure": "NEW_FILE_FAILURE_RED: selected block 0 instead of current block 2",
+    "durationMs": 1703.184041,
+    "existingTestPrefixPreserved": true
+  },
+  "checks": {
+    "componentBrowser": {
+      "tests": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 6078.72575
+    },
+    "tracePanelBrowser": {
+      "tests": 6,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 15622.567291,
+      "source": "public git archive 9de0791; 1341 tracked file contents matched",
+      "environment": "macOS outside sandbox Chromium"
+    },
+    "pureStoreAndContext": {
+      "tests": 83,
+      "passed": 83,
+      "failed": 0,
+      "durationMs": 1179.376666
+    },
+    "typecheck": "PASS full repository",
+    "lint": "PASS changed product file",
+    "format": "PASS changed product and test",
+    "googleBuild": "PASS frozen snapshot outside sandbox",
+    "d1Build": "PASS frozen snapshot outside sandbox",
+    "fullServerSuite": "not rerun; previous baseline 4439/4439 is separate",
+    "wholeBrowserSuite": "not rerun; legacy eight remain unresolved",
+    "googleArtifact": "PASS",
+    "d1Artifact": "PASS",
+    "buildWarning": "large minified chunk warning remains"
+  },
+  "environmentFailures": {
+    "checkoutPanelAttempts": 2,
+    "testsPerAttempt": 6,
+    "passedPerAttempt": 0,
+    "failure": "90s shared preparation timeout before browser test assertions",
+    "diagnostic": "copy stage; separate direct source/asset read produced OS TimeoutError errno60; specific filesystem/provider cause unconfirmed",
+    "resolution": "same tracked source from git archive, unchanged test and timeout, installed PDF.js assets recreated offline",
+    "incompleteCopy": "stopped only this turn public snapshot copy; originals unchanged",
+    "restrictedBuildAttempt": "EPERM shared node_modules/.vite-temp; scoped outside-sandbox rerun"
+  },
+  "existingActualIR25": {
+    "documents": 25,
+    "analysisExactMatches": 25,
+    "reloadExactMatches": 25,
+    "contextExactMatches": 25,
+    "malformedJointRollbackChecks": 25,
+    "renderedFieldMatches": 11428,
+    "addressMatches": 10854,
+    "navigationMatches": 75,
+    "structuredDocumentMatches": 25,
+    "nonLocalRequestsBlocked": 0,
+    "nonLocalRequestsForwarded": 0,
+    "privateApiWrites": 0,
+    "operationalWrites": 0,
+    "storeMutations": 0,
+    "humanApprovalsAdded": 0,
+    "durationMs": 175204.188792,
+    "storage": "component-lifetime memory",
+    "input": "existing private kordoc IR read in place",
+    "originalPdfReread": false,
+    "sourceAccuracyVerified": false,
+    "operationalIdentityMatched": false
+  },
+  "reviews": {
+    "sol": "public pretest implementation only",
+    "astra": "scoped independent design and final static review; no blockers",
+    "chief": "RED and GREEN browser execution, patch, frozen source equality, local private IR replay",
+    "opus": "NOT_RUN: automatic approval review blocked external transfer of private repository source; specific user permission requested",
+    "opusPriorApproval": "4a69ec4 only; not inherited by 9de0791",
+    "modelInvocationAttemptsExecuted": 0,
+    "subscriptionAuthObserved": true,
+    "weeklyUsageObservedPercent": 61,
+    "extraUsageSettingReconfirmed": false
+  },
+  "limits": [
+    "new failure regression covers malformed JSON, not every File read error",
+    "pending upload during scope switch not newly exercised; existing generation guard unchanged",
+    "human whole-document visual review, curriculum and identity confirmation pending",
+    "normal PDF reader and eight legacy browser contracts remain unresolved"
+  ],
+  "holds": {
+    "remoteCI": true,
+    "push": true,
+    "merge": true,
+    "deploy": true,
+    "operationalWrites": true,
+    "paidFallback": true
+  },
+  "studentDataSentToModels": false
+}

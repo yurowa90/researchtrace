@@ -1,0 +1,87 @@
+{
+  "scope": "implementation static review 1; public code and synthetic tests only",
+  "inputSha256": "ba67ee82bd7824ed65522658b0f7a90217094e63a21da8f4e6b1b87b56bf41e8",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "high",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off immediately before review preparation",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 163.411
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "review": {
+    "verdict": "조건부 통과 (정적 검토, 옵트인 로컬 수치 진단 범위에 한정). B1~B7은 현재 고정 소스 기준으로 구현에 정적으로 반영되어 있음. 다만 covered 고정 케이스의 rgbaOnlyReference 옵트아웃은 기하 해석만 끈 것이 아님. assertOracle 전체를 건너뛰면서 기하와 무관한 불변식까지 함께 빠졌음. 아래 blocking 2건을 반영하기 전에는 native 재검사 결과를 진단 커버리지로 계산하면 안 됨. 진행 중인 native 재검사 결과는 리뷰어가 확인하지 않았으며 성공으로 주장하지 않음. 제품 승인, 추출 성공, 실데이터, release, merge, deploy 승인이 아님.",
+    "blocking": [
+      {
+        "id": "N1-rgba-parity-vacuity",
+        "문제": "covered 테스트의 `for (const frame of on.frames) assert.deepEqual(frame, on.independent.frames.find(...))`는 on.frames가 비어 있으면 아무것도 검사하지 않고 통과함. 또 independent에만 있고 native에는 없는 페이지도 검출하지 못함. 기존 assertOracle은 페이지 열 [1,1,2,2,3,3]을 단언해 이 공백을 막았는데, 옵트아웃과 함께 이 단언도 사라짐. 따라서 '모든 native frame의 RGBA 비교'라는 주장은 현재 공허하게 참이 될 수 있음.",
+        "요구": "세 실행(off/on/off) 각각에 대해 다음을 단언: frames.length > 0, native frame의 페이지 다중집합이 고정 기대값과 같음(예: 페이지마다 2회 렌더라면 그 열), independent.frames의 페이지 집합이 1..numPages와 같음, native의 모든 페이지가 independent에 존재함. 가능하면 세 실행의 independent.frames도 서로 deepEqual로 비교."
+      },
+      {
+        "id": "N2-optout-scope-exceeds-geometry",
+        "문제": "rgbaOnlyReference 경로는 assertOracle을 통째로 건너뜀. 그 결과 기하와 무관한 불변식도 빠졌음: released(캔버스 해제), restored(ctx 프로토타입 복원), off 두 실행의 report.ready/valid/stopped/errors. on 실행에서만 ready/valid/errors를 단언함.",
+        "요구": "기하 검사(diagonals, hazards, rules, textBoxes)만 끄는 별도 헬퍼로 분리. 세 실행 모두에서 released===true, restored===true, report.ready===true, report.valid===true, report.stopped===true, errors===[]를 단언. 옵트아웃 조건의 경계(파일명과 SHA가 모두 일치하지 않으면 PUBLIC_RGBA_REFERENCE_PREMISE, 엄격한 ===true 플래그, 기존 케이스는 기본값 false)는 현재 구현으로 적절함."
+      }
+    ],
+    "nonblocking": [
+      {
+        "구분": "현재 고정 소스 실행 결함 후보 (fail-closed)",
+        "내용": "Node 테스트의 '컴파일 JS'는 ts.transpileModule 출력임. 이 출력은 원본 괄호를 보존함. 반면 Vite가 실제로 서빙하는 변환기(esbuild 또는 oxc)는 AST를 다시 출력하면서 중복 괄호를 제거할 가능성이 있음. 예: `(!row.verified&&!composed)||...`, composed 초기화식의 `(A&&B)||((C||D)&&E)`. 이 경우 markerGlyphPlan의 compact 비교가 서빙된 bridge에서 PREMISE로 실패하고 start()가 거부됨. 안전성 결함은 아니지만 native 재검사가 start 단계 PREMISE로 실패하면 이것이 1순위 원인 후보임. 대응 방법: 실제 Vite 변환 산출물로 Node 고정 테스트를 추가하거나, 괄호에 무관한 AST 구조 비교로 전환. 기존 markerReplyPlan과 markerTextBreakPlan의 비교 문자열에는 괄호에 민감한 부분이 없어서 지금까지 드러나지 않았을 수 있음."
+      },
+      {
+        "구분": "현재 고정 소스 해석 한계",
+        "내용": "reason13은 위반하는 첫 text 행에서 return함. 따라서 histogram은 '거부된 inspection당 첫 위반 행의 predicate 집합'을 셀 뿐이고, 이후 행은 관측하지 않음. 또 composed 값 자체는 노출되지 않음. 그래서 bit1=0이라고 해서 verified를 의미하지 않음(composed에 의한 억제와 구분 불가). 보고서 문서에 이 점을 명시할 것."
+      },
+      {
+        "구분": "현재 고정 소스 해석 한계",
+        "내용": "masks[17] 기대값의 전제(covered member가 unverified이면서 disturbed이고 clip, same-color, boundary는 0)는 이 테스트 내부가 아니라 별도 mode2 omission 스위트(10/10)에서 가져온 것임. 이 단언이 실패하면 진단 결함이 아니라 전제 또는 특성화 불일치로 분류해야 함. 테스트 메시지에 그렇게 표기할 것."
+      },
+      {
+        "구분": "현재 구현 정책",
+        "내용": "B7 정책: valid:false일 때도 쌍으로 묶인 histogram을 노출하며, 이는 주석으로만 명시되어 있음. report()는 stop 이전에도 호출할 수 있고, 그 시점에는 최종 일관성 검사 전인데도 valid:true일 수 있음(기존 동작). 소비자는 stopped===true && valid===true일 때만 사용해야 한다고 문서화하거나, glyph 옵션에서는 valid에 stopped를 포함하도록 권고."
+      },
+      {
+        "구분": "현재 고정 소스 fail-closed 확인",
+        "내용": "clipLoss가 음수이면 제품 guard는 truthy로 거부하지만 식은 -1을 반환해 invalidate됨. 오분류가 아니라 fail-closed이므로 수용 가능함. 생산자 구조상 clipped가 support의 부분집합이므로 음수는 발생하지 않을 것으로 보임."
+      },
+      {
+        "구분": "비고정 가상 소스 변경",
+        "내용": "compact 스캐너는 template이나 regex의 reScan을 하지 않음. binding()은 ImportEquals, Enum, Module 선언을 포함하지 않음. scope()는 var 호이스팅을 가장 가까운 Block으로 근사함. 현재 비교 대상 노드에는 template과 regex가 없고, assessments, copyOwned, owned, visitMarker는 파일 내 유일 선언이며, row와 composed는 4문장 본문 고정 때문에 바인딩과 사용 사이에 다른 선언이 끼어들 수 없음. 따라서 현재 고정 소스에서는 영향이 없고, 소스가 바뀔 때만 재검토가 필요함."
+      },
+      {
+        "구분": "비고정 가상 런타임",
+        "내용": "Object.prototype 오염(setter가 있으면 자기 속성이 생성되지 않음), 순수 getter, 적대적 Vite 서버는 호출 없는 식으로 배제할 수 없음. 기존 limits를 그대로 유지할 것."
+      }
+    ],
+    "coverageLimits": [
+      "정적 검토만 수행함. 도구 실행, 해시 재계산, 테스트 실행 없음. 제공된 SHA와 excerpt가 고정본과 일치하는지는 검증하지 않음.",
+      "원본 제품 파일과 원래 quota가 변경되지 않았다는 사실은 BRIDGE_SHA256 등 고정값과 제출자 진술에 의존함.",
+      "Node 24/24는 테스트 파일의 선언 수(24개)와 정적으로 일치함. 그러나 이 테스트들은 fakeCDP 기반이므로 실제 V8 실행 위치, native 도달성, glyph 유효성을 증명하지 않음.",
+      "실제 V8 synthetic 5/5는 scanner 변경 이전 결과이며, 서빙된 bridge가 아니라 합성 frame에서 측정한 것임.",
+      "ORACLE_PATH_SHAPE 실패는 진단 이전 단계의 실패이므로 커버리지로 계산하지 않음. 이에 동의함.",
+      "bbox-alpha 특성화(1/1)는 grouped와 split 사이의 인과 증거나 source 소유 증거가 아님.",
+      "mask는 개별 predicate의 분포일 뿐이며 원인의 정당성이나 P8 성공을 의미하지 않음.",
+      "native 재검사와 frozen1 비공개 재실행 결과는 리뷰어가 보지 않았으며 이 검토 범위 밖임."
+    ],
+    "reviewedImplementationSha256": {
+      "주의": "아래 값은 제출자가 제공한 것이며 리뷰어가 재계산하지 않았음.",
+      "docs/P8_MARKER_GLYPH_DESIGN_20261104.json": "de10d33fd7f6d07fad302c977bc9d141dfd094ede6c1011e05be9521610a910c",
+      "scripts/p8-marker-glyph-plan.mjs": "cdae6bb5c15685880b91c9f23614e7332043084dd49e932786e9bad105b6a5f0",
+      "scripts/p8-parser-breakpoint-diagnostic.mjs": "9c1bb9d688a7914885cfd9a92272ce0e085ecc1b7ca30dff3c8709e7dbe7bee4",
+      "scripts/p8-marker-cause-plan.mjs": "45509549e984a1a82cca1cd268aeac2e502bbd32313c738217783f879d806f73",
+      "tests/trace-marker-glyph-diagnostic.test.mjs": "6373f206f1bbdf2ab7558b94b3636293fa8cb054540f9c9888f6bfded044c2cb",
+      "tests/browser/marker-glyph-expression.test.mjs": "0bd85b96274d0d808d9045d1d19724f8d89c0981ac5be8b8e0bc8f72d15444ee",
+      "tests/browser/marker-registration-characterization.test.mjs": "63b346e42f4b1ef446c2254d3a0e5eb2e32fa35667310e8870e14c408134dc3c"
+    }
+  }
+}

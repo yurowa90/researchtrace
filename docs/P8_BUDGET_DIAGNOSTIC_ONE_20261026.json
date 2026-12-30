@@ -1,0 +1,63 @@
+{
+  "diagnosticOnly": true,
+  "normalComparison": false,
+  "observations": [
+    {
+      "accepted": false,
+      "code": "PDF_RASTER_LIMIT",
+      "modules": [
+        {
+          "module": "two-pass-pixel-bridge",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        },
+        {
+          "module": "native-transform-recipe",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        },
+        {
+          "module": "page-support",
+          "seen": 0,
+          "label": 0,
+          "cap": -1,
+          "used": -1,
+          "request": -1
+        }
+      ]
+    }
+  ],
+  "comparisonProfile": "local1536-native64-shared128-deadline300",
+  "rendererCpuMs": null,
+  "perTrackerVisits": "not exposed by unmodified production API",
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 1,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_RASTER_LIMIT": 1
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 1,
+  "postRunHashMatches": 1,
+  "executionExitCode": 0,
+  "interpretation": "No selected guard observed; terminal RASTER error cause remains unknown. Not evidence of absence of resource failure; not normal25 or field reconciliation."
+}

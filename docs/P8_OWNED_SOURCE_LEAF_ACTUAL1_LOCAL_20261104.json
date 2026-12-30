@@ -1,0 +1,45 @@
+{
+  "status": "ACTUAL1_REFUSED_NOT_COMPLETE",
+  "candidateCommit": "329ba6c22e0af19408115c7017e5e67c94612a14",
+  "candidateSHA256": "6ae0a726692511332dd308e7eff09ca5b7201429b852a5949916dac6deae3b42",
+  "readAccepted": 0,
+  "readRefused": 1,
+  "durationMs": 93336.947667,
+  "error": "PDF_RASTER_LIMIT",
+  "failure": {
+    "pageOrdinal": 6,
+    "requestedBytes": 3846160,
+    "plannerResidentBytes": 17304114,
+    "workspaceBytes": 17921857,
+    "remainingBytes": 617743,
+    "nextAllocationShortfallBytes": 3228417,
+    "plannerBranchReached": false,
+    "workspaceRecoveredFromPriorCandidate": 1404056
+  },
+  "completedPrefix": {
+    "pages": 5,
+    "renders": 11,
+    "priorObservedComparisonExact": true,
+    "fullResultAvailable": false
+  },
+  "observerValid": true,
+  "bridgeCompletion": [
+    {
+      "entered": 6,
+      "returned": 5,
+      "readerErrors": 1,
+      "traceOverflow": false
+    }
+  ],
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "originalsUnchanged": true,
+  "productUnchanged": true,
+  "cleanupFailed": false,
+  "limitsChangedThisRun": false,
+  "remoteCI": false,
+  "merged": false,
+  "deployed": false,
+  "interpretation": "The earlier failing allocation now fits, but a later projection allocation still refuses on the same sixth page. Smaller retained metadata is verified, not full-document success. No cap increase or fallback parser substitution was used."
+}

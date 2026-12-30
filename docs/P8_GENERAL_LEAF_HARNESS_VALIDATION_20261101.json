@@ -1,0 +1,67 @@
+{
+  "date": "2026-11-01",
+  "scope": "general P1 frozen reference instrumentation premises only; no product optimization",
+  "sourceHash": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+  "compressedSourceHash": "21bfb116e5a4dff86601d4c6bc81dae3991a29856c434833efd7578037588f57",
+  "harnessSha256": "e4c002f05a8177cd0ec4f36737d9be8b3a565eafb8aa30cd745ecf52042a3909",
+  "testSha256": "b45dcf7fca0f1927678ed867d98e778e5ad94017c606baf6a8cc90c676cac87f",
+  "implementationOwner": "Sol; two disjoint public test files",
+  "independentReview": {
+    "reviewer": "Astra",
+    "verdict": "PASS_STATIC_SCOPE",
+    "blockers": 0,
+    "scope": "frozen/hash/8 AST preservation, source-audit identity-only access, explicit four virtual TS module conversion, emitted JS hash stage",
+    "nativeExecutionByReviewer": false
+  },
+  "initialNativeAttempt": {
+    "passed": 0,
+    "failed": 12,
+    "classification": "test harness SETUP error before assertions",
+    "reason": "virtual TypeScript was served without JS type stripping",
+    "error": "Unexpected identifier NativeTransformToken",
+    "productRedEvidence": false
+  },
+  "chiefNativeRetest": {
+    "environment": "macOS outside-sandbox local Chromium",
+    "node": "24.19.0",
+    "pnpm": "11.25.0",
+    "chromium": "151.0.7922.34",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/p1-frozen-manifest-premises.test.mjs",
+    "passed": 12,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "durationMs": 133065.564667,
+    "logSha256": "ee60b4fb0a878da9288f3d2795d635e40f87284abd212919e2046a649dfbf11d"
+  },
+  "chiefStaticChecks": [
+    "Node syntax two files PASS",
+    "target ESLint max-warnings 0 PASS",
+    "target Prettier check PASS",
+    "git diff --check PASS"
+  ],
+  "provenPremises": [
+    "Frozen sparse/tall four scenes match original values/stats/read debt/visit debt",
+    "Source hook on/off retains output, original callback stream and native attempt/return order",
+    "Read/leaf/pixel spans join with original cumulative byte address",
+    "Accounting off, visits-only, both and explicit undefined/readbackRows=4 are separate",
+    "Mixed clear/opaque/AA pass1 callback counts 3/3/2",
+    "Source/native wrappers off compares output/stats only; absence of logs is not absence of native work"
+  ],
+  "notProven": [
+    "complete planned visit manifest",
+    "candidate product implementation or read savings",
+    "error-object identity, reentry, failure cleanup",
+    "general P1 original four RED resolved",
+    "real PDF reader acceptance or field reconciliation",
+    "human visual approval",
+    "final P8 Opus review or full CI"
+  ],
+  "normalReaderStatusUnchanged": "one real PDF still PDF_TIMEOUT; not retried with unchanged product",
+  "realStudentDataUsed": false,
+  "operationalWrites": 0,
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false
+}

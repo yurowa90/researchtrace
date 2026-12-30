@@ -135,7 +135,7 @@ test("students are denied before evidence identifiers are validated; unassigned 
   await f.store.commit({ id: randomUUID(), changes: [directory] });
   await assert.rejects(
     () => f.evidence.view(f.teacher.account, f.sid, 1, "activity-a"),
-    status(404),
+    (e) => e.status === 404 && !e.code,
   );
   assert.equal((await f.evidence.view(f.admin, f.sid, 1, "activity-a")).kind, "activity");
 });
@@ -149,7 +149,7 @@ test("missing versions, future versions and missing row IDs never fall back to o
   ])
     await assert.rejects(
       () => f.evidence.view(f.teacher.account, f.sid, revision, id),
-      status(404),
+      (e) => e.status === 404 && e.code === "REVIEW_TARGET_MISSING",
     );
   for (const [revision, id] of [
     [NaN, "activity-a"],
@@ -214,28 +214,31 @@ test("in-flight current and historical source changes fail without returning sta
 });
 
 test("in-flight assignment and credential revocation are checked again after evidence reads", async () => {
-  for (const changed of ["assignment", "credential", "scope"]) {
-    const f = await setup(),
-      original = f.store.getMany.bind(f.store);
-    f.store.getMany = async (keys) => {
-      const rows = await original(keys);
-      if (keys.includes("review-data/" + f.sid)) {
-        f.store.getMany = original;
-        const row = await f.store.get(
-          changed === "credential" ? "account/" + f.teacher.account.id : "directory",
-        );
-        if (changed === "credential") row.value.credentialVersion++;
-        else if (changed === "assignment") row.value.groups = [];
-        else row.value.schoolName = "변경된 가상 학교";
-        await f.store.commit({ id: randomUUID(), changes: [row] });
-      }
-      return rows;
-    };
-    await assert.rejects(
-      () => f.evidence.view(f.teacher.account, f.sid, 1, "activity-a"),
-      status(changed === "assignment" ? 404 : changed === "credential" ? 401 : 409),
-    );
-  }
+  for (const evidenceId of ["activity-a", "missing"])
+    for (const changed of ["assignment", "credential", "scope"]) {
+      const f = await setup(),
+        original = f.store.getMany.bind(f.store);
+      f.store.getMany = async (keys) => {
+        const rows = await original(keys);
+        if (keys.includes("review-data/" + f.sid)) {
+          f.store.getMany = original;
+          const row = await f.store.get(
+            changed === "credential" ? "account/" + f.teacher.account.id : "directory",
+          );
+          if (changed === "credential") row.value.credentialVersion++;
+          else if (changed === "assignment") row.value.groups = [];
+          else row.value.schoolName = "변경된 가상 학교";
+          await f.store.commit({ id: randomUUID(), changes: [row] });
+        }
+        return rows;
+      };
+      await assert.rejects(
+        () => f.evidence.view(f.teacher.account, f.sid, 1, evidenceId),
+        (e) =>
+          e.status === (changed === "assignment" ? 404 : changed === "credential" ? 401 : 409) &&
+          e.code !== "REVIEW_TARGET_MISSING",
+      );
+    }
 });
 
 test("graduates require explicit administrator archive access, including old sources", async () => {

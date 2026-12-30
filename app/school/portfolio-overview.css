@@ -1,0 +1,60 @@
+@media screen {
+  .portfolio-overview {
+    margin: 20px 0;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+    font-size: 14px;
+    color: #42635e;
+  }
+  .portfolio-overview h3,
+  .portfolio-overview h4 {
+    color: #153a3a;
+    font-weight: 600;
+  }
+  .portfolio-overview-year {
+    padding: 14px 0;
+    border-top: 1px solid #d8e8e3;
+  }
+  .portfolio-overview-year h4 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .portfolio-overview-year ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    list-style: none;
+    padding: 0;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .portfolio-overview-year li {
+    text-align: center;
+  }
+  .portfolio-overview-year button,
+  .portfolio-overview-year span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px;
+    box-sizing: border-box;
+    border-radius: 9px;
+    background: #f3f6f5;
+  }
+  .portfolio-overview-year button {
+    border: 1px solid #91b7ae;
+    background: #edf7f3;
+    color: #11564e;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .portfolio-overview-year button[aria-pressed="true"] {
+    color: white;
+    background: #15776e;
+  }
+  .portfolio-overview-year button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+  }
+}

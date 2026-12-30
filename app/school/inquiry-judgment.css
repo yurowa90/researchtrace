@@ -1,0 +1,64 @@
+.inq-decision,
+.inq-reviews {
+  margin-block: 16px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #edf6f3;
+  border: 1px solid #c7dfd7;
+  min-width: 0;
+}
+.inq-decision > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.inq-decision > div:first-child {
+  margin-top: 0;
+  justify-content: space-between;
+}
+.inq-decision > div:first-child h5 {
+  margin: 0 !important;
+}
+.inq-decision strong,
+.inq-reviews strong {
+  font-size: 12px;
+  color: #12665e;
+}
+.inq-decision label {
+  margin-block: 10px;
+}
+.inq-decision textarea {
+  min-height: 72px;
+  background: white;
+  resize: vertical;
+}
+.inq-decision button {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.inq-decision > small:last-child {
+  margin-top: 10px;
+}
+.inq-reviews summary {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 14px;
+}
+.inq-reviews > div {
+  display: grid;
+  gap: 5px;
+  max-height: 230px;
+  overflow: auto;
+  margin-top: 10px;
+}
+.inq-reviews button {
+  text-align: left;
+  background: white;
+}
+.inq-reviews small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

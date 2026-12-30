@@ -1,0 +1,31 @@
+{
+  "comparisonProfile": "local1536-native64-shared128-deadline300",
+  "rendererCpuMs": null,
+  "perTrackerVisits": "not exposed by unmodified production API",
+  "codeUnchanged": true,
+  "digestMatches": 25,
+  "frozenLocalOnly": true,
+  "readPath": "browserRecordSession",
+  "livePermissionsVerified": false,
+  "fieldReconciliation": false,
+  "documents": 25,
+  "readAccepted": 0,
+  "readRefused": 25,
+  "refusalCodes": {
+    "PDF_RASTER_LIMIT": 23,
+    "PDF_TEXT": 2
+  },
+  "identityMatched": 0,
+  "documentsWithoutBlocking": 0,
+  "grades": 0,
+  "attendance": 0,
+  "activities": 0,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "pageErrors": 0,
+  "apiReads": 25,
+  "postRunHashMatches": 25,
+  "postRunFiles": 25,
+  "executionExitCode": 0,
+  "status": "NORMAL_READ_REFUSED_ALL_FIELD_RECONCILIATION_NOT_STARTED"
+}

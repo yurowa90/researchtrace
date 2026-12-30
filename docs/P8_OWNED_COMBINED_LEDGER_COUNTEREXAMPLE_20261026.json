@@ -1,0 +1,85 @@
+{
+  "scope": "Public synthetic, fixture-limited naive combined ledger, no complete candidate claim",
+  "originalSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+  "prototypeSHA": "4ea0366a5854083323c33e3ba96295aff6354d07df197808f6b94f3eb67e7b38",
+  "results": {
+    "oldExact": {
+      "ok": true,
+      "paints": [
+        {
+          "source": {
+            "paintId": 0,
+            "operatorOrder": 0,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "paintId": 0,
+          "verified": false,
+          "clipLoss": 1,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        }
+      ],
+      "origins": [
+        [],
+        []
+      ],
+      "stats": {
+        "readBytes": 136,
+        "peakBytes": 284,
+        "memberships": 1,
+        "currentOriginMemberships": 0,
+        "originVisits": 0,
+        "accounting": "observer-working-buffers"
+      }
+    },
+    "oldMinusOne": {
+      "ok": false,
+      "error": "PDF_RASTER_LIMIT"
+    },
+    "combinedSameBudget": {
+      "ok": false,
+      "error": "PDF_RASTER_LIMIT"
+    },
+    "combinedExact": {
+      "ok": true,
+      "paints": [
+        {
+          "source": {
+            "paintId": 0,
+            "operatorOrder": 0,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "paintId": 0,
+          "verified": false,
+          "clipLoss": 1,
+          "occludedSameColor": 0,
+          "disturbedAt": null,
+          "boundaryContact": false,
+          "outsidePage": "unknown"
+        }
+      ],
+      "origins": [
+        [],
+        []
+      ],
+      "stats": {
+        "readBytes": 136,
+        "peakBytes": 332,
+        "memberships": 1,
+        "currentOriginMemberships": 0,
+        "originVisits": 0,
+        "accounting": "observer-working-buffers"
+      }
+    },
+    "combinedMinusOne": {
+      "ok": false,
+      "error": "PDF_RASTER_LIMIT"
+    }
+  }
+}

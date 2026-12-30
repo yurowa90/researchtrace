@@ -1,0 +1,170 @@
+{
+  "date": "2026-11-01",
+  "status": "local candidate implemented and checked; P8 and release gates remain open",
+  "scope": "local structured results for existing kordoc candidates; not original PDF correctness or persistent storage",
+  "pretestCommits": ["70cdcca", "6f11ba9", "e879dde"],
+  "initialImplementationCommit": "4385053",
+  "owners": {
+    "chief": "test creation/RED, Chromium, private existing IR, integration, local commits",
+    "Sol": "three product files; later rejected-edit repair only in local-candidate-review.tsx",
+    "Astra": "independent public code review; no blocking findings in initial 3-file scope",
+    "officialOpus": "design and scoped public implementation review; no actual student input",
+    "officialArgon": "public UI labels only; requested gemini-4-argon-medium, response model ID not supplied"
+  },
+  "initialPrivateActual25": {
+    "documents": 25,
+    "analysisExactMatches": 25,
+    "reloadExactMatches": 25,
+    "contextExactMatches": 25,
+    "malformedJointRollbackChecks": 25,
+    "sourceRecordMarkers": 25,
+    "joints": 54,
+    "acceptedLinks": 105,
+    "chains": 95,
+    "nonLocalRequestsBlocked": 0,
+    "nonLocalRequestsForwarded": 0,
+    "privateApiWrites": 0,
+    "operationalWrites": 0,
+    "storeMutations": 0,
+    "humanApprovalsAdded": 0,
+    "renderedFieldMatches": 11428,
+    "addressMatches": 10854,
+    "navigationMatches": 75,
+    "structuredDocumentMatches": 25,
+    "sourceVerification": "unverified",
+    "scope": "actual existing private IR in synthetic local TRACE identity; not operational roster matching or visual PDF approval"
+  },
+  "initialPrivateActual25DurationMs": 148488.221083,
+  "localChecksBeforeRejectedEditRepair": {
+    "server": {
+      "passed": 4404,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 17451.619917
+    },
+    "browser": {
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 14170.309083,
+      "environment": "macOS local Chromium outside sandbox"
+    },
+    "lint": "PASS full repository",
+    "typecheck": "PASS",
+    "changedFormat": "PASS",
+    "diffCheck": "PASS"
+  },
+  "rejectedEditRegression": {
+    "syntheticStringLength": 100001,
+    "unchangedLimit": 100000,
+    "parserFailurePremise": "TEXT_LIMIT",
+    "browserRed": "REJECTED_EDIT_RED: failed source edit must retain unsaved input",
+    "redPassed": 0,
+    "redFailed": 1,
+    "repair": "retain editor key/input/dirty until success for apply/mark only",
+    "finalBrowser": "PASS including parent save and block selector disabled; correction and save/requery still pass",
+    "officialReview": "PASS_SCOPED"
+  },
+  "knownTestPremiseRepairs": [
+    "ROW_UNSUPPORTED does not exist; explicit 121-character synthetic unsupported row checks ROW_TEXT_UNSUPPORTED",
+    "native textarea normalizes CRLF, while raw highlight and JSON stay exact",
+    "scope remount closes details; assert closed then explicitly open",
+    "marker Source assertion scoped to marker section, not duplicate base-narrative links",
+    "scale value remains rank5; credits and rank values checked separately"
+  ],
+  "holds": {
+    "operationalWrites": false,
+    "remoteCI": false,
+    "push": false,
+    "merge": false,
+    "deploy": false,
+    "paidFallback": false
+  },
+  "remaining": [
+    "normal PDF reader still refused at sourceChecks8M in approved local profile",
+    "human original-page review 1/269 only",
+    "curriculum confirmation pending",
+    "real roster identity / persistent save not validated",
+    "teacher-friendly context selection UI pending",
+    "full browser suite and final P8 review pending"
+  ],
+  "finalProductSha256": {
+    "app/school/local-candidate-review.tsx": "ad05c30f36c5b5fb5e6f6d4dba912e7e4e7962e63b405bb35f2a139279a0f52a",
+    "app/school/local-analysis-results.tsx": "df097d06b12a0e6f540805204d88db548b5d74930fa2b7020bd116360d736340",
+    "lib/trace/record-extract/local-analysis-view.ts": "b5ef9d96c4cb7284967a6967d7958f3001be5c09e1d5277dbab8bfb71ace0426"
+  },
+  "finalPrivateActual25": {
+    "documents": 25,
+    "analysisExactMatches": 25,
+    "reloadExactMatches": 25,
+    "contextExactMatches": 25,
+    "malformedJointRollbackChecks": 25,
+    "sourceRecordMarkers": 25,
+    "joints": 54,
+    "acceptedLinks": 105,
+    "chains": 95,
+    "nonLocalRequestsBlocked": 0,
+    "nonLocalRequestsForwarded": 0,
+    "privateApiWrites": 0,
+    "operationalWrites": 0,
+    "storeMutations": 0,
+    "humanApprovalsAdded": 0,
+    "renderedFieldMatches": 11428,
+    "addressMatches": 10854,
+    "navigationMatches": 75,
+    "structuredDocumentMatches": 25,
+    "sourceVerification": "unverified",
+    "scope": "actual existing private IR in synthetic local TRACE identity; not operational roster matching or visual PDF approval"
+  },
+  "finalPrivateActual25DurationMs": 146115.580583,
+  "finalLocalChecks": {
+    "server": {
+      "command": "fnm exec --using=.node-version pnpm test",
+      "passed": 4404,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 17213.783417
+    },
+    "browser": {
+      "command": "fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='^local (kordoc|analysis|continuation|joint)' tests/browser/school.test.mjs",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 15059.606583,
+      "environment": "macOS local Chromium outside sandbox",
+      "wholeSuite": false
+    },
+    "lint": "PASS full repository",
+    "typecheck": "PASS full repository",
+    "schoolGoogleBuild": "PASS",
+    "schoolGoogleArtifact": "PASS",
+    "schoolD1Build": "PASS",
+    "schoolD1Artifact": "PASS",
+    "buildWarning": "minified chunks exceed 500 kB; not resolved by this change",
+    "remoteCI": "NOT RUN; user hold"
+  },
+  "privacy": {
+    "actualInput": "existing private local kordoc IR only",
+    "originalPdfReread": false,
+    "actualIdentityMatched": false,
+    "sourceAccuracyVerified": false,
+    "storage": "component-lifetime memory only",
+    "externalRequests": 0,
+    "operationalWrites": 0,
+    "humanApprovalsAdded": 0,
+    "privateDirectoryMode": "0700",
+    "privateReportMode": "0600",
+    "privateWorkTrackedFiles": 0,
+    "sourceDataToModels": false
+  },
+  "visualCheck": {
+    "input": "public synthetic only",
+    "desktopAnd390pxMobile": "highlight and Korean text inspected; mobile range viewport assertion passed",
+    "scope": "local harness, not live teacher device or full production styling"
+  },
+  "testHashes": {
+    "tests/trace-local-analysis-view.test.mjs": "d016cdf5904d0c2b5820309b0c1bb6bd1e61b1e56afabe68c589d2bdb511e044",
+    "tests/browser/school.test.mjs": "19b21867a604b4ffd480a8edfa6351d8646b1a93722605a8dd1a6a22b2ce379b"
+  },
+  "normalReaderOptimizationAudit": "No safe visit-count reduction candidate established under unchanged guards, byte charges and failure order; no new cap increase or parser changes."
+}

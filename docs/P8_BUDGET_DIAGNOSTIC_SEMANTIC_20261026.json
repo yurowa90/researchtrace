@@ -1,0 +1,403 @@
+{
+  "status": "PASS_PUBLIC_RUNTIME_PARTIAL",
+  "records": [
+    {
+      "candidate": false,
+      "normal": {
+        "counts": {
+          "grades": 4,
+          "attendance": 2,
+          "activities": 7,
+          "issues": [],
+          "rawScores": [
+            90,
+            82,
+            null,
+            null
+          ],
+          "gradeYears": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "schoolDays": [
+            190,
+            110
+          ]
+        },
+        "slots": null
+      },
+      "fault": {
+        "operations": 57,
+        "captureRejected": true,
+        "shared": 9947,
+        "held": 0,
+        "restored": true,
+        "slots": null
+      },
+      "external": 0,
+      "writes": 0
+    },
+    {
+      "candidate": true,
+      "normal": {
+        "counts": {
+          "grades": 4,
+          "attendance": 2,
+          "activities": 7,
+          "issues": [],
+          "rawScores": [
+            90,
+            82,
+            null,
+            null
+          ],
+          "gradeYears": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "schoolDays": [
+            190,
+            110
+          ]
+        },
+        "slots": [
+          [
+            0,
+            0,
+            -1,
+            -1,
+            -1
+          ],
+          [
+            0,
+            0,
+            -1,
+            -1,
+            -1
+          ],
+          [
+            0,
+            0,
+            -1,
+            -1,
+            -1
+          ]
+        ]
+      },
+      "fault": {
+        "operations": 57,
+        "captureRejected": true,
+        "shared": 9947,
+        "held": 0,
+        "restored": true,
+        "slots": [
+          1,
+          202,
+          10000,
+          9947,
+          103
+        ]
+      },
+      "external": 0,
+      "writes": 0,
+      "diagnosticManifest": {
+        "schemaVersion": 1,
+        "sourceCommit": "b096494",
+        "profilePluginSHA": "702e3550f1209af66860fa5c90e290ca8b5c6807442f1af46a870b87690d288c",
+        "pluginSHA": "0167f17794b41d7a94430a67cd2cd78f8b212facc784391be3cc0c816447f78c",
+        "typescript": {
+          "packageSHA": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6",
+          "entrySHA": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675"
+        },
+        "files": [
+          {
+            "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+            "sourceSHA": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+            "profileSHA": "7726bf10dee255093d225fb6e8d6932a8ce36492a9043e69236b91d0266e3bae",
+            "transformedSHA": "1a34e3a3abf1a59007bf2b17782040e2fdb41ab456e19893823739e7633eca64",
+            "inverseSHA": "7726bf10dee255093d225fb6e8d6932a8ce36492a9043e69236b91d0266e3bae",
+            "count": 6,
+            "guards": [
+              {
+                "label": 101,
+                "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+                "name": "reserve",
+                "kind": "arrow",
+                "cap": "maxPeak",
+                "used": "resident",
+                "request": "bytes",
+                "predicate": "!Number.isSafeInteger(bytes) || bytes < 0 || bytes > maxPeak - resident",
+                "originalThrow": "throw resourceError();",
+                "line": 505
+              },
+              {
+                "label": 102,
+                "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+                "name": "charge",
+                "kind": "arrow",
+                "cap": "READ_LIMIT",
+                "used": "reads",
+                "request": "bytes",
+                "predicate": "bytes > READ_LIMIT - reads",
+                "originalThrow": "throw resourceError();",
+                "line": 515
+              },
+              {
+                "label": 103,
+                "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+                "name": "readAllowance",
+                "kind": "arrow",
+                "cap": "READ_LIMIT",
+                "used": "reads",
+                "request": "futureBytes",
+                "predicate": "!Number.isSafeInteger(futureBytes) ||\n          futureBytes < 0 ||\n          !Number.isSafeInteger(remaining) ||\n          remaining < futureBytes",
+                "originalThrow": "throw resourceError();",
+                "line": 520
+              },
+              {
+                "label": 104,
+                "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+                "name": "visitComposition",
+                "kind": "arrow",
+                "cap": "COMPOSITION_VISIT_LIMIT",
+                "used": "compositionVisits",
+                "request": "1",
+                "usedPhase": "post-increment",
+                "predicate": "++compositionVisits > COMPOSITION_VISIT_LIMIT",
+                "originalThrow": "throw resourceError();",
+                "line": 632
+              },
+              {
+                "label": 105,
+                "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+                "name": "consumeVisits",
+                "kind": "sharedNative",
+                "cap": "COMPOSITION_VISIT_LIMIT",
+                "used": "compositionVisits",
+                "request": "count",
+                "predicate": "!Number.isSafeInteger(count) ||\n                      count < 0 ||\n                      count > COMPOSITION_VISIT_LIMIT - compositionVisits",
+                "originalThrow": "throw resourceError();",
+                "line": 1234
+              },
+              {
+                "label": 106,
+                "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+                "name": "consumeVisits",
+                "kind": "sharedWitness",
+                "cap": "COMPOSITION_VISIT_LIMIT",
+                "used": "compositionVisits",
+                "request": "amount",
+                "predicate": "!Number.isSafeInteger(amount) ||\n                              amount < 0 ||\n                              amount > COMPOSITION_VISIT_LIMIT - compositionVisits",
+                "originalThrow": "throw resourceError();",
+                "line": 1420
+              }
+            ]
+          },
+          {
+            "file": "lib/trace/record-extract/native-transform-recipe.ts",
+            "sourceSHA": "3c2ebf29795d7ac01d63446b711f12846bb8979977947f16c6ed511bceebed02",
+            "profileSHA": "ef729a520b63ed2a5197794b9cc92e69346d5dc45121e23685840d18cd25cfca",
+            "transformedSHA": "5bab429685f02f8b065a652ec5a4897f85592b5700445f1dc6ca41f461cda090",
+            "inverseSHA": "ef729a520b63ed2a5197794b9cc92e69346d5dc45121e23685840d18cd25cfca",
+            "count": 3,
+            "guards": [
+              {
+                "label": 201,
+                "file": "lib/trace/record-extract/native-transform-recipe.ts",
+                "name": "charge",
+                "kind": "nativeMethod",
+                "cap": "byteLimit",
+                "used": "retained",
+                "request": "bytes",
+                "predicate": "!Number.isSafeInteger(bytes) || bytes < 0 || bytes > byteLimit - retained",
+                "originalThrow": "throw resourceError();",
+                "line": 220
+              },
+              {
+                "label": 202,
+                "file": "lib/trace/record-extract/native-transform-recipe.ts",
+                "name": "visit",
+                "kind": "nativeMethod",
+                "cap": "visitLimit",
+                "used": "visits",
+                "request": "count",
+                "predicate": "!Number.isSafeInteger(count) || count < 0 || count > visitLimit - visits",
+                "originalThrow": "throw resourceError();",
+                "line": 240
+              },
+              {
+                "label": 203,
+                "file": "lib/trace/record-extract/native-transform-recipe.ts",
+                "name": "replay-cost-guard",
+                "kind": "replayGuard",
+                "cap": "ceiling",
+                "used": "0",
+                "request": "cost",
+                "predicate": "!Number.isSafeInteger(cost) || cost > ceiling",
+                "originalThrow": "throw callerReplayErrors.createError();",
+                "line": 521
+              }
+            ]
+          },
+          {
+            "file": "lib/trace/record-extract/page-support.ts",
+            "sourceSHA": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+            "profileSHA": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+            "transformedSHA": "e9b9b599161c19863ccc0485c1917e4df0f3f0b55443167fe37e13c3844c9bee",
+            "inverseSHA": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+            "count": 6,
+            "guards": [
+              {
+                "label": 301,
+                "file": "lib/trace/record-extract/page-support.ts",
+                "name": "reserve",
+                "kind": "supportArrow",
+                "cap": "peakBytes",
+                "used": "resident",
+                "request": "bytes",
+                "predicate": "bytes > peakBytes - resident",
+                "originalThrow": "throw new Error(LIMIT);",
+                "line": 912
+              },
+              {
+                "label": 302,
+                "file": "lib/trace/record-extract/page-support.ts",
+                "name": "read",
+                "kind": "supportReadPrefix",
+                "cap": "readBytes",
+                "used": "reads",
+                "request": "size",
+                "predicate": "size > readBytes - reads",
+                "originalThrow": "throw new Error(LIMIT);",
+                "line": 1029
+              },
+              {
+                "label": 303,
+                "file": "lib/trace/record-extract/page-support.ts",
+                "name": "checkPeak",
+                "kind": "witnessArrow",
+                "cap": "peakLimit",
+                "used": "20 * pixels",
+                "request": "metadata",
+                "predicate": "!Number.isSafeInteger(metadata) || 20 * pixels + metadata > peakLimit",
+                "originalThrow": "throw new Error(LIMIT);",
+                "line": 3434
+              },
+              {
+                "label": 304,
+                "file": "lib/trace/record-extract/page-support.ts",
+                "name": "visit",
+                "kind": "witnessArrow",
+                "cap": "visitLimit",
+                "used": "visits",
+                "request": "amount",
+                "predicate": "!Number.isSafeInteger(amount) || amount < 0 || amount > visitLimit - visits",
+                "originalThrow": "throw new Error(LIMIT);",
+                "line": 3443
+              },
+              {
+                "label": 305,
+                "file": "lib/trace/record-extract/page-support.ts",
+                "name": "chargeWitnessRead",
+                "kind": "witnessArrow",
+                "cap": "effectiveReadLimit",
+                "used": "reads",
+                "request": "amount",
+                "predicate": "!Number.isSafeInteger(amount) || amount < 0 || amount > effectiveReadLimit - reads",
+                "originalThrow": "throw new Error(LIMIT);",
+                "line": 3450
+              },
+              {
+                "label": 306,
+                "file": "lib/trace/record-extract/page-support.ts",
+                "name": "accountPeak",
+                "kind": "witnessArrow",
+                "cap": "effectivePeakLimit",
+                "used": "0",
+                "request": "liveBytes",
+                "predicate": "!Number.isSafeInteger(liveBytes) || liveBytes < 0 || liveBytes > effectivePeakLimit",
+                "originalThrow": "throw new Error(LIMIT);",
+                "line": 3562
+              }
+            ]
+          }
+        ],
+        "count": 15,
+        "slots": [
+          {
+            "name": "__p8DiagSeen",
+            "initial": 0
+          },
+          {
+            "name": "__p8DiagLabel",
+            "initial": 0
+          },
+          {
+            "name": "__p8DiagCap",
+            "initial": -1
+          },
+          {
+            "name": "__p8DiagUsed",
+            "initial": -1
+          },
+          {
+            "name": "__p8DiagRequest",
+            "initial": -1
+          }
+        ],
+        "coverage": "15 selected guard branches only; first observation independently per module, not global chronological first or terminal cause",
+        "runtimeLoads": [
+          {
+            "file": "lib/trace/record-extract/page-support.ts",
+            "inputSHA": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+            "transformedSHA": "e9b9b599161c19863ccc0485c1917e4df0f3f0b55443167fe37e13c3844c9bee",
+            "count": 6
+          },
+          {
+            "file": "lib/trace/record-extract/native-transform-recipe.ts",
+            "inputSHA": "ef729a520b63ed2a5197794b9cc92e69346d5dc45121e23685840d18cd25cfca",
+            "transformedSHA": "5bab429685f02f8b065a652ec5a4897f85592b5700445f1dc6ca41f461cda090",
+            "count": 3
+          },
+          {
+            "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+            "inputSHA": "7726bf10dee255093d225fb6e8d6932a8ce36492a9043e69236b91d0266e3bae",
+            "transformedSHA": "1a34e3a3abf1a59007bf2b17782040e2fdb41ab456e19893823739e7633eca64",
+            "count": 6
+          }
+        ]
+      }
+    }
+  ],
+  "nodeVersion": "24.19.0",
+  "scope": "public synthetic normal reader with valid synthetic identity; independent field literals and natural native refusal; not real student accuracy",
+  "expected": {
+    "rawScores": [
+      90,
+      82,
+      null,
+      null
+    ],
+    "gradeYears": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "schoolDays": [
+      190,
+      110
+    ]
+  },
+  "remaining": [
+    "whole bridge/support cleanup and cancellation",
+    "all selected guards in normal runtime",
+    "original25 field reconciliation",
+    "official final review",
+    "final HEAD CI"
+  ]
+}

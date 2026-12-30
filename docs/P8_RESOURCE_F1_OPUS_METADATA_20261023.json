@@ -1,0 +1,108 @@
+{
+  "scope": "F1 current token caller replay ceiling only, not P8 final",
+  "cliVersion": "2.1.309",
+  "requestedModel": "claude-opus-5-5",
+  "effort": "medium",
+  "isError": false,
+  "numTurns": 1,
+  "durationMs": 52493,
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 2,
+      "outputTokens": 5341,
+      "cacheReadInputTokens": 649,
+      "cacheCreationInputTokens": 122869,
+      "webSearchRequests": 0,
+      "costUSD": 1.0899098,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 2830,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 122869,
+    "cache_read_input_tokens": 649,
+    "output_tokens": 5341,
+    "output_tokens_details": {
+      "thinking_tokens": 2830
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 122869,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 5341,
+        "cache_read_input_tokens": 649,
+        "cache_creation_input_tokens": 122869,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 122869
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "inputBytes": 319597,
+  "inputSha256": "ee6a690c4bbce37112e32fe033534ca827c10374f0bfea594ab9d0a5d3a50c42",
+  "sourceManifest": [
+    {
+      "path": "lib/trace/record-extract/internal-resource-error.ts",
+      "bytes": 2923,
+      "sha256": "99698deccaf329d5a6c9305e83329ef09a799b0faa4b02383b3d39d48881b074"
+    },
+    {
+      "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+      "bytes": 73924,
+      "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64"
+    },
+    {
+      "path": "lib/trace/record-extract/native-transform-recipe.ts",
+      "bytes": 21018,
+      "sha256": "3c2ebf29795d7ac01d63446b711f12846bb8979977947f16c6ed511bceebed02"
+    },
+    {
+      "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "bytes": 127746,
+      "sha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5"
+    },
+    {
+      "path": "tests/browser/glyph-resource-provenance-pretests.test.mjs",
+      "bytes": 19246,
+      "sha256": "6aaf9853d6a186a0dc33671d43190096e813fe40972d0fc112acef6d91b386b8"
+    },
+    {
+      "path": "tests/browser/glyph-resource-review-counterexamples.test.mjs",
+      "bytes": 34395,
+      "sha256": "e955bc62adba1c7c6e99a01822144099664d1fdaeab24f983978f55bed40dbc0"
+    }
+  ],
+  "preflight": {
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max",
+    "weeklyUsedPercent": 44,
+    "usageCredits": "off"
+  },
+  "postflight": {
+    "weeklyUsedPercent": 44,
+    "usageCredits": "off",
+    "interactiveStatus": "Opus 5.5 medium Claude Max",
+    "sessionModelInvocation": false
+  },
+  "verdict": "PASS",
+  "billingNote": "costBasis list is not actual charge evidence; no API or paid credits enabled"
+}

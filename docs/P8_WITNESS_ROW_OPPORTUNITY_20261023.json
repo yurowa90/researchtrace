@@ -1,0 +1,141 @@
+{
+  "sourceCommit": "1c17648",
+  "node": "24.19.0",
+  "execution": "chief unrestricted local Chromium, copied synthetic witness fixture, numeric observer only",
+  "productModified": false,
+  "tests": {
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  },
+  "rows": [
+    {
+      "control": false,
+      "fault": "",
+      "strategy": "independent",
+      "tokenCount": 162,
+      "accepted": true,
+      "actualAlphaReads": 0,
+      "hypotheticalGroups": 0,
+      "alphaReadBytes": 0,
+      "visits": 1794786,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": true,
+      "fault": "",
+      "strategy": "same-pass-batched",
+      "tokenCount": 162,
+      "accepted": true,
+      "actualAlphaReads": 710,
+      "hypotheticalGroups": 710,
+      "alphaReadBytes": 755712,
+      "alphaPeak": 83280,
+      "visits": 1476731,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": false,
+      "fault": "",
+      "strategy": "same-pass-batched",
+      "tokenCount": 162,
+      "accepted": true,
+      "actualAlphaReads": 4240,
+      "hypotheticalGroups": 2122,
+      "alphaReadBytes": 89248,
+      "alphaPeak": 89504,
+      "visits": 1912109,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": false,
+      "fault": "throw",
+      "strategy": "same-pass-batched",
+      "tokenCount": 162,
+      "accepted": false,
+      "actualAlphaReads": 1,
+      "hypotheticalGroups": 1,
+      "alphaReadBytes": 8192,
+      "visits": 128304,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": false,
+      "fault": "source-dispose",
+      "strategy": "same-pass-batched",
+      "tokenCount": 162,
+      "accepted": false,
+      "actualAlphaReads": 1,
+      "hypotheticalGroups": 1,
+      "alphaReadBytes": 8192,
+      "visits": 128467,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": true,
+      "fault": "",
+      "strategy": "same-pass-batched",
+      "tokenCount": 128,
+      "accepted": true,
+      "actualAlphaReads": 446,
+      "hypotheticalGroups": 446,
+      "alphaReadBytes": 485376,
+      "alphaPeak": 73024,
+      "visits": 997094,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": false,
+      "fault": "",
+      "strategy": "same-pass-batched",
+      "tokenCount": 128,
+      "accepted": true,
+      "actualAlphaReads": 446,
+      "hypotheticalGroups": 446,
+      "alphaReadBytes": 485376,
+      "alphaPeak": 73024,
+      "visits": 997094,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": true,
+      "fault": "",
+      "strategy": "same-pass-batched",
+      "tokenCount": 129,
+      "accepted": true,
+      "actualAlphaReads": 454,
+      "hypotheticalGroups": 454,
+      "alphaReadBytes": 493568,
+      "alphaPeak": 73576,
+      "visits": 1010499,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    },
+    {
+      "control": false,
+      "fault": "",
+      "strategy": "same-pass-batched",
+      "tokenCount": 129,
+      "accepted": true,
+      "actualAlphaReads": 2704,
+      "hypotheticalGroups": 1354,
+      "alphaReadBytes": 68768,
+      "alphaPeak": 80120,
+      "visits": 1286403,
+      "adoptionClaim": false,
+      "guardBoundaryEquivalence": false
+    }
+  ],
+  "limitations": [
+    "Hypothetical adjacent native read grouping only; logical boundary/peak/callback equivalence unverified.",
+    "No product algorithm or real PDF success established.",
+    "P11 witness pretests remain required before enabling clippedOnly grouping."
+  ]
+}

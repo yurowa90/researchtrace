@@ -1,0 +1,71 @@
+{
+  "state": "LOCAL_LINKED_STORE_UI_VERIFIED_STATIC_SCOPE",
+  "pretestCommit": "58a4780",
+  "uiPretestCommit": "eced95a",
+  "pretest": {
+    "tests": 14,
+    "premisePass": 1,
+    "apiAbsent": 13,
+    "behavioralRed": 0
+  },
+  "rootUnit": {
+    "tests": 14,
+    "pass": 14
+  },
+  "independentAstra": {
+    "verdict": "PASS",
+    "publicAssertions": 7,
+    "pass": 7
+  },
+  "officialOpus": {
+    "model": "claude-opus-5-5",
+    "verdict": "PASS_STATIC_SCOPE",
+    "actualStudentDataSent": false,
+    "scope": "public store/UI/synthetic tests only; not release or source approval"
+  },
+  "server": {
+    "tests": 4124,
+    "pass": 4124,
+    "fail": 0,
+    "skip": 0
+  },
+  "typecheck": "PASS",
+  "scopedLint": "PASS",
+  "oldThreeContextStore": "unchanged",
+  "actualMemoryRoundtrip": {
+    "documents": 25,
+    "candidateMismatches": 0,
+    "contextMismatches": 0,
+    "resultMismatches": 0,
+    "unverifiedLinks": 64,
+    "operationalWrites": 0,
+    "newHumanApproval": false
+  },
+  "uiTestPremiseCorrections": [
+    "Expected new frame API kind instead of earlier link API kind.",
+    "Textarea normalizes CRLF to LF; exact restored raw result comparison retained."
+  ],
+  "browser": {
+    "environment": "outside sandbox local Playwright, actual TRACE panel and synthetic Store",
+    "tests": 3,
+    "pass": 3,
+    "fail": 0,
+    "command": "fnm exec --using=.node-version node --test --test-name-pattern='local (continuation analysis|analysis saves and restores|kordoc candidate)' tests/browser/school.test.mjs",
+    "operationalReviewPost": 0
+  },
+  "build": "PASS pnpm build:school",
+  "limitations": [
+    "technical raw-key label; designated Gemini prose task remains separate",
+    "component-lifetime memory only",
+    "UI browser uses synthetic data; actual25 tested via local memory adapter",
+    "source attribution/manual review and compound subjects remain incomplete"
+  ],
+  "held": [
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ],
+  "artifact": "PASS pnpm check:school-artifact"
+}

@@ -1,5 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { warningProgress, type WarningTarget } from "./extraction-warning-progress";
+import "./record-extraction.css";
+import { LocalCandidateReview } from "./local-candidate-review";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { recordPdfBlock } from "@/lib/trace/record-extract/readiness";
 import type { Attachment, Student } from "@/lib/trace/model";
 import type { ReviewDataV2, ReviewView } from "@/lib/trace/review-model";
 import { parseStudentNumber } from "@/lib/trace/student-number";
@@ -14,7 +18,10 @@ import {
   warningConfirmationKeys,
   extractionCandidateDigest,
   removedExtractionRows,
+  remarkAcknowledgementKeys,
+  changedRemarkRows,
 } from "@/lib/trace/record-extract/review";
+import { warningGroup, warningLabels, warningAdvice } from "@/lib/trace/record-extract/warnings";
 import { reviewDataSchema } from "@/lib/trace/record-extract/schemas";
 import type { ParseResult } from "@/lib/trace/record-extract/parse";
 import type { SourceRef } from "@/lib/trace/record-extract/types";
@@ -64,6 +71,7 @@ const choices: Record<string, string[]> = {
   kind: ["creative", "subject", "individual", "behavior"],
   creditUnit: ["", "unit", "credit"],
 };
+const reviewLabels = { ...warningLabels, remark: "성적 비고" };
 const choiceLabels: Record<string, string> = {
   rank9: "9등급",
   rank5: "5등급",
@@ -117,20 +125,33 @@ type Props = {
   viewerId: string;
   directoryRevision: number;
   studentRevision: number;
+  onAccessLost: (expired: boolean) => void;
   reload: () => Promise<void>;
 };
 type Candidate = ParseResult & {
+  originalKinds: string[];
   diagnostics: ReturnType<typeof buildDiagnostics>;
   current: ReviewView;
 };
+// Survives panel unmounts so reopening cannot overlap prior PDF disposal.
+let disposalBarrier: Promise<void> = Promise.resolve();
+function disposeSession(previous: BrowserRecordSession | null): Promise<void> {
+  if (previous)
+    disposalBarrier = Promise.all([disposalBarrier, previous.destroy()]).then(() => undefined);
+  return disposalBarrier;
+}
 export function RecordExtraction(props: Props) {
   const [open, setOpen] = useState(false);
+  const block = recordPdfBlock(props.file);
   return open ? (
     <ExtractionPanel {...props} close={() => setOpen(false)} />
   ) : (
-    <button type="button" className="trace-button" onClick={() => setOpen(true)}>
-      성적·활동 추출
-    </button>
+    <>
+      {block && <p>{block}</p>}
+      <button type="button" className="trace-button" onClick={() => setOpen(true)}>
+        성적·활동 추출
+      </button>
+    </>
   );
 }
 function ExtractionPanel({
@@ -139,6 +160,7 @@ function ExtractionPanel({
   viewerId,
   directoryRevision,
   studentRevision,
+  onAccessLost,
   reload,
   close,
 }: Props & { close: () => void }) {
@@ -154,22 +176,38 @@ function ExtractionPanel({
     kinds: string[];
   } | null>(null);
   const [requiredSamples, setRequiredSamples] = useState<string[]>([]);
+  const [remarkKeys, setRemarkKeys] = useState<{ binding: string; keys: string[] }>({
+    binding: "",
+    keys: [],
+  });
   const [identity, setIdentity] = useState(false),
     [busy, setBusy] = useState(false),
+    [cleanupWaiting, setCleanupWaiting] = useState(false),
     [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const [page, setPage] = useState(1),
     [highlight, setHighlight] = useState<SourceRef | undefined>();
   const canvas = useRef<HTMLCanvasElement>(null),
     session = useRef<BrowserRecordSession | null>(null),
+    previewSession = useRef<BrowserRecordSession | null>(null),
+    requestGeneration = useRef(0),
     alive = useRef(true),
     running = useRef(false),
     postInFlight = useRef(false);
+  const warningId = useId();
+  const warningInputs = useRef(new Map<string, HTMLInputElement>());
+  const panel = useRef<HTMLElement>(null);
   const originalRows = useRef(new Map<string, Record<string, unknown>>());
   const setCanvas = useCallback((element: HTMLCanvasElement | null) => {
     if (canvas.current && canvas.current !== element) {
-      canvas.current.width = 0;
-      canvas.current.height = 0;
+      const previous = canvas.current;
+      const release = () => {
+        previous.width = 0;
+        previous.height = 0;
+      };
+      const closing = disposeSession(previewSession.current);
+      previewSession.current = null;
+      void closing.then(release, release);
     }
     canvas.current = element;
   }, []);
@@ -177,10 +215,12 @@ function ExtractionPanel({
     receipt = useRef<{ digest: string; id: string } | null>(null);
   useEffect(() => {
     alive.current = true;
+    const requests = requestGeneration;
     return () => {
       alive.current = false;
+      requests.current++;
       abort.current?.abort();
-      void session.current?.destroy();
+      void disposeSession(session.current).catch(() => undefined);
       session.current = null;
       originalRows.current.clear();
       setCanvas(null);
@@ -188,24 +228,77 @@ function ExtractionPanel({
   }, [setCanvas]);
   useEffect(() => {
     let active = true;
+    const generation = requestGeneration.current,
+      currentSession = session.current;
+    const current = () =>
+      active &&
+      alive.current &&
+      requestGeneration.current === generation &&
+      session.current === currentSession;
     if (candidate)
       void requiredSampleRows(candidate.data)
         .then((rows) => {
-          if (active) setRequiredSamples(rows);
+          if (current()) setRequiredSamples(rows);
         })
         .catch(() => {
-          if (active) setRequiredSamples([]);
+          if (current()) setRequiredSamples([]);
         });
     return () => {
       active = false;
     };
   }, [candidate]);
+  const remarkBinding = JSON.stringify({
+    data: candidate?.data,
+    baseDataRevision: candidate?.current.dataRevision,
+  });
+  useEffect(() => {
+    let active = true;
+    if (candidate?.data.extractionProvenance) {
+      const input = {
+        ...candidate.data.extractionProvenance,
+        baseDataRevision: candidate.current.dataRevision,
+      };
+      void remarkAcknowledgementKeys(candidate.data, input)
+        .then((keys) => {
+          if (active) {
+            setRemarkKeys({ binding: remarkBinding, keys });
+            setWarnings((previous) =>
+              previous.filter((key) => !key.startsWith("remark/") || keys.includes(key)),
+            );
+          }
+        })
+        .catch(() => {
+          if (active) setRemarkKeys({ binding: "", keys: [] });
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [candidate, remarkBinding]);
   useEffect(() => {
     if (!candidate || !session.current || !canvas.current) return;
     let active = true;
-    void session.current.render(canvas.current, page, highlight).catch(() => {
-      if (active) setError("원문을 그리지 못했습니다. 추출을 취소한 뒤 다시 읽으세요.");
-    });
+    const currentSession = session.current,
+      generation = requestGeneration.current;
+    previewSession.current = currentSession;
+    const preview = canvas.current;
+    void currentSession
+      .render(preview, page, highlight)
+      .then(() => {
+        const container = preview.parentElement;
+        if (!active || !highlight || !container || canvas.current !== preview) return;
+        const [, y, , height] = highlight.bbox;
+        container.scrollTop = (y + height / 2) * preview.clientHeight - container.clientHeight / 2;
+      })
+      .catch(() => {
+        if (
+          active &&
+          alive.current &&
+          requestGeneration.current === generation &&
+          session.current === currentSession
+        )
+          setError("원문을 그리지 못했습니다. 추출을 취소한 뒤 다시 읽으세요.");
+      });
     return () => {
       active = false;
     };
@@ -216,9 +309,12 @@ function ExtractionPanel({
     key: string,
     checked: boolean,
   ) => setter(checked ? [...new Set([...list, key])] : list.filter((item) => item !== key));
+  const readBlock = recordPdfBlock(file);
+  const reasonId = useId();
   async function read() {
-    if (running.current) return;
+    if (readBlock || running.current || !alive.current) return;
     running.current = true;
+    const generation = ++requestGeneration.current;
     setBusy(true);
     setError("");
     setCandidate(null);
@@ -232,22 +328,45 @@ function ExtractionPanel({
     setIdentity(false);
     receipt.current = null;
     originalRows.current.clear();
-    void session.current?.destroy();
-    const currentSession = browserRecordSession(student.id, file);
-    session.current = currentSession;
+    const previous = session.current;
+    session.current = null;
+    let currentSession: BrowserRecordSession | null = null;
     const controller = new AbortController();
     abort.current = controller;
+    const currentRequest = () =>
+      alive.current &&
+      requestGeneration.current === generation &&
+      abort.current === controller &&
+      !controller.signal.aborted &&
+      session.current === currentSession;
     try {
+      setCleanupWaiting(true);
+      try {
+        await disposeSession(previous);
+      } finally {
+        if (currentRequest()) setCleanupWaiting(false);
+      }
+      if (!currentRequest()) return;
+      currentSession = browserRecordSession(student.id, file, (expired) => {
+        if (currentRequest()) onAccessLost(expired);
+      });
+      session.current = currentSession;
       const response = await fetch(
         "/api/trace/review?" + new URLSearchParams({ student: student.id }),
         { cache: "no-store", signal: controller.signal },
       );
+      if (!currentRequest()) return;
+      if ([401, 403, 404].includes(response.status)) return onAccessLost(response.status === 401);
       if (!response.ok) throw new Error("현재 자료와 관리자 권한을 확인하지 못했습니다.");
       const current = (await response.json()) as ReviewView;
+      if (!currentRequest()) return;
       if (
         current.viewer.id !== viewerId ||
         current.viewer.role !== "admin" ||
-        current.student.id !== student.id ||
+        current.student.id !== student.id
+      )
+        return onAccessLost(false);
+      if (
         current.maintenance ||
         current.readOnly ||
         current.directoryRevision !== directoryRevision
@@ -260,13 +379,18 @@ function ExtractionPanel({
         studentId: student.id,
         attachmentId: file.id,
         sha256: file.sha256,
-        extractorVersion: "TRACE-extract-1",
-        layoutVersion: "TRACE-nais-1",
+        extractorVersion: "TRACE-extract-2",
+        layoutVersion: "TRACE-auto-2",
         curriculum,
         expectedIdentity: { name: student.name, ...placement },
       });
-      if (!alive.current) return;
-      result.data.sourceVersion = `${file.year}학년도 · TRACE-extract-1`;
+      if (!currentRequest()) return;
+      result.data.sourceVersion = [
+        `${file.year}학년도`,
+        result.data.extractionProvenance?.extractorVersion,
+      ]
+        .filter(Boolean)
+        .join(" · ");
       result.data.courseBasis = current.data.courseBasis || result.data.courseBasis;
       originalRows.current = new Map(
         extractionRows(result.data).map(({ key, row }) => [
@@ -276,21 +400,40 @@ function ExtractionPanel({
       );
       setPage(1);
       setHighlight(undefined);
-      setCandidate({ ...result, current });
+      setCandidate({
+        ...result,
+        current,
+        originalKinds: result.data.activities.map((a) => a.kind),
+      });
     } catch (problem) {
-      if (alive.current)
+      if (currentRequest())
         setError(
           problem instanceof Error
             ? problem.message
             : "PDF를 읽지 못했습니다. CSV 양식을 이용하세요.",
         );
     } finally {
-      running.current = false;
-      if (alive.current) setBusy(false);
+      if (currentRequest()) {
+        running.current = false;
+        setBusy(false);
+      }
     }
   }
   const fields = candidate ? requiredExtractionFields(candidate.data) : [];
+  const currentRemarkKeys = remarkKeys.binding === remarkBinding ? remarkKeys.keys : [];
+  // Generic warning controls must never include row-bound remark acknowledgements.
   const warningKeys = candidate ? warningConfirmationKeys(candidate) : [];
+  const progress = warningProgress(
+    candidate?.issues ?? [],
+    candidate?.originalKinds ?? [],
+    currentRemarkKeys,
+    warnings,
+  );
+  const allWarningKeys = [...warningKeys, ...currentRemarkKeys];
+  const pendingFields = fields.length - confirmed.length;
+  const pendingSamples = requiredSamples.length - samples.length;
+  const pendingIdentity = candidate?.identity === "matched" && !identity;
+  const changedRemarks = candidate ? changedRemarkRows(candidate.current.data, candidate.data) : [];
   const clearKinds = candidate
     ? kinds.filter(
         (kind) => candidate.current.data[kind].length > 0 && !candidate.data[kind].length,
@@ -332,25 +475,27 @@ function ExtractionPanel({
     fields.length > 0 &&
     fields.every((field) => confirmed.includes(field)) &&
     warningKeys.every((key) => warnings.includes(key)) &&
+    currentRemarkKeys.every((key) => warnings.includes(key)) &&
+    currentRemarkKeys.length === candidate.data.grades.filter((row) => row.remarkState).length &&
     requiredSamples.length > 0 &&
     requiredSamples.every((key) => samples.includes(key)) &&
     clearKinds.every((kind) => cleared.includes(kind)) &&
     removalKinds.every((kind) => approvedRemovalKinds.includes(kind));
-  const extraction = candidate
+  const extraction = candidate?.data.extractionProvenance
     ? {
         directoryRevision,
         studentRevision,
         baseDataRevision: candidate.current.dataRevision,
         attachmentId: file.id,
         sha256: file.sha256,
-        extractorVersion: "TRACE-extract-1",
-        layoutVersion: "TRACE-nais-1",
+        extractorVersion: candidate.data.extractionProvenance.extractorVersion,
+        layoutVersion: candidate.data.extractionProvenance.layoutVersion,
         candidateDigest: "x".repeat(43),
         issues: candidate.issues,
         review: {
           identityConfirmed: true as const,
           confirmedFields: confirmed,
-          acknowledgedWarnings: warnings,
+          acknowledgedWarnings: warnings.filter((key) => allWarningKeys.includes(key)),
           sampledRows: samples,
           excludedRows: excluded,
           removedRows: removedRows.filter((key) =>
@@ -438,6 +583,15 @@ function ExtractionPanel({
     if (!reviewed || !candidate || !extraction || running.current || approximateBytes > 1_000_000)
       return;
     running.current = true;
+    const generation = requestGeneration.current,
+      controller = abort.current;
+    let currentSession = session.current;
+    const currentRequest = () =>
+      alive.current &&
+      requestGeneration.current === generation &&
+      abort.current === controller &&
+      !controller?.signal.aborted &&
+      session.current === currentSession;
     setBusy(true);
     setError("");
     try {
@@ -445,7 +599,7 @@ function ExtractionPanel({
         ...extraction,
         candidateDigest: await extractionCandidateDigest(candidate.data, extraction),
       };
-      if (!alive.current || abort.current?.signal.aborted) return;
+      if (!currentRequest()) return;
       const payload = {
         studentId: student.id,
         action: "saveData",
@@ -461,7 +615,7 @@ function ExtractionPanel({
       const body = JSON.stringify({ ...payload, requestId: receipt.current.id });
       if (new TextEncoder().encode(body).byteLength > 1_000_000)
         throw new Error("확인 항목을 포함한 저장 내용이 1MB 상한을 넘습니다.");
-      if (!alive.current || abort.current?.signal.aborted) return;
+      if (!currentRequest()) return;
       postInFlight.current = true;
       setSaving(true);
       const response = await fetch("/api/trace/review", {
@@ -470,31 +624,36 @@ function ExtractionPanel({
         body,
         cache: "no-store",
       });
+      if (!currentRequest()) return;
+      // A revoked session can return an empty body. Drop private content before parsing.
+      if ([401, 403, 404].includes(response.status)) return onAccessLost(response.status === 401);
+      if (response.status === 409) {
+        setConfirmed([]);
+        setIdentity(false);
+        setRemovalApproval(null);
+      }
       const result = (await response.json()) as { saved?: boolean; error?: string };
-      if (!alive.current) return;
+      if (!currentRequest()) return;
       if (!response.ok || result.saved !== true) {
-        if ([401, 403, 404, 409].includes(response.status)) {
-          setConfirmed([]);
-          setIdentity(false);
-          setRemovalApproval(null);
-        }
         throw new Error(
           result.error || "반영 결과를 확인하지 못했습니다. 같은 내용으로 다시 반영할 수 있습니다.",
         );
       }
-      await session.current?.destroy();
+      await disposeSession(currentSession);
+      if (!currentRequest()) return;
       session.current = null;
+      currentSession = null;
       originalRows.current.clear();
       setCandidate(null);
       await reload();
-      if (alive.current) close();
+      if (currentRequest()) close();
     } catch (problem) {
-      if (alive.current)
+      if (currentRequest())
         setError(problem instanceof Error ? problem.message : "반영하지 못했습니다.");
     } finally {
-      postInFlight.current = false;
-      running.current = false;
-      if (alive.current) {
+      if (currentRequest()) {
+        postInFlight.current = false;
+        running.current = false;
         setBusy(false);
         setSaving(false);
       }
@@ -502,14 +661,62 @@ function ExtractionPanel({
   }
   const source = (ref: SourceRef) => {
     setPage(ref.page);
-    setHighlight(ref);
+    setHighlight({ ...ref });
   };
+  const bindWarning = (key: string) => (input: HTMLInputElement | null) => {
+    if (input) warningInputs.current.set(key, input);
+    else warningInputs.current.delete(key);
+  };
+  function focusCheck(input?: HTMLInputElement | null, ref?: SourceRef) {
+    if (!input || input.matches(":disabled")) return;
+    if (ref) source(ref);
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ block: "center" });
+  }
+  function findPending(kind: "identity" | "confirm" | "sample") {
+    // Follow the visible row order, not the sorted validation keys. Moving never checks a box.
+    const attribute = "data-extract-" + kind;
+    const input = panel.current?.querySelector<HTMLInputElement>(
+      `input[${attribute}]:not(:checked):enabled`,
+    );
+    if (!input || !candidate) return;
+    if (kind === "identity") {
+      setPage(1);
+      setHighlight(undefined);
+      canvas.current?.parentElement?.scrollTo(0, 0);
+      focusCheck(input);
+      return;
+    }
+    const rowKey = input.getAttribute(attribute)?.split("/").slice(0, 2).join("/");
+    const entry = extractionRows(candidate.data).find(({ key }) => key === rowKey);
+    focusCheck(input, entry?.row.sourceRef?.[0]);
+  }
+  function warningLink(target?: WarningTarget, groupLabel?: string) {
+    if (!target) return null;
+    return (
+      <button
+        type="button"
+        className="trace-button"
+        disabled={busy}
+        aria-label={
+          groupLabel
+            ? `${groupLabel} 미확인 항목으로 이동${target.source ? " · " + target.source.page + "쪽" : ""}`
+            : undefined
+        }
+        onClick={() => focusCheck(warningInputs.current.get(target.key), target.source)}
+      >
+        {groupLabel ? "미확인 항목으로 이동" : "다음 미확인 경고"}
+        {target.source && ` · ${target.source.page}쪽`}
+      </button>
+    );
+  }
   return (
-    <section role="region" aria-label="학생부 추출 검토" className="trace-card">
+    <section ref={panel} role="region" aria-label="학생부 추출 검토" className="trace-card">
       <h3>학생부 추출 검토</h3>
+      <LocalCandidateReview viewerId={viewerId} studentId={student.id} />
       <p>
-        초안은 이 화면의 메모리에만 유지됩니다. 새로고침·학생 전환·취소 시 사라집니다. 원문 대조를
-        마친 자료만 교사 화면에 반영합니다.
+        초안은 현재 화면에만 유지되며 새로고침·학생 전환·취소 시 사라집니다. 원문 대조를 마친 자료만
+        교사 화면에 반영하세요.
       </p>
       <label className="trace-field">
         교육과정
@@ -523,7 +730,19 @@ function ExtractionPanel({
           <option value="2022">2022 교육과정</option>
         </select>
       </label>
-      <button className="trace-button" type="button" disabled={busy} onClick={() => void read()}>
+      <p id={reasonId}>
+        {readBlock
+          ? readBlock +
+            " 원본은 그대로 보관됩니다. 로컬 후보 검수는 별도로 만든 JSON 초안만 확인하며, 이 PDF를 변환하거나 학교 자료에 반영하지 않습니다."
+          : "글자층이 있는 40쪽 이하의 PDF를 읽습니다. 제한 시간은 60초이며, 원문을 확인한 뒤 반영하세요."}
+      </p>
+      <button
+        className="trace-button"
+        type="button"
+        disabled={busy || !!readBlock}
+        aria-describedby={reasonId}
+        onClick={() => void read()}
+      >
         PDF 읽기
       </button>{" "}
       <button
@@ -533,15 +752,22 @@ function ExtractionPanel({
         onClick={() => {
           if (postInFlight.current) return;
           alive.current = false;
+          requestGeneration.current++;
           abort.current?.abort();
-          void session.current?.destroy();
+          void disposeSession(session.current).catch(() => undefined);
           session.current = null;
           close();
         }}
       >
         추출 취소
       </button>
-      {busy && <p role="status">PDF 처리 또는 반영 중…</p>}
+      {busy && (
+        <p role="status">
+          {cleanupWaiting
+            ? "이전 작업을 정리하는 중입니다. 잠시만 기다려 주세요."
+            : "PDF 읽기 또는 자료 반영 중…"}
+        </p>
+      )}
       {error && (
         <p role="alert" className="trace-error">
           {error}
@@ -558,6 +784,25 @@ function ExtractionPanel({
               )
               .join(" / ")}
           </p>
+          {progress.groups.size > 0 && (
+            <section aria-label="경고 원인별 확인" className="trace-extraction-summary">
+              <h4>경고 원인별 확인</h4>
+              <p role="status">경고·비고 미확인 {progress.remaining}건</p>
+              <ul>
+                {Array.from(progress.groups, ([group, { total, remaining, next }]) => (
+                  <li key={group}>
+                    <div className="trace-toolbar">
+                      <strong>
+                        {reviewLabels[group]} {total}건 · 미확인 {remaining}건
+                      </strong>
+                      {warningLink(next, reviewLabels[group])}
+                    </div>
+                    {warningAdvice(group)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <p>
             원문 전체의 위치 확인은 아래 원문 버튼으로 이동합니다. 기존 자료와 같은 행도 모든 항목을
             확인하세요.
@@ -573,16 +818,8 @@ function ExtractionPanel({
             />{" "}
             대상 학생과 원문 신원 일치 확인
           </label>
-          <div className="trace-grid" style={{ alignItems: "start" }}>
-            <div
-              style={{
-                minWidth: 0,
-                position: "sticky",
-                top: 12,
-                maxHeight: "80vh",
-                overflow: "auto",
-              }}
-            >
+          <div className="trace-grid trace-extraction-grid">
+            <div className="trace-extraction-preview">
               <canvas
                 ref={setCanvas}
                 aria-label={`학생부 원문 ${page}쪽`}
@@ -590,8 +827,57 @@ function ExtractionPanel({
               />
             </div>
             <div style={{ minWidth: 0 }}>
-              {extractionRows(candidate.data).map(({ key, row }) => (
-                <fieldset key={key} disabled={busy} style={{ marginBottom: 16 }}>
+              {candidate.issues.map((issue, index) => {
+                if (issue.code === "REMARK_UNRESOLVED") return null;
+                const group = warningGroup(issue, candidate.originalKinds);
+                const key = `${index}/${issue.code}/${issue.path}`;
+                return (
+                  <p
+                    key={key}
+                    className="trace-entry trace-extraction-issue"
+                    role={issue.severity === "blocking" ? "alert" : undefined}
+                  >
+                    <span id={warningId + "-warning-" + index}>
+                      {issue.severity === "blocking" ? "반영 중단" : warningLabels[group]}:{" "}
+                      {issue.code} · {issue.path}{" "}
+                      {issue.sources.map((ref, i) => (
+                        <button key={i} type="button" onClick={() => source(ref)}>
+                          원문 {ref.page}쪽
+                        </button>
+                      ))}
+                    </span>
+                    {issue.severity === "warning" && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          ref={bindWarning(key)}
+                          aria-describedby={warningId + "-warning-" + index}
+                          data-extract-warning={key}
+                          checked={warnings.includes(key)}
+                          disabled={busy}
+                          onChange={(e) => toggle(warnings, setWarnings, key, e.target.checked)}
+                        />{" "}
+                        {group === "masked"
+                          ? "이름 가림 위치와 남은 본문을 원문에서 확인했습니다."
+                          : "경고와 누락 상태를 확인했습니다."}
+                      </label>
+                    )}
+                    {warningLink(progress.after.get(key))}
+                  </p>
+                );
+              })}
+              {extractionRows(candidate.data).map(({ key, row }, rowIndex) => (
+                <fieldset
+                  key={key}
+                  disabled={busy}
+                  data-extract-remark-changed={changedRemarks.includes(key) || undefined}
+                  style={{
+                    marginBottom: 16,
+                    ...(changedRemarks.includes(key)
+                      ? { borderColor: "#b7791f", background: "#fff9eb" }
+                      : {}),
+                  }}
+                >
                   <legend>
                     {labels[key.split("/")[0]]} · {row.grade}학년 ·{" "}
                     {"subject" in row ? row.subject || ("area" in row ? row.area : "") : "출결"}
@@ -606,6 +892,33 @@ function ExtractionPanel({
                       이 행 제외
                     </button>
                   </p>
+                  {"remarkState" in row && row.remarkState === "unresolved" && (
+                    <div>
+                      <p id={warningId + "-remark-" + rowIndex} style={{ whiteSpace: "pre-wrap" }}>
+                        {row.rawValues?.remark}
+                      </p>
+                      {currentRemarkKeys
+                        .filter((ack) => ack.startsWith(`remark/${row.id}/`))
+                        .map((ack) => (
+                          <div key={ack}>
+                            <label>
+                              <input
+                                type="checkbox"
+                                ref={bindWarning(ack)}
+                                aria-describedby={warningId + "-remark-" + rowIndex}
+                                data-extract-remark-ack={ack}
+                                checked={warnings.includes(ack)}
+                                onChange={(event) =>
+                                  toggle(warnings, setWarnings, ack, event.target.checked)
+                                }
+                              />{" "}
+                              비고 원문 표기 대조 확인 · 의미 미분류
+                            </label>
+                            {warningLink(progress.after.get(ack))}
+                          </div>
+                        ))}
+                    </div>
+                  )}
                   {fields
                     .filter((path) => path.startsWith(key + "/"))
                     .map((path) => {
@@ -643,6 +956,9 @@ function ExtractionPanel({
                               </select>
                             ) : field === "text" ? (
                               <textarea
+                                readOnly={candidate.issues.some(
+                                  (issue) => issue.path === key + "/redacted_name",
+                                )}
                                 rows={4}
                                 data-extract-field={path}
                                 value={String(value ?? "")}
@@ -704,32 +1020,6 @@ function ExtractionPanel({
               ))}
             </div>
           </div>
-          {candidate.issues.map((issue, index) => {
-            const key = `${index}/${issue.code}/${issue.path}`;
-            return (
-              <p key={key} role={issue.severity === "blocking" ? "alert" : undefined}>
-                {issue.severity === "blocking" ? "반영 중단" : "확인 필요"}: {issue.code} ·{" "}
-                {issue.path}{" "}
-                {issue.sources.map((ref, i) => (
-                  <button key={i} type="button" onClick={() => source(ref)}>
-                    원문 {ref.page}쪽
-                  </button>
-                ))}
-                {issue.severity === "warning" && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      data-extract-warning={key}
-                      checked={warnings.includes(key)}
-                      disabled={busy}
-                      onChange={(e) => toggle(warnings, setWarnings, key, e.target.checked)}
-                    />{" "}
-                    경고와 누락 상태를 확인했습니다.
-                  </label>
-                )}
-              </p>
-            );
-          })}
           {candidate.lossCodes.length > 0 && (
             <p>보존 범위 안내: {candidate.lossCodes.join(", ")}</p>
           )}
@@ -795,6 +1085,55 @@ function ExtractionPanel({
             {requiredSamples.length} · 저장 요청 {approximateBytes.toLocaleString()} /
             1,000,000바이트
           </p>
+          {(pendingIdentity ||
+            pendingFields > 0 ||
+            pendingSamples > 0 ||
+            progress.remaining > 0) && (
+            <section aria-label="남은 검수 항목" className="trace-entry">
+              <h4>남은 검수 항목</h4>
+              {pendingIdentity && (
+                <button
+                  type="button"
+                  className="trace-button"
+                  disabled={busy}
+                  onClick={() => findPending("identity")}
+                >
+                  학생 신원 확인으로 이동
+                </button>
+              )}
+              {progress.remaining > 0 && (
+                <div className="trace-toolbar">
+                  미확인 경고·비고 {progress.remaining}건{warningLink(progress.first)}
+                </div>
+              )}
+              {pendingFields > 0 && (
+                <div className="trace-toolbar">
+                  원문 대조 {pendingFields}건
+                  <button
+                    type="button"
+                    className="trace-button"
+                    disabled={busy}
+                    onClick={() => findPending("confirm")}
+                  >
+                    다음 미확인 원문 항목
+                  </button>
+                </div>
+              )}
+              {pendingSamples > 0 && (
+                <div className="trace-toolbar">
+                  지정 표본 {pendingSamples}건
+                  <button
+                    type="button"
+                    className="trace-button"
+                    disabled={busy}
+                    onClick={() => findPending("sample")}
+                  >
+                    다음 미확인 지정 표본
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
           {approximateBytes > 1_000_000 && (
             <p role="alert">
               확인 항목을 포함한 저장 요청이 1MB 상한을 넘습니다. 반영 범위를 줄이세요.

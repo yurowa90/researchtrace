@@ -1,0 +1,157 @@
+{
+  "scope": "public native leaf callback failure controls and local adapter regression; not P11 grouping implementation or P8 completion",
+  "baselineCommit": "b082d94",
+  "productSourceSHA256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+  "frozenNative": {
+    "path": "tests/browser/fixtures/p11-witness-native-baseline-6d6ff3a2.json.gz",
+    "gzipSHA256": "8ae05909b5e50a6c1ecaebe4f80b966efa6aa48a2b07a6a11f0788043b79be97",
+    "platform": "darwin",
+    "arch": "arm64",
+    "chromium": "151.0.7922.34",
+    "target": {
+      "contextId": 8,
+      "pass": 0,
+      "index": 0,
+      "x": 8,
+      "y": 11,
+      "w": 3
+    },
+    "provenance": "v1 observation before any product grouping; public M fixture only",
+    "crossPlatformValidated": false
+  },
+  "nativeBrowser": {
+    "environment": "outside sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/captured-group-witness-leaf-fault-controls.test.mjs",
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "covered": [
+      "v2 no-fault base deeply equals unchanged original v1 run",
+      "actual clipped leaf callback throw",
+      "actual clipped leaf source-dispose",
+      "actual clipped leaf resource-error preserves original Error identity",
+      "retry rejected without native work",
+      "only observed zero-dimension cleanup after failure",
+      "retainedBytes0 after dispose and no read-debt refund",
+      "new-page control before and after each fault recovers exactly"
+    ],
+    "notCovered": [
+      "independent source RGBA immutability",
+      "tall18/cap16 and forbidden merge scenes",
+      "exact and one-short read/peak/visit boundaries",
+      "new grouped leaf trailing descriptor guard",
+      "other platforms"
+    ]
+  },
+  "testExpectationCorrection": {
+    "initial": "1 PASS /3 FAIL; chief used incorrect expected error names, not a product regression",
+    "sourceContract": "initial private pixel refusal PDF_PIXEL_INK_NOT_VERIFIED; failed observation retry PDF_CAPTURED_GROUP_WITNESS_NOT_VERIFIED; initial resource refusal PDF_RASTER_LIMIT",
+    "productChanges": 0
+  },
+  "currentAdapterRegression": {
+    "server": {
+      "command": "fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-local-joint-analysis-store.test.mjs tests/trace-local-joint-analysis-independent.test.mjs",
+      "passed": 48,
+      "failed": 0
+    },
+    "browser": {
+      "command": "fnm exec --using=.node-version node --test --test-name-pattern='local (joint scope disposal|joint analysis|continuation analysis|analysis saves and restores|kordoc candidate)' tests/browser/school.test.mjs",
+      "passed": 5,
+      "failed": 0,
+      "scope": "public synthetic actual TRACE component; local memory draft only"
+    }
+  },
+  "staticChecks": {
+    "originalP11BodyAndHarnessAst": "PASS",
+    "changedLint": "PASS",
+    "changedFormat": "PASS"
+  },
+  "officialP11DesignReview": {
+    "verdict": "GO_FOR_PRETESTS conditional; no product or final PASS",
+    "model": "claude-opus-5-5",
+    "cli": "2.1.312",
+    "effort": "medium",
+    "auth": "claude.ai Max firstParty; provider override names empty before print call",
+    "usageStart": {
+      "sessionUsedPercent": 6,
+      "weekAllModelsUsedPercent": 52
+    },
+    "usageEnd": {
+      "sessionUsedPercent": 7,
+      "weekAllModelsUsedPercent": 52
+    },
+    "responseModelIds": [
+      "claude-opus-5-5"
+    ],
+    "durationMs": 329225,
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 36248,
+      "cache_read_input_tokens": 649,
+      "output_tokens": 31074,
+      "output_tokens_details": {
+        "thinking_tokens": 22170
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 36248,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 31074,
+          "cache_read_input_tokens": 649,
+          "cache_creation_input_tokens": 36248,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 36248
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "inputSHA256": "0160c542ba6f40c24b191b42b1ee297cdd96e88314dd0125e5b7e0bfa0e476bd",
+    "resultSHA256": "7023d098266f0cb785248023da15d874440bb044c70c527398f0155d22234f6e",
+    "blindStatus": "not_performed; confirmatory review of public proposal and source excerpts",
+    "studentDataProvided": false,
+    "existingFourLeafTests": "auxiliary first-row lifecycle controls; not full G4 grouped/internal-row coverage",
+    "remainingRequired": [
+      "freeze D1-D7 and T0-T3",
+      "same-platform frozen-source reference",
+      "G3 exact coverage plan",
+      "G4 byte-offset faults at group start and interior",
+      "G5 trailing descriptor guard",
+      "G6 independent visit manifest/cutoffs",
+      "G7 read and peak exact/one-short",
+      "G8 native18 =>16+2",
+      "G9 gap/widthStep/intervening",
+      "R1 immutable tiles review"
+    ],
+    "reviewerExecutedTests": false,
+    "productImplementationAuthorized": false,
+    "costBasis": "list; CLI model cost estimate is not a billing receipt"
+  },
+  "dataBoundary": {
+    "realStudentDataUsedThisStep": false,
+    "operationalWrites": 0,
+    "remoteCI": false,
+    "push": false,
+    "merge": false,
+    "deployment": false
+  },
+  "remaining": [
+    "P11 original genuine grouping RED",
+    "other glyph/planner semantic diagnostic seams",
+    "whole prepared browser suite",
+    "human visual review1/269 and teacher curriculum decision",
+    "P8 final official review and final HEAD CI; user hold maintained"
+  ]
+}

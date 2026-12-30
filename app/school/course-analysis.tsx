@@ -16,6 +16,7 @@ import {
   type CourseUnit,
   type CourseMetadata,
 } from "@/lib/trace/course-analysis";
+import { courseScopeSummary } from "./course-scope-summary";
 import "./course-analysis.css";
 
 const units = ["credit", "unit"] as const;
@@ -41,6 +42,13 @@ export function CourseAnalysis({
   const titleId = useId();
   const [selection, setSelection] = useState<CourseSelection>(() => initialCourseSelection(rows));
   const projection = projectCourseAnalysis(rows, selection);
+  const selectedGroups = selection.groups.map((group) => group || "교과군 미입력").join(" · ");
+  const missingGroups =
+    selection.preset === "custom"
+      ? []
+      : coursePresets[selection.preset].groups.filter(
+          (group) => !projection.groups.includes(group),
+        );
   const update = (action: Parameters<typeof updateCourseSelection>[1]) =>
     setSelection((current) => updateCourseSelection(current, action, projection.groups));
   const exportCsv = () => {
@@ -102,6 +110,11 @@ export function CourseAnalysis({
           예시는 공식 권장 교과가 아닙니다. 예시와 이름이 같은 등록 교과군만 선택하며, 직접 변경하면
           직접 선택으로 유지합니다.
         </p>
+        {missingGroups.length > 0 && (
+          <p className="review-source">
+            예시 중 제공 기록에 없는 교과군은 선택되지 않았습니다. ({missingGroups.join(" · ")})
+          </p>
+        )}
       </fieldset>
       <div className="review-filter-row course-analysis-filters">
         <label>
@@ -170,6 +183,48 @@ export function CourseAnalysis({
           </select>
         </label>
       </div>
+      <h4>교과 범위별 누적 성적</h4>
+      <div className="review-table-wrap">
+        <table>
+          <caption>
+            <span className="review-sr-only">교과 범위별 누적 성적 · </span>
+            {selection.grade === "all" ? "전체 학년" : `${selection.grade}학년`} ·{" "}
+            {selection.scale === "rank5" ? "5" : "9"}등급제 · {unitLabel(selection.unit)} 기록
+            {selectedGroups && ` · 선택 교과군 (${selectedGroups})`}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">교과 범위</th>
+              <th scope="col">{selection.average === "weighted" ? "가중평균" : "단순평균"} 등급</th>
+              <th scope="col">산정 / 이수 {unitLabel(selection.unit)}</th>
+              <th scope="col">산정 / 전체 과목 수</th>
+              <th scope="col">평균 제외 사유 · 자료 상태</th>
+            </tr>
+          </thead>
+          <tbody>
+            {courseScopeSummary(projection).map((scope) => (
+              <tr key={scope.label}>
+                <th scope="row">{scope.label}</th>
+                <td>
+                  <strong>{scope.display}</strong>
+                </td>
+                <td>
+                  {number(scope.averageCredits)} / {number(scope.totalCredits)}
+                </td>
+                <td>
+                  {scope.averageCount === null ? "—" : `${scope.averageCount} / ${scope.count}`}
+                </td>
+                <td>{scope.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="review-source">
+        학기별 과목 기록을 모아 계산합니다. 주요·권장·핵심은 자료에 지정된 과목만 포함하며 서로 겹칠
+        수 있습니다. 지정 과목이 없어도 미이수를 뜻하지 않습니다. 학교·지원자와의 비교는 아래 학업
+        기초에서 전 교과·주요·권장·핵심 중 한 범위를 선택해 확인하세요.
+      </p>
       <div className="review-table-wrap">
         <table>
           <caption>이수량 요약 · 학점과 단위 별도 집계</caption>
@@ -199,9 +254,8 @@ export function CourseAnalysis({
         </table>
       </div>
       <p className="review-source" role="status" aria-live="polite">
-        선택 교과군: {selection.groups.join(" · ") || "선택 없음"}. 이수 집계 제외{" "}
-        {projection.excludedCount}과목. 미확인 이수량·단위는 집계에서 제외하며 아래 원자료에 이유를
-        표시합니다.
+        선택 교과군: {selectedGroups || "선택 없음"}. 이수 집계 제외 {projection.excludedCount}과목.
+        미확인 이수량·단위는 집계에서 제외하며 아래 원자료에 이유를 표시합니다.
       </p>
       {!rows.length && (
         <p className="review-empty">
@@ -322,9 +376,18 @@ export function CourseAnalysis({
                   {number(s.related.averageCredits)} / {number(s.related.totalCredits)}
                 </td>
                 <td>
-                  {s.all.averageCount} / {s.related.averageCount}
+                  {s.all.held ? "보류" : s.all.averageCount} /{" "}
+                  {s.related.held ? "보류" : s.related.averageCount}
                 </td>
-                <td>{!s.inScope ? "선택 학년 밖" : s.provided ? "제공 기록" : "미제공"}</td>
+                <td>
+                  {!s.inScope
+                    ? "선택 학년 밖"
+                    : s.all.held
+                      ? "비고 미확인 · 보류"
+                      : s.provided
+                        ? "제공 기록"
+                        : "미제공"}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -443,8 +506,8 @@ export function CourseAnalysis({
                     <td>
                       {r.sourceRef?.map((ref) => ref.page).join(", ") || r.sourcePage || "미입력"}
                     </td>
-                    <td>{item.creditExclusion || "포함"}</td>
-                    <td>{item.averageExclusion || "포함"}</td>
+                    <td>{item.held ? "비고 미확인 · 보류" : item.creditExclusion || "포함"}</td>
+                    <td>{item.held ? "비고 미확인 · 보류" : item.averageExclusion || "포함"}</td>
                   </tr>
                 );
               })}

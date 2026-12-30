@@ -1,0 +1,46 @@
+{
+  "date": "2026-10-27",
+  "scope": "exact six-edit active helper lease STATIC PRODUCT only",
+  "verdict": "PASS_STATIC_PRODUCT",
+  "blockers": 0,
+  "productSHA256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+  "reviewedInputSHA256": "a313070fd327916a851c318fb10e92cb7ff40a55533dd03f6b683b5de3837e8b",
+  "reviewedInputBytes": 514321,
+  "outputSHA256": "586c9bc4550f068449abc6286bd46db2857964144daedb51fec1a161d724418e",
+  "requestedModel": "claude-opus-5-5",
+  "actualModelUsageKeys": [
+    "claude-opus-5-5"
+  ],
+  "effort": "medium",
+  "cli": "2.1.310",
+  "exitCode": 0,
+  "isError": false,
+  "durationMs": 95552,
+  "turns": 1,
+  "authBefore": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max",
+    "apiOverridesPresent": false,
+    "apiKeyHelperConfigured": false,
+    "interactiveWeeklyDisplayedBefore": 29,
+    "interactiveCredits": "OFF",
+    "interactiveCLI": "2.1.310",
+    "usageScope": "separate same-cwd interactive session, not proof of noninteractive billing; percentage may be cached"
+  },
+  "interactiveAfter": {
+    "weeklyDisplayed": 29,
+    "credits": "OFF",
+    "limit": "separate same-cwd interactive session; display can be cached; no per-call consumption/billing claim"
+  },
+  "noninteractiveProviderReported": "unknown",
+  "actualRecordsIncluded": false,
+  "tools": "empty tools, strict empty MCP, safe-mode, plan permission, no-session-persistence",
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "operationalDataChanged": false,
+  "wholeP8Complete": false
+}

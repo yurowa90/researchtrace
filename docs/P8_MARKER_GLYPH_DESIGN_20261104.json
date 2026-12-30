@@ -1,0 +1,83 @@
+{
+  "scope": "pre-implementation static review, public code only",
+  "inputSha256": "84a81c67b1be6306faf45442a359334580575e4f7578bc103f9f4ada652c8dfd",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off immediately before review preparation",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 85.603
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "review": {
+    "verdict": "조건부 승인: RED 사전테스트 커밋 단계로 진행 가능. 아래 blocking 항목을 계획과 사전테스트에 반영하기 전에는 구현을 시작하면 안 됨. merge, push, deploy, live write, 유료 호출, API fallback은 승인 범위가 아님.",
+    "blocking": [
+      {
+        "id": "B1-loop-body-shape",
+        "문제": "계획의 루프 본문 명세가 [text-kind guard, const composed, five-clause guard] 3문장인데, 실제 고정본 본문은 4문장임: visitMarker(); / kind guard + continue / const composed / five-clause if.",
+        "요구": "본문을 정확히 4문장으로 고정. 첫 문장은 정확히 `visitMarker();`이고 visitMarker가 파일 내 유일한 선언이며 재할당되지 않음을 함께 검증. 순서가 바뀌거나 문장이 추가되면 거부."
+      },
+      {
+        "id": "B2-identifier-binding",
+        "문제": "frame[1]에서 평가할 식은 이름 `row`, `composed`로 값을 읽음. 서빙된 컴파일 JS에서 식별자 이름이 바뀌거나 shadowing이 생기면 다른 바인딩을 읽게 됨.",
+        "요구": "TS 원본과 서빙된 bridge JS 양쪽에 같은 AST 계획을 적용. 다음을 확인: reason13 호출을 감싸는 for-of의 `const row`가 `assessments`를 순회함. 그 `assessments` 식별자가 `const assessments = copyOwned(provenance.paints)`로 해석되고, 둘 사이의 함수 및 블록 경계에 같은 이름의 다른 선언이 없음. `copyOwned`와 `owned`가 유일한 선언이며 재할당되지 않음. 컴파일 JS에서 `row`, `composed`, `assessments` 이름이 변경되지 않음. 이름 변경 변형(예: row→row2)은 거부되어야 함."
+      },
+      {
+        "id": "B3-site-cross-check",
+        "요구": "새 계획이 찾은 reason13 호출 span이 markerReplyPlan.calls 중 reasonIndices가 정확히 [13]인 항목의 span과 같아야 함(TS와 컴파일 JS 모두). 런타임에서는 sites[0].reasonIndices가 정확히 [13]이고 readCause 값이 13일 때만 frame[1]을 평가함. 평가 대상은 callFrames[1].callFrameId여야 하며 frame[0]이 아님을 fakeCDP로 단언."
+      },
+      {
+        "id": "B4-atomic-increment",
+        "문제": "현재 구현은 site 검사 통과 직후 replyCauseCounters[value]++를 실행함. glyph 옵션이 켜진 상태에서 두 번째 평가가 실패하면 reason13 카운트만 올라가고 histogram에는 반영되지 않는 불일치가 생김.",
+        "요구": "옵션이 켜져 있고 value===13이면 mask 검증까지 끝난 뒤에 replyCauseCounters[13]과 histogram[mask]를 같은 동기 구간에서 함께 증가. 실패하면 둘 다 증가시키지 않고 invalidate. 옵션이 꺼져 있으면 기존 순서를 그대로 유지."
+      },
+      {
+        "id": "B5-call-free-validation",
+        "문제": "Number.isSafeInteger, Object.hasOwn 등은 호출이므로 식 안에서 쓸 수 없음.",
+        "요구": "정수 검증은 `typeof x===\"number\"&&x>=0&&x<=9007199254740991&&x%1===0` 형태로 작성. 식 AST에 Call, New, 할당, 증감, delete, 태그드 템플릿, optional call이 없어야 하고, 식별자는 row와 composed만 허용."
+      },
+      {
+        "id": "B6-source-shape",
+        "요구": "row.source.kind를 읽기 전에 `typeof row.source===\"object\"&&row.source!==null`을 확인. kind는 typeof string이면서 정확히 \"text-fill\" 또는 \"text-stroke\"여야 함. typeof composed===\"boolean\"도 검사. 최적화로 값이 사라진 변수가 undefined나 ReferenceError로 나오면 반드시 -1 또는 예외로 처리되어 무효가 되어야 함(fail-closed)."
+      },
+      {
+        "id": "B7-final-consistency",
+        "요구": "stop 단계의 마지막 drain 이후 다음을 모두 확인: histogram 합계 === replyCauseCounters[13], bin[0] === 0, bin[1..31]만 사용. 위반 시 MARKER_GLYPH_INCONSISTENT로 처리. valid가 false이면 histogram을 보고하지 않거나 무효 표시와 함께만 노출하도록 정책을 명시. 옵션이 꺼져 있으면 report 키 집합이 baseline과 동일해야 함."
+      }
+    ],
+    "simplify": [
+      "mask 식은 현재 guard의 5개 절과 1:1로 대응하므로 추가 단순화는 필요 없음. clipLoss와 occludedSameColor는 0 이상의 정수로 검증되므로 guard의 truthiness 검사와 `>0`은 동치.",
+      "의미상 at-site 조건 때문에 mask가 0일 수 없으므로 0을 무효로 보는 것은 타당함. 별도의 'mask0 unused' 검사는 B7의 bin[0]===0 검사로 충분함."
+    ],
+    "pretests": [
+      "4문장 루프 본문 고정: visitMarker 제거, 순서 변경, 문장 추가 변형 모두 거부",
+      "컴파일 JS 식별자 이름 변경 및 중간 스코프 shadowing(assessments, row, composed, copyOwned, owned) 변형 거부",
+      "reason13 span과 calls 중 [13] 항목의 span이 다른 변형 거부",
+      "fakeCDP: 두 번째 evaluate가 callFrames[1]에서만, reason13에서만, pause당 최대 1회 실행됨. 다른 reason에서는 추가 evaluate가 0회",
+      "두 번째 evaluate가 예외, timeout, -1, 0, 32 이상, 비정수를 반환하면 replyCauseCounters[13]과 histogram 모두 변화 없음 + invalid",
+      "truth table: composed=true면 bit1과 bit16만 억제되고 bit2, bit4, bit8은 유지됨",
+      "잘못된 입력: source null 또는 원시값, kind 비문자열 또는 다른 값, 음수, NaN, Infinity, 1.5, 2^53, boolean 대신 숫자, disturbedAt=undefined 모두 -1",
+      "식 AST 감사: Call, New, 할당, 허용되지 않은 식별자가 0개",
+      "실제 V8: paused frame[1]의 블록 스코프 const 읽기 성공. side-effect가 있는 getter는 throwOnSideEffect로 거부됨. 순수 getter는 증명 범위 밖임을 테스트 이름과 주석에 명시",
+      "합성 native fixture: off/on/off 순서로 실행해 reason13 실제 발생을 확인하고, 다른 frame 카운터와 출력이 off 실행과 바이트 단위로 동일함을 검증",
+      "stop 경계: resume 실패, 늦게 도착한 이벤트, detach 중 pause가 있어도 최종 drain 이후 합계 일치가 유지되거나 무효 처리됨"
+    ],
+    "limits": [
+      "getter 부재는 현재 고정된 owned 생산자라는 전제에 의존함. throwOnSideEffect는 순수 getter 실행을 막지 못함.",
+      "owned는 `{}`에 `result[key]=` 방식으로 대입함. 페이지 런타임에서 Object.prototype에 같은 이름의 setter나 getter가 오염되어 있으면 자기 속성이 생성되지 않을 수 있음. 이는 호출 없는 식으로 배제할 수 없으므로 비적대적 런타임을 전제로 둠.",
+      "적대적인 Vite 서버에 대한 증명은 하지 않음. HTTP와 CDP 소스가 같다는 것은 고정된 바이트가 서빙되었다는 사실만 보장함.",
+      "결과는 개별 predicate의 분포일 뿐이며, 원인의 정당성이나 P8 성공을 의미하지 않음. 런타임에서 성공했다는 주장도 하지 않음.",
+      "frozen1 재실행 결과는 리뷰어가 보지 않으며 이 리뷰의 범위가 아님."
+    ]
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "scope": "separate diagnostic of first original; no document operands or local variables captured",
+  "candidateSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+  "debuggerTimingPerturbed": true,
+  "normalPerformanceEvidence": false,
+  "exceptionPauses": 18,
+  "events": [
+    {
+      "code": "PDF_PIXEL_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/page-support.ts",
+        "line": 122,
+        "column": 2,
+        "function": "fail"
+      }
+    },
+    {
+      "code": "PDF_PIXEL_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/page-support.ts",
+        "line": 2211,
+        "column": 3,
+        "function": "failed"
+      }
+    },
+    {
+      "code": "PDF_RASTER_LIMIT",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "line": 127,
+        "column": 44,
+        "function": "reserve"
+      }
+    },
+    {
+      "code": "PDF_RASTER_LIMIT",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+        "line": 158,
+        "column": 58,
+        "function": "failed"
+      }
+    },
+    {
+      "code": "PDF_RASTER_LIMIT",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "line": 153,
+        "column": 7,
+        "function": "invoke"
+      }
+    },
+    {
+      "code": "PDF_RASTER_LIMIT",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "line": 773,
+        "column": 9,
+        "function": "createNativeGeometryOwner.afterGeometry"
+      }
+    },
+    {
+      "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "line": 48,
+        "column": 2,
+        "function": "reject"
+      }
+    },
+    {
+      "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "line": 48,
+        "column": 2,
+        "function": "reject"
+      }
+    },
+    {
+      "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/pinned-page-replay.ts",
+        "line": 235,
+        "column": 8,
+        "function": "filter"
+      }
+    },
+    {
+      "code": "PDF_PINNED_PAGE_REPLAY_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/pinned-page-replay.ts",
+        "line": 3,
+        "column": 2,
+        "function": "reject"
+      }
+    },
+    {
+      "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/rect-clip-observer.ts",
+        "line": 4,
+        "column": 2,
+        "function": "reject"
+      }
+    },
+    {
+      "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "line": 48,
+        "column": 2,
+        "function": "reject"
+      }
+    },
+    {
+      "code": "PDF_GLYPH_INK_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "line": 48,
+        "column": 2,
+        "function": "reject"
+      }
+    },
+    {
+      "code": "PDF_TWO_PASS_PIXELS_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "line": 14,
+        "column": 2,
+        "function": "reject"
+      }
+    },
+    {
+      "code": "PDF_OBSERVED_READ_NOT_VERIFIED",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/observed-read.ts",
+        "line": 1285,
+        "column": 5,
+        "function": "read"
+      }
+    },
+    {
+      "code": "NON_PDF_EXCEPTION",
+      "firstPublicFrame": {
+        "file": "lib/trace/record-extract/browser.ts",
+        "line": 165,
+        "column": 5,
+        "function": "read"
+      }
+    }
+  ],
+  "sourceMappings": [
+    {
+      "file": "lib/trace/record-extract/page-support.ts",
+      "generatedLine": 2405,
+      "sourceLine": 3116,
+      "operation": "expected RGBA !== actual RGBA in captured-group finish",
+      "caveat": "may be caught and recorded as group refusal, not proven terminal cause"
+    },
+    {
+      "file": "lib/trace/record-extract/sparse-pixel-provenance.ts",
+      "generatedLine": 237,
+      "sourceLine": 352,
+      "operation": "reserve(16) for U pixel",
+      "caveat": "not old full-tile area reservation; no U count, remaining budget or pixel values were observed"
+    }
+  ],
+  "codeUnchanged": true,
+  "digestMatches": 1,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "readAccepted": 0,
+  "readRefused": 1,
+  "refusalCodes": {
+    "PDF_TEXT": 1
+  },
+  "fieldReconciliation": false
+}

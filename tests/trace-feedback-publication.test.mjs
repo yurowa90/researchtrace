@@ -67,6 +67,49 @@ test("portfolio includes all public pages and excludes private teacher material"
   assert.ok(Number.isFinite(Date.parse(out.generatedAt)));
 });
 
+for (const method of ["view", "portfolio"]) {
+  for (const field of ["authorId", "year"]) {
+    test(`G13 ${method} rejects a question whose ${field} differs from its summary`, async () => {
+      const f = await setup();
+      await f.write(f.s, f.s, "question", { year: 2026 }, f.id);
+      const body = f.store.rows.get(`entry/${f.s.student.id}/${f.id}`).value;
+      body[field] = field === "year" ? 2025 : (await f.register("peer")).account.id;
+      await assert.rejects(
+        () => f.service[method](f.s.account, f.s.student.id),
+        (e) => e.status === 409,
+      );
+    });
+  }
+
+  test(`G13 ${method} reads only the student's own questions across years`, async () => {
+    const f = await setup();
+    const peer = await f.register("peer");
+    const sid = f.s.student.id;
+    await f.write(f.s, f.s, "question", { year: 2025, body: "빛은 어떻게 나아갈까?" });
+    await f.write(f.s, f.s, "question", { year: 2026, body: "빛은 물에서 어떻게 꺾일까?" });
+    await f.write(peer, peer, "question", { body: "다른 학생의 질문" }, f.id);
+    // A misplaced question must be excluded even when its summary and body agree.
+    const peerKey = `entry/${peer.student.id}/${f.id}`;
+    const misplacedKey = `entry/${sid}/${f.id}`;
+    const peerSummary = f.store.rows.get(`student/${peer.student.id}`).value.entries[0];
+    f.store.rows.get(`student/${sid}`).value.entries.push(peerSummary);
+    f.store.rows.set(misplacedKey, { ...f.store.rows.get(peerKey), key: misplacedKey });
+    f.store.reads.length = 0;
+    const result = await f.service[method](f.s.account, sid);
+    const entries = method === "view" ? result.document.entries : result.entries;
+    assert.deepEqual(entries.map((e) => [e.year, e.body]).sort(), [
+      [2025, "빛은 어떻게 나아갈까?"],
+      [2026, "빛은 물에서 어떻게 꺾일까?"],
+    ]);
+    await assert.rejects(
+      () => f.service[method](f.s.account, peer.student.id),
+      (e) => e.status === 404,
+    );
+    assert.ok(!f.store.reads.includes(peerKey));
+    assert.ok(!f.store.reads.includes(misplacedKey));
+  });
+}
+
 test("prompt rejects a summary and body publication mismatch", async () => {
   const f = await setup();
   await f.write(f.t, f.s, "feedback", {}, f.id);

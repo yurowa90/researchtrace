@@ -1,0 +1,140 @@
+{
+  "date": "2026-11-04",
+  "scope": "public source and synthetic tests only",
+  "actualModel": [
+    "claude-opus-5-5"
+  ],
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off checked immediately before this design review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 327.053
+  },
+  "inputSha256": "57ec0444d6aea2c78eb94e5d396a61215529ee9d2ad2693481aaf0c292dfedd8",
+  "review": {
+    "characterizationVerdict": {
+      "판정": "승인. 차단 결함 0건. 단, 아래 nonblocking N1~N3은 다음 RED 커밋 전에 반영해야 함",
+      "근거": [
+        "B1 충족: 독립 index는 source operator(fontChar·deviceOrigin)와 원본 native 호출로만 정함(select/canonical). 제품 event는 같은 select 결과와 method·args만 교차확인하며 index 출처로 쓰지 않음(PRODUCT_EVENT_CROSSCHECK_ONLY). 독립 page는 /lib/trace 요청이 route에서 거부되고 denied=[]로 검증되므로 import 0이 기계적으로 보장됨",
+        "B2 충족: 두 행의 verified·disturbedAt·clipLoss·occludedSameColor·boundaryContact·composedText·glyphGroupContribution을 모두 보존함. assessmentsUnchanged로 inspectMarker의 부작용 0도 확인함",
+        "B3 충족: 정수 COVER [20,100,50,170]와 앞 support의 2px 여유(FRONT_SUPPORT_COVER_2PX_MARGIN), rearOutside>0, covered omission 0/양수 전제를 독립 oracle에서 확인함. 판정은 marker 전체 거부가 아니라 omission으로 함",
+        "start/left 동등성: scratch.width 재설정으로 상태를 초기화한 뒤 원본 native fillText 두 번의 전체 RGBA 차이 0을 증명함. 그 다음에 canonical이 left로 정규화하고, 문서별 loadedName을 @OWN_SOURCE_FONT@로 치환함",
+        "실제 alpha와 target 분리(1px margin), unknown id 999999 및 marker nontext id에 대한 flag/composed 거부, 두 harness 음성이 모두 실제로 실행됨"
+      ],
+      "관측 해석 정정": "partial rear의 occludedSameColor=20은 sparse-pixel-provenance.ts:490-492에서 나옴. 두 H의 불투명 core가 같은 색 #121212로 겹치는 픽셀에서 `!different && current.size && isOverwrite` 조건이 성립한 결과임. 따라서 partial은 앞 glyph 기여 증명과 무관하게 영구 global refuse임. 기존 설계의 'partial→marker verified' 기대는 철회함"
+    },
+    "blockers": [],
+    "nonblocking": [
+      {
+        "id": "N1 (RED 전 필수)",
+        "위치": "tests/browser/single-fill-preflight.test.mjs, test 본문의 `const gap = ...`와 t.diagnostic 블록 (줄번호가 제공되지 않아 식별자로 지정)",
+        "내용": "현행 제품 관측값이 diagnostic에만 남고 assert되지 않음. 다음 행 값을 characterization lock으로 deepEqual 고정해야 함: apart 양쪽 verified·flags false·inspection verified / partial front {verified:false, disturbedAt:rear.paintId, sameColor 0}·rear {sameColor 20}·refuse(glyph-contribution-not-verified) / covered front disturbedAt=rear, rear disturbedAt=cover, sameColor 20. 그래야 구현 커밋에서 범위 밖 변화를 탐지할 수 있음. gap 같은 계산값도 assert해야 함"
+      },
+      {
+        "id": "N2",
+        "위치": "같은 파일 canonical() 안의 `call.state.font.split(name).length === 2`",
+        "내용": "부분 문자열 결속임. 'g_d0_f1'이 'g_d0_f10'에 포함되면 오탐함. 현 fixture는 font가 1개라 무해함. 다음 단계에서는 따옴표로 감싼 family 토큰과 정확히 일치하는지로 바꾸고, 다른 loadedName을 주입하는 harness 음성(DOCUMENT_OWN_FONT_BINDING 기대)을 추가해야 함"
+      },
+      {
+        "id": "N3",
+        "위치": "source 순회 루프(setFillRGBColor 처리) / generator commands",
+        "내용": "생성기는 text 블록에 색 연산자를 쓰지 않고 base content의 rg를 상속함. 독립 oracle도 선언 상수 fillRGB [.07×3]과 실제 source fillStyle이 일치하는지 비교하지 않음. 독립 branch에서 d.fillStyle === '#121212'를 assert하고, covered에서는 흰 fill path 연산자 1개의 존재와 그 좌표를 source에서 확인하도록 추가 권고"
+      },
+      {
+        "id": "N4",
+        "위치": "createServer plugin 'single-fill-native-crosscheck'",
+        "내용": "제품 관측은 transform으로 hook이 주입된 bridge 코드 위에서 이뤄짐. 다음 RED의 주 판정(status/reason)은 transform 없는 서버에서 실행하고, hook 기반 계수는 별도 진단으로만 사용해야 함. 또 bridgeSha 고정과 native/gate 앵커는 구현 커밋에서 의도적으로 깨지므로, 갱신은 재검토 항목으로 명시해야 함"
+      },
+      {
+        "id": "N5",
+        "위치": "origin()/canonical()의 exact float 비교",
+        "내용": "현재는 정수 원점이라 통과하지만 새 fixture의 x를 비정수로 선언하면 깨짐. 새 fixture도 정수 x만 선언할 것"
+      }
+    ],
+    "nextContractVerdict": {
+      "판정": "수정 계약 B'를 RED 설계 범위까지 조건부 승인. 제품 구현은 HOLD이며, edge fixture 사전 characterization과 RED 커밋 이후에만 가능",
+      "기존 3종만으로 RED 가능한가": "불가. partial은 rear sameColor 때문에, covered는 앞 기여 0 때문에 marker가 영구 refuse임. apart는 이미 verified임. 앞 glyph flag 수준의 RED(partial front glyphGroupContribution=true)는 marker 결과를 바꾸지 못함. 게다가 그 flag를 glyphGroupFlags에 넣으면 bridge.ts:2825-2826의 `!verified` 우회에 그대로 소비되어 contamination 계약 없이 위험한 설계를 고정하게 됨. 따라서 새 positive edge-only fixture가 필요함",
+      "단일 기여 양수만으로 승격하면 안 되는 이유": [
+        "sparse-pixel-provenance.ts:493-494: 앞 glyph의 AA 가장자리가 earlier nontext 위에 그려지면 verified=false가 됨. 이것은 오염 사유이지 겹침 사유가 아님",
+        "sparse-pixel-provenance.ts:482: `disturbedAt ??=`는 첫 교란자만 기록함. rear 다음에 오는 부분 cover(nontext)의 교란은 disturbedAt에 드러나지 않음. omission witness도 일부만 가려지면 양수가 됨",
+        "따라서 before/after 변화가 아니라 first-pass 전체 support로 교란자 집합을 사전에 확정해야 함"
+      ],
+      "최소 안전 계약 B'": [
+        "선정(first pass, 2nd pass·omission·caller query 이전): F = mode0 glyph, glyph.paints.length===1 && kind fill, 제품 join(fontRef/fontChar/unicode)이 mode2 경로(bridge.ts:2084-2099)와 같은 방식으로 인증됨, F.support.length===F.clipped.length, boundaryContact false, backdrop 후보가 아님",
+        "R = F 바로 다음 glyph candidate. 다른 (operatorOrder, glyphOrdinal)의 mode0 단일 fill이며 support∩F.support>0",
+        "배타 조건 1: index<F인 모든 paint(text/nontext)의 전체 support ∪ backdrop 후보 영역이 F.support와 교차 0. earlier 오염과 F 자신의 sameColor 원인을 사전 배제함",
+        "배타 조건 2: index>F인 paint 중 F.support와 교차하는 것(전체 support ∪ backdrop 후보 영역 기준)은 정확히 R 하나. 후기 cover나 다른 교란자가 있으면 미선정",
+        "증명: groupId=F.paintId, paintIds=[F], witnessPixels=F 전체 support인 singleton witness를 기존 beginCapturedGroupWitnessObservation으로 실행(page-support.ts:4394-4417). status 'witnessed'(차이>0)일 때만 private Map<F,R>에 기록. unknown·0이면 기록하지 않음",
+        "저장: glyphGroupFlags·glyphGroupContribution·composedText는 변경하지 않음. 이로써 mode2 의미와 기존 음성 검사(NO_UNKNOWN_OR_NONTEXT_GLYPH_FLAGS)를 보존함",
+        "소비: inspectMarker의 composed 판정(bridge.ts:2823-2826)에 `proof.get(row.paintId) === row.disturbedAt && row.disturbedAt !== null` 한 항만 OR로 추가. clipLoss·occludedSameColor·boundaryContact·rear 행 검사, source bbox, textOverlap, tile 경계 검사는 그대로 둠",
+        "자원: 후보가 1개 이상일 때만 witness 블록에 진입(apart·후보 0인 페이지는 비용 불변). 기존 mode2 admission을 먼저 현행과 동일하게 계산한 뒤, single-fill 분량이 남은 READ/PEAK 한도에 들어갈 때만 전체를 선정. 들어가지 않으면 pass2 이전에 single-fill 후보를 전부 미선정함(catch로 삼키지 않는 산술 사전판정). 상한 변경 없음. 그 밖의 오류는 기존 첫 오류 그대로",
+        "의미: 양수 기여는 판독성이나 숨은 정보 공개를 뜻하지 않음. sameColor 규칙은 완화하지 않음"
+      ]
+    },
+    "nextPretests": {
+      "0_순서": "① 생성기에 kind 3종 추가 → open('xb')로 생성 → SHA를 corpus에 고정하고 native 실행 전에 커밋 ② 독립 전제와 현행 제품 characterization lock(N1 포함) 커밋 ③ RED 커밋(실패 사유 확인) ④ 그 다음에만 구현. 전제가 실패하면 fixture 전제 실패로 보고 재검토하며, 위치 자동 반복 조정은 금지",
+      "1_새 fixture (정수 좌표만, outline [57,-43,442,639] 산술로만 선언)": [
+        "edge: 앞 x30, 뒤 x45. 앞 오른쪽 경계 47.68과 뒤 왼쪽 경계 47.28이 device 열 47을 함께 부분 피복할 것으로 예상",
+        "edge-earlier-nontext: edge + 앞 BT 이전에 `q 0.5 g 30 880 4 70 re f Q`(device x[30,34)). 앞 글자 왼쪽 경계(32.28)의 부분 alpha 픽셀과 교차",
+        "edge-later-cover: edge + 두 글자 뒤에 `q 1 1 1 rg 20 880 14 70 re f Q`(device x[20,34)). 앞 글자를 일부만 가리고 뒤 글자와는 교차 0"
+      ],
+      "2_독립 전제 (제품 import 없는 fresh page)": [
+        "edge: support 교집합>0, 교집합 전 픽셀에서 뒤 isolated alpha<255, 교집합 중 앞 alpha<255인 픽셀≥1, omission 두 개 모두>0",
+        "earlier-nontext: rect 산술 support∩앞 support 중 앞 alpha<255인 픽셀≥1. harness 음성: rect 선언을 +20px 이동하면 이 검사가 실패해야 함",
+        "later-cover: cover∩앞 support>0, cover∩뒤 support=0, 앞 omission>0(완전 가림 아님)",
+        "공통: 기존 wrongPosition/wrongOmission 음성, N2의 font-binding 음성, target margin 분리, start/left RGBA 동등"
+      ],
+      "3_현행 제품 lock (②단계, 현재 통과해야 함)": [
+        "edge: front {verified:false, disturbedAt:rear.paintId, clipLoss:0, sameColor:0, boundary:false, composed:false, group:false}, rear {verified:true, disturbedAt:null, sameColor:0}, inspection refuse 'glyph-contribution-not-verified'. 현행에서 이미 verified이거나 composed=true이면 RED 대상이 아니므로 중단",
+        "earlier-nontext·later-cover: refuse(같은 reason)"
+      ],
+      "4_RED (③단계, transform 없는 서버에서 현재 실패해야 함)": [
+        "assert.equal(edge.inspection.status, 'verified'). 현재 refuse이므로 실패하며, 실패 메시지의 reason이 glyph-contribution-not-verified인지 확인해서 커밋 메시지에 기록",
+        "같은 실행에서 함께 고정(구현 후에도 유지): edge front 행의 verified=false·disturbedAt=rear 불변(assessments를 수정하지 않음), glyphGroupContribution(front/rear)=false, composedText=false"
+      ],
+      "5_음성·회귀 (전후 모두 통과해야 함)": [
+        "partial: refuse 'glyph-contribution-not-verified' 유지(rear sameColor 20)",
+        "covered: refuse 유지(cover가 앞 support에 교차하므로 미선정)",
+        "edge-earlier-nontext: refuse 유지(배타 조건 1)",
+        "edge-later-cover: refuse 유지(배타 조건 2. ??= 은폐를 차단하는 핵심 음성)",
+        "apart: verified 유지, flag 전부 false",
+        "기존 mode2 pair·samecolor·clip·boundary·source bbox·first error 테스트 전체 결과 불변. 범위 밖 fixture의 status 변화가 1건이라도 있으면 중단"
+      ],
+      "6_예산·비용 (진단용 transform 서버)": [
+        "witness singleton group 수: apart 0, covered 0, earlier-nontext 0, later-cover 0, partial 1, edge 1. mode0 무차별 재생이 없음을 확인",
+        "passes===2, finalFrameVerified, 두 pass의 전체 RGBA와 canonical 호출이 독립 baseline과 동일",
+        "admission 초과 경로는 상한을 바꾸지 않고는 fixture로 만들 수 없음. 기존 limit 주입 seam이 없으면 코드리뷰 항목으로 HOLD(새 공개 API 추가 금지)"
+      ],
+      "7_cleanup": "모든 case: retainedBytes 0, canvas released, inspection revoked, contexts own-property 복원, denied=[], pageerror=[], 외부 요청 0, GET 외 쓰기 0"
+    },
+    "implementationScope": {
+      "제품 (④단계에서만)": [
+        "lib/trace/record-extract/two-pass-pixel-bridge.ts: 선정(2038-2146 인접, hasMode2 게이트와 분리된 후보 게이트), witness 결과 분기(mode2→glyphGroupFlags, single→private Map), inspectMarker composed 항 1개(2823-2826)",
+        "page-support.ts·sparse-pixel-provenance.ts는 변경 없음(singleton witness는 기존에 지원됨)"
+      ],
+      "테스트·문서": "생성기 kind 추가, corpus SHA, preflight 확장(N1~N3), RED 파일, P8 문서 정정(partial 기대 철회, B' 계약)",
+      "금지": "넓은 리팩토링, glyphGroupContribution 의미 변경, sameColor 완화, bbox 예외 추가, 상한 변경, 임의 all-pass"
+    },
+    "remainingHold": [
+      "제품 구현: ③ RED 커밋과 그에 대한 재검토 전까지",
+      "연쇄 겹침(가운데 glyph가 앞과 뒤 양쪽에 겹침), 앞 glyph 아래의 earlier text나 배경 도형, mode0과 mode2 혼합 쌍, stroke·clip이 있는 F",
+      "후기 nontext가 일부 겹치는 경우의 허용 여부(현재는 미선정)",
+      "admission 초과 시의 drop 대 throw 정책 확정 테스트",
+      "bbox 예외, 상한 변경, 원격 CI, push·병합·배포, 실제 학생자료 전송·검증",
+      "기여 양수를 판독성 근거로 해석하는 모든 주장"
+    ]
+  },
+  "reviewType": "independent static code review; reviewer did not execute browser",
+  "studentMaterialProvided": false
+}

@@ -32,6 +32,7 @@ export const extractionIssueCodes = [
   "NUMERIC_INVALID",
   "ATTENDANCE_INCOMPLETE",
   "ROW_SCALE_EXCEPTION",
+  "REMARK_UNRESOLVED",
   "TEXT_LENGTH_EXCEEDED",
 ] as const;
 export const extractionLossCodes = ["EXCLUDED_SECTION", "MIISU_CREDITS_MISSING"] as const;

@@ -1,0 +1,16 @@
+{
+  "date": "2026-11-26",
+  "baselineHEAD": "b9c96877e1cfbe9189ed2569071ace043fc9cc5e",
+  "tests": 17,
+  "pass": 3,
+  "fail": 12,
+  "skip": 2,
+  "failures": "missing numeric observation after frozen planner executed",
+  "setupOrImportFailures": 0,
+  "skipReason": "new observer API contract not present before implementation",
+  "testSHA256": "bb543c6ca5b22061fdf04b4dd38ed295330ee37f3ffef4f75791fd615538560e",
+  "logSHA256": "afd6f18e6e9ea18d636ecec6223a6e5ed8d0e4f2b2c3fbce01940c2aeee56d21",
+  "command": "fnm exec --using=.node-version node --test --test-reporter=tap tests/trace-planner-charge-observer.test.mjs",
+  "node": "24.19.0",
+  "pnpm": "11.25.0"
+}

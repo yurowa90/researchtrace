@@ -1,0 +1,69 @@
+{
+  "scope": "resource-classification-only",
+  "sourceHead": "f94c0daad6a7f729b3b691fcf91a40714001a9ec",
+  "files": {
+    "lib/trace/record-extract/internal-resource-error.ts": "3d1d8c57e625645522e7b850ee77407815053abf6066e5e905bf202ad17d2a85",
+    "lib/trace/record-extract/glyph-ink-observer.ts": "f5c95efc5828da073726aa3ec34765c58ff217b0eb3259fae04697005c430339",
+    "lib/trace/record-extract/native-transform-recipe.ts": "85a3d1a02c376babc7b3693fbd1e68c4d78513117c8c49baa6bb7e3c1cd54c7e",
+    "lib/trace/record-extract/two-pass-pixel-bridge.ts": "f9deb777a170349ab055ef715e4e82136edba69066a1aa53d39c4e4f3a9e78fe",
+    "lib/trace/record-extract/native-geometry-owner.ts": "6aaf0a2ab5e1c6742adc9e9e18b6f4effab0f5d16918432c82ff0a7086b93585",
+    "lib/trace/record-extract/rect-clip-observer.ts": "0c4f990665bd960bb9d57b1faadbbc4c99aa8802973d24aa1ef593f09272d049",
+    "tests/browser/glyph-resource-provenance-pretests.test.mjs": "6aaf9853d6a186a0dc33671d43190096e813fe40972d0fc112acef6d91b386b8"
+  },
+  "bytes": 364598,
+  "studentDataIncluded": false,
+  "modelRequested": "claude-opus-5-5",
+  "modelObserved": [
+    "claude-opus-5-5"
+  ],
+  "provider": "firstParty",
+  "cliVersion": "2.1.309",
+  "effort": "medium",
+  "subscriptionAuth": "claude.ai Max",
+  "apiRoutingEnvironmentPresent": false,
+  "apiKeyHelperPresent": false,
+  "usageCreditsOffBeforeAndAfter": true,
+  "weeklyPercentBefore": 43,
+  "weeklyPercentAfter": 44,
+  "percentChangeNotExclusivelyAttributed": true,
+  "durationMs": 210855,
+  "turns": 1,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 139840,
+    "cache_read_input_tokens": 649,
+    "output_tokens": 20337,
+    "output_tokens_details": {
+      "thinking_tokens": 16946
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 139840,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 20337,
+        "cache_read_input_tokens": 649,
+        "cache_creation_input_tokens": 139840,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 139840
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "actualInvoiceAmount": "unknown",
+  "reviewOnlyPublicCode": true,
+  "verdict": "CHANGES_REQUIRED",
+  "runtimeCounterexamples": "pending"
+}

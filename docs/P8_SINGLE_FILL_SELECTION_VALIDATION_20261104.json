@@ -1,0 +1,273 @@
+{
+  "scope": "Local-only selection-reason diagnostic; product byte-identical",
+  "pretestCommit": "fdd06475e189913382e5cb17199b1f0cf16c1a6a",
+  "bridgeSha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+  "candidateSha256": "70b3b59e2e48f4f4541b870f8cedfb0575e8e7905aaf7c9dccf4aa40574e2529",
+  "red": {
+    "nodeApiAbsent": 14,
+    "browserApiAbsentBeforeLaunch": 7
+  },
+  "local": {
+    "nodePassed": 25,
+    "nodeFailed": 0,
+    "nodeNewSelectionChecks": 15,
+    "nodeExistingCounterChecks": 10,
+    "chromiumPassed": 7,
+    "chromiumFailed": 0,
+    "offOnOff": true,
+    "durationMs": 27795.130583,
+    "environment": "coordinator, local outside macOS sandbox, loopback GET only",
+    "typecheck": "PASS",
+    "targetEslint": "PASS",
+    "targetPrettier": "PASS",
+    "diffCheck": "PASS",
+    "nodeDurationMs": 4973.584167,
+    "selectedAndNoRearPermutationCases": 240,
+    "privateHostControlSyntheticChecks": {
+      "passed": 5,
+      "scope": "Only extracted runner control flow with synthetic errors; no native fault injection",
+      "setupCorrection": "First delimiter assertion failed because whitespace differed. Delimiter located in current source; control expectations unchanged."
+    }
+  },
+  "synthetic": [
+    {
+      "kind": "edge",
+      "counts": {
+        "candidate": 2,
+        "earlierOverwrite": 0,
+        "laterOverwrite": 0,
+        "earlierSupport": 1,
+        "ineligibleSupport": 0,
+        "multipleSupport": 0,
+        "noRear": 0,
+        "selected": 1,
+        "valid": true
+      },
+      "rgbaSha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed",
+      "hostStatus": "complete",
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "apart",
+      "counts": {
+        "candidate": 2,
+        "earlierOverwrite": 0,
+        "laterOverwrite": 0,
+        "earlierSupport": 0,
+        "ineligibleSupport": 0,
+        "multipleSupport": 0,
+        "noRear": 2,
+        "selected": 0,
+        "valid": true
+      },
+      "rgbaSha256": "c8aacdd7b5da69650f66c2468827e3c44b25da5fcfbeba95045c047bfcb492c7",
+      "hostStatus": "complete",
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "invisible-front",
+      "counts": {
+        "candidate": 2,
+        "earlierOverwrite": 0,
+        "laterOverwrite": 0,
+        "earlierSupport": 1,
+        "ineligibleSupport": 0,
+        "multipleSupport": 0,
+        "noRear": 0,
+        "selected": 1,
+        "valid": true
+      },
+      "rgbaSha256": "00e4c99477ae80c7b1cbf1b8c2dd2efc5e02c3e3aab929efaa1ddbe5b84c4c1c",
+      "hostStatus": "complete",
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "later-same-color-inside-core",
+      "counts": {
+        "candidate": 2,
+        "earlierOverwrite": 0,
+        "laterOverwrite": 1,
+        "earlierSupport": 1,
+        "ineligibleSupport": 0,
+        "multipleSupport": 0,
+        "noRear": 0,
+        "selected": 0,
+        "valid": true
+      },
+      "rgbaSha256": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed",
+      "hostStatus": "complete",
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "later-third-text",
+      "counts": {
+        "candidate": 3,
+        "earlierOverwrite": 0,
+        "laterOverwrite": 0,
+        "earlierSupport": 2,
+        "ineligibleSupport": 0,
+        "multipleSupport": 1,
+        "noRear": 0,
+        "selected": 0,
+        "valid": true
+      },
+      "rgbaSha256": "2c1ed3efd7e8ca2be45b36a36ee421ddd11f581cf253c33ff3e05f8c7add086d",
+      "hostStatus": "complete",
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "no-marker",
+      "counts": {
+        "candidate": 0,
+        "earlierOverwrite": 0,
+        "laterOverwrite": 0,
+        "earlierSupport": 0,
+        "ineligibleSupport": 0,
+        "multipleSupport": 0,
+        "noRear": 0,
+        "selected": 0,
+        "valid": true
+      },
+      "rgbaSha256": "309b5d933c8ecea4e3af08cfbadd62adb0b3fdaadc30d9756e49fce73fe07588",
+      "hostStatus": "complete",
+      "cleanup": {
+        "retainedBytes": 0,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "table-fill",
+      "counts": {
+        "candidate": 308,
+        "earlierOverwrite": 196,
+        "laterOverwrite": 0,
+        "earlierSupport": 0,
+        "ineligibleSupport": 0,
+        "multipleSupport": 0,
+        "noRear": 112,
+        "selected": 0,
+        "valid": true
+      },
+      "rgbaSha256": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "hostStatus": "complete",
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    }
+  ],
+  "astra": "SCOPED_STATIC_PASS; no edits, no execution, same pretest author",
+  "officialFinalReview": "PASS_WITH_ADVISORIES; blockers0; implementation reviewed bytes unchanged",
+  "actualLocalOne": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "apiReads": 1,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "sourceHashesMatched": 1,
+    "singleFillSelections": [
+      {
+        "candidate": 6622,
+        "earlierOverwrite": 6613,
+        "laterOverwrite": 0,
+        "earlierSupport": 9,
+        "ineligibleSupport": 0,
+        "multipleSupport": 0,
+        "noRear": 0,
+        "selected": 0,
+        "valid": true
+      }
+    ],
+    "bridgeCompletion": [
+      {
+        "entered": 10,
+        "returned": 10,
+        "readerErrors": 0,
+        "traceOverflow": false
+      }
+    ],
+    "hostCompletion": [
+      {
+        "status": "complete",
+        "cleanupFailed": false,
+        "queryModuleRequests": 0,
+        "diagnosticValid": true
+      }
+    ],
+    "closedPathObserved": true,
+    "cdpUsed": false,
+    "canonicalModuleMatched": true,
+    "readCount": 1,
+    "retryCount": 0,
+    "durationMs": [132862.580792],
+    "blocking": [283],
+    "issueCount": [285],
+    "matchesPreviousOffEquivalentJson": true,
+    "normalExtractionSucceeded": false,
+    "runnerSha256": "7bacd8293b0c042ac5f50bf67a426d289aa2f993a9d40a9051f72d7ec821fd24",
+    "actualFullRgbaStatsCleanupOffOnOff": "not measured; prior full result JSON compared",
+    "dataKeptPrivate": true,
+    "runtimeRootOnly": true
+  },
+  "limits": [
+    "Selection outcomes are first rejection in tile traversal, not unique cause or temporal first overwrite.",
+    "selected/valid/balanced are not bridge completion; host exceptions invalidate interpretation.",
+    "markerVisits/native call counts and diagnostic CPU time are unmeasured.",
+    "B2 guards apply only to original rejection branches.",
+    "No whole-product safety or normal extraction success claim."
+  ],
+  "holds": ["remote CI", "push", "merge", "deployment", "operational data changes"],
+  "implementationCommit": "77e2463b2d80693787c2f80e08ff54e37e7b9e87",
+  "postReviewChanges": {
+    "implementationUnchanged": true,
+    "additionalNonblockingTestOnly": true,
+    "testSha256": "3a42eb08adb4d498b3ec2842cec40030cae7db17334595871c185d0b64e03b5e",
+    "reviewedCandidateSha256": "70b3b59e2e48f4f4541b870f8cedfb0575e8e7905aaf7c9dccf4aa40574e2529",
+    "docs": "review status and interpretation boundaries clarified"
+  },
+  "interpretation": "First terminating tile rejection: earlier opaque/clear overlap 6613, earlier support overlap 9; selected0. This does not identify paint type/color or prove occlusion causality.",
+  "remaining": [
+    "Identify prior paint type locally without exposing actual source",
+    "Public white-vector-background edge-positive and negative preservation tests",
+    "Normal-reader actual1 field reconciliation then25",
+    "Remaining human visual checks and persistence verification",
+    "Full P8 final review and release checks after hold lifted"
+  ]
+}

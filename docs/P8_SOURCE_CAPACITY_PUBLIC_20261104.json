@@ -1,0 +1,429 @@
+{
+  "scope": "Public synthetic fixture and root-only native verification; no student data",
+  "basis": "f00fc693495aabc66c891f02d80d1df5207abdf5",
+  "fixedTarget": {
+    "pages": 10,
+    "sourceCharacters": 14163,
+    "grades": 14,
+    "attendance": 2,
+    "activities": 19
+  },
+  "firstRun": {
+    "sourcePins": {
+      "tests/browser/source-reservation-practical.red.mjs": "9c2595481dd92c627dbb6b09a1e560825f40fda176bffd9ccc6e507d7f24cb3a",
+      "tests/fixtures/record-extract/source-capacity-corpus.mjs": "d6641b2831578ec02cfbb05306a0ee7af9a7b5e706fb86f3a49de72f0067e860",
+      "tests/fixtures/record-extract/pdf/synthetic-source-capacity.pdf": "20d09b4faa8a1b9f07ae4236b929389abf8a0524acf61fd6c6faf35a838bce8a",
+      "scripts/generate-source-capacity-fixture.mjs": "41caa8a37fbce7ff9d3dae318fbd82075fe312044a8bcf3df898ba7719ea646f"
+    },
+    "passed": 0,
+    "failed": 1,
+    "durationMs": 259773.779292,
+    "classification": "PREMISE_FAILURE: 240-second cooperative watchdog, not source reservation RED",
+    "capturedFrames": 17,
+    "expectedFrames": 20,
+    "fullRgbaComparisonReached": false,
+    "observation": {
+      "fixture": "synthetic-source-capacity.pdf",
+      "observations": {
+        "sources": [
+          [
+            1,
+            1425,
+            106,
+            549,
+            106,
+            0
+          ],
+          [
+            2,
+            2258,
+            159,
+            867,
+            159,
+            74000
+          ],
+          [
+            3,
+            1334,
+            352,
+            1609,
+            380,
+            168760
+          ],
+          [
+            4,
+            1367,
+            367,
+            1609,
+            391,
+            280600
+          ],
+          [
+            5,
+            1343,
+            359,
+            1613,
+            383,
+            394936
+          ],
+          [
+            6,
+            1358,
+            364,
+            1613,
+            388,
+            507736
+          ],
+          [
+            7,
+            1343,
+            359,
+            1613,
+            383,
+            621496
+          ],
+          [
+            8,
+            1334,
+            356,
+            1613,
+            380,
+            734296
+          ]
+        ],
+        "pageCounters": [
+          [
+            1,
+            0,
+            22336
+          ],
+          [
+            2,
+            0,
+            108848
+          ],
+          [
+            3,
+            0,
+            206776
+          ],
+          [
+            4,
+            0,
+            319672
+          ],
+          [
+            5,
+            0,
+            433240
+          ],
+          [
+            6,
+            0,
+            546520
+          ],
+          [
+            7,
+            0,
+            659800
+          ],
+          [
+            8,
+            0,
+            772312
+          ]
+        ],
+        "parserEntries": 0,
+        "parserReturns": 0,
+        "sameEntries": 114359864,
+        "guardEntries": 2642,
+        "sameInGuard": 113118444,
+        "reserveAttempts": 7799,
+        "metadata": 846520,
+        "firstRefusal": null,
+        "revokeEntries": 8,
+        "hookFault": false,
+        "unexpectedQueryRootCounts": 0,
+        "queryEntries": 0,
+        "queryReturns": 0,
+        "rootComparisons": 5284,
+        "queryRootCounts": [],
+        "queryVisits": [],
+        "requestedClosed": 0,
+        "wrapperClosed": 0,
+        "requestedOther": 0,
+        "readError": {
+          "name": "Error",
+          "message": "PDF_OBSERVED_READ_NOT_VERIFIED"
+        },
+        "signalAbortedBeforeCleanup": true,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        }
+      },
+      "published": null
+    }
+  },
+  "fixturePremiseCorrection": {
+    "field": "body top in pages3-9",
+    "before": 0.095,
+    "after": 0.085,
+    "independentSource": [
+      "lib/trace/record-extract/neis-parser.ts:1581-1591",
+      "tests/fixtures/record-extract/ruled-corpus.mjs:203-204"
+    ],
+    "originalLayoutBlocking": 203,
+    "originalLayoutActivities": 5,
+    "correctedLayoutBlocking": 0,
+    "correctedLayoutActivities": 19,
+    "declaredValuesTextDensityAndCountsUnchanged": true,
+    "previousPublicPdfsPreservedLocally": true,
+    "productChanged": false
+  },
+  "v3Pins": {
+    "tests/browser/source-reservation-practical.red.mjs": "4e4d69f81682839eb8dafa9f87d330c6c39f6c1f6f60dc771fd6cccda611890d",
+    "tests/fixtures/record-extract/source-capacity-corpus.mjs": "6eb31330bfd303cf5e4844fe14d20449699bcf5b164dd838222bf3e6c5265135",
+    "tests/fixtures/record-extract/pdf/synthetic-source-capacity.pdf": "7da9b278dbb5dc9d1c86d2fa89c01244ace0ebda30c1a2d90660e18fe11ec528",
+    "scripts/generate-source-capacity-fixture.mjs": "41caa8a37fbce7ff9d3dae318fbd82075fe312044a8bcf3df898ba7719ea646f",
+    "tests/trace-source-capacity-layout.test.mjs": "a39d2b4220ad7fb1bc125d930fa78d8f6f2596b91dc56d9544e3e62320239920"
+  },
+  "v3LayoutVerification": {
+    "command": "fnm exec --using=.node-version node --import ./tests/register.mjs --test tests/trace-source-capacity-layout.test.mjs",
+    "passed": 1,
+    "failed": 0,
+    "sourceOnlyNotPixelVerification": true,
+    "completeSubjectTextOracle": 14,
+    "durationMs": 172.973625
+  },
+  "v3Native": {
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/source-reservation-practical.red.mjs",
+    "environment": "outside Codex sandbox, local Chromium, loopback-only outbound network",
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "durationMs": 289649.611791,
+    "classification": "BEHAVIOR_RED: published UNSUPPORTED_CONTENT; not reservation/visit-cap RED",
+    "allOriginalTwentyFramesRgbaEqual": true,
+    "documentWatchdogAborted": false,
+    "cleanupAssertionsPassed": true,
+    "observation": {
+      "fixture": "synthetic-source-capacity.pdf",
+      "observations": {
+        "sources": [
+          [
+            1,
+            1425,
+            106,
+            549,
+            106,
+            0
+          ],
+          [
+            2,
+            2258,
+            159,
+            867,
+            159,
+            74000
+          ],
+          [
+            3,
+            1334,
+            352,
+            1609,
+            380,
+            168760
+          ],
+          [
+            4,
+            1367,
+            367,
+            1609,
+            391,
+            280840
+          ],
+          [
+            5,
+            1343,
+            359,
+            1613,
+            383,
+            395416
+          ],
+          [
+            6,
+            1358,
+            364,
+            1613,
+            388,
+            508456
+          ],
+          [
+            7,
+            1343,
+            359,
+            1613,
+            383,
+            622456
+          ],
+          [
+            8,
+            1334,
+            356,
+            1613,
+            380,
+            735496
+          ],
+          [
+            9,
+            1310,
+            348,
+            1613,
+            372,
+            847960
+          ],
+          [
+            10,
+            1170,
+            296,
+            1464,
+            314,
+            958888
+          ]
+        ],
+        "pageCounters": [
+          [
+            1,
+            0,
+            22336
+          ],
+          [
+            2,
+            0,
+            108848
+          ],
+          [
+            3,
+            0,
+            206776
+          ],
+          [
+            4,
+            0,
+            319912
+          ],
+          [
+            5,
+            0,
+            433720
+          ],
+          [
+            6,
+            0,
+            547240
+          ],
+          [
+            7,
+            0,
+            660760
+          ],
+          [
+            8,
+            0,
+            773512
+          ],
+          [
+            9,
+            0,
+            885208
+          ],
+          [
+            10,
+            0,
+            990952
+          ]
+        ],
+        "parserEntries": 1,
+        "parserReturns": 1,
+        "sameEntries": 154757140,
+        "guardEntries": 3644,
+        "sameInGuard": 153305024,
+        "reserveAttempts": 385658,
+        "metadata": 33757708,
+        "firstRefusal": null,
+        "firstVisitRefusal": null,
+        "revokeEntries": 10,
+        "hookFault": false,
+        "unexpectedQueryRootCounts": 0,
+        "queryEntries": 2,
+        "queryReturns": 2,
+        "rootComparisons": 7288,
+        "queryRootCounts": [
+          8,
+          8
+        ],
+        "queryVisits": [
+          [
+            2,
+            622345,
+            656880,
+            17435884
+          ],
+          [
+            10,
+            631135,
+            650221,
+            32961804
+          ]
+        ],
+        "requestedClosed": 8,
+        "wrapperClosed": 0,
+        "requestedOther": 0,
+        "signalAbortedBeforeCleanup": false,
+        "cleanup": {
+          "signalAborted": true,
+          "canvasesReleased": true,
+          "contextsRestored": true,
+          "repeatRejected": true
+        }
+      },
+      "published": {
+        "grades": 0,
+        "attendance": 0,
+        "activities": 0,
+        "blocking": [
+          "UNSUPPORTED_CONTENT"
+        ]
+      }
+    },
+    "expectedFieldsNotPublished": true,
+    "firstReservationOrVisitRefusalObserved": false
+  },
+  "v3DiagnosticCorrections": [
+    "Query page attribution from event14",
+    "Non-vacuous completed-query/closed-request assertions",
+    "Source and marker first visit refusal counters"
+  ],
+  "localTestDeadline": {
+    "documentSeconds": 300,
+    "wholeTestSeconds": 360,
+    "wholeTestIncludesSeparateNativeAndCleanup": true,
+    "previousDocumentWatchdogSeconds": 240,
+    "productBudgetChanges": false
+  },
+  "independentStaticReview": {
+    "model": "Astra",
+    "blockingFindings": 0,
+    "browserRunByReviewer": false
+  },
+  "implementationDesign": "DRAFT in P8_OWNED_SOURCE_CANDIDATE_CONTRACT.md; official previous review CHANGES_REQUIRED, no new candidate implementation",
+  "remoteCI": "held",
+  "push": "held",
+  "merge": "held",
+  "deploy": "held",
+  "productionMutation": false,
+  "next": "Preserve both the three-page GREEN and ten-page content rejection. Identify the native content rejection before claiming a practical allocation-budget RED. Do not implement the DRAFT authority redesign from incomplete capacity evidence."
+}

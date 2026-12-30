@@ -1,0 +1,16 @@
+{
+  "publicSyntheticOnly": true,
+  "base": "synthetic-native-mode2-small-covered-2022.pdf",
+  "a": "synthetic-semantic-anchor-covered-year1.pdf",
+  "b": "synthetic-semantic-anchor-covered-year2.pdf",
+  "changedPage": 2,
+  "changedObject": 13,
+  "decodedByteChanges": 1,
+  "from": "[1학년]",
+  "to": "[2학년]",
+  "sha256": {
+    "synthetic-native-mode2-small-covered-2022.pdf": "d4c5612b95fa4337920951232f31ec8190070c28b9a994d0af8e4321e5c4578e",
+    "synthetic-semantic-anchor-covered-year1.pdf": "d4c5612b95fa4337920951232f31ec8190070c28b9a994d0af8e4321e5c4578e",
+    "synthetic-semantic-anchor-covered-year2.pdf": "a0e1702da0422e3380b4ce6cb866b3e4b9b720d6404efdf94e4d1926e08f6782"
+  }
+}

@@ -268,6 +268,7 @@ async function seed(store, count, clear) {
   return {
     students,
     teachers,
+    groups: directory.groups,
     admin,
     grades,
     classSize,
@@ -315,6 +316,72 @@ async function batch(meter, operations) {
   };
 }
 
+function validateStudentView(view, actor, { student, account }) {
+  const own = (row) =>
+    row?.id === student.id && row.accountId === account.id && row.status === "active";
+  if (
+    actor.id !== account.id ||
+    actor.studentId !== student.id ||
+    view.viewer.id !== account.id ||
+    view.viewer.studentId !== student.id ||
+    view.viewer.role !== "student" ||
+    !own(view.student) ||
+    view.students.length !== 1 ||
+    !own(view.students[0]) ||
+    // This synthetic workload contains only the requesting student's own activities.
+    view.document.entries.some((entry) => entry.authorId !== account.id) ||
+    view.members.some((m) => m.role === "student" && m.id !== account.id)
+  )
+    throw Error("Synthetic scope leak");
+  return Buffer.byteLength(JSON.stringify(view));
+}
+
+function matchesRoster(view, teacher, groups, students) {
+  const expected = new Set(
+    teacher.allStudents
+      ? students.map((s) => s.student.id)
+      : groups.filter((g) => g.teachers.includes(teacher.id)).flatMap((g) => g.students),
+  );
+  // Deleting on the first occurrence also rejects duplicates that mask a missing student.
+  return (
+    view.viewer.id === teacher.id &&
+    view.students.length === expected.size &&
+    view.students.every((s) => s.status === "active" && expected.delete(s.id))
+  );
+}
+
+async function deniedDetail(service, teacher, sid) {
+  try {
+    await service.view(teacher, sid);
+    return false;
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    return true;
+  }
+}
+
+async function verifyHandoff(service, fixture) {
+  const [outgoing, incoming] = fixture.teachers;
+  const { student } = fixture.students[0];
+  const classroom = fixture.groups.find(
+    (g) => g.kind === "class" && g.students.includes(student.id),
+  );
+  const updated = { ...classroom, teachers: [incoming.id] };
+  const groups = fixture.groups.map((g) => (g === classroom ? updated : g));
+  if ((await service.view(outgoing, student.id)).student.id !== student.id) return false;
+  if (!(await deniedDetail(service, incoming, student.id))) return false;
+  await service.write(fixture.admin.id, randomUUID(), "saveGroup", {
+    ...updated,
+    revision: (await service.directory()).revision,
+  });
+  return (
+    (await deniedDetail(service, outgoing, student.id)) &&
+    (await service.view(incoming, student.id)).student.id === student.id &&
+    matchesRoster(await service.view(outgoing), outgoing, groups, fixture.students) &&
+    matchesRoster(await service.view(incoming), incoming, groups, fixture.students)
+  );
+}
+
 export async function benchmarkD1School({ count = 300, engine = "sqlite" } = {}) {
   if (![300, 900, 1140].includes(count)) throw Error("Use a documented synthetic school size");
   const rt = await runtime(engine),
@@ -329,21 +396,13 @@ export async function benchmarkD1School({ count = 300, engine = "sqlite" } = {})
       initial = await stats(rt.db),
       databaseBytesBefore = rt.size() ?? meter.maxSize,
       scenarios = [];
-    const validate = (view) => {
-      if (
-        view.students.length !== 1 ||
-        view.members.some((m) => m.role === "student" && m.id !== view.viewer.id) ||
-        view.students.some((s) => s.status === "graduated")
-      )
-        throw Error("Synthetic scope leak");
-      return Buffer.byteLength(JSON.stringify(view));
-    };
     for (const concurrency of [38, 76]) {
       const read = await batch(
         meter,
         fixture.students.slice(0, concurrency).map((s) => async () => {
           const { actor, directory } = await auth.sessionWithDirectory(s.token);
-          return validate(await service.view(actor, s.student.id, undefined, 0, false, directory));
+          const view = await service.view(actor, s.student.id, undefined, 0, false, directory);
+          return validateStudentView(view, actor, s);
         }),
       );
       scenarios.push({
@@ -422,17 +481,25 @@ export async function benchmarkD1School({ count = 300, engine = "sqlite" } = {})
     scenarios.push({ kind: "same-entry-race", concurrency: 38, ...race.summary });
     rt.clear();
     const teacher = await service.view(fixture.teachers[0]),
-      denied = fixture.students.find((s) => !teacher.students.some((x) => x.id === s.student.id));
-    let unassignedDenied = false;
-    try {
-      await service.view(fixture.teachers[0], denied.student.id);
-    } catch (error) {
-      unassignedDenied = error.status === 404;
-    }
-    const all = await service.view(fixture.teachers[19]),
+      unassignedDenied = await deniedDetail(
+        service,
+        fixture.teachers[0],
+        fixture.students[fixture.classSize].student.id,
+      ),
+      all = await service.view(fixture.teachers[19]),
       final = await stats(rt.db),
       dbSize = rt.size() ?? meter.maxSize,
       memory = process.memoryUsage();
+
+    // Keep the extra roster reads and reassignment out of all load and storage measurements.
+    const matchedTeachers = new Set();
+    for (const [i, actor] of fixture.teachers.entries()) {
+      const view = i === 0 ? teacher : i === 19 ? all : await service.view(actor);
+      if (matchesRoster(view, actor, fixture.groups, fixture.students))
+        matchedTeachers.add(actor.id);
+    }
+    const handoffVerified = await verifyHandoff(service, fixture);
+    const studentReads = scenarios.filter((s) => s.kind === "student-read");
     const creation = scenarios.filter((s) => s.kind === "independent-student-save"),
       newSaveBytes =
         creation.reduce((n, s) => n + s.documentGrowthBytes, 0) /
@@ -465,7 +532,7 @@ export async function benchmarkD1School({ count = 300, engine = "sqlite" } = {})
           ? "local-workerd-D1-binding-node-application"
           : "local-node-sqlite-real-D1Store",
       students: count,
-      teachers: 20,
+      teachers: fixture.teachers.length,
       administrators: 1,
       grades: fixture.grades,
       classesPerGrade: 10,
@@ -483,7 +550,10 @@ export async function benchmarkD1School({ count = 300, engine = "sqlite" } = {})
         unassignedTeacherDenied: unassignedDenied,
         homeroomVisible: teacher.students.length,
         wholeSchoolTeacherVisible: all.students.length,
-        studentRowsOnlyOwn: true,
+        matchedTeacherRosters: matchedTeachers.size,
+        handoffVerified,
+        studentRowsOnlyOwn:
+          studentReads.length > 0 && studentReads.every((s) => s.success === s.concurrency),
       },
       memory: {
         nodeRssDeltaBytes: memory.rss - initialMemory.rss,

@@ -1,0 +1,142 @@
+{
+  "date": "2026-11-03",
+  "scope": "generic code and synthetic tests; actual data/results not provided",
+  "review": {
+    "verdict": "CHANGES_REQUIRED",
+    "prior_findings_status": {
+      "B1_column": "단일 헤더 표에서는 해소. 열 caption이 source 헤더 literal에서 나옴. 다중 헤더 표는 BLK-1 참조",
+      "B2_row": "부분 해소. anchor가 의미 row와 같은 IR 행인지는 확인하지만, 그 행이 과목행인지는 확인하지 않음 (BLK-1)",
+      "B3_nonvalue": "해소. 비값 state는 None만 요구하고 unverified로 분리하며 통과 수에 넣지 않음",
+      "B4_prefix": "범위 비교는 해소. 완전행렬로 비교함. 필드 매핑의 연속 부분행렬 매칭은 비완전성 주장과 일치하므로 N8로 둠",
+      "B5_digit_merge": "해소. 내부 공백 숫자, 전각 숫자, 분할된 분포 숫자를 거부. 정렬용 정규화와 값 검증이 분리됨",
+      "B6_headerStart_duplicates": "범위 측은 해소(header_start, 중복, 재사용 보고). 필드 측에 남음 (BLK-1, N3)",
+      "B7_provenance": "바이트 결속과 '원문 고정 후 IR 읽기' 순서는 해소. 코드 결속 범위가 좁음 (N1, N2)",
+      "B8_ragged": "해소. RECTANGULAR 거부. source rect 형상 대조는 N5"
+    },
+    "blockers": [
+      {
+        "id": "BLK-1",
+        "relates_to": [
+          "B2",
+          "B6",
+          "B1"
+        ],
+        "issue": "audit_row가 header_row=0으로 고정되어 있고, anchor 행의 역할(헤더/합계/미해결/잔여가 아닌 과목행인지)을 검사하지 않음. 선언된 범위인 'header열/anchor행 확인' 안에서 잘못된 합격이 가능함.",
+        "synthetic_counterexamples": [
+          {
+            "name": "합계행을 과목행으로 통과",
+            "setup": "IR 표 = [MAIN 헤더, 가상A행, ['이수학점합계','','','5',...]]. source도 동일하고 유일 매핑됨.",
+            "semantic_row": "row:2, credits=value 5 raw '5' ref(2,3), creditUnit=value 'credit' ref(0,3), 나머지 필드는 not-applicable/None",
+            "result": "ROW_ANCHOR 통과(raw[2][3]='5'), credits 범위 0..30 통과. fieldRowsPassed가 1, value_fields_matched가 2 증가함. 같은 셀이 summary 검사도 통과하므로 합계가 과목 학점과 이중으로 계상됨."
+          },
+          {
+            "name": "반복 헤더행 또는 미인식 헤더행을 과목행으로 통과",
+            "setup": "IR 표 = [H, 가상A, H, 가상B]. 또는 3행이 ['학년','학기','교과','과목','학점',...]처럼 인식되지 않는 헤더인 경우",
+            "semantic_row": "row:2, subject=value '과목'(또는 '교과'), subjectGroup=value '교과', credits=missing/None이지만 inputs=[ref(2,3)], 나머지는 비값",
+            "result": "raw[2][3]='학점'이 None이 아니므로 anchor 통과. 문자열 비교도 통과하여 헤더행이 과목행으로 집계됨."
+          },
+          {
+            "name": "두 번째 헤더의 열 배치가 다른 경우",
+            "setup": "한 물리 표 안에 첫 헤더는 MAIN이고, 두 번째 헤더는 7/8열 caption이 '수강자수'/'석차등급'으로 바뀜. 그 아래 행 B의 col7='5', col8='3'",
+            "semantic_row": "첫 헤더 기준으로 rank=5(col7), enrollmentCount=3(col8)을 배정한 파서 결과",
+            "result": "_source가 raw[0]만 보므로 HEADER는 MAIN으로 판정됨. 열 번호와 범위(1..9, 1..10000) 검사를 모두 통과하여 열 귀속 오류가 합격함."
+          }
+        ],
+        "minimal_fix": "inventory에서 이미 계산한 source grade_segments(scells)를 사용함. 각 anchor의 source 행(srr 역매핑)이 bounded 세그먼트의 과목행이고, header/summary/unresolved_rows/residual이 아님을 요구함. 그 세그먼트의 header_start를 IR 인덱스로 역매핑해 header_row로 전달하고, creditUnit ref도 그 행으로 제한함. 실패는 rejectedRows.ANCHOR_ROLE 같은 고정 코드로 집계함. 더 단순한 대안: IR 표 안에 인식 헤더가 정확히 1개이고 anchor가 첫 summary보다 앞일 때만 필드 검사를 하고, 나머지는 fieldTableRangeUnresolved로 보냄. 위 세 반례를 합성 테스트로 추가."
+      }
+    ],
+    "nonblocking": [
+      {
+        "id": "N1",
+        "relates_to": "B7",
+        "issue": "코드 결속이 local-semantic.ts와 contracts.ts 두 파일뿐임. local-semantic.ts의 상대 import 폐포, register-local.mjs 로더, p8_grade_*.py 감사 모듈 3개의 hash가 manifest와 리포트에 없음. 또 정적 import가 hash 읽기보다 먼저 일어남.",
+        "counterexample": "local-semantic.ts가 import하는 가상 helper.ts를 capture 후에 수정해도 CODE_BINDING_HASH가 통과함.",
+        "fix": "import 폐포가 두 파일을 넘으면 폐포 전체를 hash하거나 '두 파일만 결속'으로 문구를 축소. 폐포가 더 크다면 이 항목은 blocker로 격상됨. hash를 먼저 계산한 뒤 dynamic import. 감사 .py 3개의 sha를 aggregate에 기록."
+      },
+      {
+        "id": "N2",
+        "relates_to": [
+          "B7",
+          "B1"
+        ],
+        "issue": "blockId의 -bN을 ir['blocks'] 배열 인덱스로 가정함. block의 id, type, pageNumber를 대조하지 않음.",
+        "counterexample": "ID가 페이지 내 번호이거나 1-based이면 인접 표로 매핑됨. 같은 구조, 같은 값의 표(분할이나 반복 출력)에서는 오매핑이 통과할 수 있음.",
+        "fix": "need(block.get('id') == blockId and block['type'] == 'table')"
+      },
+      {
+        "id": "N3",
+        "relates_to": "B6",
+        "issue": "table['rows']에 같은 anchor가 중복되면 둘 다 통과함.",
+        "counterexample": "row:1 의미 행 2개가 모두 fieldRowsPassed로 집계되어 학점이 이중 계상됨.",
+        "fix": "표마다 anchor 집합을 두고 중복을 고정 코드로 거부."
+      },
+      {
+        "id": "N4",
+        "issue": "진단 대상 불일치가 실행 전체를 중단시킴: SUMMARY_*, SHARED_SOURCE_ROW, BLOCK_ID, EMPTY_CANDIDATE_GRID. summary의 r 범위를 검증하지 않아 IndexError가 나고, raw[r][0]이 None이면 re.sub에서 TypeError가 남. summary 라벨 집합이 range 모듈의 _SUMMARIES와 다름(이수학점수합계 누락).",
+        "note": "fail-closed이므로 잘못된 합격은 아님. 다만 25건 중 1건 때문에 진단 전체가 0이 됨. 고정 코드 집계로 전환 권장."
+      },
+      {
+        "id": "N5",
+        "relates_to": "B8",
+        "issue": "source rects(table.rows[].cells)와 extract() 셀의 행·열 형상이 같은지 명시적으로 검증하지 않음. 다르면 IndexError(fail-closed).",
+        "fix": "need로 형상 동일성 확인."
+      },
+      {
+        "id": "N6",
+        "issue": "aggregate에 문서별 one_to_one_exact와 source 세그먼트 0 문서 수가 없음. source 0, 후보 0인 문서는 합계상 공허한 성공과 구별되지 않음.",
+        "fix": "docsOneToOneExact, docsZeroSourceSegments 카운터 추가."
+      },
+      {
+        "id": "N7",
+        "issue": "main()의 매핑 glue(canonical map에서 raw/rects로의 역사상, None/rect 의미, slice 유일성, owned, summary)에 합성 통합 테스트가 없음. 단위 테스트는 audit_row에 IR 좌표를 직접 넣음.",
+        "fix": "가짜 fitz Table로 단일 헤더, 다중 헤더, rowspan, 빈 행 제거 케이스를 테스트."
+      },
+      {
+        "id": "N8",
+        "relates_to": "B4",
+        "issue": "필드 매핑은 연속 부분행렬 매칭이라 IR에서 뒤쪽 과목행이 빠져도 매핑이 성공함. 또 열 정규화가 source 표 전체 기준이어서, 다른 세그먼트에만 내용이 있는 열이 있으면 hit 0(false negative)이 됨.",
+        "note": "설계상 '필드는 완전성을 증명하지 않음'과 일치함. 리포트 문구에 명시만 필요."
+      }
+    ],
+    "limitations": [
+      "정적 검토이며 테스트 결과는 총괄 실행분임",
+      "PyMuPDF 동작 가정: 병합으로 덮인 셀에 대해 extract()와 row.cells가 모두 None을 반환",
+      "source 분모는 기본 find_tables로 인식된 정형 헤더 범위뿐임. 탐지 실패, 비정형 표, 글자층 공통 오류는 발견하지 못함",
+      "nonvalue 정당성, missing/NA, grade/scale/curriculum/identity, 페이지 연속성, 누계 적용 범위, 사람 시각 검증은 제외됨",
+      "bounded 범위가 표 연속성을 증명하지 않음(미인식 헤더 흡수 가능). 문서화되어 있음",
+      "IR과 PDF의 계보는 결속되지 않음. 불일치는 대부분 absent로 나타남",
+      "실제 25건의 성공 여부나 배포 승인을 의미하지 않음"
+    ]
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.316",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 66,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "prior user-confirmed off; no changes; not freshly reverified",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 210.915
+  },
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "inputSha256": "7ceea75b7c7611c80243920cc8f9583ba876c6dba6bf0bbff51a4ff3ee00b451",
+  "inputFiles": {
+    "scripts/p8_capture_grade_audit.mjs": "4309ce4215b201057c54f6088e88effb68c247392e3e8861cb1c53c26bfa8bd3",
+    "scripts/p8_grade_source_audit.py": "e012786dd45933239718910d7587576415c3ef0ffc1d7fa416c65070c4b4c9b1",
+    "scripts/p8_grade_field_audit.py": "ef932d4fd3174d1b07a867c7647275048b1948e2e14963e5dbc6bdc5ee8b63f1",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "tests/trace-grade-audit-capture.test.mjs": "9d971a9040b008a08cf2d8b5b47d7ca0b82fb25ba57a263001c4e8f020bcca48",
+    "tests/test_p8_grade_capture_binding.py": "302e311ffda09d06ba08fd74907b29c6022bbb6ee02dbe65be799ad3b4274ba5",
+    "tests/test_p8_grade_field_audit.py": "23e9c55a94e47169048410f5dbb99bdb44550225c2a38f38ca1d123d4561519d",
+    "tests/test_p8_grade_range_audit.py": "d8709916613a27cd92c8f37a2e41627e679d5ab54a51f4a772073de092fc2d29"
+  }
+}

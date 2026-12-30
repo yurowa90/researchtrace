@@ -16,6 +16,7 @@ import { promisify } from "node:util";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
@@ -101,7 +102,7 @@ async function startPortal(mode) {
 before(
   async () => {
     await mkdir(resolve(root, "work"), { recursive: true });
-    directory = await mkdtemp(resolve(root, "work/browser-"));
+    directory = await mkdtemp(resolve(tmpdir(), "trace-portal-browser-"));
     const excluded = new Set([
       "node_modules",
       "work",
@@ -115,7 +116,12 @@ before(
     ]);
     for (const name of await readdir(root)) {
       if (excluded.has(name) || name.startsWith(".env") || name.startsWith(".dev.vars")) continue;
-      await cp(resolve(root, name), resolve(directory, name), { recursive: true });
+      // The dev server prepares these static assets. Avoid delayed copy events
+      // restarting the Worker while the local database is being initialized.
+      await cp(resolve(root, name), resolve(directory, name), {
+        recursive: true,
+        filter: (path) => path !== resolve(root, "public/trace-pdfjs"),
+      });
     }
     await symlink(resolve(root, "node_modules"), resolve(directory, "node_modules"), "dir");
     // Fixture sources stay fixed. Delayed filesystem events from copying or
@@ -160,6 +166,7 @@ export default async env => mergeConfig(await config(env), { server: { watch: nu
     const env = {
       ...process.env,
       NODE_ENV: "development",
+      CHOKIDAR_USEPOLLING: "true",
       TRACE_ENABLE_LOCAL_DEMO: "true",
       CLOUDFLARE_CF_FETCH_ENABLED: "false",
       WRANGLER_SEND_METRICS: "false",

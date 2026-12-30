@@ -1,0 +1,94 @@
+{
+  "initialCompletedReview": {
+    "verdict": "CHANGES_REQUIRED",
+    "scope": "Public synthetic test oracle only: p1-independent-leaf-plan.mjs, p1-independent-visit-manifest.mjs, and the included frozen full-trace test. This is not product, browser, native-fault, or real-data approval. The unseen unit-test file was not reviewed.",
+    "summary": "The callback splice, object identity, pixel order, native attempt/return pairing, the final-chunk paint boundary repair, the per-mode header coefficients, and T0/T1/T2/T3 placement match the contract. I traced the sparse-both prefix arithmetic by hand: added 269 minus saved 338 gives -69, consistent with the doc. One validation gap can make the predicted trace wrong for downstream groups without any setup error, so this is not a PASS yet.",
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "blocker",
+        "area": "validation completeness / historical peak",
+        "location": "p1-independent-leaf-plan.mjs planP1Leaf group loop (room uses first.admission only); p1-independent-visit-manifest.mjs checkedPlan rows mapping",
+        "issue": "Admission for each group comes from the frozen snapshot at the group's first original read. Snapshots for rows k>first inside a merged group are ignored, and snapshots for later groups are reused verbatim. That is only sound if merging leaves resident and peak unchanged. Retained pixel entries grow resident during each row's pixel callbacks. The original holds a q·w envelope per row, while a merged read holds q·w·h across all rows' callbacks, and the 64B tile is held until finally. So the candidate's historical peak can rise above the frozen one. Later groups would then see a different room and different h, and the trace would diverge from the manifest. The oracle reports no error in that case.",
+        "reproduction": "planP1Leaf with pass 0, accounting 'both', L=1, C=160 and four h1 rows: x=0, w=4, y=0..3, contiguous byteStart. Admissions: row0 {resident:0, peak:1000, limit:4096}, row1 {resident:900, peak:1100, ...}, row2 {resident:950, peak:1200, ...}, row3 {resident:0, peak:1200, ...}. The planner merges rows 0-3 using row0 alone (fit = floor(936/48) = 19 ≥ 4). It never notices that the frozen trace shows peak rising inside the span. In a variant where the run breaks after row2, row3's group uses peak 1200. That value came from per-row reads the candidate never performs, and the candidate's peak would differ.",
+        "required_change": "Fail closed in the manifest. For every merged group, require each row's admission to be identical to the first row's (resident and peak), and require every later row in the leaf to have the same peak as the first merged row. Otherwise throw P1_VISIT_MANIFEST_SETUP. Alternatively, model the candidate's resident/peak evolution explicitly. Re-run the five frozen cases. If they still pass, the expectations stand."
+      },
+      {
+        "id": "F2",
+        "severity": "minor",
+        "area": "native boundary pairing scope",
+        "location": "p1-independent-visit-manifest.mjs leaf loop: `for (let i = firstNative; i <= lastNative; i += 2) requireSetup(native[i].op === 'getImageData', ...)`",
+        "issue": "The interleaved-paint check runs for every leaf before eligibility is known, and it covers the whole leaf rather than merged groups. A clippedOnly/P11 or otherwise ineligible leaf with a clearRect between its reads aborts the entire manifest. The same happens for an eligible leaf whose paint sits only between non-merged rows. This fails closed rather than producing a wrong manifest. It does stop 'ineligible read spans untouched' from being exercised on such traces, including the planned clear/copy/clip fixtures.",
+        "reproduction": "A trace with a clippedOnly leaf of two reads and a clearRect native pair between their getImageData pairs. buildP1VisitManifest throws 'native paint between leaf reads'.",
+        "required_change": "Apply the check from the first native of a merged group's first row to the last native of its last row, only where group.rowCount ≥ 2. Optionally keep a whole-leaf check for eligible leaves if the contract requires it, and document that."
+      },
+      {
+        "id": "F3",
+        "severity": "minor (test coverage)",
+        "area": "T0/T1/T2/T3 and header order",
+        "location": "tests/trace-p1-visit-manifest-frozen.test.mjs",
+        "issue": "Ordering is asserted only for the sparse-both-e0 prefix. For visits-only, rb4 and rb16, only totals and callback counts are checked. The callback count does catch a spurious T3 in visits-only, since that adds one callback. The count cannot catch a misplaced CHUNK_LOOP (e=1), T2 placed after the header, or T3 placed after the leaf tail. Those moves preserve both totals and counts. Synthetic origins are also not checked to fall inside [leaf.start, leaf.readsEnd) output spans.",
+        "required_change": "Add one short frozen prefix or stage-sequence assertion each for visits-only (no T3, no READ_BYTES/READ_CLOSE) and an e=1 case (CHUNK_LOOP between HEADER_ENTRY and ROWS). Also assert that every synthetic origin lies within its leaf's outputStart..outputEnd."
+      }
+    ],
+    "verified_ok": [
+      "Splice: merged rows remove exactly [r.start, chunks[0].nativeReturn). The validator proves pixels are contiguous from nativeReturn to ch.end === r.end, and single-chunk h1 rows are enforced. Dispositions plus pixelSpans prove every original ordinal is either preserved once or replaced as a header.",
+      "Identity: retained charges are pushed by reference. The test checks ===, strict ordinal monotonicity, preservation outside leaves, and per-pixel contiguity.",
+      "Native pairing: pairs are adjacent with matching op, canvas, box and offset. nativeGet maps 1:1 onto chunks in order. nativeAttempt === nativeReturn === the event offset. The last-read multi-chunk boundary now uses nativeEndPositions.",
+      "Mode coefficients: visits-only removes 4+e callbacks per removed read, all visits. Both removes 6+e callbacks (5+e visits plus one read). Rows and scan net to zero. Read bytes are conserved and checked against reference.debt. Off mode forces empty charges.",
+      "Order: T1 is charged after the range check and before field access. T2 is charged only when r ≥ 2, before room. T0 is charged on eligible leaves even when nothing merges. T3 is charged only when the last group has rowCount ≥ 2 and mode is 'both', after the last group's pixels and before the readsEnd tail.",
+      "q = 12/20 is selected by leaf.pass. cap = min(16, readbackRows ?? 16), and cap < 2 makes the leaf ineligible."
+    ],
+    "limitations": [
+      "The unseen unit tests and the frozen gzip contents were not inspected. Whether the five cases satisfy the F1 invariance check is unknown.",
+      "This does not cover native timing, failure-object identity, fault ordering, memory-limit acceptance, browser execution, or product behavior.",
+      "F1 assumes the candidate holds the merged envelope through all rows' pixel callbacks, as the 'finally' release in the contract implies. If the product releases it earlier, F1 narrows to the ignored intra-group snapshots, but the fail-closed check is still cheap and appropriate."
+    ]
+  },
+  "followup": {
+    "verdict": "PASS_SCOPED_TEST_ORACLE",
+    "scope": "Public synthetic test oracle only: p1-independent-leaf-plan.mjs, the unchanged p1-independent-visit-manifest.mjs (source SHA e12ba99eedd6c857b2eb657be62c59054b5b7cfbe34324a093fbbca3e322256c as stated), and the amended frozen full-trace test, applied to hash-checked frozen success captures as trusted caller input. This does not approve the product, native faults, browser execution, real data, or P8. The unseen unit-test file and the gzip contents were not inspected. The reported Node 24.19.0 20/20 PASS run is accepted as reported, not re-executed.",
+    "finding_resolutions": [
+      {
+        "id": "F1",
+        "resolution": "WITHDRAWN: not a realizable frozen-source counterexample.",
+        "reasoning": [
+          "Frozen source 1021-1057 and 1087-1117 show that inside a leaf's read loop the only memory changes are three. Each chunk does reserve(4·w·rows) and then unreserves it in finally. Each store does reserve(8) and retained += 8. Pass 0 makes exactly one store per emitted pixel. Pass 1 makes one store plus at most one more, because the clearRect and source-over branches are mutually exclusive. Nothing else reserves between consecutive read() calls in `for (const tile of tiles)`.",
+          "So in the original, resident at row k+1 entry equals resident at row k entry plus 8 times row k's stores. For an h1 row of width w that increase is at most 8w in pass 0 and 16w in pass 1. The review example's 0→900 at w=4, pass 0 exceeds the 32B maximum. Its later resident drop to 0 inside the leaf is also impossible. The example is therefore malformed input, not a source trace.",
+          "Peak invariance inside a merged span follows by bound. Let the span start at resident R with height h. During original row k (k<h), the high-water is at most R + 8·w·(k+1)·s + 4w, where s is 1 in pass 0 and 2 in pass 1. That is at most R + q·w·h, which is below R + 64 + q·w·h, and admission requires that to be ≤ P. So the original peak cannot rise inside an admitted span. A frozen trace showing a rise is not a source trace.",
+          "The candidate holds R + 64 + 4wh + 8·(stores so far), which is at most R + 64 + q·w·h ≤ P, so its peak is also P. At group end it frees the chunk and the 64B tile and keeps the identical stores. Resident and peak at the next group's first read therefore match the original. The next group's frozen admission is exactly what the candidate sees, and induction over groups holds.",
+          "Requiring equal resident across merged rows would wrongly reject normal source groups, as the coordinator's counts show (sparse 258/516, mixed 514/902, tall 210/210). It should not be adopted."
+        ],
+        "test_adequacy": "The amended frozen test asserts four things. Peak is constant across every merged span. In non-off modes, resident recurs as previous resident plus 8 × (pixel callbacks − 1). That store count is correct: recordLeaf's visit is followed by one visit per store, and L is folded into n, not into the callback count. The merged RGBA plus retained plus 64B fits the first row's peak. The q-envelope bound holds. In off mode the store count is bounded by the per-pixel maximum (8 or 16 per pixel). This is sufficient evidence for the five frozen cases.",
+        "scoped_limit": "Semantic authenticity of arbitrary admissions is malformed-input validation and outside this oracle's contract. The planner trusts caller admissions, and that is acceptable given hash-checked trusted fixtures."
+      },
+      {
+        "id": "F2",
+        "resolution": "Keep whole-leaf fail-closed. Downgraded to a documented scope note; not a blocker.",
+        "reasoning": [
+          "Frozen source 1166-1187: raster(all[start], clipped) runs before the read loop. The loop then calls only read and recordLeaf, followed by free(canvas). The clear, copy and clip native operations belong to raster and come before the leaf's first getImageData. They fall outside [firstNative, lastNative], so the planned clear/copy/clip fixtures are not rejected by this check.",
+          "A paint between two reads of the same leaf, whether eligible or clippedOnly, cannot occur in a normal source trace. Rejecting it is malformed-input validation and fails closed rather than producing a wrong manifest.",
+          "Keeping the last multi-chunk occlusion check via nativeEndPositions is correct."
+        ],
+        "residual": "'Ineligible read spans are preserved untouched' is a contract over normal source traces only. The index or documentation should state this, and the coordinator's text already does."
+      },
+      {
+        "id": "F3",
+        "resolution": "RESOLVED.",
+        "reasoning": [
+          "sparse-visits-e0: the full first-leaf stage sequence is asserted, including original pixel placement. It shows two h2 groups (T1, T1 then T1 alone, consistent with a 4-row leaf), and no T3, READ_BYTES or READ_CLOSE appears anywhere. This catches a misplaced T2 or header and a spurious T3.",
+          "mixed-both-rb4 (e=1): the original 4-row geometry {x7,w11,h1,y7..10} and readback.e=1 are asserted. The stage order T0→T1×3→T2→HEADER_ENTRY→CHUNK_LOOP→ROWS→SCAN→NATIVE_BOUNDARY→READ_BYTES→READ_CLOSE is asserted. The values check by hand with L=1, C=160: 5, 17×3, 25, 2, 2, 5 (4 rows), 45 (44 scan), 2, read 176 (4·11·4), and 163 (2+C+L). This pins CHUNK_LOOP between the header and ROWS.",
+          "Every synthetic origin is asserted to lie in its own leaf's [outputStart, outputEnd), and T3 is asserted at outputEnd−1. Together with the sparse-both prefix, which ends READ_CLOSE 163 then T3 163, this covers T3 tail placement.",
+          "The tall-both-rb16 alias is explicitly asserted as readback {own:false, value:null, e:0} with no CHUNK_LOOP. The e=1 evidence correctly rests on mixed-both-rb4."
+        ]
+      }
+    ],
+    "remaining_limits": [
+      "The oracle predicts the success callback order of normal frozen source traces only. It does not validate arbitrary or crafted admissions, interleaved paints, or other malformed traces beyond fail-closed rejection.",
+      "Off-mode store counts are bounded, not observed. The bound suffices for admission soundness but not for exact retained-byte equality.",
+      "The 64B envelope and q-coefficients are verified against original-trace arithmetic, not against the candidate's actual reserve/free high-water. Candidate native memory, LIMIT behavior, timing, failure-object identity and fault ordering remain mandatory follow-up gates.",
+      "The unseen unit tests, the frozen gzip contents, and the 20/20 run were not independently inspected or re-run here.",
+      "The induction assumes the leaf read loop is as in frozen source 1166-1187, with no reserve between reads. Any source change invalidates this PASS and requires re-review."
+    ]
+  }
+}

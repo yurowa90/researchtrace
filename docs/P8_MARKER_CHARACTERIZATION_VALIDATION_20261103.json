@@ -1,0 +1,162 @@
+{
+  "baseCommit": "46b360de66634fcfb8353e01fc57a20b010192c0",
+  "sourceHashes": {
+    "scripts/generate-marker-hazard-pretest-fixtures.mjs": "6a0ae41991500d04c87a90294cc344f20d6c82a58c6a7d82dd9b542f30266d4a",
+    "tests/fixtures/record-extract/marker-hazard-pretest-corpus.mjs": "e834a87407b2f4c2c2ce7d0fd4216b9f1f57b4ff4c1babd366d569a6b36efda4",
+    "tests/trace-marker-hazard-fixture.test.mjs": "a18749aa65a9d27c33def81dc1ef2c698f23c4614f3123e3aebebc4f31bd5640",
+    "tests/browser/marker-registration-characterization.test.mjs": "f5cc995368d91ca26262207d6ffb4ae091886d2b6800a88127fc2098db99584c",
+    "tests/fixtures/record-extract/pdf/synthetic-marker-pretest-remote-diagonal.pdf": "0a3909f4201c11f5d519349fdff588e4623e82648e36afabd858d7da0f139d0e",
+    "tests/fixtures/record-extract/pdf/synthetic-marker-pretest-union-vertical.pdf": "1a04bae333fba001499e6f02062fbb098d9cf342e8c01eacc2726fbd899a0bec"
+  },
+  "productChanged": false,
+  "existingFixturesChanged": false,
+  "realStudentMaterialIncluded": false,
+  "checks": {
+    "node": {
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    "nativeChromium": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 116493.752958,
+      "environment": "outside Codex sandbox, local Chromium, synthetic only"
+    },
+    "targetedLint": "PASS",
+    "targetedFormat": "PASS",
+    "newPdfBaseTextAndMetadata": "PASS, two synthetic PDFs",
+    "fullServer": "not run",
+    "fullBrowser": "not run",
+    "schoolBuild": "not run"
+  },
+  "officialReview": {
+    "status": "PASS_SCOPED",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "weeklyUsedPercentBefore": 68,
+    "usageCreditsBefore": "off",
+    "studentMaterialProvided": false,
+    "blocking": 0,
+    "reviews": [
+      {
+        "scope": "initial",
+        "verdict": "PASS_SCOPED",
+        "blocking": 0,
+        "durationSeconds": 239.62,
+        "modelIds": ["claude-opus-5-5"],
+        "cliVersion": "2.1.317 (Claude Code)",
+        "auth": {
+          "loggedIn": true,
+          "authMethod": "claude.ai",
+          "apiProvider": "firstParty",
+          "subscriptionType": "max"
+        },
+        "effort": "medium",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 46853,
+          "cache_read_input_tokens": 1511,
+          "output_tokens": 22959,
+          "output_tokens_details": {
+            "thinking_tokens": 17191
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 46853,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 22959,
+              "cache_read_input_tokens": 1511,
+              "cache_creation_input_tokens": 46853,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 46853
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "reviewInputSha256": "18d9ab94cc084614c1990f99c8a40307d0552ac0c02f4f488a0e0b2530b345ff"
+      },
+      {
+        "scope": "recommendation delta",
+        "verdict": "PASS_SCOPED",
+        "blocking": 0,
+        "durationSeconds": 41.811,
+        "modelIds": ["claude-opus-5-5"],
+        "cliVersion": "2.1.317 (Claude Code)",
+        "auth": {
+          "loggedIn": true,
+          "authMethod": "claude.ai",
+          "apiProvider": "firstParty",
+          "subscriptionType": "max"
+        },
+        "effort": "medium",
+        "usage": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 4487,
+          "cache_read_input_tokens": 1511,
+          "output_tokens": 3927,
+          "output_tokens_details": {
+            "thinking_tokens": 2331
+          },
+          "server_tool_use": {
+            "web_search_requests": 0,
+            "web_fetch_requests": 0
+          },
+          "service_tier": "standard",
+          "cache_creation": {
+            "ephemeral_1h_input_tokens": 4487,
+            "ephemeral_5m_input_tokens": 0
+          },
+          "inference_geo": "global",
+          "iterations": [
+            {
+              "input_tokens": 2,
+              "output_tokens": 3927,
+              "cache_read_input_tokens": 1511,
+              "cache_creation_input_tokens": 4487,
+              "cache_creation": {
+                "ephemeral_5m_input_tokens": 0,
+                "ephemeral_1h_input_tokens": 4487
+              },
+              "type": "message"
+            }
+          ],
+          "speed": "standard",
+          "fallback_credit": null
+        },
+        "reviewInputSha256": "0675d5a865a6494abbef919671f051de4641314195a10b83af4629c153bff1f7"
+      }
+    ],
+    "followupAndEndUsagePercent": "not remeasured",
+    "finalHarnessMatchesReviewedDelta": true
+  },
+  "realRecordNormalExtraction": "unresolved; source-only followup is not native read or field validation",
+  "holds": ["remote CI", "push", "merge", "deployment", "operational writes"],
+  "actualSourceOnly": {
+    "documents": 1,
+    "pages": 10,
+    "diagonals": 7,
+    "oneCell": 5,
+    "twoCells": 2,
+    "exactUnion": 7,
+    "nativeVerification": false,
+    "textOwnershipChecked": false,
+    "productAndOriginalUnchanged": true,
+    "externalRequests": 0,
+    "operationalWrites": 0
+  }
+}

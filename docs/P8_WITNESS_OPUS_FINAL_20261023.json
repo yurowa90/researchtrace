@@ -1,0 +1,104 @@
+{
+  "verdict": "PASS",
+  "scope": "Scoped final review only: the beginCapturedGroupWitnessObservation replay closure, specifically which error wins when the body fails and the guarded restore also fails. This is not P8 final approval. failed()/cleanup(), bridge-level cleanup, and the caps/ledger/guard/auth APIs were not reviewed and are unchanged.",
+  "summary": "The product diff (+11/-1) matches the APPROVE_WITH_CONDITIONS contract and keeps its invariants. save stays outside the try (page-support.ts:3801). The body failure is captured with a boolean flag, so an undefined failure is still recorded as a failure (3835-3838). There is exactly one textual guarded restore, made through apply(), so light() runs before the native call (3839-3844). The secondary error is discarded only when a primary exists (3843). The original primary is rethrown, including undefined (3845). The trailing light() runs only on full success (3846). Every failure path still throws. Side effects of the secondary (sharedFailed=true, refusal state) persist, and finish's catch still calls failed() -> phase='failed'. No authority, accounting call, refund, or guard relaxation is added. The tests discriminate the intended mutants, and they reach GREEN on the frozen test file (sha 7fa9cbce…) with no edits.",
+  "invariantAssessment": [
+    {
+      "invariant": "save outside try; save failure => no restore attempt",
+      "status": "HOLDS",
+      "evidence": "page-support.ts:3801 precedes try at 3802. If light() throws inside save's apply, the native save never ran. If the native save throws, nothing was pushed."
+    },
+    {
+      "invariant": "boolean primary flag, undefined is a valid primary",
+      "status": "HOLDS",
+      "evidence": "3799-3800 and 3835-3838. T3 kills the bodyError!==undefined sentinel mutant (test:503-508)."
+    },
+    {
+      "invariant": "exactly one guarded restore attempt",
+      "status": "HOLDS",
+      "evidence": "Single textual apply(owner.backdrop.restore, []) at 3840, asserted statically at test:54-59. restoreAttemptsAfterArm===1 is asserted at test:483-487."
+    },
+    {
+      "invariant": "secondary discarded only if primary exists; restore-only failure propagates",
+      "status": "HOLDS",
+      "evidence": "3843. T4 (test:461-465) kills the unconditional-swallow mutant: a swallowed Y would fall through to the trailing light -> sharedState refuse -> generic error, which breaks sameFirstError and the outward LIMIT."
+    },
+    {
+      "invariant": "trailing light only on success",
+      "status": "HOLDS",
+      "evidence": "3845 throws before 3846 whenever bodyFailed is true. When the restore fails without a primary, it throws at 3843."
+    },
+    {
+      "invariant": "no new accounting / no fabricated LIMIT / no error authority",
+      "status": "HOLDS",
+      "evidence": "The restore pays its existing single light() visit through visit->consumeShared (3442-3448, 3356-3372). The tests construct only an ordinary Error or undefined (test:190, 199). The LIMIT comes from the original bridge consumeVisits (bridge:1419-1428), reached via an explicit numeric drain at test:169-182."
+    },
+    {
+      "invariant": "no shadowing of failed(); comment idiom",
+      "status": "HOLDS",
+      "evidence": "The new names are bodyFailed and bodyError. The comment at 3842 mirrors surface() at 243-256."
+    },
+    {
+      "invariant": "otherwise unchanged behavior",
+      "status": "HOLDS",
+      "evidence": "Body throws X and restore succeeds -> X, the same as the old try/finally. Body succeeds and restore throws Y -> Y, unchanged. Only the case where body fails and restore also fails changes: X now wins over Y. The order of native, body, cap, budget, source, CTM and contribution operations is untouched."
+    }
+  ],
+  "testValidityAssessment": [
+    "The anchors survive the fix without edits. The save anchor (test:44-49) is still adjacent after the declarations are added. The restore anchor (test:60-63) matches at 6-space indentation both inside the old finally and inside the new try. The __WF_FIRST__ anchor (6-space consumeShared catch) cannot match the 12-space selectReadAllowance catch, and replaceOnce enforces uniqueness. The __WF_CLEAN__ anchor appears only in failed() within the witness slice.",
+    "T1, T2 and T3 genuinely discriminate the bug. Before the fix, the restore's guard LIMIT (T2/T3) or generic refuse (T1) from the finally replaced the primary, so sameFirstError was false. After the fix, primary identity holds at both the boundary and cleanup hooks (test:503-504).",
+    "The refusal provenance assertions are sound. refusals.length===1, amount===1, stage==='restore' and counter===sharedLimit (test:478-491) show that the secondary came from the original shared guard reached by the restore's light(), not from a hook. In T1, the restore's secondary is the pure sharedState refuse() (3600), which does not invoke the consumer. That is consistent with exactly one recorded refusal.",
+    "The outward class assertions are message-level only (test:509), consistent with F7: the bridge rethrows new Error(LIMIT) at bridge:3061. The ordinary/undefined primaries reach TWO_PASS through the glyph sink with resource=false, then reject (glyph:728-743, bridge:3062).",
+    "T4 is correctly labelled GREEN-before characterization (F3)."
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "low (coverage, non-blocking)",
+      "file": "tests/browser/witness-first-failure-pretests.test.mjs",
+      "line": "183-201",
+      "issue": "The case where the body fails and the restore succeeds is not exercised by the new tests. Every primary-failure mode drains shared debt first, so the guarded restore always refuses. The behavior is unchanged from the prior finally semantics, so this is not a regression risk, but the new catch-and-rethrow path has no direct positive witness showing the native restore executes and the primary is rethrown.",
+      "repro": "Add a mode that throws an ordinary Error from __WF_SAVE__ without calling drain(). Expect restoreAttemptsAfterArm===1, refusals empty, boundary identity === primary, and outward PDF_TWO_PASS_PIXELS_NOT_VERIFIED. This would need a new reviewed test commit, not an edit to the frozen file."
+    },
+    {
+      "id": "R2",
+      "severity": "low (test-maintenance hazard, non-blocking)",
+      "file": "tests/browser/witness-first-failure-pretests.test.mjs",
+      "line": "60-63, 202-211",
+      "issue": "After the fix, the __WF_RESTORE__ hook sits inside the secondary-swallowing try (page-support.ts:3839). A hook throw that occurred after a body failure would be silently masked. This is harmless today, because the hook throws only in 'restore' mode before arming, and the body succeeded in that case (bodyFailed=false, so the throw propagates). A future hook edit could hide a premise failure.",
+      "repro": "Hypothetical: make __WF_RESTORE__ throw in 'ordinary' mode after arming. The throw is swallowed and the ordinary primary is reported."
+    },
+    {
+      "id": "R3",
+      "severity": "low (coverage, non-blocking)",
+      "file": "lib/trace/record-extract/page-support.ts",
+      "line": "3939, 4246-4265",
+      "issue": "Faults are injected only at the first control replay (3939). That is before selectFinishPeak/finishRetain (3994-4017) and before the alpha receipt exists, so the cleanup snapshot lease:0 is trivially satisfied. The batched or independent work-loop replays (4253, 4263) run the same closure while a finish lease and alphaReceipt are live, but this path is not exercised. Lease return on that path belongs to cleanup(), which is out of scope (F5).",
+      "repro": "Arm on the first __WF_SAVE__ after __WF_RECEIPT__-precursor work, i.e. after finishRetain. Expect primary identity, cleanup lease 0 after release, and bridge resident returned."
+    },
+    {
+      "id": "R4",
+      "severity": "info",
+      "file": "lib/trace/record-extract/page-support.ts",
+      "line": "3843-3845",
+      "issue": "When an ordinary or undefined primary meets a restore LIMIT, the outward class is now NOT_VERIFIED instead of LIMIT. This is intended by the design semantics. It is fail-closed both ways and grants no authority. The LIMIT side effects (sharedFailed, consumed debt that is never refunded) persist, as asserted at test:501.",
+      "repro": "T2/T3 as frozen."
+    },
+    {
+      "id": "R5",
+      "severity": "info",
+      "file": "lib/trace/record-extract/page-support.ts",
+      "line": "3801",
+      "issue": "The save-failure path (no restore attempt) is pinned only structurally, by the save anchor's adjacency assertion. No runtime test injects a save failure. This is acceptable given that the code is unchanged.",
+      "repro": "n/a"
+    }
+  ],
+  "blockingFindings": [],
+  "limitations": [
+    "This is a static review of the supplied text only. No tools, tests, builds or model calls were run, and no files were written. Results are not reproduced: PASS 5/5 on the frozen test sha 7fa9cbce…, witness/container 168/168, server 3346/3346, boundary 36/36, type/lint, 209/209 browser checks with 0 skipped, and the RED-before evidence at b3e108b all come from the chief's report.",
+    "native-transform-recipe.ts was not supplied. The __SHARED_ACCOUNTING__/__SHARED_NATIVE_COUNTER__ anchors and the native visit accounting were not inspected.",
+    "Whether the native restore actually executes after a body failure while shared debt is exhausted is inferred: light() precedes the native call, so it should be skipped. Correctly, the tests do not assert it either way.",
+    "Out of scope and unchanged: failed()/cleanup() masking (F5), including alphaReceipt?.dispose() outside the try ahead of releaseFinishLease; bridge closeWitness/closeHelperReservation/cleanupFailed masking (F6); the bridge preserving error class rather than object identity (F7).",
+    "Whole P8 remains incomplete: the prior actual-25 run at f94c0da accepted 0 (19 resource / 5 timeout / 1 text), fields are unreconciled, and the legacy-8 missing API and old 16M constructor contract mismatch remain. Full E2E and exact-HEAD remote CI are not green. No private records were supplied or used. Nothing here implies deployment, an operating-data or paid change, a merge, or a limit increase."
+  ]
+}

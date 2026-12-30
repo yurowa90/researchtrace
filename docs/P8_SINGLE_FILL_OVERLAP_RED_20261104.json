@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-04",
+  "sourceBridgeSha256": "77c282dca71dc8007c4189711c2406f8e7981a491616d9ee66e35f6aa48c9b0a",
+  "scope": "public synthetic B1-R pretests before correction2",
+  "node": {
+    "tests": 8,
+    "passed": 0,
+    "failed": 8,
+    "failureClassification": {
+      "missingHelperPremise": 6,
+      "missingEligibleGuardStructure": 1,
+      "actualExistingSelectionClosureCost": 1
+    }
+  },
+  "actualSelectionClosure": {
+    "executedSourceArrow": true,
+    "noProductImports": true,
+    "longSupport": 65536,
+    "shortSupport": 3,
+    "sourceDerivedVisitCeiling": 134,
+    "assertion": "B1_R_ACTUAL_SELECTION_COST_RED",
+    "expectedExactIntersection": false
+  },
+  "fullPageSourceCommit": "fee0c4336f7877999efbdf8a0b7e3ec0ba5dd808",
+  "fullPageBaseline": {
+    "oldBridgeSha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+    "result": "PDF_RASTER_LIMIT",
+    "durationMs": 5984.638708,
+    "newRegressionEvidence": false
+  },
+  "next": "source-derived table region fixture and old/current native comparison; correct exact overlap algorithm and zero-eligible skip; second final Opus review",
+  "actualStudentRerun": "held",
+  "remoteCiPushMergeDeploy": "held"
+}

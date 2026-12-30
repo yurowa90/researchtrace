@@ -1,0 +1,60 @@
+{
+  "scope": "one frozen private local PDF, opt-in candidate; no original or production writes",
+  "candidateSHA256": "321f87827ecb6ee3271983959a160aad80e2328dcf28da6d67f0fd6d5f1a767d",
+  "officialReview": "PASS_SCOPED before run",
+  "documents": 1,
+  "accepted": 0,
+  "refused": 1,
+  "firstError": "PDF_RASTER_LIMIT",
+  "firstResourceOrigin": "ORIGIN:text-composition-plan.ts:46",
+  "bridgeEntered": 6,
+  "bridgeReturned": 5,
+  "completeFieldExtraction": false,
+  "sourceReservation": {
+    "firstRefusal": null,
+    "requestedBytes": 1149864,
+    "calls": 5401,
+    "recordFailed": false
+  },
+  "numericResources": {
+    "guards": 7325,
+    "regionRetainedMax": 19667303,
+    "regionPeakMax": 23326883,
+    "bridgeReservedPeakMax": 268435456,
+    "bad": false
+  },
+  "comparison": {
+    "baseline": "earlier frozen B8 run, not contemporaneous",
+    "rawProductPinsMatch": true,
+    "baselineFrames": 20,
+    "candidateFrames": 11,
+    "matchingFramePrefix": 11,
+    "differingFramePrefix": 0,
+    "matchingPageAssessmentPrefix": 5,
+    "differingPageAssessmentPrefix": 0,
+    "wholeResultEquality": "unavailable because both normal reads refused"
+  },
+  "elapsedSeconds": 89.261,
+  "cleanup": {
+    "sessionFailed": false,
+    "canvasReleased": true,
+    "contextsRestored": true
+  },
+  "network": {
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0
+  },
+  "originalsUnchanged": true,
+  "productUnchanged": true,
+  "policy": "same previously approved separate local 300s/native64M/shared128M harness; no further cap increase",
+  "interpretation": "Earlier source reservation failure was not reached; candidate now refuses earlier at composition-planner peak reservation. This is not a full extraction or capacity improvement. Only completed prefix equality is established.",
+  "remaining": [
+    "Identify lifetime/accounting cause of smaller planner workspace using public code",
+    "No further real-data run or new limits in this comparison",
+    "Normal one-document and 25-document extraction remain incomplete"
+  ],
+  "remoteCI": "withheld",
+  "merge": "withheld",
+  "deploy": "withheld"
+}

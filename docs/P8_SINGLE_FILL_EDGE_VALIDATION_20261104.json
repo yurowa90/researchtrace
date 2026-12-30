@@ -1,0 +1,495 @@
+{
+  "date": "2026-11-04",
+  "scope": "6 public synthetic fixtures; independent premises and current-product characterization",
+  "sourceCommit": "966faec56e714707b9c05f910f457e7da3d10343",
+  "testSha256": "39c32e4326a0ae3c0fa680d204f785c54a97ba81595af75e2a7104ff1876a6d9",
+  "browser": {
+    "environment": "outside-sandbox local Chromium, Node 24.19.0",
+    "command": "fnm exec --using=.node-version node --test tests/browser/single-fill-preflight.test.mjs",
+    "pass": 1,
+    "fail": 0,
+    "skip": 0,
+    "cases": 6,
+    "negativeChecksPerCase": 3,
+    "totals": [
+      "ℹ tests 1",
+      "ℹ suites 0",
+      "ℹ pass 1",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 3741.15775"
+    ],
+    "externalRequests": 0,
+    "writes": 0,
+    "pageErrors": 0
+  },
+  "cases": [
+    {
+      "kind": "apart",
+      "omissions": [
+        262,
+        262
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 0,
+        "expandedIntersection": 0,
+        "rearOutside": 262,
+        "frontCoverMargin": 2
+      },
+      "edgePremises": null,
+      "negativeHarnessChecks": [
+        true,
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "verified",
+        "reason": null,
+        "stage": "glyph-guard-reached"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "partial",
+      "omissions": [
+        236,
+        240
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 48,
+        "expandedIntersection": 107,
+        "rearOutside": 58,
+        "frontCoverMargin": 2
+      },
+      "edgePremises": null,
+      "negativeHarnessChecks": [
+        true,
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 20,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified",
+        "stage": "glyph-guard-reached"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "covered",
+      "omissions": [
+        0,
+        58
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 48,
+        "expandedIntersection": 107,
+        "rearOutside": 58,
+        "frontCoverMargin": 2
+      },
+      "edgePremises": null,
+      "negativeHarnessChecks": [
+        true,
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 9,
+          "clipLoss": 0,
+          "occludedSameColor": 20,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified",
+        "stage": "glyph-guard-reached"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "edge",
+      "omissions": [
+        262,
+        262
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 29,
+        "expandedIntersection": 58,
+        "rearOutside": 175,
+        "frontCoverMargin": 2
+      },
+      "edgePremises": {
+        "intersection": 29,
+        "frontAA": 29,
+        "rearSharedAllAA": true
+      },
+      "negativeHarnessChecks": [
+        true,
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified",
+        "stage": "glyph-guard-reached"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "edge-earlier-nontext",
+      "omissions": [
+        262,
+        262
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 29,
+        "expandedIntersection": 58,
+        "rearOutside": 175,
+        "frontCoverMargin": 2
+      },
+      "edgePremises": {
+        "intersection": 29,
+        "frontAA": 29,
+        "rearSharedAllAA": true,
+        "earlierFrontAA": 31,
+        "movedRectHits": 0
+      },
+      "negativeHarnessChecks": [
+        true,
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 34,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 9,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 9,
+          "source": {
+            "paintId": 9,
+            "operatorOrder": 44,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified",
+        "stage": "glyph-guard-reached"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "edge-later-cover",
+      "omissions": [
+        204,
+        262
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 29,
+        "expandedIntersection": 58,
+        "rearOutside": 175,
+        "frontCoverMargin": 2
+      },
+      "edgePremises": {
+        "intersection": 29,
+        "frontAA": 29,
+        "rearSharedAllAA": true,
+        "laterCoverContacts": [
+          58,
+          0
+        ]
+      },
+      "negativeHarnessChecks": [
+        true,
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified",
+        "stage": "glyph-guard-reached"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    }
+  ],
+  "interpretation": "edge positive prerequisites met; edge and later-cover cannot be distinguished from exposed front assessment alone",
+  "productChanged": false,
+  "realStudentRerun": false,
+  "normalExtractionComplete": false,
+  "review": "official Opus followup validates six cases and untransformed RED; product contract remains incomplete",
+  "holds": [
+    "product implementation until RED and contract review",
+    "resource-policy change",
+    "source bbox exception",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ]
+}

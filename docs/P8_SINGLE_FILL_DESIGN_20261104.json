@@ -1,0 +1,117 @@
+{
+  "scope": "public synthetic single-fill characterization design, product HOLD",
+  "review": {
+    "검토자": "Opus 5.5 독립 검토 (코드·문서 정적 검토만 수행했고 실행하지 않음)",
+    "대상": "docs/P8_SINGLE_FILL_PREFLIGHT_20261104.md (sha256 19ffa863…cd7d), 기준 0320e50",
+    "개정라운드": "1/2",
+    "판정": {
+      "characterization": "조건부 승인. 아래 B1~B3를 테스트 설계에 반영하면 제품 무변경 characterization 구현과 커밋을 진행할 수 있음",
+      "제품보완": "HOLD. 이번 검토는 제품 승인이 아님. characterization 결과와 RED 커밋 뒤 별도 검토 필요",
+      "전역재설계": "요구하지 않음. 문서 구조와 범위는 유지 가능"
+    },
+    "차단사항": [
+      {
+        "id": "B1",
+        "제목": "독립 생략 대상 index를 제품 이벤트에서 가져오면 안 됨",
+        "근거": "기존 하네스(mode2-marker-minimal-pretests.test.mjs:541-553, 611)는 bridge의 events[1]로 nativeCallIndex를 정하고 그 index를 독립 raster 생략에 사용함. 문서 11행의 '제품 출력으로 독립 기대값을 만들지 않는다'는 원칙과 충돌하는 패턴이며, 새 테스트가 이를 복사하면 독립성이 사라짐",
+        "요구": [
+          "baseline 훅이 fillText/strokeText마다 {method, args, ctm: this.getTransform() 6값, font, fillStyle, globalAlpha}를 기록해야 함. 기존 훅은 args만 기록하므로, 기존 테스트 본문은 수정하지 말고 새 파일에 별도 훅을 작성",
+          "독립 문서의 getOperatorList()에서 text render mode가 모두 0인지, showText glyph 순서가 fixture 상수와 같은지 확인",
+          "대상 index는 baseline.calls에서 (문자, ctm으로 계산한 device 원점이 fixture 상수와 ±0.5px 이내, font)로 유일하게 결정",
+          "제품 join으로 얻은 nativeCallIndex는 독립 index와 같은지 비교하는 교차검증 용도로만 사용. 다르면 HARNESS_NATIVE_BINDING_MISMATCH로 실패"
+        ]
+      },
+      {
+        "id": "B2",
+        "제목": "제품 관측 목록에 composedText와 행별 원인이 빠짐",
+        "근거": "marker gate(two-pass-pixel-bridge.ts:2823-2826)는 text-fill의 composedFlags 또는 glyphGroupFlags로 disturbed 행을 구제함. 기존 composition 테스트에서 original 겹침 쌍은 composedText가 [true,true]임. 문서 13행은 glyphGroupContribution만 관측하므로, 부분 겹침이 이미 composition 경로로 통과하는지 판별할 수 없음. 그러면 gap 존재 자체가 입증되지 않음",
+        "요구": [
+          "앞/뒤 글자별로 assessment {verified, disturbedAt, clipLoss, occludedSameColor, boundaryContact}, composedText(id), glyphGroupContribution(id)를 기록",
+          "inspection.status, reason, observedStage와 assessmentsUnchanged도 기록",
+          "부분 겹침에서 제품 gap 전제는 front.disturbedAt === rear.paintId 이고 composedText(front) === false 인 경우임. 이 조건을 충족하지 않으면 '제품 보완 불필요 또는 다른 경로'로 보고하고 RED를 만들지 않음"
+        ]
+      },
+      {
+        "id": "B3",
+        "제목": "완전 가림 케이스의 기하 고정과 판정 혼선",
+        "근거": "앞 글자 support 전체를 가리는 흰 도형은 겹침 영역도 덮으므로 뒤 글자도 반드시 disturbed(geometry-fill) 상태가 됨. 이 경우 gate 거부 사유는 뒤 글자 때문에도 같은 glyph-contribution-not-verified가 됨. 따라서 gate reason만으로는 '앞 글자 기여 0 → 거부'를 증명할 수 없음",
+        "요구": [
+          "COVER 사각형의 device 좌표를 정수에 정렬. viewport scale 1, 750x1050 기준으로 PDF 좌표에서 정수 경계가 나오도록 상수를 고정",
+          "COVER는 fill 불투명(alpha 1), rgb(255,255,255)이어야 하며 앞 글자 support 대비 최소 2px 여유를 둠",
+          "독립 투명 렌더로 S_front ⊆ COVERpx 이고 S_rear \\ COVERpx ≠ ∅ 임을 확인",
+          "후속 제품 기대는 gate reason이 아니라 행별로 고정: glyphGroupContribution(front) === false (witness unknown), 뒤 글자 행은 현행 판정 유지",
+          "fixture 생성 상수와 PDF sha256을 후보 실행 전에 커밋하고, 테스트에서 requireHash로 고정"
+        ]
+      }
+    ],
+    "필수_불변식": {
+      "fixture": [
+        "새 corpus 파일 또는 메모리 변형만 사용. 기존 MARKER_PDF_CASES, fixture, 테스트 본문은 바이트 그대로 유지",
+        "세 케이스: apart, partial, partial-whitecover. 모두 단일 페이지 750x1050, marker 타일 1개, sourceTextInTarget === 0",
+        "두 글자의 source bbox와 support는 marker 타일 및 marker support와 교차하지 않음 (gate textOverlap 경로와 분리)",
+        "apart: 1px 팽창한 S_front와 S_rear의 교집합이 공집합. AA fringe 접촉 금지"
+      ],
+      "독립기대": [
+        "baseline 호출이 모두 fillText이고 strokeText는 0개. 대상 2개는 주소가 유일",
+        "생략할 때마다 same(o.calls, base.calls)가 참이고 o.skipped === 1",
+        "repeated baseline의 RGBA와 호출 목록이 baseline과 같음",
+        "apart / partial: diff(front) > 0, diff(rear) > 0. partial은 |S_front ∩ S_rear| > 0 추가",
+        "whitecover: diff(front) === 0, diff(rear) > 0",
+        "위 조건이 실패하면 FIXTURE_PREMISE_FAILED로 처리하며 제품 실패로 분류하지 않음"
+      ],
+      "제품관측_이번단계": [
+        "bridge passes === 2, nativeEqual, finalFrameVerified, originalCallsExact, eventCallsExact, sourcePassesEqual 확인",
+        "자원 회수 확인: borrowedReleased, retained 0, revoked",
+        "제품 출력은 기록만 하며 제품 승인 기대를 assert하지 않음. 전제 assert만 허용",
+        "알 수 없는 paintId나 비텍스트 paintId에 대한 glyphGroupContribution과 composedText는 false"
+      ],
+      "후속제품_RED_예고(이번에 구현하지 않음)": [
+        "mode2 경로의 [fill,stroke] 쌍 요구와 ids[1] === ids[0]+1 검사는 완화하지 않음",
+        "단일 fill group: ids.length === 1, kind text-fill, mode 0. 선택은 first pass의 support 교차(다른 glyph fill)로만 하며 omission 결과나 second pass 전에 고정",
+        "apart는 현행 verified 유지. partial은 front flag가 true이고 gate가 verified. whitecover는 front flag가 false이고 gate가 refuse",
+        "기존 mode2 4케이스, composition 음성 사례, 흰 가림·동색·clipLoss·boundary 거부 결과는 변화 없음",
+        "mode0 단일 fill이 없거나 교차가 없는 페이지에서는 witness 예약과 읽기 증가가 0 (무차별 재생 금지)"
+      ]
+    },
+    "최소_테스트_의사코드": "// tests/browser/single-fill-preflight.test.mjs (새 파일)\nfor (const kind of ['apart','partial','partial-whitecover']) test(kind, async () => {\n  const bytes = fetchPdf(kind); requireHash(bytes, FROZEN_SHA[kind]);\n  const K = SINGLE_FILL_CONSTANTS[kind]; // FRONT, REAR, COVER (device-int)\n  // ---- 독립 경로 (제품 import 이전에 수행)\n  const ind = await getDocument(bytes.slice());\n  const ops = await page1(ind).getOperatorList();\n  assert(textModes(ops).every(m => m === 0));\n  assert.deepEqual(showGlyphs(ops), K.glyphSeq);\n  const base = await raster([]);               // 훅이 {method,args,ctm,font,fillStyle,globalAlpha} 기록\n  assert(base.calls.every(c => c.method === 'fillText'));\n  const idx = t => unique(base.calls, c => c.args[0] === t.ch && near(devOrigin(c), t.dev, 0.5) && c.font === t.font);\n  const iF = idx(K.FRONT), iR = idx(K.REAR);\n  const oF = await raster([iF]), oR = await raster([iR]);\n  for (const o of [oF, oR]) { assert(same(o.calls, base.calls)); assert.equal(o.skipped, 1); }\n  const dF = diff(base, oF), dR = diff(base, oR);\n  const T = await rasterTransparent(allText), Tf = await rasterTransparent(allText.minus(iF)), Tr = await rasterTransparent(allText.minus(iR));\n  const SF = support(T, Tf), SR = support(T, Tr);\n  assert(disjoint(SF ∪ SR, markerTileAndSupport));\n  if (kind === 'apart')   { assert(empty(dilate(SF, 1) ∩ SR)); assert(dF > 0 && dR > 0); }\n  if (kind === 'partial') { assert(size(SF ∩ SR) > 0); assert(dF > 0 && dR > 0); }\n  if (kind === 'partial-whitecover') { assert(subset(SF, rectPx(K.COVER))); assert(size(SR \\ rectPx(K.COVER)) > 0); assert(dF === 0 && dR > 0); }\n  const again = await raster([]); assert(eqRGBA(again, base) && same(again.calls, base.calls));\n  // ---- 제품 관측 (기대값 생성 금지, 교차검증만)\n  const p = await bridgeObserve(bytes); // 기존 2-pass 절차\n  const jF = productJoin(p, K.FRONT), jR = productJoin(p, K.REAR); // source 주소 + font 결속\n  if (jF.nativeCallIndex !== iF || jR.nativeCallIndex !== iR) throw Error('HARNESS_NATIVE_BINDING_MISMATCH');\n  const row = j => ({ ...pick(j.assessment, 'verified','disturbedAt','clipLoss','occludedSameColor','boundaryContact'),\n    composed: p.pixels.composedText(j.paintId), group: p.pixels.glyphGroupContribution(j.paintId) });\n  const obs = { front: row(jF), rear: row(jR), inspection: p.inspection, unchanged: p.assessmentsUnchanged };\n  console.log('PUBLIC_SINGLE_FILL_PREFLIGHT=' + JSON.stringify({ kind, dF, dR, obs }));\n  // 전제 assert만 수행 (제품 승인 기대 아님)\n  assert.equal(p.passes, 2); assert(p.nativeEqual && p.finalFrameVerified && p.originalCallsExact && p.revoked && p.retained === 0);\n  if (kind !== 'apart') assert.equal(obs.front.disturbedAt, jR.paintId, 'PREMISE: product must observe glyph disturbance');\n  assert.equal(p.pixels.glyphGroupContribution(999999), false);\n});\n// 하네스 음성 테스트\ntest('wrong omission rejected', async () => {\n  // 상수를 1px 이상 어긋나게 바꾸면 idx()가 유일하지 않거나 0개여서 throw\n  // 'A' 또는 iF+1을 생략하면 대상 결속 검사에서 throw\n  await assert.rejects(runWithShiftedConstant());\n  await assert.rejects(runWithOmission(iF + 1));\n});",
+    "다음_행동": [
+      "1. 새 corpus 변형 파일을 작성하고 3개 PDF를 생성한 뒤 sha256과 상수를 커밋 (제품 코드 변경 없음)",
+      "2. 위 의사코드대로 새 characterization 테스트와 하네스 음성 테스트를 작성. 기존 테스트 파일은 수정하지 않음",
+      "3. 실행 결과(PUBLIC_SINGLE_FILL_PREFLIGHT 로그, 전제 통과 여부)를 그대로 보고. 특히 partial에서 composedText(front)가 false인지가 제품 gap 존재의 판단 기준",
+      "4. gap이 확인되면 '후속제품_RED_예고' 기대로 RED 테스트를 커밋하고 2차 검토 요청. gap이 없으면 제품 보완을 종료하고 다른 거부 경로를 조사하는 쪽으로 전환",
+      "원격 CI, push, 병합, 배포는 계속 보류"
+    ],
+    "비고": [
+      "같은 glyph를 재그리면 완전 가림이 성립하지 않는다는 문서 7행의 판단은 타당함",
+      "양수 기여가 판독성을 의미하지 않는다는 문서 19행의 경계는 후속 RED에서도 문구로 유지할 것",
+      "실제 학생 자료는 검토 입력에 없었고 요구되지도 않음"
+    ]
+  },
+  "requestInputSha256": "66c9426087eea0332b392122a2393ca6dad05a4306b194d3cc57c73ddc692051",
+  "inputFiles": {
+    "docs/P8_SINGLE_FILL_PREFLIGHT_20261104.md": "19ffa863cd79ed41f01ef4dce5ec606ec7d713bbe8ebcdaebd71a58d3bb3cd7d",
+    "tests/fixtures/record-extract/mode2-marker-minimal-corpus.mjs": "b4a58cad62659023e306c2f4df5ece46fe660f485c7c7fce8e0694c60ca8c28e",
+    "tests/browser/mode2-marker-minimal-pretests.test.mjs": "6891ea07acfb9cc2754a4638c29728d8d6c7d2a8aa68ebb9256eadbebc434e9e",
+    "tests/browser/bridge-text-composition.test.mjs": "b174686e8af393c16de4e6384c21a1632d365f38eb1e02513f03603a20487de4",
+    "lib/trace/record-extract/two-pass-pixel-bridge.ts": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+    "lib/trace/record-extract/page-support.ts": "f0d229c85c20c8a0577a27dd7d6a5249c51134ab4e2be66e38a632cb7c861751"
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off checked immediately before this design review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 107.93
+  },
+  "confirmedModels": ["claude-opus-5-5"]
+}

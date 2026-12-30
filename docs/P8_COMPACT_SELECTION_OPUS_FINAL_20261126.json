@@ -1,0 +1,94 @@
+{
+  "date": "2026-11-26",
+  "candidateCommit": "0fc22fd7bd38620c228514c48b740f2fe74606b1",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 44.954,
+    "postReviewUsage": {
+      "weeklyUsedPercent": 47,
+      "usageCredits": "off",
+      "observedVia": "official interactive /usage; same clean review directory",
+      "date": "2026-11-26"
+    }
+  },
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "packetSHA256": "2fa05235026e9489584e61002df824460ecadc82f105b405276506a465aee70c",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 26125,
+    "cache_read_input_tokens": 1630,
+    "output_tokens": 4247,
+    "output_tokens_details": {
+      "thinking_tokens": 2797
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 26125,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4247,
+        "cache_read_input_tokens": 1630,
+        "cache_creation_input_tokens": 26125,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 26125
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "scope": "Opt-in preserveSelection edit to scripts/p8-planner-compact-candidate.mjs and its selection tests only. This is not prefix retirement, student-material, production or release approval.",
+    "blockers": [],
+    "sourceFindings": {
+      "selectionEquivalence": "For a compact list (L>=64, area<=2^24), raw charge is 32+L(8+b) and compact charge is 128+L(4+b). The difference is exactly 4L-96, which matches the accumulated D. So available = peakLimit - resident - D equals the raw available exactly. Available is read only by the dense test (area*13 <= available) and by the band rows formula. Branch choice and row count therefore match raw, which the oracle rows/branch assertions confirm.",
+      "rawSuccessImpliesSuccess": "The charge function never decrements resident. For L>=24, each compact charge is no larger than the raw one, so compact resident <= raw resident at every corresponding charge point. That includes mid-projection, not just at the end. After selection, the same charges apply. Any raw-successful run therefore passes every compact charge. Peak equals final resident, so peakBytes = raw - D exactly, consistent with the sameSuccess assertion.",
+      "visitsAndValidationOrder": "The compact loop runs step() then number() (which also steps). That matches the raw array()+item 2-step pattern, so the visit sequence is identical and LIMIT trips at the same point. The length, type/prototype and integer checks, charge-before-allocate, and per-pixel integer/monotonic checks keep the raw order. Own-descriptor reads are kept, and the getter test confirms no invocation.",
+      "valueFidelity": "Float32 stores all admitted integers below 2^24 and -0 exactly, so pairs and pixels are bitwise-equal numbers. The signed-zero assertion covers this.",
+      "accumulationTiming": "D is added only after the full validation loop. Failed lists add nothing, and the scalar is per-call because it is a let inside planTextCompositions. The cross-call leak test covers this.",
+      "patchMechanics": "The '    visits = 0;' anchor is unique and need() enforces uniqueness. The resulting let-declaration is valid. The '    return out;' replacement hits the single occurrence, with no '$' patterns. The inverse round-trips to PIN. need(!preserveSelection || enabled) runs before readFile. With preserveSelection false or absent, no extra edits run and the manifest key is omitted, so legacy and off hashes are unchanged. The contract test pins this.",
+      "actualCapsRetained": "Reservations, caps, borrowed costs (4/8), the tailUpper/fixed formulas and visit limits are untouched. Only the selection input changes."
+    },
+    "remainingLimitations": [
+      "Inputs that fail in raw are outside the oracle. Because available can go negative and band rows clamp to >=1, some raw-LIMIT inputs now succeed within the actual cap (the -76 case is intended and tested). Others may now fail with NOT_VERIFIED instead of LIMIT. Results for these inputs have no raw reference.",
+      "Accounting is logical, not RSS. A lower logical peak is not a measured memory reduction.",
+      "The actual PDF was not rerun, and the pre-branch memory refusal remains unresolved. This change is not shown to fix it.",
+      "Native evidence is 2 passes with observation instrumentation still present, run outside the sandbox with localhost-only access. It is not uninstrumented native proof. Constrained/below-cap native stage cases were not rerun.",
+      "The 200-iteration loop has 30 distinct inputs. Breadth comes from the separate unchanged frozen 200-seed oracle, run once under the selected flag.",
+      "The legacy-mode refusal test still documents the old behavior. The default is unchanged by design, so legacy compact mode keeps that refusal.",
+      "No full P8 regression, remote CI, push, merge or deploy. Tools were disabled for this review, so I did not independently recompute the hashes, test counts or typecheck delta. These are taken from the submitted evidence; the source reasoning above does not depend on them."
+    ]
+  },
+  "coordinatorNotes": [
+    "PASS applies only to explicitly enabled preserveSelection. Default compact and product remain unchanged.",
+    "Normal-reader actual1 capacity and actual25 extraction remain unproven; no deployment/CI approval follows.",
+    "Raw-success proof is restricted to common valid admitted inputs and existing transformation assumptions; exact failure identity across different failed executions is not claimed."
+  ]
+}

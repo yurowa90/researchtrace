@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-27",
+  "sourceSha256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+  "bridgeSourceSha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+  "diagnosticTimingPerturbed": true,
+  "normalPerformanceEvidence": false,
+  "codeUnchanged": true,
+  "externalRequests": 0,
+  "writeRequests": 0,
+  "readAccepted": 0,
+  "firstResourceFrames": [
+    {
+      "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "line": 292,
+      "column": 82,
+      "function": "reserve"
+    },
+    {
+      "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "line": 366,
+      "column": 6,
+      "function": "read"
+    },
+    {
+      "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+      "line": 720,
+      "column": 26,
+      "function": "after"
+    }
+  ],
+  "mapping": "independent Vite transformRequest confirmed read reserve(bytes) then after tile.afterRGBA=read",
+  "typeScriptAfterReadLine": 1035,
+  "notClaimed": [
+    "all pixels verified",
+    "real field accuracy",
+    "whole P8 complete"
+  ],
+  "privateLocalsCollected": false,
+  "capsChanged": false
+}

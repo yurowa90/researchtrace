@@ -1,0 +1,187 @@
+{
+  "scope": "default-off owned-source candidate only",
+  "manifest": {
+    "files": [
+      {
+        "path": "scripts/p8-owned-source-candidate.mjs",
+        "sha256": "321f87827ecb6ee3271983959a160aad80e2328dcf28da6d67f0fd6d5f1a767d",
+        "ranges": "full"
+      },
+      {
+        "path": "scripts/p8-marker-byte-candidate.mjs",
+        "sha256": "5fc1cba491e22276eaa68510ad30ab7c21a22d2021c153a616e9cc5783d45b12",
+        "ranges": "full"
+      },
+      {
+        "path": "scripts/p8-source-font-byte-candidate.mjs",
+        "sha256": "43d0ac22f85ff3200085903790e97d98c4a536c2f2589bf85f3df8ce0ca7bd9a",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/fixtures/record-extract/source-font-byte-proposal.mjs",
+        "sha256": "430e23e7d41257759b6204d49f03e1376c9ddb5c0887fe60c5623b8d48bd30a6",
+        "ranges": "full"
+      },
+      {
+        "path": "docs/P8_OWNED_SOURCE_MINIMAL_DESIGN.md",
+        "sha256": "eba5b8ca836f3d270baf3ddc44ab33dad002bcdc77988d098334d24613bc8636",
+        "ranges": "full"
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+        "ranges": [
+          [277, 381],
+          [482, 545],
+          [835, 865],
+          [1610, 1740],
+          [1820, 1940]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+        "ranges": [
+          [435, 455],
+          [575, 615],
+          [755, 775],
+          [3118, 3190],
+          [3590, 3695]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/pixel-region-index.ts",
+        "sha256": "d3f0f3a2ef98b352389123c1b4de3e789277e7cf2c631c70e8664a2881177f05",
+        "ranges": [[1, 142]]
+      },
+      {
+        "path": "tests/trace-owned-source-comparison.test.mjs",
+        "sha256": "992f5a4d82c729a674aae4f0cdd52da89957f5ad64ae6f395a8b7bb12f539885",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/trace-owned-source-binding.test.mjs",
+        "sha256": "1b3c8a534123380a98eaa9bd9deb70725f0c5807b96c143a9175c9dcda2e7ad9",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/trace-owned-source-lifecycle.test.mjs",
+        "sha256": "19dd9d48dc799548e1226dff70d542e412995a6a474d0107b1a2f746ce26ac46",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/browser/owned-source-guard.test.mjs",
+        "sha256": "bde50a23096d17043786ca0f67432cd5edf9f14cd6c818d6128a0aba256afdd5",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/browser/owned-source-candidate.test.mjs",
+        "sha256": "cb2661e3de83f42a512963bd39c0ae0b1303bc9c482c7c0cd4e30bd52c93f7a4",
+        "ranges": [[569, 760]]
+      },
+      {
+        "path": "docs/P8_OWNED_SOURCE_IMPLEMENTATION_RED_20261104.json",
+        "sha256": "169aa9e932c1744daddc91396cce31bd39624ed6ff1c62a5ab139a5194a18aca",
+        "ranges": "full"
+      }
+    ],
+    "bytes": 215186,
+    "privateInputs": 0,
+    "sha256": "24ed2a86ddb6ab3a0e781d4fde9734cb7e988bfabdc6c49ffa21d8ec0978605f"
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "additionalCredits": "off observed via official same-directory CLI /usage this turn",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 275.467
+  },
+  "actualModelIds": ["claude-opus-5-5"],
+  "isError": false,
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "blockers": [],
+    "nonblocking": [
+      {
+        "id": "NB1-cross-guard-poisoning",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "74-90",
+        "note": "copied.assertLive가 실패하면 원인과 무관하게 내부 revoke()를 실행한다. 원인에는 sourceAccounting.reserve(64)의 LIMIT·sentinel, abort, lease.stats invalid가 모두 포함된다. 그 결과 first/verification 두 binding이 함께 dead가 되고, M은 bridge release와 region lease dispose로 즉시 반환된다. bridge 세션은 handle을 계속 보유하지만 retainedBytes는 0이 된다. raw 설계에서는 실패가 해당 guard의 sourceGuardFailed에만 latch되었으나, 이제 다른 pass guard도 영구 거부된다. fail-closed 방향이고 첫 thrown 값도 보존되므로 차단 사유는 아니다. 다만 이것은 새 결합 계약이므로 문서에 명시해야 한다. 또한 reader가 첫 guard 실패 시 전체 read를 실패시킨다는 전제를 실제1건 비교에서 trace로 확인하는 것이 좋다."
+      },
+      {
+        "id": "NB2-revoke-throw-skips-rest",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "443-445, 462-465",
+        "note": "session.revoke 편집은 owned revoke 또는 pageRegion.dispose의 첫 오류를 즉시 throw한다. 이때 releaseStrokeBuffers, regionLifetime.dispose, sessions.delete, removeEventListener가 실행되지 않는다. releaseStrokeBuffers 선두의 owned revoke가 throw하는 경우에도 나머지 stroke·marker lease 정리가 생략된다. pageRegion.dispose throw 시의 생략은 원래 코드에도 있던 동작이다. 새로 생긴 실패원은 bridge release의 throw(예: underflow)뿐이다. 승인된 C4 범위('owned가 먼저 dead')와 일치하며, 전체 cleanup 성공으로 확대 주장하지 않는 한 비차단이다."
+      },
+      {
+        "id": "NB3-page-handle-mutable",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "262-279",
+        "note": "page 객체는 동결되어 있지 않다. matches()는 input descriptor를 (page as any)[key]와 비교하므로, 호출자가 page.operators를 바꾸면 enrollment 기준점도 함께 바뀐다. 다음 세 검사 때문에 위조 수락은 불가능하다: core 캡처 시 lookup의 matches 재검사, guard의 input.operators !== sourceInput, sameOwnedSource의 node.source identity 검사. 그래도 기준을 copied.roots[key]로 고정하거나 page를 freeze하면 의도가 더 명확해진다."
+      },
+      {
+        "id": "NB4-final-check-no-lease",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "250, 396-402",
+        "note": "마지막 checkCurrent는 page/state/signal만 검사하고 lease.stats(region budget open)는 재검사하지 않는다. 마지막 callback 중에 동일 budget의 다른 소유자가 limit/revoke를 일으키면 M의 region lease는 이미 해제된 상태가 된다. 그래도 metadata는 살아 있고 guard는 성공할 수 있다. 비교 정확성(동결 graph)에는 영향이 없다. 실패한 budget은 추가 예약을 받지 않으므로 과다 승인도 생기지 않는다. 회계 표현상의 창일 뿐이다."
+      },
+      {
+        "id": "NB5-mismatch-visit-prefix",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "201-206",
+        "note": "pinned key 순회 중 node.keys와 다르면 즉시 false를 반환한다. 이 때문에 키 집합·순서 불일치 시의 visit prefix가 raw same()(pinned K → source E → 값)과 다르다. 동결된 producer graph에서는 도달할 수 없는 경로다. P3 mismatch 테스트는 값과 배열 길이 변경만 다루므로, 키 불일치 trace 동등성은 주장하지 말아야 한다."
+      },
+      {
+        "id": "NB6-cumulative-M-region-cap",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "168, 458-460",
+        "note": "M은 공유 region budget의 retained(64MiB) 및 peak와 bridge working에 들어간다. 정상 reader에서는 모든 page session이 끝까지 살아 있으므로 문서 전체 M의 합이 누적된다(3쪽 기준 page당 645280B). 고밀도 실제 문서에서는 off보다 이른 PDF_RASTER_LIMIT가 발생할 수 있다. 이는 승인된 C5 설계의 결과이며 결함은 아니다. 그러나 source 누적 64MiB 절감(7835808→1472160 등)을 곧바로 capacity 개선으로 해석하면 안 된다."
+      },
+      {
+        "id": "NB7-admission-narrowing",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "112, 117-124",
+        "note": "on 경로의 admission이 좁아진다. 비유한 number를 거부하고, ArrayBuffer.prototype의 resizable/detached getter가 없는 엔진에서는 모든 typed view를 거부한다. typed view는 일반 배열로 변환되고 객체는 null-prototype이 된다. 원래 copyOwned(bridge 136–164)를 제공받지 못해 기존 admission 대비 차이를 확정하지 못했다. 증거 범위는 pinned Chromium 공개3쪽에 한정된다."
+      },
+      {
+        "id": "NB8-nominal-gaps",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "51-52, 99-103, 268, 292",
+        "note": "(a) enrollment마다 matches와 binding.assertLive closure가 새로 할당되지만 청구되지 않는다. 사전 예약한 slot64에 포함된다고 주장하지 말 것. (b) release(n)은 held를 먼저 줄인다. accounting.release가 throw하면 nominal 회계가 어긋나고, descriptor helper의 finally에서 release가 throw하면 첫 오류가 대체된다. 모두 bridge release가 throw하는 경우에만 발생하는 edge이며, heap/RSS 보증과는 무관하다."
+      },
+      {
+        "id": "NB9-red-fixes-verified-by-reading",
+        "file": "scripts/p8-owned-source-candidate.mjs",
+        "line": "270-287, 396-402",
+        "note": "두 RED 수정이 코드 판독상 의도대로 닫혔음을 확인했다. (1) 고정 키 루프로 4개 key 배열을 할당하지 않고, descriptor마다 64를 사전 청구한다. stats64와 합쳐 320이며 short-one 시 세 번째 descriptor에서 멈춘다. (2) 마지막 generic visit 중 page.revoke가 일어나도, callback 없는 checkCurrent가 최종 성공 조건 직전에 실행되어 거부된다. 그 이후에는 callback이 실행되는 지점이 없다. 제공된 native 결과(guardRefused:true, working·retained 0)와도 일치한다."
+      }
+    ],
+    "limitations": [
+      "도구를 실행하지 않았다. pure 119/119, virtual typecheck(기존 21건 동일·신규 0), native 3/3은 제공된 보고를 판독만 했으며 재현하지 않았다.",
+      "two-pass-pixel-bridge.ts 중 다음 구간이 제공되지 않았다: copyOwned(136–164), reserve·release·resident·maxPeak 정의, sourceLeases 선언 위치(ownedSourcePage `let`이 releaseStrokeBuffers 호출 전에 초기화되는지, 즉 TDZ 여부), revokeClosedBudget 본문, candidateInput 구성(1574–1577), B8 fontGuard 삽입 위치. 따라서 bridge 경로 정확성은 공개 native trace에 의존한다.",
+      "glyph-ink-observer.ts 545–835가 제공되지 않아 observePage에서 lookup 이전에 await가 있는지 확인하지 못했다. 다만 lookup의 matches 재검사로 fail-closed가 됨은 확인했다.",
+      "guard를 호출하는 observed-read.ts 쪽 코드와, guard 실패 후 reader의 전체 실패 정책이 제공되지 않았다(NB1 관련).",
+      "증거는 공개 가상 PDF 1종(3쪽)과 pinned Chromium에 한정된다. capacity, heap, RSS는 판정 범위가 아니다."
+    ],
+    "permittedNextStep": "사용자가 승인한 범위인 로컬 실제1건 off 대 on 비교만 허용한다. 원격 CI, push, merge, deploy, 유료 API, 추가 credits는 금지한다. 학생자료와 수치는 외부 검토에 제공하지 않는다. 비교에서 기록할 항목: 결과 전체 동등성, guard 호출 수, reader source 누적의 최대값과 첫 거부 지점, region retained와 peak 최대값(NB6 누적 M), bridge working 최대값, 첫 오류 code. 이 결과를 capacity 개선의 증거로 승격하는 판단은 총괄의 별도 결정에 맡긴다."
+  },
+  "coordinatorNotes": [
+    "NB9 short-one executes three input descriptor reads, then refuses before the fourth; reviewer wording third is imprecise.",
+    "NB6 645280B is the native first-page fixture value, not asserted equal for every page.",
+    "Existing B8 actual1 baseline is frozen; compare current on result against that recorded baseline, not a contemporaneous second run.",
+    "No capacity, full cleanup, or global typecheck success claimed."
+  ],
+  "studentInputs": 0,
+  "secretInputs": 0
+}

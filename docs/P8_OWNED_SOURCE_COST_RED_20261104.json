@@ -1,0 +1,103 @@
+{
+  "status": "EXPECTED_COST_RED_REPRODUCED",
+  "date": "2026-11-04",
+  "baseCommit": "524070694b0386f5a64b86f86a93497e00adab5b",
+  "file": "tests/trace-owned-source-capacity.red.mjs",
+  "sha256": "663a3b8b995ebb6df34f14e1b866fbd90c62d56c7629a4b573e728622f62b4da",
+  "validation": {
+    "command": "fnm exec --using=.node-version node --test tests/trace-owned-source-capacity.red.mjs",
+    "environment": "Node local, no browser or network",
+    "exitCode": 1,
+    "controlPassed": 1,
+    "intendedRedFailed": 1,
+    "skipped": 0,
+    "durationMs": 1161.425375,
+    "failingAssertion": "INTENDED_RAW_SOURCE_CAPACITY_RED_NOT_NATIVE_OR_FULL_PARSER"
+  },
+  "result": {
+    "scope": "producer-shaped synthetic graph only; not PDF/native/query evidence",
+    "constants": {
+      "glyphs": 7680,
+      "comparisons": 8,
+      "keys": [
+        "originalCharCode",
+        "fontChar",
+        "unicode",
+        "accent",
+        "width",
+        "vmetric",
+        "operatorListId",
+        "isSpace",
+        "isInFont"
+      ],
+      "byteCap": "67108864",
+      "visitCap": 8000000
+    },
+    "glyphOnlyReservationLowerBound": "79134720",
+    "fullPassBytes": "9892176",
+    "fullPassVisits": "307215",
+    "attempted": 7,
+    "completed": 6,
+    "bytes": 67108832,
+    "visits": 2084161,
+    "metrics": {
+      "entries": 521053,
+      "arrays": 28,
+      "objects": 52109,
+      "stringLeaves": 104202,
+      "numberLeaves": 104209,
+      "booleanLeaves": 104202,
+      "nullLeaves": 52101,
+      "undefinedLeaves": 104202,
+      "keys": 52109,
+      "descriptors": 937850
+    },
+    "completedLedger": [
+      {
+        "pass": 1,
+        "bytes": 9892176,
+        "visits": 307215
+      },
+      {
+        "pass": 2,
+        "bytes": 19784352,
+        "visits": 614430
+      },
+      {
+        "pass": 3,
+        "bytes": 29676528,
+        "visits": 921645
+      },
+      {
+        "pass": 4,
+        "bytes": 39568704,
+        "visits": 1228860
+      },
+      {
+        "pass": 5,
+        "bytes": 49460880,
+        "visits": 1536075
+      },
+      {
+        "pass": 6,
+        "bytes": 59353056,
+        "visits": 1843290
+      }
+    ],
+    "firstFailure": {
+      "origin": "reserveSource",
+      "bytes": 64,
+      "before": 67108832,
+      "after": 67108832,
+      "comparison": 7,
+      "error": "PDF_INK_GEOMETRY_LIMIT"
+    }
+  },
+  "limitations": [
+    "Pure producer-shaped public graph cost evidence only, not PDF/native frequency or full-parser capacity.",
+    "Uses exact SHA-pinned raw owned/snapshot/same/reserveSource/step. No new authority or candidate implementation.",
+    "A nonthrowing test boundary observer counts recursive entry types; raw same body is preserved but execution is instrumented.",
+    "Default *.test.mjs suite excludes this intentional .red.mjs.",
+    "No remote CI, push, merge, deployment or production mutation."
+  ]
+}

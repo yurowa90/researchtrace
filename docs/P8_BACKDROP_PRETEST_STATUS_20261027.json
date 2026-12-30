@@ -1,0 +1,71 @@
+{
+  "date": "2026-10-27",
+  "productBridgeSha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+  "rootNodeVersion": "24.19.0",
+  "sourceBody": {
+    "command": "fnm exec --using=.node-version node --test tests/trace-backdrop-lease-contract.test.mjs",
+    "tests": 89,
+    "pass": 82,
+    "fail": 7,
+    "genuineContractRED": 6,
+    "predicateAbsentBeforeImplementation": 1,
+    "setupErrors": 0,
+    "skip": 0,
+    "evidence": "Actual AST source bodies with lifecycle doubles; not renderer/native cleanup proof"
+  },
+  "browserDraftFirstRun": {
+    "environment": "outside-sandbox local Chromium",
+    "tests": 24,
+    "pass": 4,
+    "fail": 20,
+    "setupErrors": 0,
+    "skip": 0,
+    "notFinalPretest": "T1 tail/T3 lease boundaries/T5 readiness/T6 constructor faults and same-harness uninstrumented controls being completed before implementation"
+  },
+  "remoteCI": "User explicitly deferred; do not trigger until free allowance confirmed",
+  "actualAccepted": 0,
+  "fieldReconciliation": "not started",
+  "merge": false,
+  "deploy": false,
+  "finalBrowserPreimplementationRun": {
+    "environment": "outside-sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='control GREEN: six|T3a|T3b|T1 RED|T6 RED|T4 GREEN' tests/browser/bridge-backdrop-lease.test.mjs",
+    "tests": 16,
+    "pass": 9,
+    "fail": 7,
+    "genuineLeafCapabilityRED": 6,
+    "aggregateParentFailure": 1,
+    "setupErrors": 0,
+    "skip": 0,
+    "durationMs": 260104.847042,
+    "sameHarnessBarePairedControls": 6,
+    "constructorNativeFaultPathsReached": 4,
+    "browserTestSHA256": "bad3a693a9cca196b6d73001914f540863ec312ec6afdf69035d961229d5c40a",
+    "boundary": "Selected preimplementation run. T2/T5/P0 current-version full-run still required after implementation. Faulted positive-size canvas is injected cleanup-failure evidence, not a natural native leak."
+  },
+  "implementation": {
+    "commit": "181dd38523c24abdf83e0f057f6db90a801737fe",
+    "bridgeSHA256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+    "filesChanged": 1,
+    "insertions": 27,
+    "deletions": 7,
+    "serverTests": {
+      "pass": 3608,
+      "fail": 0,
+      "skip": 0
+    },
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "format": "PASS",
+    "browser": {
+      "newPass": 36,
+      "adjacentPass": 6,
+      "fail": 0,
+      "skip": 0
+    },
+    "officialFinal": "PASS_STATIC_SCOPE blockers0",
+    "remoteCI": "deferred by user",
+    "actualRecheck": "one read, accepted0, PDF_RASTER_LIMIT, original unchanged, external/write0",
+    "builds": "Google/D1/artifacts/legacy PASS"
+  }
+}

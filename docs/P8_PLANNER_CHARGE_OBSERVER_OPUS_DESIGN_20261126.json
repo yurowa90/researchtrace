@@ -1,0 +1,119 @@
+{
+  "date": "2026-11-26",
+  "type": "design-only",
+  "model": "claude-opus-5-5",
+  "inputSHA256": "fb35d5da6b0f8157bb47c1b2c3a7ece4c86d2cc7c404db7e8dbb23536fedb775",
+  "metadata": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 264.599
+  },
+  "review": {
+    "verdict": "CHANGES_REQUIRED",
+    "scope_note": "Design and pretest review only. Every claim is read off the pinned sources. Nothing was executed. Byte totals below were computed by hand from the source and must be confirmed by the pretests themselves.",
+    "blockers": [
+      {
+        "id": "B1-array-trailing-role-lands-in-typed",
+        "problem": "array(v, max, item, typed = false) already has an optional 4th parameter. If a role is appended to the existing 3-argument calls (origin, advance, end, tjBefore, fontMatrix, deviceTextMatrix), the numeric literal binds to `typed` and is truthy. That turns on the Uint32Array path for slot fields and changes acceptance and `borrowed` (4 vs 8). Charges and results both change.",
+        "fix": "Rewrite every array call to 5 arguments with an explicit literal `false` (or `true` in raw pixels) as the 4th, then the role. Passing explicit `false` is equivalent to the default only because the original calls pass undefined. The transform must assert in the AST that every array CallExpression has exactly 5 arguments, the 4th is a boolean literal, and the 5th is a known role literal or the single allowed forwarded `role` identifier inside raw `pixels`."
+      },
+      {
+        "id": "B2-terminal-cause-not-identifiable",
+        "problem": "The design marks only charge refusal and records no errors. Several outcomes would all look like 'no charge failure, not complete': step() LIMIT, the `if (!peakLimit || !visitLimit) throw new Error(LIMIT)` throw, every reject(), the retirePaint reject, and foreign exceptions. The stated pretest 'first failure vs step failure' therefore cannot pass. It would have to infer the cause from absence of a mark, which is the same kind of inference the design is meant to avoid.",
+        "fix": "Use the same mark-before-original-throw pattern, with a local boolean in a block, at exactly two more sites: step's guard and the init-limits guard. Add a terminal enum recorded only at the two return statements: RETURNED_EMPTY, RETURNED, CHARGE_REFUSED(bucket), STEP_REFUSED, INIT_LIMIT, UNMARKED_EXIT. UNMARKED_EXIT covers reject and foreign exceptions and stays explicitly ambiguous. It is never reported as zero. This needs no planner-level try and no error inspection."
+      },
+      {
+        "id": "B3-syntax-check-misses-unbound-and-observer-faults-inside-product-try",
+        "problem": "Both existing transforms check only parseDiagnostics, and Vite/esbuild strips types without resolving identifiers. compactSavedBytes exists only with preserveSelection. retiredBytes and prefixOpen exist only with retirePrefix. A single observer template that references D or R would raise a ReferenceError at runtime in the raw, enabled, and preserve-only variants. Because the proposal evaluates observer arguments inside the try that wraps the ORIGINAL charge body, the catch would rethrow that ReferenceError as a product error and record it as the first failure.",
+        "fix": "(a) Select a per-variant template keyed by the exact pinned input hash. Absent D or R is emitted as the literal -1, never 0. (b) Evaluate observer expressions only outside the original try. Each observer call sits in its own inline `try { … } catch {}` at the call site. That form also catches a RangeError from the call itself near stack exhaustion, which the helper's internal try cannot catch. The catch block must be `catch (e) { try { record } catch {} throw e; }`. (c) Add a scope check: every identifier in inserted text resolves to a declaration visible at the insertion point. Compare that declaration with the candidate output's. Do not use a full typecheck: candidate output may already carry semantic diagnostics (the comment says 'p's LivePaint type is stale'), so require the semantic-diagnostic set to be unchanged rather than empty."
+      },
+      {
+        "id": "B4-D-is-not-a-boundary-value-at-failure",
+        "problem": "compactSavedBytes is incremented at each compact pixels() return, which is mid-paint. R changes only in retirePaint at the end of a paint. A D read at first failure includes lists from the partially projected paint, so it cannot be used for the 'relation only at valid boundary'.",
+        "fix": "At the completed-paint statement, overwrite three header slots: completedCount, D_boundary, R_boundary. At failure, separately record D_atFailure and R_atFailure. Every relation check uses only the *_boundary values. D_atFailure - D_boundary is reported only as 'partial-paint compact credit'. This adds one sink call per paint and no allocation."
+      },
+      {
+        "id": "B5-variant-pinning-and-old-observer-coexistence",
+        "problem": "(1) The old observer pins one COMPACT_PLANNER hash, and `need(hash(input) === plannerInput)` runs on any planner transform. (2) Its assertApplied requires both modules. (3) Its manifest lists a planner input. In any plugin order, installing the old observer unmodified next to the new one fails the premise or produces a false manifest. The new observer also has 4 or 5 distinct planner inputs: raw, which equals the enabled=false candidate output, plus enabled, preserveSelection, retirePrefix, and retireValidationOnly. Each has different charge-site text (compact pixels charges directly; raw pixels goes through array) and a different completion anchor.",
+        "fix": "Build the wrapper by delegation: forward transform only for BRIDGE ids, replace assertApplied with a BRIDGE-only check, and emit a new manifest that omits the planner and records the wrapped plugin's evidence for BRIDGE. The new observer pins a variant table of {flags → inputSHA, outputSHA, expected charge-site count, expected role-call counts}. It also cross-checks pinned inputSHA === candidate.manifest.outputSHA256 at configResolved. Require hmr === false. Use distinct global names, including the init-failure flag, so the two addInitScripts cannot collide on nonconfigurable properties."
+      }
+    ],
+    "advisories": [
+      "Static site inventory (by my count) to assert per variant. charge CallExpressions: raw/enabled=false has 14 (envelope, object, string, array, end-direct, noCandidate, dense-area, dense-shared16, band-fixed, band-shared16, queue n*8, included n, pair, eligible); compact variants have 15 (adds the pixels charge). resident mutations are exactly: declaration, `resident += bytes` in charge, and `resident -= amount` in retirePaint (retire variants only). Any other assignment must fail the transform. Bucket total stays ≤ 40.",
+      "Raw pixels forwards its role into array(..., true, role). Allow exactly this one identifier forwarding. Key the bucket by pixel role in both raw and compact, so a variant comparison compares like with like.",
+      "Do not record the cap at invocation entry: peakLimit and visitLimit hold the defaults until `limits` is parsed. Record caps immediately after `if (!peakLimit || !visitLimit) throw …;`. Record n immediately after `const n = integer(...)`, before charge(n * 128), with -1 until then.",
+      "A foreign exception thrown in the charge body after `resident += bytes` (for example from a tampered Math.max) breaks the invariant accepted - R == resident. Record it as enum CHARGE_FOREIGN_AFTER_MUTATION with the resident snapshot, and never count it in accepted bytes.",
+      "Branch is derivable: the dense-area bucket accepted means dense, band-fixed accepted means band, the noCandidate bucket means empty. At the branch point, available = cap - resident - D - R, using the variant-applicable terms. D and R are final after the validation loop, so the recorded values suffice. No guard recomputation is needed.",
+      "Same-realm code can call the sink global, including Proxy traps on input, which can also re-enter the planner. Keep the row as a local const per invocation, as the design already requires. Capture the sink once per invocation into a local. Have the sink enforce per-row protocol monotonicity: accepted ≤ attempted, at most one failure, completedCount non-decreasing. Document that evidence is not tamper-resistant against same-realm code.",
+      "Hot-path cost: shared-pixel charge(16) can fire on the order of area times per run, and each call does a sink call. Logical counters are unaffected, but if bridge or page code has wall-clock timeouts the outcome could differ. Measure on synthetic area-max inputs and report the timing next to the manifest.",
+      "Page linkage is lost when the old planner op 5 is dropped. If correlation is needed, read the bridge ordinal from the old numbers global at row start, numerically. This is valid only if planner calls stay synchronous inside the bridge page call; state that assumption.",
+      "Error identity can be compared by object identity, prototype, message, and own keys. Do not compare stacks: map:null and the inserted lines change frame positions in every candidate already."
+    ],
+    "pretests": [
+      {
+        "name": "minimal-no-candidate exact/one-short per variant",
+        "input": "width 1, height 1, one geometry-fill paint, glyphOrdinal null, signature \"\", all four pixel lists [], boundaryContact false, visits 100.",
+        "expect": "Charge order: envelope 128, object/paint 288, object/source 192, string/kind 26, string/signature 0 (an attempted and accepted zero-byte charge), pixels ×4 at 32 each, noCandidate 64. Raw, enabled, and preserveSelection: peakBytes 826 returns stats.peakBytes 826; peakBytes 825 gives CHARGE_REFUSED(noCandidate), bytes 64, resident 762. retirePrefix and retireValidationOnly: R_boundary 128 and completed 1 at the boundary; 762 returns stats.peakBytes 762; 761 gives CHARGE_REFUSED(pixels/clear), bytes 32, resident 730, completed 0, R 0. In every case, sum of accepted bytes minus R equals resident."
+      },
+      {
+        "name": "same site, charge vs step",
+        "input": "Same minimal input with visits 1.",
+        "expect": "peakBytes 607 gives CHARGE_REFUSED(object/source), bytes 192, resident 416, visits 1. peakBytes 608 gives STEP_REFUSED with object/source accepted (resident 608, visits 1) and no charge-failure record. peakBytes 0 gives INIT_LIMIT with n -1 and zero attempts. A non-object `limits` gives UNMARKED_EXIT."
+      },
+      {
+        "name": "nested role prefix sweep",
+        "input": "One text-fill paint with a full sourceSlot: end present, tjBefore of 2 entries, fontRef \"F1\", 6-entry matrices.",
+        "expect": "Expected order after the paint's object, source, kind, signature, and pixel charges: object/slot 256, array/origin 64, array/advance 64, end-direct 32, array/end 64, array/TJ 64, object/TJ 128 ×2, object/state 384, string/fontRef 4, array/fontMatrix 128, array/deviceMatrix 128. For each prefix sum P_k, a limit of P_k - 1 must refuse at exactly bucket k. Origin and advance must never land in a typed or array-pixels bucket (regression test for B1). Also pass origin as a Uint32Array: it must be rejected, as in the raw build."
+      },
+      {
+        "name": "compact threshold and D/R boundary",
+        "input": "width 64, height 1. paint0 is geometry-fill with support = clipped = 0..63 and the other two lists empty. paint1 is the same with distinct ids.",
+        "expect": "Compact variants: support charge 896 (plain array) or 640 (Uint32Array). At 63 entries the list is noncompact at 1040. At the paint0 boundary, D_b 320 (preserveSelection and later; -1 otherwise) and, in retire variants, R_b 768 (352 + 352 + 32 + 32). Choose a limit that refuses paint1's clipped charge: D_atFailure 480 while D_b stays 320, and R_atFailure equals R_b. Repeat with area 2^24 + 1 to confirm compaction is off."
+      },
+      {
+        "name": "retireValidationOnly text partial retirement",
+        "input": "One text-fill paint with non-empty clipped and clear, after one geometry prefix paint.",
+        "expect": "The R increment at the text paint boundary equals ownedPixelBytes(clipped) + ownedPixelBytes(clear) only. completedCount increments only after retirePaint(p, prefixOpen)."
+      },
+      {
+        "name": "original error identity",
+        "input": "A test-only mutation of the generated output captures the guard-created Error in a test global before the throw. Separately, a synthetic run with Math.max replaced by a function that throws a frozen sentinel object S.",
+        "expect": "The caught error === the captured one, with prototype Error.prototype, message PDF_RASTER_LIMIT, and no own keys added. The Math.max run: caught === S in both raw and instrumented builds, enum CHARGE_FOREIGN_AFTER_MUTATION, not a guard refusal."
+      },
+      {
+        "name": "variant binding regression",
+        "input": "Run the template-selection check for each of the 5 pinned inputs, plus a deliberately wrong pairing (retire template on preserve-only input).",
+        "expect": "Correct pairings pass the scope check with an unchanged semantic-diagnostic set. The wrong pairing is rejected by the transform, not at runtime."
+      },
+      {
+        "name": "observer absent / throwing / overflow / invalid",
+        "input": "(a) No init script. (b) A test-only init that defines a sink which throws on every call. (c) 65 invocations. (d) A test mutation inserting role 99 into generated output.",
+        "expect": "Every pretest's output (pairs, eligibleIds, stats) and error identity is deep-equal to the uninstrumented candidate. (b) marks the observer unavailable. (c) keeps rows 0–63 intact, increments the overflow counter, and leaves the 65th result unchanged. (d) is rejected by the transform in the static form; the runtime form increments the invalid counter, never bucket 0."
+      },
+      {
+        "name": "reentrancy via Proxy",
+        "input": "A `paints` array proxy whose getPrototypeOf trap calls planTextCompositions once on the minimal input and returns Array.prototype.",
+        "expect": "Two rows. The inner row equals the standalone minimal row. The outer row's buckets contain no inner charges. Both results match the uninstrumented build."
+      },
+      {
+        "name": "old-bridge wrapper",
+        "input": "Plugin order: candidate, new planner observer, then the wrapped old observer.",
+        "expect": "Only the bridge is transformed by the old plugin. The wrapper's assertApplied passes with BRIDGE alone. The manifest has no planner entry. Bridge inverse hash equals the input. Installing the old observer unwrapped fails the premise."
+      }
+    ]
+  },
+  "studentDataIncluded": false,
+  "productChanged": false
+}

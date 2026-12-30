@@ -1,0 +1,71 @@
+{
+  "scope": "P11 final product source and HB4 reservation review; not whole P8 release",
+  "verdict": "PASS_SCOPED_P11",
+  "sourceSHA256": "84d4d83e99bdf3b8465ea22877fc69a1e4277a85680fad7bed26d851440f00cc",
+  "model": "claude-opus-5-5",
+  "cli": "2.1.312",
+  "effort": "high",
+  "auth": "claude.ai Max firstParty; provider override names empty",
+  "usageStart": {
+    "sessionUsedPercent": 7,
+    "weekAllModelsUsedPercent": 52
+  },
+  "usageEnd": {
+    "sessionUsedPercent": 8,
+    "weekAllModelsUsedPercent": 52
+  },
+  "durationMs": 118810,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 51273,
+    "cache_read_input_tokens": 1545,
+    "output_tokens": 12062,
+    "output_tokens_details": {
+      "thinking_tokens": 7812
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 51273,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 12062,
+        "cache_read_input_tokens": 1545,
+        "cache_creation_input_tokens": 51273,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 51273
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "responseModelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "inputSHA256": "b8c12c105c6e34bc863b10232f8ca32aadde26f38417664232fce1d231510aec",
+  "resultSHA256": "245410ea9824c3d8ee9575c16280781519c0c77cf0cb2a3a7eaded7d31603f13",
+  "studentDataProvided": false,
+  "runtimeExecutedByReviewer": false,
+  "blindStatus": "not_performed; source/diff review",
+  "HB4": "one exact source hash literal update allowed after measuring source; AST and frozen6d pins unchanged; full server rerun required",
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ],
+  "productCommit": "fd1df50",
+  "HB4Reconciliation": "exact single literal changed after measured source matched; whole server4361/4361PASS"
+}

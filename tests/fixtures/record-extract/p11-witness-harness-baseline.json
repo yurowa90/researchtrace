@@ -1,0 +1,15 @@
+{
+  "baselineCommit": "2b12568",
+  "originalPath": "tests/browser/captured-group-witness-leaf-grouping-pretests.test.mjs",
+  "originalSourceSHA256": "33781646e8180cafe76fe5935baf1a5854009c9a6fc7c61cef977798ee8aa826",
+  "testBodySHA256": "d981bd06fe0a6fd63baffcdb3f8e49d100c5d7ea7ba97906369affc88814067f",
+  "typescriptVersion": "5.9.3",
+  "printer": "removeComments:true; LineFeed",
+  "functions": {
+    "run": "8b4ff6a492b1ead7f23406b8ef7a7d27fb76296e526a910f0dbb3664d76672ee",
+    "positive": "e4895b1ff6460b0d1d3ccf9eaa72deae75bd53feaf1f5520810af88503612b57",
+    "startBody": "4098e063a460f9ba59e097b665cddc188d1b8a18618dc338e2e269005fdddae2",
+    "closeBody": "62582c41f63c0c64412c8b3691e395984125c3a7b3bd21108b42a6150d59b990"
+  },
+  "scope": "original public assertions and native helper AST, frozen before harness extraction; not candidate-generated oracle"
+}

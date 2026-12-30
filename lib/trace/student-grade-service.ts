@@ -98,7 +98,8 @@ export class StudentGradeService {
       typeof v.publishedAt === "string" &&
       Number.isFinite(Date.parse(v.publishedAt)) &&
       typeof v.fingerprint === "string" &&
-      data.value
+      data.value &&
+      !data.value.grades.some((row) => row.remarkState)
     ) {
       const retracted = await this.store.get<{ gradeProjectionUnchanged?: boolean }>(
         "audit/review-retraction/" + studentId + "/" + v.sourceDataRevision,
@@ -139,7 +140,14 @@ export class StudentGradeService {
       p = await this.store.get<Publication>(publicationKey(studentId));
     const rows = data.value ? projectStudentGrades(data.value.grades) : [];
     const preview = rows.length
-      ? summarizeGrades(rows.map((r, i) => ({ ...r, id: String(i), sourcePage: "" })))
+      ? summarizeGrades(
+          rows.map((r, i) => ({
+            ...r,
+            id: String(i),
+            sourcePage: "",
+            remarkState: data.value?.grades[i].remarkState,
+          })),
+        )
       : null;
     const reports = await this.store.get<Array<{ message: string; at: string; actorName: string }>>(
       "audit/student-grade-reports/" + studentId,
@@ -191,6 +199,8 @@ export class StudentGradeService {
         );
       guards.push(data, retracted);
       if (data.revision !== v.dataRevision || !data.value || retracted.value) throw new Conflict();
+      if (data.value.grades.some((row) => row.remarkState))
+        throw new TraceError("입력 내용을 확인하세요.", 400);
       const rows = projectStudentGrades(data.value.grades);
       if (!rows.length) throw new TraceError("발행할 성적이 없습니다.", 400);
       summarizeGrades(rows.map((r, i) => ({ ...r, id: String(i), sourcePage: "" })));

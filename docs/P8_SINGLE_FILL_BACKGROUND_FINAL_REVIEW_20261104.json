@@ -1,0 +1,122 @@
+{
+  "scope": "public code and synthetic data only; official final local-candidate review, not product release",
+  "head": "c2ce3fd6a93bd82b45c3d51e082b687a84711a03",
+  "inputSHA256": "12879fc9cd64b222a019696505320c4391b6c8264a62c66856987c775abc5a5e",
+  "outputSHA256": "220df74911feba291e96be80273d8fc5f209e50414ab1df3e8cd24181e1975ee",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off freshly verified in separate same-directory safe-mode official CLI session before this call",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 226.003
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "isError": false,
+  "turns": 1,
+  "review": {
+    "verdict": "PASS_WITH_ADVISORIES — 제공된 원본 발췌와 후보 SHA 7368…을 대조한 결과, 로컬 후보로서 차단 결함은 찾지 못했습니다. 제품 이식, pin 갱신, 원격 작업은 계속 HOLD입니다.",
+    "blockers": [],
+    "advisories": [
+      {
+        "id": "A1-earlier-text-oracle-not-isolated",
+        "where": "tests/browser/single-fill-background-candidate.test.mjs의 BACKGROUND_CANDIDATE_BEHAVIOR_RED 단언, sparse-pixel-provenance.ts:477-484, two-pass-pixel-bridge.ts:3341-3359",
+        "path": "앞선 H(텍스트)를 그린 뒤 흰 배경 fill이 그 위를 opaque로 덮습니다. sparse에서 isOverwrite=true이므로 H 행은 disturbedAt=bg, verified=false가 됩니다. 이후 inspectMarker의 assessments 루프에서 H 행은 composed가 아니므로 refuse가 반환됩니다.",
+        "counterexample": "후보의 intersectsEarlierTextSupport 조건을 제거하거나 잘못 배선해도 white-on-white-earlier-text-outside-pair와 earlier-text-outside-pair의 공개 결과는 똑같이 refuse입니다. 설계 N4의 '이력 술어로 거부됨' 입증은 native 수준에서 이뤄지지 않았고, 순수 helper 테스트만 이 술어를 단독으로 검증합니다. 같은 이유로 gray는 Before-F 비백색과 deps 실패가 동시에 일어나 원인을 구분할 수 없습니다. native에서 deps 술어를 단독으로 분리하는 사례는 partial-noop(changedPixels=4)뿐입니다. 이 경우에도 '선정 후 무효화'인지 '선정 단계 제외'인지는 단언하지 않습니다.",
+        "impact": "안전 방향(거부)이므로 오허용 위험은 없습니다. 다만 테스트 범위를 과장할 위험이 있으므로, 검증 기록에 '이력 술어 native 검증'으로 기재하면 안 됩니다.",
+        "minimalFix": "candidate 테스트에서 source operatorOrder로 bg effects 행을 결속하고, earlier-text 4종은 intersectsEarlierTextSupport===true를, partial-noop은 changedPixels>0을 단언하십시오. 또는 기존 fault harness의 beforeIssuance/afterValidation hook을 outside-pair 2종과 partial-noop에 적용해 '관측 1건 선정, dependencies.length===1, localInvalid===true'를 확인하십시오. 제품과 후보 코드 변경은 필요 없습니다."
+      },
+      {
+        "id": "A2-producer-disjointness-structural-only",
+        "where": "scripts/p8-single-fill-background-candidate.mjs의 dependencyBranch 주석, rect-clip-observer.ts:1010, text-composition-plan.ts:345-362",
+        "path": "설계 계약은 'backdrop, plan, witness, marker member가 아님'을 요구합니다. 구현은 이를 kind==='geometry-fill' 하나로 대체합니다. 근거는 세 가지입니다. (1) plan은 text-fill이 아니면 invalid가 됩니다. (2) witness는 glyph paint만 포함합니다. (3) backdrop과 marker closure는 geometry-stroke만 포함합니다(bridge 1991, 2102, 2226). 현재 pin된 bridge 기준으로는 이 근거가 성립합니다.",
+        "counterexample": "rect-clip-observer.ts 또는 text-composition-plan.ts는 후보 런타임에서 hash pin되지 않습니다. 이 모듈의 kind 분류가 바뀌면 분리 전제가 아무 경고 없이 깨집니다.",
+        "impact": "현재 worktree에서는 결함이 아닙니다. 그러나 '실행 전제'가 정적 대조에만 의존합니다.",
+        "minimalFix": "다음 중 하나를 택하십시오. (a) 후보 factory에서 두 producer 파일의 전체 SHA를 requireValue로 확인합니다. (b) dependencyBranch에 O(1) 런타임 가드 `!backdropCandidates.has(id) && !markerGroups.has(id)`를 추가합니다. marker member는 kind로 이미 배제됩니다."
+      },
+      {
+        "id": "A3-native-negative-coverage-gap",
+        "where": "tests/browser/single-fill-background-candidate.test.mjs의 specs",
+        "path": "설계의 N7 clear, N8 clip-loss, N10 boundary(전체 페이지), N9(bg prefix를 붙인 기존 거부 사례: later-same-color-inside-core, covered, invisible-front, later-third-text)는 native corpus에 없습니다. 이 항목들은 순수 Allowed 단위 테스트로만 확인됐습니다.",
+        "impact": "opaque/clear 우회는 선행 Allowed fill에만 적용되고, 뒤쪽 거부 경로는 바이트 그대로 보존됩니다. 따라서 위험은 낮습니다. 다만 'bg와 기존 거부가 결합된 경우'는 native에서 검증되지 않았습니다.",
+        "minimalFix": "local 1건 비교 전에 필수는 아닙니다. 제품 이식 단계 전에 bg+later-same-color-inside-core 1종과 full-page boundary 1종을 고정 corpus로 추가하십시오."
+      },
+      {
+        "id": "A4-on-mode-cost-can-convert-success-to-LIMIT",
+        "where": "후보 scratchInit, dependencyBranch(Allowed 루프)",
+        "path": "eligibleCount>0인 모든 marker 페이지에서 64+5n 바이트를 reserve합니다. 또한 tile이 F와 접하는 선행 geometry-fill마다 Allowed가 1회 실행되며, boundary가 아니면 support.length만큼 visit합니다.",
+        "counterexample": "상한 근처에 있는 큰 비경계 배경 fill(예: 표 전체 배경) 페이지는 off에서 성공하고 on에서 PDF_RASTER_LIMIT가 날 수 있습니다. 실패 방향은 fail-closed입니다.",
+        "impact": "상한 자체는 변경되지 않았습니다. 다만 '원본과 동일한 성공 집합'이라고 주장할 수는 없습니다.",
+        "minimalFix": "코드 변경은 필요 없습니다. 실제 비교에서 on/off의 public error code를 함께 기록하고, LIMIT가 새로 생기면 후보 결함과 별도로 분류하십시오."
+      },
+      {
+        "id": "A5-sparse-noop-vs-effects-noop-not-crosschecked",
+        "where": "sparse-pixel-provenance.ts:424-428, 설계 P2-diag",
+        "path": "proof는 F 행의 !verified를 composed로 덮을 수 있습니다(bridge 3344-3353). 따라서 bg의 sparse noop 판정이 effects noop 판정과 어긋나면 'nontext 오염'이 proof로 가려집니다.",
+        "counterexample": "현재 white fixture에서는 on/off assessments가 바이트 동일하므로 문제가 관측되지 않았습니다. sparse의 `unchanged` 정의는 제공된 발췌에 없어 두 판정이 동치인지는 확인하지 못했습니다.",
+        "impact": "effects 기준(changedPixels===0이고 support===clipped)이 sparse noop보다 같거나 엄격하다는 주장은 이 부분에서 미검증입니다.",
+        "minimalFix": "진단 전용으로, white 사례에서 bg 픽셀에 origin이 생성되지 않음(F 행 nontext=false)을 기록하십시오. 판정 입력으로는 쓰지 마십시오."
+      }
+    ],
+    "checked": [
+      "B1: issuance 블록이 sparse.finish와 finalFrameVerified 뒤, count++ 앞에 있습니다. 기존의 visitMarker로 계상되는 count 루프 안에서 실패 시 observation.valid=false로 래치하고, 두 번째 발급 루프가 그 값을 사용합니다. 전역 effects 검사(3964-3968)는 위치가 바뀌지 않았습니다. transient-id fault가 복원 후에도 무효가 유지됨을 확인합니다.",
+      "B2: dependencyVisits(1+|E|)가 visitGuard 직전 같은 try 안에서 minimumVisits에 더해집니다. issuance 실제 소비량(진입 1 + 의존 E)과 일치합니다. 전체 실행에 대해서는 하한일 뿐이라는 점이 주석과 문서에 일관되게 적혀 있습니다.",
+      "B3/B4: 7개 PDF의 SHA가 corpus 상수로 고정돼 있습니다. raw bridge 전체 SHA와 baseCommit은 manifest에 있습니다. instrument 진입부와 transform 양쪽에서 전체 바이트와 hash를 확인합니다.",
+      "B5: 교차 fixture 대조는 operatorOrder, glyphOrdinal, callOrdinal, kind로 결속합니다. fault harness도 bg, front, rear의 source 순서를 결속합니다.",
+      "선정 분기: opaque와 cleared는 clipped의 부분집합이고 clipped는 support의 부분집합이므로(sparse 303-305), 우회된 모든 overlap은 반드시 deps에 push됩니다. support와 겹치지 않으면 원본과 똑같이 return합니다. Allowed=1이면 원본 코드로 진행합니다. id===front 반환과 other.id>front 경로는 바이트 그대로입니다.",
+      "Allowed: fullyCleared가 비어 있고, support와 clipped가 원소별로 같고, boundary를 원소 루프 이전에 거부하며, glyph/imageTicket/geometry가 undefined여야 합니다. 페이지당 결과를 tri-state로 캐시합니다.",
+      "deps whole-row noop: changedPixels는 support를 덮는 16px tile 전체의 before/after 차이이고, intersectsEarlierTextSupport는 앞선 glyph support만 반영합니다. 미래 텍스트용 intersectsTextSupport는 사용하지 않습니다.",
+      "deps ID missing/tamper: dep-id, dep-missing, transient-id, post-issuance-id 경로를 확인했습니다. 발급 후 전역 실패는 releaseStrokeBuffers로 proof와 retained를 회수하며, retainedBeforeDispose=0입니다.",
+      "자원: scratch는 할당 전에 reserve하고, 내부 finally의 release(scratchBytes) 직전에 반환합니다. reserve가 실패하면 held=0이므로 이중 반환이 없습니다. 의존 복사본은 reserveSingleFill(64+8E) 후 Int32Array로 할당되며 closeSingleFillWork에서 반환됩니다. overflow 가드는 queryCandidates stamp 중복 제거 때문에 도달할 수 없습니다.",
+      "fault: reserve와 visit 주입 지점, 내부 error identity와 외부 LIMIT 복제를 분리해 확인했습니다. outer catch는 observePage 직속 try에 결속되며 cleanup 본문 7문장 전체를 단언합니다.",
+      "native 전달과 공개 불변: on/off에서 assessments, paintEffects, publicFlags, 전체 RGBA, cleanup이 동일합니다. off-after-on은 stats를 포함해 완전히 동일합니다.",
+      "HMR/rawpin: enabled일 때 hmr===false가 필수입니다. resolvedId는 정확한 경로만 허용하고 query가 붙은 경로는 제외합니다. transform 시 value===source와 hash를 확인합니다. assertApplied와 CANONICAL_BRIDGE_MODULE_IDENTITY를 확인했습니다.",
+      "가법성: 11개 삽입 위치가 서로 다르고, 역삽입으로 원문을 정확히 복원하며, parse diagnostics는 0입니다."
+    ],
+    "permittedNextStep": {
+      "localSingleActualComparison": true,
+      "conditions": [
+        "후보 plugin만 단독으로 구성합니다(기존 counter, selection, CDP transform을 함께 쓰지 않음). hmr=false, cold off/on/off로 실행합니다.",
+        "on/off의 public error code, inspection, assessments, paintEffects, 전체 RGBA 동일성을 기록합니다.",
+        "실제 문서의 배경이 전체 페이지(pageBoundaryContact=true)이면 이번 후보는 의도적으로 작동하지 않습니다. 이때 '변화 없음'은 결함이 아닌 HOLD 범위로 분류합니다.",
+        "결과는 후보 비교 1건일 뿐이며 제품 완료, 25건 대조, 사람 검수를 대체하지 않습니다."
+      ]
+    },
+    "scopeLimitations": [
+      "제공된 bridge 발췌 범위 밖(sparse의 unchanged 정의, page-support의 support 완전성, closeWitness 등)은 직접 확인하지 못했습니다.",
+      "총괄이 보고한 native, fault, Node 통과 결과는 재실행하지 않았습니다. 로그 SHA만 받았고 내용은 검증하지 않았습니다.",
+      "생성 후 TS의 typecheck는 수행되지 않았습니다(esbuild는 타입을 제거만 함).",
+      "fault의 reserve/visit 검증은 실제 cap 소진이 아니라 주입이며, 모든 전역 visit/native 카운터를 비교한 것이 아닙니다.",
+      "논리 바이트 budget은 RSS가 아니며, peak가 0으로 복귀함을 요구하지 않습니다.",
+      "full-page 배경과 source bbox 예외는 검토 대상이 아니며 계속 HOLD입니다."
+    ]
+  },
+  "coordinatorFollowup": {
+    "A1": "Source-order -> background assessment -> effect binding added; four prior-text flags and partial-noop whole-change asserted. Final refusal is not claimed to isolate the new history gate.",
+    "A2": "Runtime candidate remains frozen. Actual host will pin all reviewed source dependencies before and after each comparison; product promotion needs explicit runtime producer contract.",
+    "A3": "Combined bg+later-overwrite and full-page boundary native fixtures remain future promotion gates. No product promotion now.",
+    "A4": "Compare cold off/on/off under the same previously approved local resource profile, record any new LIMIT separately.",
+    "A5": "sparse unchanged is tileBytes.size===0&&!padChanged at source line408. Public white noop inputs asserted; no private nontext/origin receipt claimed.",
+    "nativeAfterAdvice": {
+      "passed": 10,
+      "failed": 0,
+      "durationMs": 21879.424458,
+      "testSHA256": "40a5597663b0eab2ad2bf684bfb08105c963f5f7a49ec8bbe97b18cda229743b"
+    },
+    "candidateUnchangedSinceReview": true,
+    "actualComparison": "completed cold off/on/off; see validation JSON; marker verdict improved but normal extraction and full output unchanged",
+    "remoteCI": false,
+    "push": false,
+    "merge": false,
+    "deployment": false
+  }
+}

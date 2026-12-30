@@ -1,0 +1,127 @@
+{
+  "date": "2026-11-26",
+  "type": "design-recheck-1",
+  "model": "claude-opus-5-5",
+  "inputSHA256": "89fae3dc65075afbc59b5a2df7d27d327a6ce9580e4e7afa02fa6f3a75c28d2a",
+  "metadata": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 203.194
+  },
+  "review": {
+    "verdict": "CHANGES_REQUIRED",
+    "scope_note": "Design recheck only. Nothing was executed. The hashes, byte totals and site counts below come from reading the pinned sources and the stated corrections. Treat them as provisional until the synthetic raw/current baseline pretests confirm them. Corrections B1–B5 are accepted as stated, except for the two narrow gaps below. Both gaps can be closed without changing the row layout's byte size.",
+    "accepted": [
+      "B1: An explicit boolean 4th argument plus a role 5th argument on every array call removes the typed-binding hazard. Raw pixels forwarding `true, role` is the only permitted typed path.",
+      "B2: stateBits {1,2,4,8,16}, marked only at the original throw sites with the throw left unchanged, and UNMARKED_EXIT kept explicitly ambiguous. This is sound. The planner has no internal try, so a planner-originated LIMIT can only leave through planner frames, and at most one terminal mark per row is expected.",
+      "B3: A two-variant table (raw PIN, all4 output 2d00…4b) with D/R as literal -1 in raw. In current, compactSavedBytes and retiredBytes are declared in the top `let` before `charge` is defined, so there is no TDZ risk. The n shadow, outside-try observers and the catch(e){try{…}catch{} throw e;} shape are all correct.",
+      "B4: boundaryD/boundaryR at slots 25/26 are written only at the loop tail. In current that is after `retirePaint(p, prefixOpen);`, the last loop statement. In raw it is after `previousMode0Fill = mode0Fill;`. Layout arithmetic: 27 + 40*3 = 147 columns, 12 + 64*147 = 9420 doubles = 75360 B. This is consistent.",
+      "B5: Delegating to the wrapper for BRIDGE only, with a bridge-only manifest, distinct globals, a cross-check of candidate outputSHA256 against the pinned variant, and hmr=false, resolves the coexistence and false-manifest problems."
+    ],
+    "blockers": [
+      {
+        "id": "N1-charge-failKind-is-inferred-not-marked",
+        "problem": "The charge catch receives every exception thrown in the original charge body. Error content is not inspected, and the design does not define how failKind guard1 vs foreign2 is decided. The only signal available is resident/peak before vs after. That signal misclassifies any foreign exception thrown BEFORE `resident += bytes` as a guard refusal. One case is a RangeError at stack exhaustion when Number.isSafeInteger is called by a deep caller. That is not hostile code. Another is a replaced Number.isSafeInteger. Either would be reported as CHARGE_REFUSED(role). This is the same inference-from-absence pattern that B2 was written to remove, and it would make CHARGE_REFUSED unreliable.",
+        "fix": "Apply the B2 pattern inside charge. Declare a local `let refused = false;` before the try. Rewrite only the guard's consequent to `{ refused = true; throw new Error(LIMIT); }`. The guard expression and the throw stay unchanged, and the expression still runs once. A plain assignment cannot throw. In the catch, failKind = refused ? GUARD(1) : (resident !== preResident || peak !== prePeak ? FOREIGN_AFTER_MUTATION : FOREIGN_BEFORE_MUTATION). Only failKind 1 sets the CHARGE_REFUSED terminal. Both foreign kinds map to CHARGE_FOREIGN, are never counted as accepted, and suspend the accepted−R==resident check only for FOREIGN_AFTER_MUTATION. failKind already has a field, so the layout does not change (values 1/2/3)."
+      },
+      {
+        "id": "N2-static-role-proof-covers-array-only",
+        "problem": "Roles also travel through object(v, fields, role), string(v, max, role) and charge(bytes, role). In current, they also travel through pixels(v, role), which charges directly. B1's AST rule constrains only array CallExpressions. Without a complete call inventory, the claim that role plus variant statically implies the site is unproven. A charge call with a missing role, a duplicated role literal, or a role literal swapped between two sites (for example origin and advance) would pass the transform. The missing role would show up only at runtime as an invalid event. The duplicate or swap would never show up and would silently misattribute bytes.",
+        "fix": "Extend the AST check to all five callees in each variant. charge: exactly 2 arguments. object/string: exactly 3. array: exactly 5. pixels: exactly 2. The last argument is either a known role literal or the identifier `role`. `role` is allowed only where it is the never-reassigned parameter of the immediately enclosing helper: charge inside object, string or array; array inside raw pixels; charge inside current pixels. Each of the 29 role literals appears at exactly one call site, with an expected callee per variant. Expected totals: raw has 14 charge calls (11 literal-role, 3 forwarded), 7 array calls, 5 object calls, 3 string calls and 4 pixels calls. Current has 15 charge calls (11 literal, 4 forwarded), 6 array calls, and the same object, string and pixels counts. Any mismatch fails the transform."
+      }
+    ],
+    "advisories": [
+      "Terminal derivation needs one stated order and a protocol check. RETURNED if bit 2 is set. Otherwise CHARGE_REFUSED or CHARGE_FOREIGN by failKind if bit 4 is set, else STEP_REFUSED if bit 8, else INIT_LIMIT if bit 16, else UNMARKED_EXIT. The sink should treat more than one of {4,8,16}, or bit 2 together with any of them, as a protocol violation and count it in the header; it should not resolve the conflict silently.",
+      "Placement of 'returned': marking before `return Object.freeze(...)` records 'reached return', not 'returned', because freeze construction can still throw under same-realm tampering. Either name the bit that way, or hoist to `const r = …; mark; return r;`. The hoisted form evaluates in the same order.",
+      "Clarify the attempted counter. Increment it exactly once per charge invocation: in the catch record, or in the success record after the try. Never increment it at both points, and never at entry as well. A zero-byte charge such as signature \"\" is attempted+accepted with acceptedBytes 0.",
+      "bytesKind must be computed with pure arithmetic (`b === b`, `b % 1 === 0`, bounds against 9007199254740991 and the snapshotted cap). It must not call the live Number.isSafeInteger, because that adds an observer-visible call.",
+      "The single 'cap' field holds only peakLimit. At the step mark, write visits in the same sink call. Because the guard is `visits >= visitLimit` and visits only ever increments by 1 from 0, visits at that mark equals visitLimit. Document that derivation, or add visitCap to the header. A header field avoids changing the row size.",
+      "The header's 12 fields are not enumerated. Fix them: version, capacity, columns, usedRows, overflow, invalidEvents, sinkFailures, protocolViolations, variantTableId, lostEventsHint, and two reserved slots. Inline observer catches that swallow sink failures cannot always reach the sink, so they should increment a plain local counter that is flushed best-effort at the next successful record.",
+      "Semantic-diagnostic comparison needs a pinned Program setup: tsconfig, lib, and the pinned `./pdf-text-layout` type source. Diagnostics should be compared as a multiset of (code, flattened message), not by position, because insertions shift every position. Scope check: use checker.getSymbolAtLocation for every identifier inside inserted ranges and require the expected declaration. Do not rely on name lookup alone, because current has a block-local `const pixels` that shadows the helper.",
+      "The variant gate should require the candidate manifest flags to be exactly {enabled:false} or {enabled, preserveSelection, retirePrefix, retireValidationOnly: all true}, in addition to the hash. Any intermediate flag combination is a premise failure, not a fallback.",
+      "Old wrapper: the wrapped observer's `evidence` array is shared and mutable. Snapshot and freeze its BRIDGE entries in the wrapper's assertApplied/manifest. Its op-5 pendingPage state is never consumed once the planner op is dropped. That is harmless, but say so.",
+      "Stack depth: try/catch and observer frames change frame sizes and JIT behaviour, so raw equivalence near the stack limit cannot be claimed. Treat RangeError outcomes in deep-caller tests as CHARGE_FOREIGN or UNMARKED_EXIT, never as limit evidence.",
+      "Several prior pretests mention the enabled-only and preserve-only variants. Trim them to raw and all4 only."
+    ],
+    "pretests": [
+      {
+        "name": "variant pin",
+        "input": "Run createPlannerCompactCandidate with enabled=false and with all4 on the pinned raw source; also run the three intermediate flag sets.",
+        "expect": "outputSHA256 equals f2132478… and 2d00dc8f… respectively. The new observer accepts only those two, cross-checked against manifest flags. The intermediate sets and any hash/flag mismatch are rejected at configResolved/transform."
+      },
+      {
+        "name": "static role inventory + mutations",
+        "input": "AST pass on both variants, then test-only mutations: drop one role, duplicate the origin literal at advance, set 4th=true on origin, role 99, forwarded `role` used outside its helper, `role` reassigned.",
+        "expect": "Counts match N2 exactly. Every mutation is rejected by the transform. Buffer byteLength is 75360."
+      },
+      {
+        "name": "minimal ladder (raw, current)",
+        "input": "1×1, one geometry-fill paint, glyphOrdinal null, signature \"\", four [] lists, boundaryContact false, visits 100.",
+        "expect": "Charge order: envelope 128, paint 288, source 192, kind 26, signature 0, pixels 32×4, noCandidate 64. Raw: 826 returns peakBytes 826; 825 gives CHARGE_REFUSED(noCandidate), failKind 1, bytes 64, resident 762. Current: R_boundary 128, completed 1; 762 returns peakBytes 762; 761 gives CHARGE_REFUSED(clear) with bytes 32, resident 730, completed 0, R 0. Invariant: acceptedBytes − R == resident in every non-foreign row."
+      },
+      {
+        "name": "terminal discrimination",
+        "input": "Minimal input with visits 1 at limits 607, 608 and 0; separately, non-object limits.",
+        "expect": "607 gives CHARGE_REFUSED(source) with resident 416. 608 gives STEP_REFUSED with source accepted, resident 608, visits 1 and no bit 4. 0 gives INIT_LIMIT with n −1 and zero attempts. Non-object limits gives UNMARKED_EXIT. No row carries more than one terminal bit."
+      },
+      {
+        "name": "guard vs foreign (N1)",
+        "input": "In separate realms or restored runs: Math.max replaced to throw frozen sentinel S, and Number.isSafeInteger replaced to throw S.",
+        "expect": "Caught === S in both the raw and instrumented builds. The Math.max run gives FOREIGN_AFTER_MUTATION with failPostResident ≠ failPreResident, accepted not incremented, and the invariant check suspended. The isSafeInteger run gives FOREIGN_BEFORE_MUTATION, never CHARGE_REFUSED."
+      },
+      {
+        "name": "nested role prefix sweep (B1 regression)",
+        "input": "One text-fill paint with a full sourceSlot: end present, 2 tjBefore entries, fontRef \"F1\", 6-entry matrices. Repeat with origin as a Uint32Array.",
+        "expect": "For each prefix sum P_k, a limit of P_k − 1 refuses exactly at role k in the expected order. Origin and advance charge 32+2*16=64, never a typed or pixel bucket. The Uint32Array origin is rejected (UNMARKED_EXIT) in both builds."
+      },
+      {
+        "name": "D/R boundary (current), -1 (raw)",
+        "input": "64×1, two geometry-fill paints with support=clipped=0..63; variants with 63 entries, with Uint32Array input, and with area 2^24+1.",
+        "expect": "Compact support charges 896 (array) or 640 (typed); 63 entries charge 1040 (noncompact). After paint0: boundaryD 320 and boundaryR 768. A limit that refuses paint1's clipped charge leaves failD 480 with boundaryD still 320, and failR = boundaryR. Raw: D, R, boundaryD and boundaryR are −1 throughout. At area 2^24+1 compaction is off."
+      },
+      {
+        "name": "error identity",
+        "input": "A test-only output mutation captures the guard Error before the throw at each of charge, step and init.",
+        "expect": "Caught === captured, prototype Error.prototype, message PDF_RASTER_LIMIT, and own keys identical to the uninstrumented build. Stacks are not compared."
+      },
+      {
+        "name": "reentrancy and swallowed inner error",
+        "input": "A paints Proxy whose getPrototypeOf trap calls planTextCompositions on (a) the minimal input and (b) a minimal input with visits 1, catching (b)'s error and then returning Array.prototype.",
+        "expect": "Separate rows. Inner (a) equals the standalone row. Inner (b) is STEP_REFUSED. The outer row's buckets contain no inner charges, its terminal is unaffected, and outer results are deep-equal to the uninstrumented build."
+      },
+      {
+        "name": "observer absent / throwing / overflow / invalid",
+        "input": "(a) no init script, (b) a sink that throws on every call, (c) 65 invocations, (d) a runtime role outside the table via test hook.",
+        "expect": "Outputs and error identity are deep-equal to the candidate in all cases. (b) counts as unavailable or sink failure. (c) leaves rows 0–63 intact, increments overflow, and leaves the 65th result unchanged. (d) increments invalid and never touches bucket 0."
+      },
+      {
+        "name": "semantic diagnostics + wrong pairing",
+        "input": "Pinned Program on both inputs/outputs; also the current template applied to raw and the raw template applied to current.",
+        "expect": "Diagnostic multisets are equal input vs output, and every inserted identifier resolves to the expected declaration. Wrong pairings are rejected by the transform."
+      },
+      {
+        "name": "old-bridge wrapper coexistence",
+        "input": "Plugin order: owned-source candidate, planner candidate, new observer, wrapped old observer. Also run with the old observer unwrapped.",
+        "expect": "The planner is transformed only by the new observer. The wrapper's assertApplied passes with BRIDGE alone and its manifest has no planner entry. Bridge inverse == input. Globals and init-failure flags are distinct. Unwrapped installation fails the premise."
+      },
+      {
+        "name": "native public off/on/absent + overhead",
+        "input": "Public synthetic pages run with observer absent, installed-off and on, plus an area-max synthetic dominated by shared16 charges.",
+        "expect": "Fields, pixels and counters are identical across all three. Correlation is by synchronous planner-call order against frozen bridge receipts only. Wall-clock overhead is reported next to the manifest, and no outcome difference is attributable to timing."
+      }
+    ]
+  },
+  "studentDataIncluded": false
+}

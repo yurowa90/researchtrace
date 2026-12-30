@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "status": "LOCAL_DIAGNOSTIC_VALIDATED_PRODUCT_UNCHANGED",
+  "date": "2026-11-04",
+  "baseCommit": "524070694b0386f5a64b86f86a93497e00adab5b",
+  "scope": "fixed public synthetic page3 F363 D364; no real data, product change or full-parser success claim",
+  "sourceFixtureSHA256": "7da9b278dbb5dc9d1c86d2fa89c01244ace0ebda30c1a2d90660e18fe11ec528",
+  "files": {
+    "tests/fixtures/record-extract/source-row-plan-probe.mjs": "a1e41aae7c336045b0c93853b6d33cd2536cca49459d880456c546fe14b90871",
+    "tests/trace-source-row-plan-probe.test.mjs": "0c705e76ddaa5ba03b21a4514e748ae31fe53114e078fbc32c46af83a60bcf79",
+    "tests/browser/source-row-contribution.test.mjs": "70ecc46b185702b419ee4a7dca9f49a93935f446936bc3fb3d5f3fc2b8717331"
+  },
+  "rootValidation": {
+    "pure": {
+      "passed": 26,
+      "failed": 0
+    },
+    "native": {
+      "passed": 1,
+      "failed": 0,
+      "durationMs": 28525.77,
+      "environment": "local Chromium outside Codex sandbox; external network denied; loopback only",
+      "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/source-row-contribution.test.mjs"
+    }
+  },
+  "planObservation": {
+    "events": [
+      [
+        1,
+        1255,
+        77,
+        39,
+        0,
+        0
+      ],
+      [
+        2,
+        363,
+        289,
+        1,
+        1,
+        1,
+        0,
+        1,
+        49,
+        49,
+        0
+      ],
+      [
+        2,
+        364,
+        292,
+        0,
+        0,
+        1,
+        0,
+        0,
+        48,
+        48,
+        0
+      ],
+      [
+        13,
+        0,
+        0,
+        0
+      ],
+      [
+        14,
+        0,
+        0,
+        0
+      ],
+      [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7850806
+      ],
+      [
+        16,
+        363,
+        0
+      ],
+      [
+        16,
+        363,
+        0
+      ]
+    ],
+    "eventCount": 8,
+    "hookFault": false,
+    "complete": true,
+    "summary": {
+      "scope": "fixed-public-page3-F363-D364; diagnostic only",
+      "markerGroups": 0,
+      "eligibleCount": 77,
+      "pairCount": 39,
+      "frontEligible": false,
+      "rearEligible": false,
+      "exactPairAllocated": false,
+      "finalFrontFlag": 0,
+      "finalRearFlag": 0,
+      "singleFillObservations": 0,
+      "proofMapAllocated": false,
+      "proofMapSize": 0,
+      "exactPairSelected": false,
+      "exactPairProofIssued": false,
+      "proofAbsenceScope": "only after complete issuance stage; no Map lookup",
+      "publicConsumerCalls": 2,
+      "markerConsumerCalls": 0
+    }
+  },
+  "framesExact": true,
+  "stats": {
+    "readBytes": 335609616,
+    "peakBytes": 134217728,
+    "accounting": "observer-working-buffers-reserved-pool",
+    "regionRetainedBytes": 438776
+  },
+  "cleanup": {
+    "retainedBytes": 0,
+    "pixelsRevoked": true,
+    "contextCount": 2,
+    "contextsRestored": true,
+    "bridgeCanvasesReleased": true,
+    "prototypeRestored": true,
+    "loadingDestroyed": true,
+    "errors": []
+  },
+  "crossRunComparison": {
+    "priorReviewedHarnessSHA256": "016facb8a1d4586c91bf41954ced326260874d1393fa495a343069838fa699f8",
+    "rootAssertedEqual": [
+      "stats",
+      "pair",
+      "membership",
+      "passes",
+      "selected",
+      "cleanup",
+      "alignmentControl"
+    ],
+    "method": "root local Python assertion of public native logs; not a separately committed test"
+  },
+  "interpretation": [
+    "The target F and D are absent from plan eligible assignments and pair allocation, not failed after numeric contribution replay.",
+    "Zero marker groups and zero single-fill observations/proofs were observed after the issuance stage completed.",
+    "Existing public composedText was called twice for F, returning flag0. Marker consumer was not called in this native run.",
+    "Source-level plan preconditions require a single text operator and adjacency; this pair uses operators289/292. Exact internal planner short-circuit branch was not instrumented."
+  ],
+  "limits": [
+    "Test-only numeric events do not certify a new glyph or widen product admission.",
+    "Membership and omission remain scoped to observed changed pixels; no complete nontext history or support-completeness claim.",
+    "Normal reader real one-document extraction and normal-route 25 reconciliation remain incomplete.",
+    "No remote CI, push, merge, deployment or production mutation."
+  ],
+  "officialReview": "not requested for this numeric diagnostic in this record; source-ownership design review is separate"
+}

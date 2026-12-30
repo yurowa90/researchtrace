@@ -1,0 +1,71 @@
+{
+  "date": "2026-11-04",
+  "scope": "local singleton contribution candidate only",
+  "bridgeSha256": "51f76a25b506b7ccf4f961ac44f48397a000df07f908e2595ac3c8f7d7d7df9c",
+  "faultSha256": "04d4fa953e2b873a60c1a5c33d818c64824416f2311b0d993e0f82bf4b91e57a",
+  "sourceFixtureCommit": "57e2ffb1a54376acc17dfee9c98d297686faee63",
+  "negativeTestCommit": "dca876ef15aa02d40afedba6d70aa33990b2da6c",
+  "redTestCommit": "613d8b085c184fc25ebb446fe24174e5f757ea02",
+  "browserEnvironment": "outside-sandbox local Chromium; loopback GET only",
+  "checks": {
+    "untransformed": {
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 5195.945375
+    },
+    "negative": {
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 4536.127625
+    },
+    "fault": {
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 3398.206667
+    },
+    "existingBrowser": {
+      "tests": 38,
+      "pass": 38,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 301006.264916
+    },
+    "node": {
+      "tests": 62,
+      "pass": 62,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 113.711875
+    }
+  },
+  "typecheck": "PASS",
+  "targetLint": "PASS before path-only harness correction",
+  "preflightPinnedCharacterization": {
+    "pinCommit": "bc971e307836233fb28292c5c5f46e1cb17785dc",
+    "passed": 1,
+    "failed": 0,
+    "durationMs": 3785.908084
+  },
+  "initialFaultSetupFailure": {
+    "error": "ENOENT",
+    "cause": "public asset directory omitted in test path",
+    "productFailure": false,
+    "fix": "add public segment; assertions unchanged"
+  },
+  "officialOpusReview": "CHANGES_REQUIRED: bounded candidate enumeration required before real-document rerun",
+  "actualOneRerun": "held until dense-selection regression is resolved",
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational data writes"
+  ],
+  "studentDataSentToReviewer": false
+}

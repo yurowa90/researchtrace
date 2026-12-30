@@ -1,0 +1,113 @@
+{
+  "date": "2026-11-04",
+  "pretestCommit": "081da3dd1b65ed087f701675ede7e0cfad4d2144",
+  "scope": "local diagnostic only; product unchanged",
+  "node": {
+    "relatedSuite": {
+      "pass": 66,
+      "fail": 0
+    },
+    "afterReviewAddedAssertions": {
+      "pass": 27,
+      "fail": 0,
+      "overlapsRelatedSuite": true
+    }
+  },
+  "browserEnvironment": "outside sandbox local Chromium; independent or public synthetic inputs only",
+  "browser": [
+    {
+      "case": "new call-free expressions",
+      "pass": 10,
+      "fail": 0
+    },
+    {
+      "case": "native off/on/off two fixtures (six reads)",
+      "pass": 1,
+      "fail": 0,
+      "durationMs": 147785.4125
+    },
+    {
+      "case": "existing marker baseline and expressions",
+      "pass": 5,
+      "fail": 0
+    },
+    {
+      "case": "independent RGBA and alpha characterization",
+      "pass": 1,
+      "fail": 0
+    }
+  ],
+  "static": {
+    "targetedLint": "PASS",
+    "targetedFormat": "PASS",
+    "pythonSyntax": "PASS"
+  },
+  "reviews": {
+    "astra": "static scoped PASS, blocking0",
+    "officialOpus": "NO_BLOCKING_FINDINGS_FOR_B1_B6; static only",
+    "implementationMatchesSuppliedBytes": true,
+    "postReviewChanges": "nonblocking test assertions and documentation only"
+  },
+  "actualLocal": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "durationMs": 136000.304875,
+    "diagnosticEvents": 481,
+    "diagnosticValid": true,
+    "sourceTextBins": [
+      0,
+      0,
+      5,
+      0
+    ],
+    "nativeReasonBins": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "fullResultEqualsPrior": true,
+    "normalExtractionSucceeded": false,
+    "scope": "one frozen local document; no raw text or field values included"
+  },
+  "notPerformed": [
+    "full P8 regression",
+    "25-document normal reader comparison",
+    "persistent operational save",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy"
+  ],
+  "sha256": {
+    "scripts/p8-parser-breakpoint-diagnostic.mjs": "b2b31afa71297d8e351f34a223c354e361bb58882470e7c4cf9237bece12e477",
+    "scripts/p8-marker-cause-plan.mjs": "45509549e984a1a82cca1cd268aeac2e502bbd32313c738217783f879d806f73",
+    "scripts/generate-marker-bbox-pair-fixtures.py": "1a1b42a82d3878879e64e7789efd4ddcdf3427fb1f89db91613321b2fd17d304",
+    "tests/trace-marker-cause-diagnostic.test.mjs": "a13d9418511e0d4ba648421b6c727bee66847bc846f37dbb65d5661a1e709c25",
+    "tests/browser/marker-cause-expression.test.mjs": "e98a577791a4c3072bc0f9741e7b22ac4db011e7ea349ceed9610e8ffa34de92",
+    "tests/browser/marker-registration-characterization.test.mjs": "b45542f05518ff2ef91ec45ee96bc08f62862df063067f89896c9aaa98ed47a3",
+    "tests/browser/marker-bbox-alpha-characterization.test.mjs": "6ee611e8ff7ea311256d85b2eca6b325d6bbde098163a1f08229ab4373c9f1d8"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "scope": "Local source occurrence diagnostic only; no product or operational changes",
+  "date": "2026-11-03",
+  "branch": "codex/p8-local-context-ui",
+  "pretestCommits": ["4063f7d", "dd1ef67", "efbf887"],
+  "sourceFiles": [
+    {
+      "file": "scripts/p8_occurrence_audit.py",
+      "sha256": "f0252f2292f14d0c44239e96ff59f621bf3badeb5d40030b5122db502f279ff5"
+    },
+    {
+      "file": "scripts/p8_source_occurrence_audit.py",
+      "sha256": "bdeac10e44ea792ca3ec230ee6c979d5b7de7ab102ccec5c9d87140c4e37a315"
+    },
+    {
+      "file": "tests/test_p8_occurrence_audit.py",
+      "sha256": "335e0b24d5933cc50689e1f7ecff125f6b772cf3a3f7a651ce4b4443e5d45b88"
+    },
+    {
+      "file": "tests/test_p8_source_occurrence_pipeline.py",
+      "sha256": "97709077249f6bdf2f3794243ae5599dc28b7a2db942b3c6febb08f08ebf95f2"
+    },
+    {
+      "file": "tests/test_p8_occurrence_exhaustive.py",
+      "sha256": "ae04f3da0a4577779f452f03e84876b46b755c7720ee6285dab368c9b403e356"
+    }
+  ],
+  "syntheticTests": {
+    "pythonVersions": ["3.14.7", "3.12.12"],
+    "core": {
+      "passed": 29,
+      "total": 29
+    },
+    "pipeline": {
+      "passed": 14,
+      "total": 14,
+      "alsoPassedUnderOptimization": true
+    },
+    "exhaustiveOracle": {
+      "passed": 1,
+      "total": 1,
+      "cases": 1200,
+      "seed": 61103
+    },
+    "guardRedBeforeFix": 4
+  },
+  "actualLocal": {
+    "runtime": {
+      "python": "3.12.12",
+      "pymupdf": "1.26.5",
+      "network": "macOS sandbox-exec deny network*"
+    },
+    "existingKordocVersion": "4.21.31",
+    "kordocReextracted": false,
+    "one": {
+      "total": 906,
+      "absent": 15,
+      "capacity_conflict": 0,
+      "unique": 404,
+      "ambiguous": 487,
+      "unknown": 0,
+      "pages": 10,
+      "nonTableTextUnits": 42,
+      "physicalCellOwners": 687,
+      "coveredEmptyCells": 102,
+      "documents": 1,
+      "sourceHashesMatched": 1,
+      "irHashesUnchanged": 1
+    },
+    "all25": {
+      "total": 23910,
+      "absent": 440,
+      "capacity_conflict": 0,
+      "unique": 11102,
+      "ambiguous": 12368,
+      "unknown": 0,
+      "pages": 269,
+      "nonTableTextUnits": 1088,
+      "physicalCellOwners": 17814,
+      "coveredEmptyCells": 2816,
+      "documents": 25,
+      "sourceHashesMatched": 25,
+      "irHashesUnchanged": 25
+    },
+    "allFinalDetailsEqualBeforeGuards": true,
+    "absentIndicesEqualPreviousSourceAudit": true,
+    "newAbsentLines": 0,
+    "privateOutputDirectoryMode": "0700",
+    "privateOutputFileMode": "0600",
+    "allSchemaShapesCheckedWithoutContents": true
+  },
+  "privacy": {
+    "studentDataSentToModels": false,
+    "studentDataTracked": false,
+    "operationalWrites": 0,
+    "humanMarksAdded": 0
+  },
+  "limits": [
+    "Component uniqueness is not page-wide feasibility or source/semantic/ink accuracy",
+    "Cooperative caps are not hard wall-clock or RSS guarantees",
+    "Input size/shape rejection aborts run, not unknown",
+    "argparse/SystemExit/KeyboardInterrupt outside Exception-only suppression",
+    "Source/IR mutation fault injection not added",
+    "Other 24 human reviews and curriculum/identity/semantic decisions pending",
+    "Normal reader, old 7 browser regressions, full P8 checks and final review remain"
+  ],
+  "held": ["remoteCI", "push", "merge", "deploy", "operationalDataChange"],
+  "reviewStatus": "PASS_SCOPED initial and followup1; blockers 0"
+}

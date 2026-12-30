@@ -1,0 +1,108 @@
+{
+  "scope": "isolated local memory adapter and existing admin review panel; not operational records",
+  "implementation": {
+    "projection": "materializeLocalAnalysisInput uses immutable root and current blocks, scope snapshot, full-IR budgets, 4MiB output",
+    "storage": "single synchronous map publication of candidate plus contexts after validation and CAS; component-lifetime memory only",
+    "ui": "technical JSON context inputs and unverified result JSON inside existing local review panel; existing mount unchanged"
+  },
+  "pretests": {
+    "materializer": {
+      "premisePass": 3,
+      "apiAbsent": 40,
+      "behavioralRed": 0
+    },
+    "store": {
+      "apiAbsent": 7,
+      "behavioralRed": 0
+    },
+    "atomicReadRegression": {
+      "commit": "be617f2",
+      "redNullReads": 1,
+      "greenNullReads": 0
+    },
+    "ui": "file loading worked before missing context control; UI_ABSENT timeout, not a successful end-to-end path",
+    "uploadSnapshot": {
+      "regressionCommit": "ac2a45a",
+      "red": 3,
+      "green": 3
+    }
+  },
+  "testPremiseCorrections": [
+    "valid narrative context requires explicit anchorHints array; analyzer premise added",
+    "DOM textarea normalizes CRLF to LF; raw result and digest exact comparison retained"
+  ],
+  "verified": {
+    "targeted": {
+      "tests": 54,
+      "pass": 54
+    },
+    "server": {
+      "tests": 3986,
+      "pass": 3986,
+      "fail": 0,
+      "skip": 0
+    },
+    "browser": {
+      "environment": "outside sandbox local Playwright, actual TRACE panel with synthetic Store",
+      "tests": 2,
+      "pass": 2,
+      "command": "fnm exec --using=.node-version node --test --test-name-pattern='local (analysis saves and restores|kordoc candidate)' tests/browser/school.test.mjs"
+    },
+    "typecheck": "PASS",
+    "scopedLint": "PASS",
+    "actualLocalRoundtrip": {
+      "documents": 25,
+      "projectionMismatches": 0,
+      "candidateMismatches": 0,
+      "contextMismatches": 0,
+      "recomputedMismatches": 0,
+      "operationalWrites": 0,
+      "boundary": "unverified 2022 sensitivity; no human signoff; not actual browser or source semantic correctness"
+    },
+    "schoolBuild": "PASS: pnpm build:school",
+    "schoolArtifact": "PASS: pnpm check:school-artifact"
+  },
+  "pending": [
+    "teacher-friendly context controls and designated Gemini copy review",
+    "manual PDF review and narrative continuation"
+  ],
+  "held": [
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ],
+  "officialOpus": {
+    "initial": "BLOCKED: adapt scope and observed input length reread after await",
+    "followup1": "PASS_STATIC_SCOPE",
+    "model": "claude-opus-5-5",
+    "actualDataSent": false,
+    "scope": "static adapter/store/UI plus scoped snapshot follow-up; not release approval",
+    "fixedCommit": "4113e62"
+  },
+  "limitations": [
+    "Memory draft disappears on unmount or refresh.",
+    "Technical JSON context/result controls; no teacher-friendly selection or new Gemini copywriting claim.",
+    "Unverified source/identity and suggested narrative anchors never become operational records.",
+    "Original-IR reserialization may exceed import parser limit and fail closed.",
+    "Digest protects accidental integrity, not adversarial same-process authenticity.",
+    "Existing file replacement/revision display and block-editor cell-reset UX remain follow-up.",
+    "Actual source semantics, manual approval and cross-page narrative continuation remain incomplete."
+  ],
+  "sourceSHA256": {
+    "lib/trace/record-extract/local-candidate.ts": "07295d4b0ab815636ff76feeb283da15cdadcd024c5671378b28c12db60af228",
+    "lib/trace/record-extract/local-analysis-store.ts": "2333069d244d737059f6531af3c89d533984943a14b48cdaf0db58a285dbe53c",
+    "app/school/local-candidate-review.tsx": "b964f0140cd1b6a151d0c578d8b753fc2f7a055b872c83350a55e6dcb76c944a"
+  },
+  "independentAstra": {
+    "verdict": "PASS scoped public synthetic inspection",
+    "assertions": 9,
+    "passed": 9,
+    "microtaskReads": 96,
+    "nullReads": 0,
+    "mixedPairs": 0,
+    "actualDataSent": false,
+    "browserRun": false
+  }
+}

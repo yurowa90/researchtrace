@@ -1,0 +1,157 @@
+{
+  "scope": "static default-off candidate review, not runtime or release approval",
+  "inputManifest": {
+    "inputSha256": "a26588d139f20e760b9d62e68a0d0c3ed15fd9d66fa4566569ca4075053054da",
+    "files": [
+      {
+        "path": "docs/P8_MARKER_BYTE_BUDGET_20261104.md",
+        "sha256": "e8782a01f1afa4f1008b88df4ec1a442dfb1504748f4be9e047db2081ac43c67"
+      },
+      {
+        "path": "scripts/p8-marker-byte-candidate.mjs",
+        "sha256": "5fc1cba491e22276eaa68510ad30ab7c21a22d2021c153a616e9cc5783d45b12"
+      },
+      {
+        "path": "scripts/p8-source-font-byte-candidate.mjs",
+        "sha256": "43d0ac22f85ff3200085903790e97d98c4a536c2f2589bf85f3df8ce0ca7bd9a"
+      },
+      {
+        "path": "scripts/p8-marker-support-candidate.mjs",
+        "sha256": "18eaa48e915136d6315399605055fc211db1d0b57602651c0d37f282a63e78cc"
+      },
+      {
+        "path": "tests/fixtures/record-extract/source-font-byte-proposal.mjs",
+        "sha256": "430e23e7d41257759b6204d49f03e1376c9ddb5c0887fe60c5623b8d48bd30a6"
+      },
+      {
+        "path": "tests/trace-marker-byte-candidate.test.mjs",
+        "sha256": "8f7f66f09ea02f911044dbe30823a5fe7e2063ed33b756755c140a4bfdc1ea59"
+      },
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+        "ranges": [
+          [
+            450,
+            560
+          ],
+          [
+            650,
+            775
+          ],
+          [
+            2650,
+            2685
+          ],
+          [
+            3210,
+            3258
+          ],
+          [
+            3588,
+            3648
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+        "ranges": [
+          [
+            1550,
+            1730
+          ]
+        ]
+      }
+    ]
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageCheckedInSeparateSessionThisTurn": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off observed in a separate same-directory safe-mode official CLI session during this turn before implementation and this review",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 235.538
+  },
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "review": {
+    "role": "Opus 5.5 independent static final code review, B8 (default-off local candidate). Read-only. No tools were run and no files were modified.",
+    "releaseApproval": "NOT GRANTED. This verdict is scoped to static code review only. It is not a runtime pass, a typecheck pass, or approval for student-PDF, merge, push or deploy.",
+    "verdict": "PASS_SCOPED",
+    "summary": "I traced the composed code independently and did not rely on the 24/24 Node result. The implementation matches option (b) D1–D9 and D11 within the shown code. There is one counter per page, created after `reserve` and outside the main try. The four `markerVisits` tokens are all replaced, and minimumVisits uses `count()`. The existing closed WeakSet is shared. Intrinsics are captured. The fontGuard wrapper is the only restoration point and keeps the first failure. The glyph catch is not changed. I found no code defect that blocks static scope. Every behavioral claim about the native guards, identity at public boundaries, stats and module-instance unity remains a runtime gate.",
+    "traceVerification": [
+      {
+        "item": "Factory placement and TDZ",
+        "finding": "OK",
+        "evidence": "The `init` edit is anchored before `const release` (bridge:735), so it runs after `const reserve` (728-734). It also runs after the disposed/active rejection (522) and before `active = true; try {` (758-759). `resident`, `peak`, `measuringPrelude`, `maxPeak` and `resourceError` are all initialized by then. Nothing between 686 and 734 calls `visitMarker`. `markerCounter` is assigned exactly once, and every `visitMarker` call site is inside the later try body. A factory TypeError (D8) rejects the observePage promise without passing through the outer catch at 3600-3609."
+      },
+      {
+        "item": "Counter semantics (D2/D3)",
+        "finding": "OK",
+        "evidence": "`visit(n = 1)` checks in this order: poisoned, then failing, then the captured `markerSafeInteger` and the cap. `fail()` runs with `failing = true` inside try/finally. `poisoned` is set only when fail returns normally. `count` changes only on success. This is exactly the old `visitMarker` predicate. Because `fail` always throws `resourceError()`, the bridge error object and its born registration match the raw behavior."
+      },
+      {
+        "item": "Captured intrinsics and brand (D1/D4)",
+        "finding": "OK, with a limitation (see L1)",
+        "evidence": "`runtimeEdits` capture `addClosed`, `markerSafeInteger` and `markerFreeze` immediately after `const closed = new WeakSet();`. They also rewrite the source factory's `closed.add` to `addClosed.call`. The factory's self-check `isClosedSourceAccounting(accounting)` runs in the same IIFE, so it is tautological. It is not the D10 cross-module round-trip (see G3)."
+      },
+      {
+        "item": "Wrapper (D7)",
+        "finding": "OK",
+        "evidence": "The reentry `reject()` sits outside the try, so a nested call cannot run the outer finally reset. The fail closure records the first failure only when `markerGuardActive && !markerGuardFailed`. Both the catch path and the swallowed-success path throw `markerGuardFirst`. The finally block clears all three fields. A generic failure that comes first stops glyph at its first throw. After that, glyph and bridge (1710-1718, 3237-3240) reach no counter visit, so the error stays generic. Reserve failures at `requested.reserve(256)` go straight to `resourceError` without passing through `fail`. They therefore stay generic, which is the declared residual."
+      },
+      {
+        "item": "Closed path engagement",
+        "finding": "OK statically",
+        "evidence": "The source-byte layer computes `closedComparison = isClosedSourceAccounting(requested)` after the glyph latch (1641). `requested` is now `markerCounter`. Byte visits go through glyph `invoke`, then `requested.visit()` with n=1, then the shared counter."
+      },
+      {
+        "item": "Composer inverse proof (D9)",
+        "finding": "OK",
+        "evidence": "`layer()` checks forward uniqueness, after-uniqueness and exact reverse equality against the previous layer. The final per-module reverse must equal the pinned raw file. The reader 'opposite-order' check is independent. All B8 replacements use function replacers, so no `$` patterns are interpreted. The second glyph runtime edit's `after` (`  addClosed.call(closed, accounting);`) temporarily becomes non-unique once the factory is inserted. The reverse order removes the factory first, so the proof remains valid."
+      }
+    ],
+    "blockingDefects": [],
+    "nonBlockingRequiredCorrections": [
+      {
+        "id": "N1",
+        "file": "docs/P8_MARKER_BYTE_BUDGET_20261104.md (status line)",
+        "issue": "The status still says '선 테스트를 보완하고 실제 RED 확인 중이며 아직 구현하지 않았다' (not yet implemented), but the candidate is now implemented. Correct it before any explicit commit so the record is accurate. Also state that the native T8–T14 results are pending."
+      }
+    ],
+    "limitations": [
+      "L1: The brand and add still depend on an uncaptured `Function.prototype.call` (`addClosed.call`, and the fixture's `hasClosed.call`). Tampering with `call` in the same realm after load could still brand or forge. D4 is met literally, and this is the same pattern as the previously reviewed fixture. Captured `Reflect.apply` would close the gap. T3 only patches `WeakSet.prototype.add`.",
+      "L2: The manifest layers `source-byte` (glyph/reader) and `marker-support` (bridge) are whole-file before/after replacements. The bridge `marker-support` layer also silently includes B4 (`createMarkerSourceProofCandidate`). Reversal is exact, but these layers are not localized or auditable edits. Only the B8 and reader B7 layers are anchor-level. The manifest does not record the fixture SHA, which is pinned only through the source-byte candidate.",
+      "L3: Restored identity is established only at the wrapper boundary. Whatever catch sits between `markerSupportTextFree` and the public boundary (inspectMarker; not shown) decides final exposure. If any path reaches the observePage outer catch, bridge:3608 replaces the error with `new Error(LIMIT)`, which loses identity and born ownership.",
+      "L4: `createClosedMarkerAccounting` is exported from the canonical glyph module, so any importer can mint branded counters with a no-op reserve (accepted in the design as no escalation). Do not widen exports.",
+      "L5: The `transform` only matches the exact `resolve(root, name)`. A realpath or alias id (for example /tmp vs /private/tmp on macOS) passes through untransformed. The only protection is `assertApplied()`, which fails closed only if it is actually called.",
+      "L6: The Node T15 pin-drift test accepts any rejection and does not assert the rejection reason. Statically, each drift case is still caught by B8's own pin loop or the source-byte fixture pin.",
+      "L7: The D11 test-hook layer is not part of the reviewed code. If the hook is the first statement of the wrapper, as the design pseudocode says, it runs before `markerGuardActive = true`. A hook that calls `fontGuard` there is then a full nested guard, not reentry, so T13 would not exercise the reentry branch.",
+      "L8: Reserve-exhaustion normalization inside the guard is an unchanged residual, out of scope. The composed typecheck is not a full pass (21 existing runtime-insertion diagnostics).",
+      "L9: The unit8 accounting is a visit contract, not a CPU-time guarantee."
+    ],
+    "requiredRuntimeGates": [
+      "G1: Native T8 shared count. Check monotone counts at bridge entry, before and after guard1, after the queries (including query/helper cost), before and after guard2, and at the minimumVisits check (which runs in observePage, before the post-observe guards). Boundaries: remaining == min passes; min+1 throws resourceError.",
+      "G2: Native T9 H0 baseline, B8 vs B7. Require two guards, two completed queries, identical two-pass RGBA, and a peakBytes delta of exactly 512 on the same H0 path only. Verify that no resident-equality or regionRetainedBytes invariant breaks because the 512 bytes are never released.",
+      "G3: D10 single module instance. During the marker guards, source-byte metrics must show closedGuards > 0, closedComparisons > 0 and closedGuardGenericComparisons == 0. Confirm that the bridge-imported counter is closed in the glyph instance. The in-factory self-check is not this evidence.",
+      "G4: Native T10, genuine exhaustion in guard1 and guard2 with a differential oracle against ordinary visitMarker exhaustion at the same site. Compare identity, constructor, message and `own`. Session revoked, reuse denied, retained 0. For the late-byte variant, witness an actual `closedByteVisits` increment at the failing visit; a whole-guard delta of 1 is not sufficient.",
+      "G5: Native T11–T14. First-generic cases (source mismatch, abort before or after a visit, glyph reentry, unsupported buffer) stay generic. Exhaustion followed by later failures restores the first failure. The swallowed-failure stub throws `markerGuardFirst`. Reentrant fontGuard: the hook must sit after `markerGuardActive = true`. Producer and born ownership match the control. Reserve(256) exhaustion is characterized as generic.",
+      "G6: A Vite run with enabled === true, `server.hmr === false`, canonical ids that match the realpath, and `assertApplied()` invoked and passing for all three modules. No `?query` ids.",
+      "G7: The production transform contains no `__b8Hook`. The test-hook layer is inverse-proven separately.",
+      "G8: No diff to product files or the default Vite config. No remote CI, push, merge, deploy, paid API or API keys. The student-PDF comparison (1 file, then 25) stays root-only, offline, and comes after G1–G7."
+    ]
+  },
+  "verbatim_result": "```json\n{\n  \"role\": \"Opus 5.5 independent static final code review, B8 (default-off local candidate). Read-only. No tools were run and no files were modified.\",\n  \"releaseApproval\": \"NOT GRANTED. This verdict is scoped to static code review only. It is not a runtime pass, a typecheck pass, or approval for student-PDF, merge, push or deploy.\",\n  \"verdict\": \"PASS_SCOPED\",\n  \"summary\": \"I traced the composed code independently and did not rely on the 24/24 Node result. The implementation matches option (b) D1–D9 and D11 within the shown code. There is one counter per page, created after `reserve` and outside the main try. The four `markerVisits` tokens are all replaced, and minimumVisits uses `count()`. The existing closed WeakSet is shared. Intrinsics are captured. The fontGuard wrapper is the only restoration point and keeps the first failure. The glyph catch is not changed. I found no code defect that blocks static scope. Every behavioral claim about the native guards, identity at public boundaries, stats and module-instance unity remains a runtime gate.\",\n  \"traceVerification\": [\n    {\n      \"item\": \"Factory placement and TDZ\",\n      \"finding\": \"OK\",\n      \"evidence\": \"The `init` edit is anchored before `const release` (bridge:735), so it runs after `const reserve` (728-734). It also runs after the disposed/active rejection (522) and before `active = true; try {` (758-759). `resident`, `peak`, `measuringPrelude`, `maxPeak` and `resourceError` are all initialized by then. Nothing between 686 and 734 calls `visitMarker`. `markerCounter` is assigned exactly once, and every `visitMarker` call site is inside the later try body. A factory TypeError (D8) rejects the observePage promise without passing through the outer catch at 3600-3609.\"\n    },\n    {\n      \"item\": \"Counter semantics (D2/D3)\",\n      \"finding\": \"OK\",\n      \"evidence\": \"`visit(n = 1)` checks in this order: poisoned, then failing, then the captured `markerSafeInteger` and the cap. `fail()` runs with `failing = true` inside try/finally. `poisoned` is set only when fail returns normally. `count` changes only on success. This is exactly the old `visitMarker` predicate. Because `fail` always throws `resourceError()`, the bridge error object and its born registration match the raw behavior.\"\n    },\n    {\n      \"item\": \"Captured intrinsics and brand (D1/D4)\",\n      \"finding\": \"OK, with a limitation (see L1)\",\n      \"evidence\": \"`runtimeEdits` capture `addClosed`, `markerSafeInteger` and `markerFreeze` immediately after `const closed = new WeakSet();`. They also rewrite the source factory's `closed.add` to `addClosed.call`. The factory's self-check `isClosedSourceAccounting(accounting)` runs in the same IIFE, so it is tautological. It is not the D10 cross-module round-trip (see G3).\"\n    },\n    {\n      \"item\": \"Wrapper (D7)\",\n      \"finding\": \"OK\",\n      \"evidence\": \"The reentry `reject()` sits outside the try, so a nested call cannot run the outer finally reset. The fail closure records the first failure only when `markerGuardActive && !markerGuardFailed`. Both the catch path and the swallowed-success path throw `markerGuardFirst`. The finally block clears all three fields. A generic failure that comes first stops glyph at its first throw. After that, glyph and bridge (1710-1718, 3237-3240) reach no counter visit, so the error stays generic. Reserve failures at `requested.reserve(256)` go straight to `resourceError` without passing through `fail`. They therefore stay generic, which is the declared residual.\"\n    },\n    {\n      \"item\": \"Closed path engagement\",\n      \"finding\": \"OK statically\",\n      \"evidence\": \"The source-byte layer computes `closedComparison = isClosedSourceAccounting(requested)` after the glyph latch (1641). `requested` is now `markerCounter`. Byte visits go through glyph `invoke`, then `requested.visit()` with n=1, then the shared counter.\"\n    },\n    {\n      \"item\": \"Composer inverse proof (D9)\",\n      \"finding\": \"OK\",\n      \"evidence\": \"`layer()` checks forward uniqueness, after-uniqueness and exact reverse equality against the previous layer. The final per-module reverse must equal the pinned raw file. The reader 'opposite-order' check is independent. All B8 replacements use function replacers, so no `$` patterns are interpreted. The second glyph runtime edit's `after` (`  addClosed.call(closed, accounting);`) temporarily becomes non-unique once the factory is inserted. The reverse order removes the factory first, so the proof remains valid.\"\n    }\n  ],\n  \"blockingDefects\": [],\n  \"nonBlockingRequiredCorrections\": [\n    {\n      \"id\": \"N1\",\n      \"file\": \"docs/P8_MARKER_BYTE_BUDGET_20261104.md (status line)\",\n      \"issue\": \"The status still says '선 테스트를 보완하고 실제 RED 확인 중이며 아직 구현하지 않았다' (not yet implemented), but the candidate is now implemented. Correct it before any explicit commit so the record is accurate. Also state that the native T8–T14 results are pending.\"\n    }\n  ],\n  \"limitations\": [\n    \"L1: The brand and add still depend on an uncaptured `Function.prototype.call` (`addClosed.call`, and the fixture's `hasClosed.call`). Tampering with `call` in the same realm after load could still brand or forge. D4 is met literally, and this is the same pattern as the previously reviewed fixture. Captured `Reflect.apply` would close the gap. T3 only patches `WeakSet.prototype.add`.\",\n    \"L2: The manifest layers `source-byte` (glyph/reader) and `marker-support` (bridge) are whole-file before/after replacements. The bridge `marker-support` layer also silently includes B4 (`createMarkerSourceProofCandidate`). Reversal is exact, but these layers are not localized or auditable edits. Only the B8 and reader B7 layers are anchor-level. The manifest does not record the fixture SHA, which is pinned only through the source-byte candidate.\",\n    \"L3: Restored identity is established only at the wrapper boundary. Whatever catch sits between `markerSupportTextFree` and the public boundary (inspectMarker; not shown) decides final exposure. If any path reaches the observePage outer catch, bridge:3608 replaces the error with `new Error(LIMIT)`, which loses identity and born ownership.\",\n    \"L4: `createClosedMarkerAccounting` is exported from the canonical glyph module, so any importer can mint branded counters with a no-op reserve (accepted in the design as no escalation). Do not widen exports.\",\n    \"L5: The `transform` only matches the exact `resolve(root, name)`. A realpath or alias id (for example /tmp vs /private/tmp on macOS) passes through untransformed. The only protection is `assertApplied()`, which fails closed only if it is actually called.\",\n    \"L6: The Node T15 pin-drift test accepts any rejection and does not assert the rejection reason. Statically, each drift case is still caught by B8's own pin loop or the source-byte fixture pin.\",\n    \"L7: The D11 test-hook layer is not part of the reviewed code. If the hook is the first statement of the wrapper, as the design pseudocode says, it runs before `markerGuardActive = true`. A hook that calls `fontGuard` there is then a full nested guard, not reentry, so T13 would not exercise the reentry branch.\",\n    \"L8: Reserve-exhaustion normalization inside the guard is an unchanged residual, out of scope. The composed typecheck is not a full pass (21 existing runtime-insertion diagnostics).\",\n    \"L9: The unit8 accounting is a visit contract, not a CPU-time guarantee.\"\n  ],\n  \"requiredRuntimeGates\": [\n    \"G1: Native T8 shared count. Check monotone counts at bridge entry, before and after guard1, after the queries (including query/helper cost), before and after guard2, and at the minimumVisits check (which runs in observePage, before the post-observe guards). Boundaries: remaining == min passes; min+1 throws resourceError.\",\n    \"G2: Native T9 H0 baseline, B8 vs B7. Require two guards, two completed queries, identical two-pass RGBA, and a peakBytes delta of exactly 512 on the same H0 path only. Verify that no resident-equality or regionRetainedBytes invariant breaks because the 512 bytes are never released.\",\n    \"G3: D10 single module instance. During the marker guards, source-byte metrics must show closedGuards > 0, closedComparisons > 0 and closedGuardGenericComparisons == 0. Confirm that the bridge-imported counter is closed in the glyph instance. The in-factory self-check is not this evidence.\",\n    \"G4: Native T10, genuine exhaustion in guard1 and guard2 with a differential oracle against ordinary visitMarker exhaustion at the same site. Compare identity, constructor, message and `own`. Session revoked, reuse denied, retained 0. For the late-byte variant, witness an actual `closedByteVisits` increment at the failing visit; a whole-guard delta of 1 is not sufficient.\",\n    \"G5: Native T11–T14. First-generic cases (source mismatch, abort before or after a visit, glyph reentry, unsupported buffer) stay generic. Exhaustion followed by later failures restores the first failure. The swallowed-failure stub throws `markerGuardFirst`. Reentrant fontGuard: the hook must sit after `markerGuardActive = true`. Producer and born ownership match the control. Reserve(256) exhaustion is characterized as generic.\",\n    \"G6: A Vite run with enabled === true, `server.hmr === false`, canonical ids that match the realpath, and `assertApplied()` invoked and passing for all three modules. No `?query` ids.\",\n    \"G7: The production transform contains no `__b8Hook`. The test-hook layer is inverse-proven separately.\",\n    \"G8: No diff to product files or the default Vite config. No remote CI, push, merge, deploy, paid API or API keys. The student-PDF comparison (1 file, then 25) stays root-only, offline, and comes after G1–G7.\"\n  ]\n}\n```"
+}

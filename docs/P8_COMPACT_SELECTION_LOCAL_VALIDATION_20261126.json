@@ -1,0 +1,117 @@
+{
+  "date": "2026-11-26",
+  "pretestCommit": "dcc9e9b4e942155602dfa74a5d446bd73fde12e8",
+  "pins": {
+    "rawSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+    "outputSHA256": "c7c77311fb42a4f6fdef7ec4e9a5d75f30d0ddd232150121f92d9150c82781cc",
+    "inverseSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+    "candidateSHA256": "2dc82719c5794c772d3ddeeb283393a7dd1d83d6ee88e0807fa86f14f04f28e0",
+    "preserveSelection": true
+  },
+  "defaultChanged": false,
+  "productChanged": false,
+  "unit": {
+    "tests": 118,
+    "pass": 118,
+    "skip": 0,
+    "todo": 0,
+    "selectionTests": 27,
+    "boundaryCaps": 186,
+    "deterministicSequence": {
+      "iterations": 200,
+      "distinctInputs": 30
+    },
+    "knownUndesiredLegacyModeRefusalTestStillPresent": true
+  },
+  "frozenExistingOracle": {
+    "testPass": 1,
+    "seeds": 200,
+    "unchangedAssertions": true,
+    "manifest": {
+      "base": "tests/trace-planner-compact-oracle.test.mjs",
+      "baseSHA256": "dc517f0e0303ebdcab0d7db09fdf9364994ec054b27f5d0158a541879edf65f9",
+      "outputSHA256": "ffe60956a8aabeb2d7c985598d5455f10867e118803c1b1072125e93ef731a9b",
+      "edits": [
+        {
+          "before": "createPlannerCompactCandidate({ root, enabled: true })",
+          "after": "createPlannerCompactCandidate({ root, enabled: true, preserveSelection: true })"
+        }
+      ],
+      "unchangedAssertions": true
+    }
+  },
+  "native": {
+    "environment": "outside Codex sandbox; sandbox-exec permits localhost outbound only",
+    "pass": 2,
+    "scope": [
+      "public three-page original-RGBA and reader off/on/off",
+      "genuine overlapping-native-glyph control; constrained/below-cap stage cases not rerun"
+    ],
+    "readerDurationMs": 84094.597875,
+    "stageDurationMs": 16880.767458,
+    "allocations": [
+      {
+        "mode": "default-off",
+        "count": 0
+      },
+      {
+        "mode": "on",
+        "count": 1096
+      },
+      {
+        "mode": "explicit-off",
+        "count": 0
+      }
+    ],
+    "stageAllocations": [
+      {
+        "count": 605,
+        "bytes": 327836
+      }
+    ],
+    "harnesses": [
+      {
+        "base": "work/planner-compact-native-20261104.test.mjs",
+        "baseSHA256": "993a7c83d21e07ee4f61cc8d5b17596c5b6af84078545722d8b041a156a29667",
+        "outputSHA256": "f4dea4408219f6d0952261373ac66aed5c8f198d15b60b8f2eca26b706412e25",
+        "edits": [
+          {
+            "before": "createPlannerCompactCandidate({root,enabled:mode === \"on\"})",
+            "after": "createPlannerCompactCandidate({root,enabled:mode === \"on\",preserveSelection:mode === \"on\"})"
+          }
+        ],
+        "unchangedAssertions": true
+      },
+      {
+        "base": "work/planner-compact-stage-20261104.test.mjs",
+        "baseSHA256": "5453f65dfc864463e9b88565d0a518ff5f5da236b85962408b7a5e5c14c34857",
+        "outputSHA256": "8516d4289b704df9aa4f818a6ccb857af09b779111204abe3931a71b2a89d336",
+        "edits": [
+          {
+            "before": "createPlannerCompactCandidate({root,enabled:true})",
+            "after": "createPlannerCompactCandidate({root,enabled:true,preserveSelection:true})"
+          }
+        ],
+        "unchangedAssertions": true
+      }
+    ],
+    "invalidAttempt": "First stage invocation had a nonmatching name filter; terminated its two own Node processes and excluded it from pass/fail evidence. Corrected exact-name run completed."
+  },
+  "typecheck": {
+    "baselineCount": 21,
+    "candidateCount": 21,
+    "newDiagnostics": [],
+    "removedDiagnostics": []
+  },
+  "lint": "targeted eslint PASS",
+  "gitDiffCheck": "PASS",
+  "actualRecordsRerun": false,
+  "fullP8Regression": false,
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "productionWrites": false,
+  "reviewStatus": "official Opus5.5 PASS_SCOPED, blockers0",
+  "reviewEvidence": "P8_COMPACT_SELECTION_OPUS_FINAL_20261126.json"
+}

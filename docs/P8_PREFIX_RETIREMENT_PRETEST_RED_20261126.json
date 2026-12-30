@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-26",
+  "baselineCommit": "3e200667e50576597df35b6f5913acadba2a69e7",
+  "testSHA256": "09a0a0bb19d6f5aa23d788ea25a0d69675601b4bcba40a0afd9e3f91cdf8045a",
+  "counts": {
+    "tests": 29,
+    "pass": 3,
+    "fail": 26,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "importOrCompileFailures": 0,
+  "behaviorScope": "new default-off retirement option, lifetime, original result/selection/visits, accounting, nine guarded downstream reads",
+  "correctionBeforeFreeze": "Astra found an atomicity false-positive: entry/last-charge snapshots could miss early debit. Root added helper catch snapshot and same-error rethrow before RED freeze.",
+  "productChangedBeforeRed": false,
+  "remoteCI": false,
+  "merge": false,
+  "deploy": false
+}

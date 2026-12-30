@@ -1,0 +1,134 @@
+{
+  "status": "NO_VERDICT_TIMEOUT",
+  "cliVersion": "2.1.318",
+  "requestedModel": "claude-opus-5-5",
+  "actualModel": "unknown-no-output",
+  "effort": "medium",
+  "timeoutSeconds": 480,
+  "stdoutBytes": 0,
+  "stderrBytes": 0,
+  "beforeInvocationAuthAssertion": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "evidence": "runner assertion before subprocess launch; original status object was not persisted on timeout"
+  },
+  "usageBeforePercent": 69,
+  "usageAfterPercent": 69,
+  "credits": "off observed in separate official same-directory CLI sessions before and after",
+  "usageTokens": "unknown",
+  "apiFallback": false,
+  "inputManifest": {
+    "files": [
+      {
+        "path": "docs/P8_OWNED_SOURCE_MINIMAL_DESIGN.md",
+        "sha256": "3b8e30d6e03d3f88dc6ddc1df5890755f0468a185943fe9057c9ef1f9c6dc460",
+        "ranges": "full"
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+        "ranges": [
+          [
+            1,
+            145
+          ],
+          [
+            260,
+            385
+          ],
+          [
+            480,
+            550
+          ],
+          [
+            670,
+            700
+          ],
+          [
+            825,
+            865
+          ],
+          [
+            1580,
+            1775
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+        "ranges": [
+          [
+            115,
+            175
+          ],
+          [
+            435,
+            625
+          ],
+          [
+            720,
+            825
+          ],
+          [
+            1535,
+            1580
+          ],
+          [
+            1835,
+            1875
+          ],
+          [
+            3140,
+            3190
+          ],
+          [
+            3515,
+            3575
+          ],
+          [
+            3590,
+            3695
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/observed-read.ts",
+        "sha256": "20f18592b3be1d261a2bbf7e9ea61c6513af2b380bb2a0fe37af605997b9a8aa",
+        "ranges": [
+          [
+            410,
+            435
+          ],
+          [
+            670,
+            704
+          ],
+          [
+            1048,
+            1085
+          ]
+        ]
+      },
+      {
+        "path": "scripts/p8-marker-byte-candidate.mjs",
+        "sha256": "5fc1cba491e22276eaa68510ad30ab7c21a22d2021c153a616e9cc5783d45b12",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/trace-source-reservation-cost.test.mjs",
+        "sha256": "ad99b5480b951fedda21795697eb8722969823eb49a9d86e2383b74b4857da02",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/trace-owned-source-authority-premise.test.mjs",
+        "sha256": "e93d93f4a2c62b29a5f40660cd9af47fe248b6b04ac2dea75a1fa3c388a90b81",
+        "ranges": "full"
+      }
+    ],
+    "bytes": 119560,
+    "privateInputs": 0
+  },
+  "designApproval": false
+}

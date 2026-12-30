@@ -1,0 +1,72 @@
+{
+  "scope": "local optional numeric marker diagnostic; not product change or P8 completion",
+  "pretestCommits": ["d770a7b", "43ec59a", "44357a9"],
+  "implementationSha256": "2b80ddf0337d0065acc919ed882f313ade0d32890f8a8c7a98c55d527fb47912",
+  "tests": {
+    "nodeFinal": {
+      "passed": 39,
+      "failed": 0,
+      "skipped": 0
+    },
+    "browserBeforeShutdownFix": {
+      "passed": 29,
+      "failed": 0,
+      "durationMs": 345621.892709
+    },
+    "browserFinalTargeted": {
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 82799.77275,
+      "environment": "local macOS Chromium outside sandbox"
+    },
+    "lint": "targeted pass",
+    "format": "targeted pass",
+    "allProjectTests": "not rerun; product unchanged"
+  },
+  "review": {
+    "model": "claude-opus-5-5",
+    "verdict": "PASS_SCOPED",
+    "blocking": 0,
+    "implementationUnchangedSinceReview": true,
+    "postReviewChanges": "one recommended combined-mode synthetic Node test and documentation only",
+    "astra": "shutdown-race scoped PASS after committed RED"
+  },
+  "actualLocalOne": {
+    "pages": 10,
+    "durationMs": 133738.006334,
+    "sameCompleteResultAsPrevious": true,
+    "normalExtractionSucceeded": false,
+    "finalCounts": {
+      "grades": 0,
+      "attendance": 0,
+      "activities": 0
+    },
+    "blockingIssues": 283,
+    "diagnosticValid": true,
+    "diagnosticEvents": 475,
+    "eventLimit": 2000,
+    "filteredOutOfScope": 182,
+    "markerGateCounts": [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 1, 0, 0],
+    "interpretation": "gate9 source text bounding rectangle overlap, 5 events; gate10 inspection status/id condition, 1 event. Not proof of ink collision or the native refusal reason. Zero other gates does not prove registration.",
+    "originalUnchanged": true,
+    "productUnchanged": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0
+  },
+  "holds": ["remote CI", "push", "merge", "deployment", "operational writes"],
+  "remaining": [
+    "source text bbox versus visible ink and cell ownership",
+    "native inspection refusal subreason",
+    "normal extraction and 25-document field reconciliation",
+    "other human review and persistent storage",
+    "full P8 final review and CI"
+  ],
+  "privacy": {
+    "studentContentIncluded": false,
+    "actualPdfHashesIncluded": false,
+    "credentialsIncluded": false,
+    "privateRawOutputsGitIgnored": true
+  }
+}

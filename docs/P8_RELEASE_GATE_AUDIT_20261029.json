@@ -1,0 +1,136 @@
+{
+  "baselineCommit": "7a4f2002e6962947de6d2e90831e6905298b50c3",
+  "scope": "local full browser release gate audit; no operational data or remote CI",
+  "isolation": {
+    "trackedFiles": 1243,
+    "trackedBrowserFiles": 114,
+    "untrackedBrowserFilesExcluded": 1,
+    "studentDataIncluded": false,
+    "dependencies": "existing locked local install symlink; no installation or billing"
+  },
+  "initialRun": {
+    "command": "fnm exec --using=.node-version pnpm test:e2e",
+    "environment": "outside sandbox local Chromium",
+    "status": "interrupted; not a valid whole-suite verdict",
+    "observedTests": 343,
+    "passed": 184,
+    "failed": 73,
+    "cancelled": 86,
+    "reason": "missing generated same-origin PDF.js assets; stopped exactly owned runner and confirmed exit",
+    "rawLogRetained": true
+  },
+  "bootstrapCorrection": {
+    "command": "fnm exec --using=.node-version node scripts/prepare-pdfjs-assets.mjs",
+    "version": "6.3.289",
+    "networkDownload": false,
+    "destination": "isolated source snapshot only",
+    "entrypointRepair": "package.json test:e2e now prepares fixed same-origin assets before unchanged node test command; CI explicit preparation kept"
+  },
+  "preparedReproduction": {
+    "targetFiles": [
+      "bridge-composition-budget.test.mjs",
+      "bridge-text-composition.test.mjs",
+      "captured-group-witness-leaf-grouping-pretests.test.mjs"
+    ],
+    "passed": 0,
+    "failed": 7,
+    "classification": {
+      "testTransformSeamDrift": 6,
+      "nativeP11GroupingRed": 1
+    },
+    "genuineResourcePolicy": {
+      "file": "composition-shared-budget-pretests.test.mjs",
+      "passed": 6,
+      "failed": 0,
+      "quotaChanged": false
+    }
+  },
+  "independentClassification": {
+    "astra": "public-only read-only source/trace audit; genuine P11 unimplemented grouping, seam and asset setup distinguished",
+    "sol": "66 exact anchors inspected,58 match,8 stale; factory identity3locations versus five semantic seams",
+    "reportHashes": {
+      "astra": "1f1a251a8fe91399d81700482c53ccfa36460a8a387dd9dc8650d8a3bc6c2da5",
+      "sol": "d106e7047bc4378935bbf850cddfc5f0ad8bf284367515bd0c41af1e9bdc7006"
+    }
+  },
+  "formatGate": {
+    "baseline": "FAIL one tracked server test",
+    "repair": "Prettier only tests/trace-local-narrative-link-boundaries.test.mjs",
+    "targetedTestsPassed": 3,
+    "wholeFormatAfterRepair": "PASS on isolated baseline plus three explicitly reviewed test patches"
+  },
+  "currentRepairs": {
+    "factorySeam": {
+      "files": 2,
+      "anchorLocations": 3,
+      "anchorAndReplacementIdentifierOccurrences": 6,
+      "productChanged": false,
+      "budgetBrowserAfterRepair": {
+        "passed": 3,
+        "failed": 0
+      },
+      "stagePlannerSemanticAnchor": "still unmatched; not claimed green"
+    },
+    "productCodeChanged": false,
+    "testExpectationsWeakened": false,
+    "semanticSeams": "pending independent contract review, no patch applied",
+    "P11": {
+      "state": "public independent boundary design and proposal preserved; no native implementation",
+      "design": "P8_P11_BOUNDARY_PRETEST_DESIGN_20261029.md",
+      "proposal": "tests/fixtures/record-extract/p11-boundary-pretest-proposal.mjs",
+      "immediatelyRegisterableExistingHarnessCases": 4,
+      "nativeRunOfProposals": false,
+      "remainingNativeContractGroups": 8,
+      "staticPremiseFiles": 5,
+      "implementationAuthorizedByProposal": false,
+      "harnessFollowup": "P8_P11_HARNESS_VALIDATION_20261029.json: four controls PASS, original grouping RED remains; native oracle/harness AST unchanged"
+    },
+    "localLint": "PASS after minimal test factory patches and format repair",
+    "changedCodeFormat": "PASS"
+  },
+  "holds": [
+    "remote CI",
+    "push",
+    "merge",
+    "deployment",
+    "operational writes"
+  ],
+  "goalComplete": false,
+  "nextWork": [
+    "current-error provenance preserving glyph diagnostic seams",
+    "dense/band planner observation contract",
+    "P11 fixed-budget leaf grouping boundary pretests and independent design review",
+    "valid full prepared suite rerun after blockers resolved"
+  ],
+  "buildMatrix": {
+    "environment": "same isolated baseline plus reviewed test-only and bootstrap manifest patches",
+    "steps": [
+      {
+        "step": "legacy",
+        "exitCode": 0
+      },
+      {
+        "step": "google-school",
+        "exitCode": 0
+      },
+      {
+        "step": "google-artifact",
+        "exitCode": 0
+      },
+      {
+        "step": "d1-school",
+        "exitCode": 0
+      },
+      {
+        "step": "d1-artifact",
+        "exitCode": 0
+      }
+    ],
+    "legacy": "PASS",
+    "google": "PASS",
+    "googleArtifact": "PASS",
+    "d1": "PASS",
+    "d1Artifact": "PASS",
+    "productionDeployment": false
+  }
+}

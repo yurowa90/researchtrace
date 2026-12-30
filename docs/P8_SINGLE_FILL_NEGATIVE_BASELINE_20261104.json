@@ -1,0 +1,319 @@
+{
+  "sourceCommit": "57e2ffb1a54376acc17dfee9c98d297686faee63",
+  "productSha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+  "environment": "outside-sandbox local Chromium; loopback GET only",
+  "tests": 5,
+  "passed": 5,
+  "failed": 0,
+  "skipped": 0,
+  "sourceNegativeCases": {
+    "invisible-front": {
+      "omissionF": 0,
+      "alpha": {
+        "sizes": [262, 262],
+        "shared": 29,
+        "frontAARearOpaque": 0,
+        "rearSharedAllAA": true,
+        "core": [255, 0]
+      },
+      "originalRGBA": "00e4c99477ae80c7b1cbf1b8c2dd2efc5e02c3e3aab929efaa1ddbe5b84c4c1c",
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 32,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 43,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "markerCount": 1,
+      "budgetBeforeInspection": {
+        "retainedBytes": 181566,
+        "peakBytes": 215982,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "pixelStatsBeforeInspection": {
+        "readBytes": 94844032,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 7712
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    "later-same-color-inside-core": {
+      "omissionF": 261,
+      "alpha": {
+        "sizes": [262, 262],
+        "shared": 29,
+        "frontAARearOpaque": 0,
+        "rearSharedAllAA": true,
+        "core": [255, 0]
+      },
+      "originalRGBA": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed",
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "markerCount": 1,
+      "budgetBeforeInspection": {
+        "retainedBytes": 181663,
+        "peakBytes": 216127,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "pixelStatsBeforeInspection": {
+        "readBytes": 101146080,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 7768
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    "later-third-text": {
+      "omissionF": 262,
+      "alpha": {
+        "sizes": [262, 262, 262],
+        "shared": 29,
+        "frontAARearOpaque": 0,
+        "rearSharedAllAA": true,
+        "core": [255, 0],
+        "frontThird": 29,
+        "rearThird": 0
+      },
+      "originalRGBA": "2c1ed3efd7e8ca2be45b36a36ee421ddd11f581cf253c33ff3e05f8c7add086d",
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 2,
+          "paintId": 9,
+          "source": {
+            "paintId": 9,
+            "operatorOrder": 50,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "markerCount": 1,
+      "budgetBeforeInspection": {
+        "retainedBytes": 183063,
+        "peakBytes": 221703,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "pixelStatsBeforeInspection": {
+        "readBytes": 101156320,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 9040
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    "no-marker": {
+      "omissionF": 262,
+      "alpha": {
+        "sizes": [262, 262],
+        "shared": 29,
+        "frontAARearOpaque": 0,
+        "rearSharedAllAA": true,
+        "core": [255, 0]
+      },
+      "originalRGBA": "309b5d933c8ecea4e3af08cfbadd62adb0b3fdaadc30d9756e49fce73fe07588",
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": null,
+      "markerCount": 0,
+      "budgetBeforeInspection": {
+        "retainedBytes": 8001,
+        "peakBytes": 35681,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "pixelStatsBeforeInspection": {
+        "readBytes": 69433120,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 6480
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    }
+  }
+}

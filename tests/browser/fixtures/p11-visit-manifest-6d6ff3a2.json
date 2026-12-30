@@ -1,0 +1,59 @@
+{
+  "kind": "P11-preimplementation-visit-contract-v1",
+  "sourceSHA256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+  "browser": "151.0.7922.34",
+  "platform": "darwin",
+  "arch": "arm64",
+  "leafPlanSHA256": "b346bc74d9541faa87923d9ea9035723c1af442f612382fb9dca346ed15682b3",
+  "visitConverterSHA256": "d88771d726bcd609998e053a0797d0458349e5144ad21285b6fb5939fab2e170",
+  "runtime": {
+    "sourceSHA256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+    "totalVisits": 1903595,
+    "deltaVisits": -8514,
+    "originalEventCount": 832508,
+    "predictedEventCount": 832749,
+    "predictedTraceSHA256": "62b05802c3f8451644197219afda1a50d641cf847ff15eea865087843d6af4b7",
+    "firstPrep": {
+      "amount": 25,
+      "alpha": true,
+      "leaf": {
+        "pass": 0,
+        "index": 0,
+        "full": 0,
+        "clippedOnly": 1
+      },
+      "count": 24,
+      "L": 1,
+      "C": 160,
+      "tag": "T2",
+      "rowIndex": 1,
+      "contextId": 8,
+      "byteStart": 34216,
+      "ordinal": 91482,
+      "acceptedBefore": 178306,
+      "requestedTotal": 178331
+    },
+    "lastTrailing": {
+      "amount": 163,
+      "alpha": true,
+      "leaf": {
+        "pass": 0,
+        "index": 159,
+        "full": 0,
+        "clippedOnly": 1
+      },
+      "count": 162,
+      "L": 1,
+      "C": 160,
+      "tag": "T3",
+      "rowIndex": 9,
+      "contextId": 320,
+      "byteStart": 88880,
+      "ordinal": 174458,
+      "acceptedBefore": 1095154,
+      "requestedTotal": 1095317
+    },
+    "outerPeak": 419522
+  },
+  "reviewScope": "Opus5.5 GO_FOR_IMPLEMENTATION_WITH_FINAL_REVIEW; table/runtime corroborated; final implementation pending"
+}

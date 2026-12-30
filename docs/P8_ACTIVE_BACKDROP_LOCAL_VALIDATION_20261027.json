@@ -1,0 +1,230 @@
+{
+  "date": "2026-10-27",
+  "scope": "local active-pool candidate, not P8/real25/release complete",
+  "pretestCommit": "b451272",
+  "productSourceSHA256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+  "contractTestSHA256": "bed39a7fbcdf21f2cba448ac2f6bd0bfaab11f66c9f20862a7c8bde7268b6ec5",
+  "node": "24.19.0",
+  "pnpm": "11.25.0",
+  "wholeServer": {
+    "total": 3716,
+    "pass": 3716,
+    "fail": 0,
+    "skip": 0,
+    "exitCode": 0
+  },
+  "typecheck": {
+    "exitCode": 0
+  },
+  "lint": {
+    "exitCode": 0
+  },
+  "formatCheck": {
+    "exitCode": 0
+  },
+  "representativeBrowser": {
+    "environment": "outside-sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 --test-name-pattern='N1 RED|N5 GREEN|N6 GREEN' tests/browser/bridge-backdrop-active-peak.test.mjs",
+    "total": 3,
+    "pass": 3,
+    "fail": 0,
+    "skip": 0,
+    "exitCode": 0,
+    "scope": "normal active retained/debt/frame parity, idle witness, P0/setup refusal only; not full61"
+  },
+  "oracleCorrection": {
+    "before": {
+      "tests": 188,
+      "pass": 187,
+      "fail": 1
+    },
+    "afterScopedByAuthor": {
+      "tests": 197,
+      "pass": 197,
+      "fail": 0,
+      "rootEvidence": "all197 included in root whole-server3716 PASS"
+    },
+    "preservation": "exact full UTF-8 inverse equality plus existing P1-P12 and nine intended-assertion negative cases",
+    "productChangedToSatisfyOracle": false
+  },
+  "pending": [
+    "public source-font accounting analysis and independent synthetic reproduction; all25 original/field reconciliation still incomplete",
+    "diagnose underlying PDF_TEXT and reconcile all25 original/grade/attendance/activity fields",
+    "final remote CI (held by user)",
+    "remaining browser E2E beyond selected65+6; downstream source/font changes require their own final review"
+  ],
+  "remoteCI": "HELD_BY_USER",
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "operationalDataChanged": false,
+  "actualNormalOneRecheck": {
+    "status": "COMPLETED_REFUSED",
+    "documents": 1,
+    "accepted": 0,
+    "refused": 1,
+    "code": "PDF_TEXT",
+    "originalDigestBeforeAfterMatched": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "fieldReconciliation": false,
+    "details": "P8_ACTIVE_BACKDROP_ACTUAL_RECHECK_20261027.json"
+  },
+  "fullNativeBeforeBoundaryCorrection": {
+    "total": 61,
+    "pass": 58,
+    "fail": 3,
+    "exitCode": 1,
+    "failureScope": "two N2 pool-exact leaves and their aggregate; separate native replay temporary omitted by prior completion premise"
+  },
+  "boundaryCorrection": {
+    "productChanged": false,
+    "fixtureOnlyReplayTemporary": 2000,
+    "testSHA256": "da66a08302214ad5ee2df338e08527189dcec8cd7d0ca7dd705b3cd3b3124dc9",
+    "targetedBrowser": {
+      "environment": "outside-sandbox local Chromium",
+      "command": "fnm exec --using=.node-version node --test --test-name-pattern='N2 RED' tests/browser/bridge-backdrop-active-peak.test.mjs",
+      "total": 11,
+      "pass": 11,
+      "fail": 0,
+      "skip": 0,
+      "exitCode": 0,
+      "scope": "10 boundary leaves plus aggregate; not full65 or actual PDF acceptance"
+    },
+    "fullNative65": "PASS_TWO_SEQUENTIAL_FILES_SAME_PRODUCT_SOURCE",
+    "scope": "separate pool admission and constructor replay sideband; retain positive readiness and denial checks"
+  },
+  "correctedActiveNative": {
+    "environment": "outside-sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/bridge-backdrop-active-peak.test.mjs",
+    "total": 29,
+    "pass": 29,
+    "fail": 0,
+    "skip": 0,
+    "exitCode": 0,
+    "scope": "active suite29 only; lease36 completed separately on unchanged product source"
+  },
+  "existingLeaseNative": {
+    "status": "PASS",
+    "expectedTests": 36,
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/bridge-backdrop-lease.test.mjs",
+    "environment": "outside-sandbox local Chromium",
+    "total": 36,
+    "pass": 36,
+    "fail": 0,
+    "skip": 0,
+    "exitCode": 0
+  },
+  "publicLocationDiagnostic": {
+    "syntheticBrowserPreflight": "PASS",
+    "publicOwnThrows": 8,
+    "orderedThrowSpansVerified": true,
+    "wrongScriptHashClosedUnknown": true,
+    "messageGetterAdditionalReads": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "runtimeEnumObserved": false,
+    "timingPerturbed": true,
+    "causalConclusion": "UNDETERMINED",
+    "actualProjectMapping": "PASS_34_MODULES_VALIDATED_NONAMBIGUOUS_LOCATIONS_ONLY",
+    "actualStudentDiagnosticRun": true,
+    "publicNodeMappingRegression": {
+      "strictBaseline": {
+        "total": 21,
+        "pass": 18,
+        "expectedDiagnosticCapabilityRed": 3
+      },
+      "isolatedCandidate": {
+        "total": 21,
+        "pass": 21,
+        "fail": 0
+      },
+      "candidateAgainstLegacyStrictContract": {
+        "total": 79,
+        "pass": 78,
+        "fail": 1,
+        "difference": "legacy duplicate-column global refusal versus explicit local UNKNOWN policy; original strict resolver/test unchanged"
+      }
+    },
+    "restrictedSessionNode": {
+      "total": 12,
+      "pass": 12,
+      "fail": 0
+    },
+    "restrictedSyntheticBrowser": "PASS"
+  },
+  "combinedNative": {
+    "total": 65,
+    "pass": 65,
+    "fail": 0,
+    "skip": 0,
+    "execution": "two sequential outside-sandbox Chromium commands: active29 plus lease36",
+    "productSourceSHA256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090"
+  },
+  "actualDiagnosticOne": {
+    "readAccepted": false,
+    "readRefused": true,
+    "terminalClass": "PDF_TEXT",
+    "sameNormalTerminalClass": true,
+    "timingPerturbed": true,
+    "runtimeEnumObserved": false,
+    "causalConclusion": "UNDETERMINED",
+    "locationObservationComplete": true,
+    "truncated": false,
+    "originalDigestBeforeAfterMatched": true,
+    "productCodeUnchanged": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "fieldReconciliation": false,
+    "publicBoundaryToInvestigate": "observed-read source-font accounting step, fixed 8M sourceChecks guard; no new cap authorization or cap change"
+  },
+  "builds": {
+    "execution": "sequential local pnpm commands, set -e, all completed exit0",
+    "google": "PASS",
+    "googleArtifact": "PASS",
+    "d1": "PASS",
+    "d1Artifact": "PASS",
+    "legacy": "PASS"
+  },
+  "adjacentBrowser": {
+    "environment": "outside-sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-concurrency=1 tests/browser/bridge-sparse-lifetime-budget.test.mjs tests/browser/sparse-finish-reservation-native-pretests.test.mjs",
+    "total": 6,
+    "pass": 6,
+    "fail": 0,
+    "skip": 0,
+    "exitCode": 0,
+    "scope": "selected sparse lifetime/finish adjacent regressions, not whole test:e2e"
+  },
+  "sourceFontPublicAnalysis": {
+    "status": "READ_ONLY_DESIGN_COMPLETE_NOT_IMPLEMENTED",
+    "scope": "public source and synthetic tests only",
+    "constraints": "preserve current source/font mutation, reentry and error checks; no new budget authorization or cap change",
+    "next": "independent public synthesis/reproduction and official review before any product candidate",
+    "officialDesignReview": "RUNNING_PUBLIC_INPUT_ONLY",
+    "extraSourceCheckCapCandidateApproval": "PENDING_USER"
+  },
+  "currentHeadServer": {
+    "head": "2d0a236",
+    "total": 3716,
+    "pass": 3716,
+    "fail": 0,
+    "skip": 0,
+    "exitCode": 0
+  },
+  "currentHeadStatic": {
+    "head": "2d0a236",
+    "typecheck": 0,
+    "lint": 0,
+    "globalFormat": 0
+  },
+  "officialProductStaticReview": {
+    "verdict": "PASS_STATIC_PRODUCT",
+    "blockers": 0,
+    "actualModel": "claude-opus-5-5",
+    "effort": "medium",
+    "sourceSHA256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+    "wholeP8Approval": false,
+    "metadata": "P8_ACTIVE_BACKDROP_OPUS_PRODUCT_METADATA_20261027.json"
+  }
+}

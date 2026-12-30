@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "scope": "Public H0/B1 single non-target source-owner premise characterization only; product unchanged",
+  "status": "SOURCE_DECLARED_NATIVE_UNVERIFIED",
+  "pdfjsSha256": "495588717f62303a839e91a5343deebf1b41f52e2f9f6361e73dee6ea6a4355e",
+  "base": {
+    "file": "synthetic-marker-observation-cell-down.pdf",
+    "sha256": "33343b1c366714cbd1e4b1b8e829dde53d8ab5a9e76ec2374583b2069f6e87ff",
+    "pageCount": 3,
+    "pageNumber": 2,
+    "width": 750,
+    "height": 1050,
+    "originalContentXref": 13
+  },
+  "variants": {
+    "full": {
+      "file": "synthetic-marker-single-owner-full-base.pdf",
+      "sha256": "8e7f4cf0ed0ce440c589583a78129846d1bfd73b0aa33ff422129faf6236dbfc",
+      "page2Contents": "original stream followed by the exact probe stream"
+    },
+    "glyph-only": {
+      "file": "synthetic-marker-single-owner-glyph-only.pdf",
+      "sha256": "d92821cda84db69fc89cf101b58abbfa56653f71b3304d0a48aaa62f8f354b77",
+      "page2Contents": "exact probe stream only; pages 1 and 3 retained"
+    }
+  },
+  "source": {
+    "fontResource": "F1+0",
+    "fontXref": 8,
+    "descriptorXref": 7,
+    "fontStreamXref": 6,
+    "fontBBox": [0, -200, 1000, 801],
+    "glyphWidths": {
+      "1": 500,
+      "2": 500
+    },
+    "fontSize": 10,
+    "text": "12",
+    "showOperator": "(12) Tj",
+    "textMatrix": [1, 0, 0, 1, 170, 525],
+    "horizontalScalePercent": 42.85714,
+    "horizontalScaleIsExplicit": true,
+    "horizontalScaleCommand": "42.85714 Tz",
+    "charSpacing": 0,
+    "wordSpacing": 0,
+    "textRise": 0,
+    "renderingMode": 0,
+    "fillRGB": [0.07, 0.07, 0.07],
+    "ctm": [1, 0, 0, 1, 0, 0],
+    "ctmCheck": "Generator requires every cm in the SHA-pinned original page2 stream to be identity and explicitly writes identity cm in the probe; native OPS/state equality is still a separate precondition",
+    "probeStream": "q 1 0 0 1 0 0 cm .07 .07 .07 rg BT /F1+0 10 Tf 42.85714 Tz 0 Tc 0 Tw 0 Ts 0 Tr 1 0 0 1 170 525 Tm (12) Tj ET Q\n",
+    "stateEquality": "Both variants use identical probe bytes, explicit Tf/Tz/Tc/Tw/Ts/Tr/Tm and identity source CTM; glyph-only does not rely on deleted-stream inheritance"
+  },
+  "independentSourceArithmetic": {
+    "scale": 0.4285714,
+    "glyphAdvanceBeforeHorizontalScale": 5,
+    "firstOriginX": 170,
+    "secondOriginX": 172.142857,
+    "layoutDeviceXYXY": [170, 515, 174.285714, 525],
+    "layoutNormalizedXYXYFormula": ["170/750", "515/1050", "174.285714/750", "525/1050"],
+    "fontBBoxUnionDeviceRight": 176.428571,
+    "fontBBoxUnionIsNotActualAlpha": true,
+    "recordedRightIfTrustedFontBBoxAndCurrentQuantizer": 181.640625,
+    "recordedPredictionIsConditional": "PDF.js fontBBox trust/measure fallback and dependencies must be observed independently; this number is not a frozen native expected bbox"
+  },
+  "geometry": {
+    "coordinateFormat": "xyxy",
+    "targetNormalized": [0.24, 0.485, 0.52, 0.53],
+    "targetDevice": [180, 509.25, 390, 556.5],
+    "expectedOwnerNormalized": [0.1, 0.485, 0.24, 0.53],
+    "expectedOwnerDevice": [75, 509.25, 180, 556.5],
+    "expectedOwnerRelation": "Every probe layout box is wholly inside the same unique non-target source cell; compare against all source cells, never select owner from actual glyph support",
+    "closedContactPixelIndicesInclusive": [179, 509, 390, 556],
+    "closedOnePixelEnvelopeDeviceXYXY": [179, 508.25, 391, 557.5],
+    "existingConservativeEnvelopeDeviceXYXY": [179, 508, 391, 558]
+  },
+  "unverifiedNativePremises": [
+    "Both variants produce exactly the declared source glyph/order/font/state binding, with identical probe native calls",
+    "The full-base probe has one unambiguous source owner equal to the declared non-target cell, and actual paint ownership agrees",
+    "Recorded source bbox actually crosses the target; no recorded bbox values are frozen by this contract",
+    "Independent transparent glyph-only page2 alpha has no support in the whole target or its closed boundary envelope",
+    "Other base source text and bridge source proofs do not replace the intended refusal cause"
+  ],
+  "limits": [
+    "No PDF generation, rendering, native alpha check or product acceptance has been performed by this source declaration",
+    "Native premise failure is reported without automatic coordinate, text, font, spacing or threshold tuning",
+    "No prepareMarkers or inspectMarker bypass, no source-bbox exception, no owner selection from pixels",
+    "H0/B1 premises do not prove two-pass source-proof equality, complete source coverage, hidden/clip safety, lifetime or budget integration",
+    "No product-allowance, marker-registration or extraction-success claim"
+  ]
+}

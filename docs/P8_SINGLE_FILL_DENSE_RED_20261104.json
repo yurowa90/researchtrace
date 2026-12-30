@@ -1,0 +1,53 @@
+{
+  "sourceCommit": "87ba9e0d09906ba9a9cb5cf09566e8b7ee0a4d12",
+  "sourceSha256": "110469d07908dd39b1d8d259c6fe68b544b65c684ba5239f0509c32c35ac799d",
+  "oldBridgeSha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+  "candidateBridgeSha256": "51f76a25b506b7ccf4f961ac44f48397a000df07f908e2595ac3c8f7d7d7df9c",
+  "browserEnvironment": "outside-sandbox local Chromium; loopback GET only",
+  "oldProduct": {
+    "pass": 1,
+    "fail": 0,
+    "durationMs": 11353.112167,
+    "glyphs": 308,
+    "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+    "productRGBA": [
+      "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+    ],
+    "pixelStats": {
+      "readBytes": 198004640,
+      "peakBytes": 134217728,
+      "accounting": "observer-working-buffers-reserved-pool",
+      "regionRetainedBytes": 414080
+    },
+    "regionStats": {
+      "retainedBytes": 639648,
+      "peakBytes": 1966608,
+      "queries": 0,
+      "visits": 0,
+      "accounting": "observer-working-buffers"
+    },
+    "inspection": {
+      "status": "verified",
+      "reason": null
+    },
+    "cleanup": {
+      "retainedBytes": 0,
+      "inspectionRevoked": true,
+      "canvasReleased": true,
+      "contextsRestored": true
+    },
+    "rowsSha256": "2c0768419a527c570f1100ad2053e274cb3714582147ece03c3f34391676208a"
+  },
+  "candidateRed": {
+    "pass": 0,
+    "fail": 1,
+    "durationMs": 10704.485792,
+    "code": "PDF_RASTER_LIMIT",
+    "untransformed": true,
+    "sourcePremisesUnchanged": true,
+    "preciseFailureSiteInstrumented": false
+  },
+  "scope": "public frozen source only; no actual data comparison",
+  "next": "commit RED then implement exact three-channel tile candidate index without increasing caps or changing exact overlap predicates"
+}

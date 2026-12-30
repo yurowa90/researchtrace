@@ -1,0 +1,60 @@
+{
+  "date": "2026-11-26",
+  "scope": "coordinator-only frozen local single document; no content returned to host by diagnostic harness",
+  "attempts": 2,
+  "attempt1": {
+    "result": "HOST_TIMEOUT",
+    "numericReceiptRecovered": false,
+    "causeEstablished": false
+  },
+  "attempt2": {
+    "normalReadAccepted": false,
+    "code": "PDF_RASTER_LIMIT",
+    "durationMs": 96222.476542,
+    "completedPages": 5,
+    "observedFrames": 11,
+    "firstFailureRole": "SLOT_OBJECT",
+    "originalSourceCall": "projectSlot -> object(v, 7)",
+    "chargeFailureKind": 1,
+    "interpretation": "Original memory guard while projecting glyph slot. This identifies first failing reservation, not a defective PDF field or the total memory required to finish.",
+    "numericHealth": {
+      "calls": 6,
+      "overflow": 0,
+      "invalidEvents": 0,
+      "sinkFailures": 0,
+      "initFailure": 0
+    },
+    "accountingIdentityValidated": true,
+    "samePriorFullObservedComparison": true,
+    "samePriorByteMetrics": true,
+    "sourceUnchanged": true,
+    "productUnchanged": true,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "cleanup": {
+      "failed": false,
+      "canvasesReleased": true,
+      "contextsRestored": true
+    },
+    "closedFontPathReached": false,
+    "fieldReconciliation": false,
+    "batch25NormalReaderExpanded": false
+  },
+  "artifactPolicy": "Full per-role numeric arrays, string-length/pixel totals, original filenames and student content stay in ignored local work/private only; no model/repository transfer.",
+  "harness": {
+    "sourceSHA256": "3d0e65eaa00561609e458841926ac42ed51eeb2a4af1daf6cfe40d8bb4ce8ee4",
+    "extraReceiptOnlyOnHostFailure": true,
+    "extraReceiptDeadlineMs": 5000,
+    "documentTimeoutMs": 300000,
+    "hostTimeoutMs": 330000,
+    "resourceCapsChanged": false
+  },
+  "boundaries": {
+    "remoteCI": false,
+    "push": false,
+    "merge": false,
+    "deploy": false,
+    "productionWrites": false
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "date": "2026-11-04",
+  "baseCommit": "2f978c08a511cdfa9f74ced9625572437caa4bba",
+  "scope": "optional local numeric diagnosis; product, source files, resource quotas unchanged",
+  "reviewedCode": {
+    "scripts/p8-marker-glyph-relation-plan.mjs": "f2eadb33f0dc578437e0b2f281db865e61230e73f3c31274111344b827b0988d",
+    "scripts/p8-parser-breakpoint-diagnostic.mjs": "3e1fbbb63fd2b2186d4c81e0c7ce8acaa1780868019b708218a6c27c76e96e9f",
+    "tests/trace-marker-glyph-relation.test.mjs": "e968eafc7feee967a33143cf9e05b6aac89c33bac5aaa86697c2062fac45b46d",
+    "tests/browser/marker-glyph-relation-expression.test.mjs": "8fd5a610206914988f3a3ffe00728022d62a641f68531c7ebb94690f9dc779b9",
+    "tests/browser/marker-registration-characterization.test.mjs": "56ead6895dfff25b4a5dffd76dbb4c1748b2c7a8ffb3f30f71bd6deebef452fd"
+  },
+  "nodeFinal": {
+    "tests": 104,
+    "pass": 104,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 15214.503417
+  },
+  "v8Frame": {
+    "tests": 11,
+    "pass": 11,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 2214.121458
+  },
+  "v8VersionBoundary": "before AST wrapper fix; emitted expression byte-identical afterward",
+  "nativeFinal": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "duration_ms": 77493.35975
+  },
+  "browserEnvironment": "outside sandbox local Chromium; synthetic inputs only",
+  "nativeAssertions": [
+    "off/on/off final parser result parity",
+    "independent original RGBA parity",
+    "resource release and patch restoration",
+    "unchanged old diagnostic counters",
+    "source-derived class106 count1, events304"
+  ],
+  "opus": "conditional code approval, blockers0; final104 and native1 conditions verified by coordinator",
+  "productChanged": false,
+  "remoteCi": false,
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "operationalWrites": false,
+  "actualOneLocalComparison": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "markerObservationConclusive": true,
+    "closedPathObserved": true,
+    "durationMs": 131626.817667,
+    "diagnosticEvents": 481,
+    "diagnosticErrors": 0,
+    "relationCounts": [
+      {
+        "class": 31,
+        "count": 1
+      }
+    ],
+    "class31": {
+      "own": 0,
+      "pair": 0,
+      "dc": 2,
+      "adj": 1,
+      "g": 0,
+      "c": 1
+    },
+    "interpretation": "first recorded disturbance is next different glyph fill; this does not establish full occlusion, mode, readability or root cause",
+    "undefinedGroupFlagAmbiguity": "absent, released, unavailable binding, or not selected cannot be distinguished",
+    "fullResultUnchanged": true,
+    "normalExtractionSucceeded": false,
+    "fieldReconciliation": false,
+    "sourceContentDisclosed": false
+  },
+  "staticChecks": {
+    "eslint": "PASS final targeted five mjs",
+    "prettier": "PASS final targeted code/tests and JSON",
+    "gitDiffCheck": "PASS"
+  }
+}

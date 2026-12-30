@@ -716,3 +716,48 @@
   border-radius: 12px;
   margin: 12px 0;
 }
+
+.map-paths {
+  background: #f5f9f8;
+  border: 1px solid var(--map-line);
+  border-radius: 12px;
+  margin-block: 16px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.map-path {
+  border-top: 1px solid var(--map-line);
+  padding-block: 10px;
+}
+.map-path-heading,
+.map-path-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.map-path-heading {
+  justify-content: space-between;
+}
+.map-path-heading span {
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.map-path > button {
+  border-color: var(--map-teal);
+  color: var(--map-teal);
+  margin: 0 4px 4px 0;
+}
+.map-path .map-state-unreviewed {
+  color: #784614;
+  background: #fff1d7;
+}
+.map-path details {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.map-path summary {
+  cursor: pointer;
+}

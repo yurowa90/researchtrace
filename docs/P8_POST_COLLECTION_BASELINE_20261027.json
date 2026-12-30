@@ -1,0 +1,17 @@
+{
+  "date": "2026-10-27",
+  "parent": "a7e71c4",
+  "branch": "codex/p8-post-collection-ledger",
+  "sourceSha256": "03f62c9da795e0b9409d1f2e67a52a43070049aaf9b2b08b4c24866bd514eebc",
+  "frozenFixtureMatches": true,
+  "baselineServerTests": 3465,
+  "pass": 3465,
+  "skip": 0,
+  "scope": "Remove only duplicate post-collection membership Sets; preserve lists, validation, caps and source evidence",
+  "initialOfficialDesign": "running",
+  "productChanged": false,
+  "realAccepted": 0,
+  "ci": "pending free-use confirmation",
+  "merge": false,
+  "deployment": false
+}

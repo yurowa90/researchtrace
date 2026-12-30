@@ -1,0 +1,99 @@
+{
+  "date": "2026-11-03",
+  "scope": "BLK-1 and supplied followup generic code; no actual student data",
+  "review": {
+    "verdict": "PASS_SCOPED",
+    "scope": "첨부된 5개 파일의 코드 정적 검토만 수행. 도구 실행, 수정, 재호출 없음. 범위 코어(p8_grade_range_audit.py)와 그 tests는 검토하지 않았고, 귀하가 별도 보존한 hash가 동일하다는 전제를 따름. actual 자료 검증은 주장하지 않음.",
+    "blk1_resolution": {
+      "status": "RESOLVED_FOR_DECLARED_SCOPE",
+      "basis": [
+        "_source가 물리 행 전체를 스캔해 {학기,과목} caption 동시 보유 행이 정확히 [header_row]일 때만 통과시킴. 반복 header와 열이 바뀐 두 번째 header는 MULTIPLE_OR_UNKNOWN_HEADERS로 거부됨 (가상반례 2·3).",
+        "anchor < first_summary 조건, subject 비어있지 않음, credits state=value, credits 물리 셀 _decimal 0..30 성공을 모두 요구함. 합계행이 과목 row로 통과하지 못함 (가상반례 1). header 행 자체는 '학점' caption이 숫자가 아니므로 anchor가 될 수 없음.",
+        "rowspan owner는 header_row보다 크고 anchor보다 작음. anchor는 first_summary보다 작고, header-like 행은 하나뿐임. 따라서 owner가 두 번째 header나 합계 너머에서 상속될 경로가 없음."
+      ]
+    },
+    "blockers": [],
+    "nonblocking": [
+      {
+        "id": "NB-1",
+        "area": "wrapper glue / header 스캔의 전제",
+        "issue": "audit_row의 header-like 스캔과 first_summary 계산은 raw에 채워진 행만 볼 수 있음. wrapper는 canonical_grid의 rr/cc에 포함된 IR 행·열만 채우고 나머지는 None으로 둠. canonical_grid가 텍스트 있는 행(반복 header, 비정형 합계 등)을 rr에서 제외하는 경우가 있다면, 그 행은 raw에서 '전부 covered'처럼 보임. 그러면 BLK-1 거부와 rowspan 중간 None 검사가 통합 경로에서 우회될 수 있음. 코어 미첨부라 실제로 그런지는 판단 불가.",
+        "suggestion": "wrapper에서 set(rr)==set(range(len(cells)))와 set(cc)==set(range(width))를 need로 요구하거나, 미매핑 IR 행에 텍스트가 있으면 표를 거부. 매핑 glue 통합 미실행 제한과 직결됨."
+      },
+      {
+        "id": "NB-2",
+        "area": "header-like 판정의 협소함",
+        "issue": "두 번째 header가 '학기'/'과목'의 정확한 caption을 갖지 않으면 header로 탐지되지 않음 (예: '학년/학기', '과목명', '구분'). 이 경우 그 아래 행은 첫 header의 열 의미로 판정됨. 비정형 합계 라벨('합계', '총이수학점' 등) 뒤의 행도 같은 이유로 course로 받아들여짐. 의미 DTO가 같은 오독을 하면 독립 검사가 함께 통과함.",
+        "note": "주장한 판정 규칙('학기+과목 동시 보유 행') 자체와는 일치함. 따라서 차단이 아니라 탐지 분모의 한계로 명시 권장."
+      },
+      {
+        "id": "NB-3",
+        "area": "summary 검사 (wrapper)",
+        "issue": "loc['row']의 type과 부호를 검사하지 않음. 음수 row(-1 등)는 Python 음수 인덱싱으로 마지막 행을 가리켜 summaryValuesExact로 집계될 수 있음 (주소 귀속 거짓 통과). bool/float row, r <= header_row, r의 범위, raw[r][0]/raw[0][c]가 None인 경우(TypeError로 전체 중단)도 검사하지 않음.",
+        "suggestion": "type(r) is int and type(c) is int and 0 < r < len(raw)를 need로 요구. summary 행이 first_summary와 같은지도 확인하면 audit_row와 규칙이 일치함."
+      },
+      {
+        "id": "NB-4",
+        "area": "semantic_block blockId 정규형",
+        "issue": "정규식이 선행 0을 허용함 ('p02-b01'). 생성 규칙 p{page}-b{globalIndex}의 정확한 문자열 재생성 여부를 확인하지 않음. 중복 매핑은 SHARED_SOURCE_ROW로 전체 중단되므로 거짓 통과는 아님.",
+        "suggestion": "need(block_id == f\"p{page}-b{index}\")"
+      },
+      {
+        "id": "NB-5",
+        "area": "감사 코드 hash 시점",
+        "issue": "audit_hashes는 모듈 import 이후 main 안에서 계산됨. import 시점 바이트와 hash 시점 바이트 사이의 교체는 탐지하지 못함. sys.path 선두 삽입이 없는 실행 형태에서 동명 모듈이 shadowing될 가능성도 hash로 보증되지 않음.",
+        "suggestion": "가능하면 import된 모듈의 __file__ 경로를 audit_paths와 대조하고, hash를 import 직전 바이트 기준으로 고정."
+      },
+      {
+        "id": "NB-6",
+        "area": "테스트 정밀도",
+        "issue": "test_summary_row_cannot_be_counted_as_a_course는 일반 거부만 확인하고 코드(COURSE_ROW_INVALID)를 고정하지 않음. CREDIT_ANCHOR_UNVERIFIED, credits 물리 셀 비숫자, subject 공백 anchor를 단독으로 확인하는 RED 사례가 없음. wrapper의 DUPLICATE_ANCHOR, SOURCE_RECT_SHAPE, SUMMARY_* 경로에도 가상 테스트가 없음.",
+        "suggestion": "각 경로를 정확한 코드로 고정하는 최소 가상 테스트 추가."
+      },
+      {
+        "id": "NB-7",
+        "area": "capture manifest 신뢰 경계",
+        "issue": "capture manifest와 analysis는 hash로 상호 결속되지만 서명이 없음. 같은 권한을 가진 쓰기 주체가 일관된 위조 세트를 만들면 탐지하지 못함. local-semantic.ts와 contracts.ts 외 런타임 의존성(loader, node_modules)도 결속되지 않음. 이는 귀하가 주장하지 않은 범위와 일치함."
+      }
+    ],
+    "limitations": [
+      "매핑 glue(canonical_grid 정렬, raw/rect 재구성, audit_row 호출)의 합성 통합 테스트를 실행하지 않았음. NB-1은 이 경로에 의존함.",
+      "summary 검사 실패 시 fail-closed로 전체 실행이 중단됨 (행 단위 격리 없음).",
+      "표 부분 행렬 값 검사는 표와 범위의 완전성을 증명하지 않음. source 탐지 분모는 PyMuPDF find_tables 기본 파라미터가 찾은 정형 header 범위뿐임.",
+      "다중 header나 비인식 header를 가진 표는 진단 미지원으로 거부됨. 그 행들은 미검증으로 남고 과소집계됨.",
+      "fieldvalue 통과는 다음 항목의 승인이 아님: 원문 완전성, 비값 state의 정당성, grade/scale/NA 정책, 학년, 교육과정, 누계, 시각 검수.",
+      "loader와 transitive runtime 의존성 결속은 검증되지 않음. 두 제품 파일 hash만 결속됨.",
+      "Python 60/60, -O 60/60, Node CLI 1/1은 귀하가 보고한 결과이며 본 검토에서 실행하지 않음. actual 자료 검증은 하지 않음."
+    ]
+  },
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.316",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 66,
+    "weeklyUsageFreshlyCheckedForThisCall": false,
+    "additionalCredits": "prior user-confirmed off; no changes; not freshly reverified",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 99.746
+  },
+  "actualModelIds": [
+    "claude-opus-5-5"
+  ],
+  "inputSha256": "f20f0fcb7f41460029caa63a2eeecc6168a539ea402e2dc69ecfecc69dc93267",
+  "inputFiles": {
+    "scripts/p8_grade_field_audit.py": "2d99cff4930e98e44e1718025b4cfac2836b1be9345165681512cb0425475256",
+    "scripts/p8_grade_source_audit.py": "46f1408011a970cc0fbab7bcf15d9f036203fd31590dda410b025ed6de6247a1",
+    "scripts/p8_capture_grade_audit.mjs": "947511a698b7436e2f91d401cf732746de041a8b793ed1fdf0789ceeaf42c2fd",
+    "tests/test_p8_grade_field_audit.py": "54506ceb6ffa484db84e345b15d5d8dc05007208d6fee4c92c4abd41e8ee63a8",
+    "tests/test_p8_grade_capture_binding.py": "0a03a0c4482902704f69d0bf6bd76efae8fc87b1ee9f4ab3fc18a7a475b11e43",
+    "tests/trace-grade-audit-capture.test.mjs": "9d971a9040b008a08cf2d8b5b47d7ca0b82fb25ba57a263001c4e8f020bcca48"
+  },
+  "scopeNote": "Response says 5 files; manifest contains 6 supplied files. Treat as BLK-1 scoped static verdict, not blanket file/test/actual approval."
+}

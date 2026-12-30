@@ -1,0 +1,103 @@
+{
+  "scope": "offline original-table edge-band diagnostic; product/UI/storage unchanged",
+  "baseHead": "1bc926b683e1bcb83e948f661bc2f4631721b78d",
+  "pretestCommit": "f2eed88b5f1a096164f10b0a11b4019463d958f0",
+  "pretests": {
+    "existingPathBehavioralFailures": 3,
+    "newHelperImportFailure": "API absent; not a behavioral RED"
+  },
+  "counterexampleFailures": {
+    "astraOwnerColumnAndOverlap": 2,
+    "unknownOtherGeometryVariants": 3,
+    "opusTailOutsideWidthVariants": 2,
+    "leadingSymmetricCasesAlreadyRejected": 2
+  },
+  "runtime": {
+    "python": "3.12.12",
+    "pymupdf": "1.26.5"
+  },
+  "tests": {
+    "narrativeFamily": 90,
+    "sourceEdges": 17,
+    "gradeRangeDependency": 20,
+    "uniqueTotal": 127,
+    "failed": 0,
+    "optimizedRelatedRepeat": 69,
+    "pythonAstFiles": 8
+  },
+  "reviewInputHashes": {
+    "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+    "scripts/p8_narrative_catalogue_binding.py": "812ac2ba34fa8c514758249843d874b919a6382c34536c7c839e3902422b7bac",
+    "scripts/p8_narrative_catalogue_audit.py": "0140737f1c2733984d6bee058d445c4ade1d30ae25c0b344f8171a8b39b3bc62",
+    "tests/test_p8_catalogue_source_edges.py": "600136a330c30877bb85987c09d06b46fc63b917e5a00c71e3f7da8f2e05e9c0",
+    "tests/test_p8_narrative_catalogue_binding.py": "8f290a92afeaf825d38f8f7f3ecd2121464993ee5f00f4c24c3b73b663e3c101",
+    "tests/test_p8_narrative_catalogue_audit.py": "b45c6454530048c10c633e76e470438e2c85c3fbb51c793abaf9f2321cb7e8b7",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c"
+  },
+  "actualLocalComparison": {
+    "status": "diagnostic-catalogue-location-only",
+    "counts": {
+      "sourcePages": 269,
+      "sourceTables": 752,
+      "single.nonvalueFields": 184,
+      "single.references": 377,
+      "tables.absent": 46,
+      "single.table-absent": 172,
+      "tables.unique": 88,
+      "tables.matchKind.edge-band": 75,
+      "tables.residualRows": 75,
+      "single.matched": 205,
+      "tables.matchKind.whole-table": 13,
+      "joint.references": 108,
+      "joint.matched": 57,
+      "joint.table-absent": 51,
+      "distinctCatalogueBlocks": 134,
+      "documents": 25
+    },
+    "pymupdf": "1.26.5",
+    "inputsUnchanged": 25,
+    "operationalWrites": 0,
+    "gradeSemesterOwnershipVerified": false,
+    "humanOrPixelApproval": false
+  },
+  "priorWholeMatchedLocationsPreserved": 38,
+  "additionalMatchedReferences": 224,
+  "postRepairCountsAndDetailsIdentical": true,
+  "originalsCollectedBeforeCandidateRead": true,
+  "sourceEdgeFunctionAcceptsCandidateInput": false,
+  "actualStudentMaterialSentToModels": false,
+  "humanMarksWritten": 0,
+  "remoteCi": "held",
+  "push": "held",
+  "merge": "held",
+  "deployment": "held",
+  "fullProductServerBrowserBuild": "not rerun for Python diagnostic",
+  "limitations": [
+    "position not semantic or original-content approval",
+    "edge status/reason not exposed when no band selected",
+    "source inventory completeness unverified",
+    "whole and band in different blocks intentionally cause source-reuse rejection",
+    "residual-band exclusivity only inside one detected table, not the entire page",
+    "exact float width may conservatively reject valid layouts"
+  ],
+  "postReviewTests": {
+    "newTestMethods": 3,
+    "existingReuseTestNowChecksBothOrders": true,
+    "leadingGeometryOnlyRowReachesOwnerCheck": true,
+    "horizontalFilterMutantIncorrectlyAccepts": true,
+    "reviewerReadTheseFinalTests": false,
+    "implementationBytesStillMatchReview": true
+  },
+  "finalCodeAndTestHashes": {
+    "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+    "scripts/p8_narrative_catalogue_binding.py": "812ac2ba34fa8c514758249843d874b919a6382c34536c7c839e3902422b7bac",
+    "scripts/p8_narrative_catalogue_audit.py": "0140737f1c2733984d6bee058d445c4ade1d30ae25c0b344f8171a8b39b3bc62",
+    "tests/test_p8_catalogue_source_edges.py": "409ea8cd7531d734a2406c813e5663fe120af7e6ab65007c90f50c498a9b6fe6",
+    "tests/test_p8_narrative_catalogue_binding.py": "e782bdaf2f6264633cce5c98ef3c346d39be93b5de469e8b70c742ddac67ebf0",
+    "tests/test_p8_narrative_catalogue_audit.py": "998c22e4309780ea2958ea120234cb04a4aa524395f817ae426ac506184578fb",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c"
+  },
+  "officialReview": "PASS_SCOPED; static code and synthetic cases only"
+}

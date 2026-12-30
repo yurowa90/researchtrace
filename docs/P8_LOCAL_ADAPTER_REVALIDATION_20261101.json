@@ -1,0 +1,67 @@
+{
+  "date": "2026-11-01",
+  "baseCommit": "1c225644a7453cf74d2d53b99413d3f851d2952d",
+  "scope": "existing kordoc local adapter revalidation; no product implementation change",
+  "actualExistingIR": {
+    "documents": 25,
+    "analysisExactMatches": 25,
+    "reloadExactMatches": 25,
+    "contextExactMatches": 25,
+    "malformedJointRollbackChecks": 25,
+    "nonLocalRequestsBlocked": 0,
+    "nonLocalRequestsForwarded": 0,
+    "privateApiWrites": 0,
+    "operationalWrites": 0,
+    "storeMutations": 0,
+    "humanApprovalsAdded": 0,
+    "sourceVerification": "unverified"
+  },
+  "actualBrowser": {
+    "environment": "outside-sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "identity": "synthetic local TRACE identity",
+    "input": "existing local private IR; not re-extracted PDFs",
+    "refreshOrUnmount": "component recreation clears candidate; reload-of-page not newly asserted",
+    "screenshotsCaptured": false,
+    "modelDataTransfer": false
+  },
+  "publicBrowser": {
+    "environment": "outside-sandbox local Chromium",
+    "command": "fnm exec --using=.node-version node --test --test-name-pattern='^local joint analysis restores five contexts and atomically rejects malformed joint saves$' tests/browser/school.test.mjs",
+    "pass": 1,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 10180.463208,
+    "pdfDownloadAttempts": 0,
+    "blockedRoutes": ["/api/trace/files", "*.pdf pathname"],
+    "originalAssertionsPreserved": true,
+    "scope": "JSON import, five contexts, analysis, edit, failed save, exact requery, replacement; does not prove absence of every possible reader call"
+  },
+  "staticChecks": {
+    "scopedLint": "PASS",
+    "scopedFormat": "PASS",
+    "gitDiffCheck": "PASS"
+  },
+  "independentReview": {
+    "reviewer": "Astra",
+    "scope": "public code and added test assertions only",
+    "blockingFindings": 0,
+    "browserExecutedByReviewer": false,
+    "officialOpusThisChange": "PASS_STATIC_SCOPE",
+    "officialReviewEvidence": "P8_SOURCE_FONT_COST_OPUS_REVIEW_20261101.json"
+  },
+  "limitations": [
+    "component-lifetime memory only; not persistent storage",
+    "existing IR/source semantics and human approval not reverified",
+    "curriculum2022 is an unconfirmed local assumption",
+    "normal PDF reader remains separately blocked",
+    "no full-suite, build, remote CI or release claim"
+  ],
+  "holds": ["remote CI", "push", "merge", "deploy", "operational writes"],
+  "sourceSHA256": {
+    "app/school/local-candidate-review.tsx": "7a2a92790475e2329a0fae4564b784fcf1b74ad3b9257a71369aabaaf7584323",
+    "lib/trace/record-extract/local-candidate.ts": "07295d4b0ab815636ff76feeb283da15cdadcd024c5671378b28c12db60af228",
+    "lib/trace/record-extract/local-joint-analysis-store.ts": "ad3a659519a2275d2ab8529e3e359b2b1fcda908860727e3ca033eadbe07c267",
+    "tests/browser/school.test.mjs": "a30a134491c2872eb76d876d9b51c4ba58cb63a35d10021bd829409b3cff1f57"
+  }
+}

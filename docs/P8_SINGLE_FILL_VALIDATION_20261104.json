@@ -1,0 +1,282 @@
+{
+  "date": "2026-11-04",
+  "scope": "public synthetic characterization only; product unchanged",
+  "sourceCommit": "c0b3c355c3a310af0fe03ef7ebfb70fd7b9fbf0a",
+  "testSha256": "749dc3eebd83f8cb7b8448812f2e9b023fac3877eaa48a5d4cf381c629408b1e",
+  "browser": {
+    "environment": "outside-sandbox local Chromium; Node 24.19.0",
+    "command": "fnm exec --using=.node-version node --test tests/browser/single-fill-preflight.test.mjs",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "skip": 0,
+    "cases": 3,
+    "negativeChecksPerCase": 2,
+    "rawTotals": [
+      "ℹ tests 1",
+      "ℹ suites 0",
+      "ℹ pass 1",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 2344.853166"
+    ],
+    "network": "loopback GET allowlist; external and writes denied",
+    "assertions": [
+      "frozen source hashes",
+      "independent original omission indices from source and native calls",
+      "whole RGBA original baseline repeated",
+      "two product passes match independent full RGBA and font-bound native calls",
+      "fixed LTR start/left equality proved with original native method",
+      "isolated source alpha outside target with margin",
+      "wrong omission and source-position negatives",
+      "unknown/nontext group flags false",
+      "assessment immutability and cleanup"
+    ]
+  },
+  "cases": [
+    {
+      "kind": "apart",
+      "omissions": [
+        262,
+        262
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 0,
+        "expandedIntersection": 0,
+        "rearOutside": 262,
+        "frontCoverMargin": 2
+      },
+      "negativeHarnessChecks": [
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "verified",
+        "reason": null,
+        "stage": "glyph-guard-reached"
+      },
+      "partialFrontDisturbanceGap": false,
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "partial",
+      "omissions": [
+        236,
+        240
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 48,
+        "expandedIntersection": 107,
+        "rearOutside": 58,
+        "frontCoverMargin": 2
+      },
+      "negativeHarnessChecks": [
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 20,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified",
+        "stage": "glyph-guard-reached"
+      },
+      "partialFrontDisturbanceGap": true,
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "covered",
+      "omissions": [
+        0,
+        58
+      ],
+      "support": {
+        "sizes": [
+          262,
+          262
+        ],
+        "intersection": 48,
+        "expandedIntersection": 107,
+        "rearOutside": 58,
+        "frontCoverMargin": 2
+      },
+      "negativeHarnessChecks": [
+        true,
+        true
+      ],
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 9,
+          "clipLoss": 0,
+          "occludedSameColor": 20,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified",
+        "stage": "glyph-guard-reached"
+      },
+      "partialFrontDisturbanceGap": false,
+      "cleanup": {
+        "retainedBytes": 0,
+        "released": true,
+        "inspectionRevoked": true,
+        "contextsRestored": true
+      }
+    }
+  ],
+  "productChanges": false,
+  "actualStudentRerunThisCharacterization": false,
+  "normalExtractionComplete": false,
+  "review": {
+    "officialOpus": "characterization approved, blockers 0; next product implementation HOLD",
+    "actualModel": "claude-opus-5-5",
+    "inputSha256": "57ec0444d6aea2c78eb94e5d396a61215529ee9d2ad2693481aaf0c292dfedd8",
+    "requiredBeforeNextRed": [
+      "characterization state assertions",
+      "exact font family and negative test",
+      "source color and cover declaration proof",
+      "separate untransformed RED",
+      "new edge and nontext negative source fixtures"
+    ]
+  },
+  "holds": [
+    "source bbox/support product extension",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ],
+  "staticChecks": [
+    "Node syntax PASS",
+    "target ESLint PASS",
+    "target Prettier PASS",
+    "git diff --check PASS"
+  ]
+}

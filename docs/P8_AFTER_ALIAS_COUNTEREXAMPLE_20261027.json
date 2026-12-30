@@ -1,0 +1,968 @@
+{
+  "scope": "Pure synthetic ledger/typed-array model; NOT bridge integration, renderer evidence, or a real-document cause.",
+  "publicAnchors": {
+    "file": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+    "borrowedDataReturn": "596-614: getImageData(...).data returned directly",
+    "eagerAllAfterReads": "1033-1037",
+    "laterBackdropFinish": "1038-1040",
+    "laterEffectsComparison": "1165-1174",
+    "laterSparsePush": "1182-1191"
+  },
+  "interpretation": [
+    "All buffers are actual fresh Uint8ClampedArray instances in both isolated factories. Brand verifies representation, not exclusive ownership or future immutability.",
+    "At the early probe, returned-after-A is exactly zero. A later getImageData callback mutates that same original array, not the before array.",
+    "The retained baseline observes changedPixels=1 after all reads. Early alias/refund redirects the stored reference to before-A and loses that later mutation: changedPixels=0.",
+    "Adapter call/.data-get order and logical byte-get site/index order match exactly (32 gets each). Physical buffer identity intentionally differs after alias; its trace is reported separately, not called equal.",
+    "Both variants include the same early probe to isolate alias/refund. The actual bridge does not currently perform that probe. No claim is made that callback mutation occurs in normal native Canvas behavior.",
+    "The positive control uses fresh buffers with no mutation: both return changedPixels=0. Logical ledger reductions are toy 4-byte costs, not bridge peak/RSS measurements."
+  ],
+  "positiveFreshNoMutation": {
+    "retained": {
+      "brandChecks": [
+        true,
+        true
+      ],
+      "initialAfterAtEarlyObservation": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "laterReturnedAfterBytes": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "storedAfterAtEffects": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "afterAliasesBefore": [
+        false,
+        false
+      ],
+      "changedPixels": 0,
+      "ledger": {
+        "resident": 16,
+        "peak": 16,
+        "reserves": [
+          4,
+          4
+        ],
+        "releases": []
+      },
+      "adapterTrace": [
+        "getImageData:0",
+        "get:data:0",
+        "getImageData:1",
+        "get:data:1"
+      ],
+      "byteTrace": [
+        "early-probe:0:before:0",
+        "early-probe:0:after:0",
+        "early-probe:0:before:1",
+        "early-probe:0:after:1",
+        "early-probe:0:before:2",
+        "early-probe:0:after:2",
+        "early-probe:0:before:3",
+        "early-probe:0:after:3",
+        "early-probe:1:before:0",
+        "early-probe:1:after:0",
+        "early-probe:1:before:1",
+        "early-probe:1:after:1",
+        "early-probe:1:before:2",
+        "early-probe:1:after:2",
+        "early-probe:1:before:3",
+        "early-probe:1:after:3",
+        "effects:0:before:0",
+        "effects:0:after:0",
+        "effects:0:before:1",
+        "effects:0:after:1",
+        "effects:0:before:2",
+        "effects:0:after:2",
+        "effects:0:before:3",
+        "effects:0:after:3",
+        "effects:1:before:0",
+        "effects:1:after:0",
+        "effects:1:before:1",
+        "effects:1:after:1",
+        "effects:1:before:2",
+        "effects:1:after:2",
+        "effects:1:before:3",
+        "effects:1:after:3"
+      ],
+      "physicalReadTrace": [
+        {
+          "site": "early-probe:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:0",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:1",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:2",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:3",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:0",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:1",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:2",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:3",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:0",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:1",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:2",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:3",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:0",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:1",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:2",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:3",
+          "array": "returned-after-B"
+        }
+      ]
+    },
+    "aliased": {
+      "brandChecks": [
+        true,
+        true
+      ],
+      "initialAfterAtEarlyObservation": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "laterReturnedAfterBytes": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "storedAfterAtEffects": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "afterAliasesBefore": [
+        true,
+        true
+      ],
+      "changedPixels": 0,
+      "ledger": {
+        "resident": 8,
+        "peak": 12,
+        "reserves": [
+          4,
+          4
+        ],
+        "releases": [
+          4,
+          4
+        ]
+      },
+      "adapterTrace": [
+        "getImageData:0",
+        "get:data:0",
+        "getImageData:1",
+        "get:data:1"
+      ],
+      "byteTrace": [
+        "early-probe:0:before:0",
+        "early-probe:0:after:0",
+        "early-probe:0:before:1",
+        "early-probe:0:after:1",
+        "early-probe:0:before:2",
+        "early-probe:0:after:2",
+        "early-probe:0:before:3",
+        "early-probe:0:after:3",
+        "early-probe:1:before:0",
+        "early-probe:1:after:0",
+        "early-probe:1:before:1",
+        "early-probe:1:after:1",
+        "early-probe:1:before:2",
+        "early-probe:1:after:2",
+        "early-probe:1:before:3",
+        "early-probe:1:after:3",
+        "effects:0:before:0",
+        "effects:0:after:0",
+        "effects:0:before:1",
+        "effects:0:after:1",
+        "effects:0:before:2",
+        "effects:0:after:2",
+        "effects:0:before:3",
+        "effects:0:after:3",
+        "effects:1:before:0",
+        "effects:1:after:0",
+        "effects:1:before:1",
+        "effects:1:after:1",
+        "effects:1:before:2",
+        "effects:1:after:2",
+        "effects:1:before:3",
+        "effects:1:after:3"
+      ],
+      "physicalReadTrace": [
+        {
+          "site": "early-probe:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:0",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:1",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:2",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:3",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:0",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:1",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:2",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:3",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:0",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:1",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:2",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:3",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:0",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:1",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:2",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:3",
+          "array": "before-B"
+        }
+      ]
+    },
+    "adapterCallOrderEqual": true,
+    "logicalByteGetOrderEqual": true,
+    "physicalSourceIdentityEqual": false
+  },
+  "laterCallbackMutationCounterexample": {
+    "retained": {
+      "brandChecks": [
+        true,
+        true
+      ],
+      "initialAfterAtEarlyObservation": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "laterReturnedAfterBytes": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "storedAfterAtEffects": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "afterAliasesBefore": [
+        false,
+        false
+      ],
+      "changedPixels": 1,
+      "ledger": {
+        "resident": 16,
+        "peak": 16,
+        "reserves": [
+          4,
+          4
+        ],
+        "releases": []
+      },
+      "adapterTrace": [
+        "getImageData:0",
+        "get:data:0",
+        "getImageData:1",
+        "get:data:1"
+      ],
+      "byteTrace": [
+        "early-probe:0:before:0",
+        "early-probe:0:after:0",
+        "early-probe:0:before:1",
+        "early-probe:0:after:1",
+        "early-probe:0:before:2",
+        "early-probe:0:after:2",
+        "early-probe:0:before:3",
+        "early-probe:0:after:3",
+        "early-probe:1:before:0",
+        "early-probe:1:after:0",
+        "early-probe:1:before:1",
+        "early-probe:1:after:1",
+        "early-probe:1:before:2",
+        "early-probe:1:after:2",
+        "early-probe:1:before:3",
+        "early-probe:1:after:3",
+        "effects:0:before:0",
+        "effects:0:after:0",
+        "effects:0:before:1",
+        "effects:0:after:1",
+        "effects:0:before:2",
+        "effects:0:after:2",
+        "effects:0:before:3",
+        "effects:0:after:3",
+        "effects:1:before:0",
+        "effects:1:after:0",
+        "effects:1:before:1",
+        "effects:1:after:1",
+        "effects:1:before:2",
+        "effects:1:after:2",
+        "effects:1:before:3",
+        "effects:1:after:3"
+      ],
+      "physicalReadTrace": [
+        {
+          "site": "early-probe:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:0",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:1",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:2",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:3",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:0",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:1",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:2",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:3",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:0",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:1",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:2",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:3",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "effects:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:0",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:1",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:2",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:3",
+          "array": "returned-after-B"
+        }
+      ]
+    },
+    "aliased": {
+      "brandChecks": [
+        true,
+        true
+      ],
+      "initialAfterAtEarlyObservation": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "laterReturnedAfterBytes": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "storedAfterAtEffects": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "afterAliasesBefore": [
+        true,
+        true
+      ],
+      "changedPixels": 0,
+      "ledger": {
+        "resident": 8,
+        "peak": 12,
+        "reserves": [
+          4,
+          4
+        ],
+        "releases": [
+          4,
+          4
+        ]
+      },
+      "adapterTrace": [
+        "getImageData:0",
+        "get:data:0",
+        "getImageData:1",
+        "get:data:1"
+      ],
+      "byteTrace": [
+        "early-probe:0:before:0",
+        "early-probe:0:after:0",
+        "early-probe:0:before:1",
+        "early-probe:0:after:1",
+        "early-probe:0:before:2",
+        "early-probe:0:after:2",
+        "early-probe:0:before:3",
+        "early-probe:0:after:3",
+        "early-probe:1:before:0",
+        "early-probe:1:after:0",
+        "early-probe:1:before:1",
+        "early-probe:1:after:1",
+        "early-probe:1:before:2",
+        "early-probe:1:after:2",
+        "early-probe:1:before:3",
+        "early-probe:1:after:3",
+        "effects:0:before:0",
+        "effects:0:after:0",
+        "effects:0:before:1",
+        "effects:0:after:1",
+        "effects:0:before:2",
+        "effects:0:after:2",
+        "effects:0:before:3",
+        "effects:0:after:3",
+        "effects:1:before:0",
+        "effects:1:after:0",
+        "effects:1:before:1",
+        "effects:1:after:1",
+        "effects:1:before:2",
+        "effects:1:after:2",
+        "effects:1:before:3",
+        "effects:1:after:3"
+      ],
+      "physicalReadTrace": [
+        {
+          "site": "early-probe:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:0",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:1",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:2",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "early-probe:0:after:3",
+          "array": "returned-after-A"
+        },
+        {
+          "site": "early-probe:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:0",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:1",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:2",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "early-probe:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "early-probe:1:after:3",
+          "array": "returned-after-B"
+        },
+        {
+          "site": "effects:0:before:0",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:0",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:before:1",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:1",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:before:2",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:2",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:before:3",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:0:after:3",
+          "array": "before-A"
+        },
+        {
+          "site": "effects:1:before:0",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:0",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:before:1",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:1",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:before:2",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:2",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:before:3",
+          "array": "before-B"
+        },
+        {
+          "site": "effects:1:after:3",
+          "array": "before-B"
+        }
+      ]
+    },
+    "adapterCallOrderEqual": true,
+    "logicalByteGetOrderEqual": true,
+    "physicalSourceIdentityEqual": false
+  },
+  "assertions": "PASS: isolated factories, fresh actual brand, positive control, matched read order, initial-vs-later byte distinction, and changed-pixel omission",
+  "date": "2026-10-27",
+  "reproduction": "node tests/fixtures/record-extract/rejected-after-alias-counterexample.mjs",
+  "frozenScriptSha256": "2d71b7362309fa0e955d436decd60452f4be339fa96ab866576644b6dc682a23",
+  "rootReran": true
+}

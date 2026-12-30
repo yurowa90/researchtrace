@@ -1,0 +1,22 @@
+{
+  "issue": "B2: previous physical-row owner may be wholly below final tail band",
+  "origin": "official claude-opus-5-5 final static review BLOCK; synthetic only",
+  "implementationAtRed": {
+    "scripts/p8_catalogue_split_tail.py": "08ba783cf9aaf36d457f874ad5b07bd412080ce050b8a4363a41e2c79bc525d4",
+    "scripts/p8_narrative_catalogue_binding.py": "01e992e7b8010d71c4e085f1498ac7b030f46444c2aef66230ed5a91c5beee0e",
+    "scripts/p8_narrative_catalogue_audit.py": "fe6b0bbeed9a04258453e28f5322c5d842be2063ee29042ab94221fcb855f905"
+  },
+  "pretestMethods": 3,
+  "subcases": 12,
+  "observedAssertionFailures": 12,
+  "testsRun": 114,
+  "rangeValues": [40, 45],
+  "includesExplicitEmptyOwner": true,
+  "scope": "all original non-tail rectangles must end at or above tail top",
+  "n1": "canonical/JS whitespace collision remains fail-closed nonblocking limitation",
+  "n2": "source-unresolved prefixes are not candidates; retained limitation",
+  "sourceDataSent": false,
+  "remoteCi": "held",
+  "merge": "held",
+  "deployment": "held"
+}

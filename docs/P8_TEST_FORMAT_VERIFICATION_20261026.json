@@ -1,0 +1,138 @@
+{
+  "status": "ALL_21_AST_EQUAL",
+  "files": [
+    {
+      "file": "tests/browser/bridge-adaptive-sparse-budget.test.mjs",
+      "beforeSHA": "cf007773b1f4afd3e32974bf2f3cfdcc851cb7410eec1086d00d757564be8a90",
+      "afterSHA": "a12236497553f4c9152c75395147377e0957207508663b0f67f94499910ba257",
+      "semanticASTSHA": "620f070c0cdfe2e4b5c9caff46a9f9e4edbf992773c692e3942b790630b487c5"
+    },
+    {
+      "file": "tests/browser/bridge-composition-budget.test.mjs",
+      "beforeSHA": "b672617b40223b51d50ecc12c9192bf39691e27782f454323b9f738a25510bbf",
+      "afterSHA": "4b968703966dfe85214bfbdc9fa02e08edb59adb2a54abf56b34259c37090c87",
+      "semanticASTSHA": "7ae97cc01202915ae079908d1a397890f65ae4570b204253ff9b368553ec398e"
+    },
+    {
+      "file": "tests/browser/captured-group-witness-leaf-grouping-pretests.test.mjs",
+      "beforeSHA": "b0354d36f5ad0f95315471ad850e14074d151b5b8f0de7e9aefb9fd985ddec55",
+      "afterSHA": "33781646e8180cafe76fe5935baf1a5854009c9a6fc7c61cef977798ee8aa826",
+      "semanticASTSHA": "ef49edd4cab8b2b269e4173570c1840c53188f855f56c76890732b1ea1b0673a"
+    },
+    {
+      "file": "tests/browser/captured-group-witness-opacity-fusion-pretests.test.mjs",
+      "beforeSHA": "4a61080ce2d9df52b964b9f0acf614cf66886bb7a8ca0132e71f329e61fd569d",
+      "afterSHA": "7b368e5debdc755cbb5109862c466b529751bb364ed652ed7a59fb2cd3d99a68",
+      "semanticASTSHA": "4db8dc3bf13613291b4b6959de22d486387a7378720e56beaafb4067375faad2"
+    },
+    {
+      "file": "tests/browser/captured-group-witness-word-constructor-pretest.test.mjs",
+      "beforeSHA": "850b668ad77128edb15237f2e62fd5980d3e9e8880bd0b74e3375e0754c4194e",
+      "afterSHA": "719f6edb0853bc60d31b9cfd65a1422c2e5acfc384cb4638e5af6402056c5179",
+      "semanticASTSHA": "022ef463e386b4784fdda2e5e10d2b24c7eea21d354da89e5f20e002693e656e"
+    },
+    {
+      "file": "tests/browser/composition-helper-reservation-pretests.test.mjs",
+      "beforeSHA": "7a82b138faa2754add9a7877ffc2a92507cb5d92cbb40653f967462104a07135",
+      "afterSHA": "8da5a74310d14ed81a392f8d7f37c211d3264e51e8606980285a344e9105f2bf",
+      "semanticASTSHA": "f4400754ead45cd31279bef053a69cf1aff0a508156c58a1fdb62dff5093fa28"
+    },
+    {
+      "file": "tests/browser/local-completion-profile-native-pretests.test.mjs",
+      "beforeSHA": "9ed1a2e342d6007db7ccb4a5e1324412d874d2ebcfd8e1c50fed6000a9353080",
+      "afterSHA": "d58babc035dc1bd76f22b972c77cfc13339d78afac4db2999469af0bde3b3fa1",
+      "semanticASTSHA": "882bc0bc68a7c59947ac3d20413534ab56fb72ec5c50e1683c5e1862e7b48a6d"
+    },
+    {
+      "file": "tests/browser/mode2-consumer-integration-pretests.test.mjs",
+      "beforeSHA": "8c5cfa8050a7997380a839bb9c265232f91371b42e8b9c80858d8e85a0203c95",
+      "afterSHA": "c30cb278f2ad654a9368d659a8063908c4353bba6a583622fbe2ba32e57de686",
+      "semanticASTSHA": "ecde659b2e229feddc9f0cd4cffd561b39ba46f9ea1634dbeee89d94b840d8af"
+    },
+    {
+      "file": "tests/browser/native-transform-resource-policy-pretests.test.mjs",
+      "beforeSHA": "4a8c348a107a2e5d083574357faec59619eee2f08ec867d3426a69d77de50306",
+      "afterSHA": "8233531c812efb4477c659b126ec1d97af8b8f442d9824711f50c3302a82a686",
+      "semanticASTSHA": "18c32922a4e48678b566b5b8d9f1002551b587001ba3f3d9009d6ac76567def9"
+    },
+    {
+      "file": "tests/browser/p8-marker-observation-pretests.test.mjs",
+      "beforeSHA": "2ab76444deb360a5fb6a09a9ef0a6fd2814f24840eab8838cac629e92b0352a1",
+      "afterSHA": "abc305226dee33df27f40b53e7be44679c2655f376dfa2913c3a0d2b09552c18",
+      "semanticASTSHA": "f433f3ec8af674619038f80ec00b5ebe5996ca260af5cf05446060201e43a30b"
+    },
+    {
+      "file": "tests/browser/page-support-leaf-grouping-pretests.test.mjs",
+      "beforeSHA": "75a71c5857b3a05cfaa6a1fdbe44a2e629f69244869f96e713790899d6267eed",
+      "afterSHA": "f133066b92983d981d9c30d527035928640b4f6522a8c5615e790b90a94d7dbb",
+      "semanticASTSHA": "88f1442014cd2087c5aac043b7edb4fb29824db04cc5bcefdccd6ef9451d529b"
+    },
+    {
+      "file": "tests/browser/school.test.mjs",
+      "beforeSHA": "f11a844cca95fd6b26694a850730bcdf02077070d958ce4508a65d4ce936067f",
+      "afterSHA": "1c7524fc72cd2dfa40761c2d1d6c88666408d38d9021b2bc65bf1c0fa3f7b454",
+      "semanticASTSHA": "010466ab6e41742375ff037a2d81c9df9d903194822df89af2952bdbd45fb0ac"
+    },
+    {
+      "file": "tests/local-profile/budget-diagnostic/guards.test.mjs",
+      "beforeSHA": "16e3352ee2a0a0963fc8a4fd47c1ced713fea876b01067d82595623a960ae338",
+      "afterSHA": "eb2b279caf7205af4ff231d0689ba1af9846a6861e06840dc5bdda93f08f333f",
+      "semanticASTSHA": "a7e7c4de457f795673cdda58ea466fc5762c04998253a769d76e765e91778a6a"
+    },
+    {
+      "file": "tests/local-profile/budget-diagnostic/helpers.mjs",
+      "beforeSHA": "b3441db49a2126405d0bfe743352ca5f17dc4c77dc9cb4d8357dd36af10eb07a",
+      "afterSHA": "7f588016630a8d33d3dc54ad80b8c2dbf36eff48dfdd3d600814397673e09eef",
+      "semanticASTSHA": "3c8f3f02f34b045ebe9151ad89b1abf4d6b01f35f999b396f0d53e1b5b12b043"
+    },
+    {
+      "file": "tests/local-profile/budget-diagnostic/structure.test.mjs",
+      "beforeSHA": "66fb2ecc7daead0b5db66ed505ffa12104ef830a8b34a33f902f3b73d6eef4b7",
+      "afterSHA": "792d3c341289da6d37084da731e4acfa8ffbcd538b9c680c0c06e49ff45c12aa",
+      "semanticASTSHA": "f58addd2b23c73cc5449cd878ce9fefa887da70f4382fd31c4fb7bc551750c3d"
+    },
+    {
+      "file": "tests/local-profile/profile-bridge-pretests.test.mjs",
+      "beforeSHA": "ad098a19cab90feb1d1e3b5e6c03c8351c8ae372af2b5c666abaf030d4bdae7a",
+      "afterSHA": "ac78e6a5a4440b6381db98fc4aa2461e3f27aeeb2839e2a8f78aa95acce3bf8b",
+      "semanticASTSHA": "9dc1ba599ee6224ec098b52d41913c13557c5ae84804acb6a9b5ac4b867e817d"
+    },
+    {
+      "file": "tests/local-profile/profile-helpers.mjs",
+      "beforeSHA": "c75d4d7efc605c322ea7a7bded33049011590997cc498a9353e0569adc0543d7",
+      "afterSHA": "500a9d86574bb0fd969a29042d86253016e34529f074eefa22f80a1a119c0a21",
+      "semanticASTSHA": "b32a6f28184c6394c4966f742a4a8017dff9c28ab10f3d27007d5304632c0bc3"
+    },
+    {
+      "file": "tests/local-profile/profile-native-pretests.test.mjs",
+      "beforeSHA": "6f4f2674cec735b9ac0e0d5c491ae38a8862d14fc0b417ea9ec433461f184f85",
+      "afterSHA": "2ca38afccb2ca2c6ee0e17b82ff3543f09be0ee19308c0cbffcdcc813ff31afe",
+      "semanticASTSHA": "e3ac3eb04a39dee4e2aba7c44a8d4675e5e16f37911a63677cca77a96dd8cce6"
+    },
+    {
+      "file": "tests/local-profile/profile-numeric-pretests.test.mjs",
+      "beforeSHA": "7a74e3000c5a58eb2374ee3ea66de3cc3150d924e169abc28d6e4a22c958d162",
+      "afterSHA": "d1507f8e365ac8eeb5e33f7c2a954dbbd6a6fe86fc758fa6124abdfb3977e069",
+      "semanticASTSHA": "cdfb649459e98d6b27e94c2bc9f314b2cae6fb27ba3c500900bc42e34c3c4925"
+    },
+    {
+      "file": "tests/local-profile/profile-timer-pretests.test.mjs",
+      "beforeSHA": "c0d19d241305362a66bf680308ab39b7d95fc580755362b40da227ce89d3f191",
+      "afterSHA": "78f10e2591c079c7f8787e45d7d5e334a450a1177bc7b3c7b1a4635e0dc61065",
+      "semanticASTSHA": "a0943f2fc93b79302a9dc98862ee777640141a4df6b5f730e2caef276cc144eb"
+    },
+    {
+      "file": "tests/trace-extract-p8-planner-fused-validation.test.mjs",
+      "beforeSHA": "63cdd8fbee7da01292956aff88d5da58e989d7f61cf386d3434b45bbd6fb3e5c",
+      "afterSHA": "263097bb0defece6403d6c0ddbe1fe1af8c76f707576658c1b128c834487582c",
+      "semanticASTSHA": "dbf59865d62ecd385639b6a3aa12371af3e9316d131cb37b7969a59d1691992d"
+    }
+  ],
+  "afterChecks": {
+    "format": "PASS",
+    "lint": "PASS",
+    "serverPassed": 3390,
+    "serverFailed": 0
+  },
+  "scope": "Only 21 explicit test files reported by existing formatting check; no product file change. AST comparison is static evidence plus full server rerun, not all browser behavior proof."
+}

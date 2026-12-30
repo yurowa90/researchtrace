@@ -1,0 +1,108 @@
+{
+  "date": "2026-10-27",
+  "cliVersion": "2.1.310",
+  "effort": "medium",
+  "modelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "durationMs": 341387,
+  "numTurns": 1,
+  "authMethod": "claude.ai",
+  "provider": "firstParty",
+  "subscription": "max",
+  "weeklyBefore": 25,
+  "weeklyAfter": 25,
+  "usageCredits": "off",
+  "inputManifest": {
+    "files": [
+      {
+        "path": "docs/P8_BACKDROP_BP9_AND_CONSTRUCTOR_AUDIT_20261027.md",
+        "sha256": "7e4420e4fe209714171bd60e8acb78cdb15505a62d4c7985306a43d4009afdba",
+        "bytes": 15857
+      },
+      {
+        "path": "tests/fixtures/record-extract/backdrop-unready-refund-counterexample.mjs",
+        "sha256": "702bf2939a984b676a4ba1f17b802fb058f2a1167777ae896a1f5a363ea712b1",
+        "bytes": 7195
+      },
+      {
+        "path": "docs/P8_BACKDROP_UNREADY_REFUND_COUNTEREXAMPLE_20261027.json",
+        "sha256": "ec8f020339e6925a6a11d6bb5aa9364385cfc73434346efd97a2df60d25a696d",
+        "bytes": 973
+      },
+      {
+        "path": "docs/P8_BACKDROP_PUBLIC_NATIVE_CONTROLS_20261027.json",
+        "sha256": "289f5f423eb5fc706d4fc54f1ec2cd5296cbe644408ff5b1d97fb5bfb96404ae",
+        "bytes": 8543
+      },
+      {
+        "path": "tests/browser/bridge-backdrop-lease.test.mjs",
+        "sha256": "adc411b79adc6af19382795962e8beeee5d20971b93b5d53bb88cf9fec596512",
+        "bytes": 36645
+      },
+      {
+        "path": "lib/trace/record-extract/page-support.ts",
+        "fullSha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+        "ranges": [
+          [
+            235,
+            266
+          ],
+          [
+            940,
+            975
+          ],
+          [
+            1578,
+            1622
+          ],
+          [
+            2068,
+            2394
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "fullSha256": "2044b02a5a7bb043b65611a65dded78c6bc4f13c2411e36e16afcbee7fa6fbb5",
+        "ranges": [
+          [
+            480,
+            535
+          ],
+          [
+            950,
+            1005
+          ],
+          [
+            1340,
+            1404
+          ],
+          [
+            2008,
+            2020
+          ],
+          [
+            2270,
+            2310
+          ],
+          [
+            2350,
+            2374
+          ],
+          [
+            3055,
+            3128
+          ]
+        ]
+      }
+    ],
+    "bytes": 115276,
+    "privateData": false
+  },
+  "responseSHA256": "29b4630bde740f47c09a8c4f5b7a51e71ed0792a600e5a2ef7a8861ec0bf5090",
+  "verdict": "Pretest pinning GO; product NO-GO pending static pins and valid root RED controls",
+  "privateDataSent": false,
+  "productChanged": false
+}

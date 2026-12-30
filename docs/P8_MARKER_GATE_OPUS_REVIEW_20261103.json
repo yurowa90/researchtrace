@@ -1,0 +1,66 @@
+{
+  "reviewType": "static scoped independent code review",
+  "verdict": "PASS_SCOPED",
+  "blocking": [],
+  "nonblocking": [
+    {
+      "id": "N1",
+      "location": "scripts/p8-parser-breakpoint-diagnostic.mjs stop() / detach()",
+      "problem": "No post-stop mutation exists only on the success path. If session.detach() rejects or times out, `detached` stays false. The listeners and queued handlers then keep accepting pauses after stopPromise resolves, so `events`, `markerCounters`, `filteredOutOfScope`, `counters` and `snapshots` can still change. The report is already valid:false through CLEANUP_FAILED, so fail-closed holds. The code comment says the completed report cannot change afterward, and that is false on this path.",
+      "fix": "Add a `finalized` flag and set it as the last step of stopPromise, whether or not detach succeeded. After that, queued handlers should only attempt `Debugger.resume` when not detached, and must never touch counters. Ignoring the pauses entirely could leave the page paused if detach failed. Alternatively, freeze a report snapshot at finalization.",
+      "pretest": "Fake detach() rejects. Await stop(), take report(), emit marker:0 and marker:1 pauses, flush with setImmediate, then deepEqual the report against the snapshot. Also assert that resume was still sent for the late pauses."
+    },
+    {
+      "id": "N2",
+      "location": "scripts/p8-parser-breakpoint-diagnostic.mjs detach()",
+      "problem": "detach() checks `detached` but does not memoize an in-flight promise. Suppose stop() is awaiting detach and a pause handler accepted in that window hits RESUME_FAILED, then calls disable() and detach(). The second call issues another session.detach(). Real Playwright rejects it, which adds DETACH_FAILED. The result is not a deadlock because every call is bounded at 2s, but cleanup is duplicated and the error set is noisy.",
+      "fix": "Store `detachPromise ??= bounded(session.detach()).then(() => { detached = true; })` and await it everywhere.",
+      "pretest": "Use a held fake detach. Emit a pause whose resume throws, release detach, and assert `session.detaches === 1`."
+    },
+    {
+      "id": "N3",
+      "location": "scripts/p8-parser-breakpoint-diagnostic.mjs Debugger.paused handler during stop",
+      "problem": "A pause accepted after stop begins, but before detach completes, sends evaluate and resume on a session that is detaching. In real CDP these calls may reject, which yields OBSERVATION_INVALID or RESUME_FAILED. This is correctly fail-closed. It means the final-drain fix guarantees settlement, not validity, for such pauses. In normal use stop() runs after the page evaluation settles, so the window is not hit.",
+      "fix": "Documentation only: state that pauses during stop either settle before stop resolves or invalidate the report.",
+      "pretest": "Not required. The optional variant is the existing held-detach test with evaluateOnCallFrame rejecting, asserting valid=false and a stable report after stop."
+    },
+    {
+      "id": "N4",
+      "location": "docs/P8_MARKER_GATE_DIAGNOSTIC_20261103.md section '독립 선 검토와 계약' item 3",
+      "problem": "The doc calls the enum gate 'gate1' (1-based). The code, report and tests use ordinal 0 (`marker:0`, `counts[0]`). Native expectations such as `expected[5]` (line 1339) are also 0-based, so mixing the two invites misreading the real-PDF counts.",
+      "fix": "Use 0-based 'marker:0' and 'gate0' naming in the doc, or add an explicit ordinal-to-line table matching gateLines.",
+      "pretest": "None (documentation)."
+    },
+    {
+      "id": "N5",
+      "location": "attachParserDiagnostic maxEvents<=2000 with marker:0 breakpoint",
+      "problem": "Every geometry-stroke row that fails the first predicate pauses and evaluates, including every axis table rule. On a real multi-page record, parser issue/fail pauses, anchor pauses and per-rule marker:0 pauses can together exceed 2000. That produces EVENT_LIMIT, which is fail-closed and correct, but leaves the approved real-1 run inconclusive. This is a capacity limit, not a defect, and the contract forbids raising the cap or using in-page conditional breakpoints.",
+      "fix": "Before the real run, decide what EVENT_LIMIT means: inconclusive, never 'zero gates hit'. Optionally run the diagnostic once with markerDetails only, so parser and anchor pauses do not share the budget.",
+      "pretest": "Covered by the existing maxEvents2 test. Optionally add markerDetails-only with conditionDetails=false at maxEvents near the expected count on a synthetic fixture."
+    },
+    {
+      "id": "N6",
+      "location": "report() markers field",
+      "problem": "`markers.counts` and `filteredOutOfScope` are returned even when valid=false, for example after MARKER_SHAPE_UNKNOWN or EVENT_LIMIT. The report does not overclaim, because `valid` is present, but a consumer that reads counts first could treat partial counts as evidence.",
+      "fix": "Either keep the current shape and require every consumer to gate on `valid && ready`, or return counts only when valid. The second option changes the tested report shape, so it is optional.",
+      "pretest": "Existing invalid-path tests already pin the current shape. Update them if the shape changes."
+    },
+    {
+      "id": "N7",
+      "location": "tests/trace-marker-gate-diagnostic.test.mjs",
+      "problem": "No fake test runs conditionDetails and markerDetails together, which means 4 anchor plus 13 marker breakpoints on one observedId, mixed pauses and per-mode counters. The native test uses this combination but only covers reached gates. There is also no fake test for the detach-failure post-stop path (N1).",
+      "fix": "Add one combined-mode fake test: emit anchor:2 and marker:k, then assert both counters and that `conditions` is populated only for the anchor. Add the N1 pretest.",
+      "pretest": "As described; both tests should pass against the current code, except N1 if the fix is not applied."
+    }
+  ],
+  "scope": "I reviewed only the provided files: the diagnostic script and its diff, the Node fake-CDP tests, the two browser tests, the design doc, and the public product excerpts. Checked items: markerGatePlan AST binding (6 for-of loops, 14 continues, 13 gates, segment binding, exclusive spans); the gate0 expression (only typeof checks, comparisons and property reads; enum 0/1/2 semantics match product short-circuit order at observed-read.ts:1271-1283; enum2 invalidates without counting; exception or out-of-range value gives OBSERVATION_INVALID); exact scriptId and continue-span checks at both setBreakpoint and pause; needObserved as an OR with per-mode installation; all four raw SHA pins required only when markerDetails is on; the marker cap of 2000 versus legacy 10000; unchanged condition cap 64 and 2s CDP bound; legacy report shape without `markers`; no raw text, coordinates or IDs in marker output. Shutdown race: the final drain after detach is correct. Handlers accepted before `detached=true` are awaited. The listener and queued-handler guards stop new work after detach. The drain loop terminates because no work can be enqueued once detached. Every protocol call is bounded, so there is no deadlock. On the success path nothing changes after stop resolves. The committed held-detach test reproduces the original defect and demonstrates the fix.",
+  "limits": "I executed nothing: no Node, browser or V8 runs, and no hash verification of the supplied SHA256 headers or pins. Product-path claims (frozen plain data, finite coordinates) rely on the provided excerpts only, not the full bridge, rect-clip or observed-read sources. Source pins validate the supplied raw strings, not served producer modules. CDP byte equality covers the parser and observed-read only. The on/off/on invariance comes from the test design and is not observed. Native tests cover only reached gates (5 for remote-diagonal, none for cell-down and union-vertical); the other 12 gates are verified only against the fake. Hostile or arbitrary getters and hostile fake producers are out of scope. Pure getters can pass under throwOnSideEffect, as documented. This review is scoped approval of the diagnostic; it does not authorize the real-PDF run, CI, merge, deploy or any write.",
+  "actualModel": ["claude-opus-5-5"],
+  "cliVersion": "2.1.317 (Claude Code)",
+  "effort": "medium",
+  "durationSeconds": 122.02,
+  "implementationSha256": "2b80ddf0337d0065acc919ed882f313ade0d32890f8a8c7a98c55d527fb47912",
+  "implementationStillMatches": true,
+  "studentDataSent": false,
+  "apiFallback": false
+}

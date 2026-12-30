@@ -1,0 +1,107 @@
+{
+  "scope": "default-off local compact pixel projection; no product module writes",
+  "pretestCommit": "32ef0630c2154dab0d0cb471fefc49f7532bb3d9",
+  "pretestBodyPreserved": true,
+  "filesSHA256": {
+    "scripts/p8-planner-compact-candidate.mjs": "077a6521316276722999a051e202eab179efd6bff084566539ca5225238a479d",
+    "scripts/p8-owned-source-memory-observer.mjs": "fae98727a4010f0b6b518e5689b89740ae76c8aa34859c30a89fb9f350749430",
+    "tests/trace-planner-compact-projection.test.mjs": "d798c634c2d6bcded26093f8602cfa8bf2b847d36b3d910b01166c09f7caaa75",
+    "tests/trace-planner-compact-oracle.test.mjs": "dc517f0e0303ebdcab0d7db09fdf9364994ec054b27f5d0158a541879edf65f9",
+    "tests/trace-planner-compact-observer.test.mjs": "e95523780bba35f947d857b72e9b1faf1b88f991adda7f4607a17dc73facf317"
+  },
+  "rawPlannerSHA256": "f21324781cb0bfb04a416f78aea99bf7fc481ee028abc7e5d772dec455583771",
+  "candidatePlannerSHA256": "dc60eb3593aad47cb2e6d0e506157a87d9e35783a0edb014a9ab51c2b4563bb4",
+  "pure": {
+    "tests": 90,
+    "pass": 90,
+    "fail": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "originalPlannerRegression": {
+    "baseline": {
+      "tests": 111,
+      "pass": 111,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "candidate": {
+      "tests": 111,
+      "pass": 110,
+      "fail": 1,
+      "skipped": 0,
+      "todo": 0
+    },
+    "remainingFailure": "Frozen old peak equality; original fixture unchanged. Independent200-seed validation subtracts only input-derived D=SUM(4L-96), with entire results/visits/freeze unchanged."
+  },
+  "frozenOracle": {
+    "seeds": 200,
+    "dense": 179,
+    "early": 21,
+    "band": 0,
+    "nonEmpty": 16,
+    "reducedSeeds": 189,
+    "totalSavingBytes": 267608
+  },
+  "native": {
+    "environment": "outside Codex sandbox, localhost-only outbound via sandbox-exec",
+    "normalReader": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "modes": [
+      {
+        "mode": "default-off",
+        "allocations": 0
+      },
+      {
+        "mode": "on",
+        "allocations": 1096
+      },
+      {
+        "mode": "explicit-off",
+        "allocations": 0
+      }
+    ],
+    "durationMs": 72282.995375,
+    "stageControl": {
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "stageDurationMs": 16082.756209,
+    "stageAllocation": {
+      "compactAllocations": 605,
+      "compactBytes": 327836
+    },
+    "originalAssertionsPreserved": true,
+    "limitations": "Only genuine stage control selected; no full P8 browser suite or production persistence/roles claim."
+  },
+  "virtualTypecheck": {
+    "baselineCount": 21,
+    "candidateCount": 21,
+    "newDiagnostics": [],
+    "removedDiagnostics": []
+  },
+  "eslint": "target files pass",
+  "observerTestCorrection": "last successful-charge visits263 on final-charge refusal; completion392. No production behavior or expected output changed.",
+  "actualStudentRecheck": "Completed local1; refused before planner branch at page6, full extraction not complete",
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deployment": false,
+  "postReviewCombined": {
+    "tests": 91,
+    "pass": 91,
+    "fail": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "postReviewKnownLimitation": "Includes 1 reproduced undesired refusal at cap10700, not a fix or promotion gate"
+}

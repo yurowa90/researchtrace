@@ -1,0 +1,27 @@
+{
+  "scope": "official static public attendance source and synthetic tests only",
+  "cli": "2.1.312",
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "subscriptionType": "max",
+  "apiOverridesPresent": false,
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "verdict": "PASS_STATIC_SCOPE",
+  "result": "# Static review: `analyzeLocalAttendance`\n\n**Verdict: PASS_STATIC_SCOPE**\n\nI found no blockers. This verdict covers static reading of the public source and the synthetic tests only. I ran nothing, per your no-tools instruction, so none of this is runtime evidence. It is not operational, release, actual-data or CI approval.\n\n## Checklist\n\n| Area | Finding |\n|---|---|\n| Strict context | Passes. Exactly one key, `tableKinds`. Each id must match `^p[1-9]\\d*-b(?:0\\|[1-9]\\d*)$` with value `\"attendance\"`. Arrays, extra keys and non-strings are rejected. Prototype keys are rejected in `boundedJson`. A context id whose page doesn't match the block's real page produces `CONTEXT_TABLE_UNMATCHED`, so nothing is mis-bound. |\n| Exact 15-column, 2-tier header | Passes. `header()` checks normalised text plus exact `rowSpan`/`colSpan` for all 30 cells. Covered cells must be empty and 1×1, and out-of-bounds spans fail the exact-span check. |\n| 12-reason attribution | Passes. Column `2 + k*3 + r` maps absence/late/early/missed to 결석/지각/조퇴/결과 and illness/unexcused/other to 질병/미인정/기타, matching the header order. |\n| Blank / 0 / ASCII dot | Passes. Blank is missing. `0` is a value. `.` is missing for counts and invalid for grade, which matches the operational parser's intRule(3,1). `·` and `･` are invalid with raw kept. Fullwidth digits are invalid because `\\d` under the `u` flag is ASCII-only. |\n| Spans and row accounting | Passes. Any body span rejects the whole table, and every row goes to the ledger as unsupported. Accepted tables ledger rows 0 and 1 as header, then every body row exactly once. The `totalRows` sum is conserved on all three reject paths, including when `rawCells` is missing (0 rows). |\n| Duplicate years | Passes. The `grades` set is shared across selected tables, both rows are kept, and `DUPLICATE_ATTENDANCE_GRADE` makes coverage partial. |\n| Source-state preservation | Passes. Raw is kept unnormalised for valid and short-error tokens. A sum of 411 stays a value with `INCONSISTENT_TOTAL`. Counts over 400 stay invalid candidates with `ATTENDANCE_INCOMPLETE`; the operational parser rejects the row instead. |\n| Private-note and free-text non-reflection | Passes. Column 14 is never read. Empty-row detection uses columns 0–13 only. Non-numeric tokens and numeric tokens with more than 3 digits per group are redacted. Issues carry only code, blockId, row and col. Thrown messages are constant codes. |\n| Bounds before parse and before mapping | Passes. Byte, length, depth, node, decoded-string and surrogate checks all run before `JSON.parse`. The 20,000-cell budget (max of observed and declared, with an overflow guard) runs before any `grid()`. |\n| No synthesized identity | Passes. Inputs are `{blockId,row,col}` only, `identity` is `\"unknown\"`, and there is no `sourceRef` or bbox. The compile-time negative contracts cover `ReviewDataV2`, `AttendanceRow` and `\"matched\"`. |\n\n## Non-blocking notes\n\n1. **Residual numeric reflection.** `shortNumericError` keeps raw for tokens like `123.456e789` or `０１０.１２３`, so up to 9 digits can be echoed. This is low risk and consistent with the intended diagnostic.\n   - The design doc still says `허용 숫자 토큰의 오류는 raw를 보존한다` (\"errors in allowed numeric tokens keep their raw value\").\n   - That is no longer true for groups longer than 3 digits: `1000` becomes `raw:\"\"` with `RAW_REDACTED`.\n   - Update the doc to match.\n2. **`summary` disposition is unused.** \"합계\" goes to `unsupported` with `ROW_UNSUPPORTED`, so `summaryRows` is always 0. That matches the tests, but either drop the dead counter or document that it is reserved.\n3. **Unrecognised summary labels become candidates.** Labels like \"총계\" or \"계\" are read as candidate rows with a redacted, invalid grade, and their counts appear as unverified values. The output is flagged, not wrong, but worth knowing.\n4. **Duplicate JSON keys.** Duplicates are silently resolved last-wins by `JSON.parse`. For example, `{\"tableKinds\":{\"p1-b1\":\"main\",\"p1-b1\":\"attendance\"}}` is accepted, and the digest covers the parsed form, not the raw text. This is inherited from the reviewed helpers.\n5. **Fail-closed over-rejection.** A key named `constructor` anywhere in the data rejects the whole input.\n6. **Maintenance limit.** `boundedJson`, `canonical` and `digest` are a copy of the reviewed local-semantic helpers. A fix in either copy will not reach the other. When the grade code unfreezes, extract a shared module, or add a parity test that runs one malformed/limit corpus through both.\n7. **Test gaps (optional):**\n   - `1000` count redaction\n   - grade `.`\n   - a repeated \"학년\" body row\n   - a row that is empty except for the note\n   - `CONTEXT_TABLE_UNMATCHED`\n   - an unmatched page-id context",
+  "inputSHA256": "6e9d74a8114df6d32a21b97ee84664c481fc5c679053cd01b49f69c2569cd1ab",
+  "sourceSHA256": "5f15a8351896479140513630c7a8a34f419df0a7a0eead35319a0f720eed0f37",
+  "durationMs": 112402,
+  "notCovered": [
+    "actual-data manual signoff",
+    "operational mapping or storage",
+    "UI integration",
+    "remote CI",
+    "release"
+  ],
+  "remoteCI": "HELD_BY_USER",
+  "merge": false,
+  "deploy": false
+}

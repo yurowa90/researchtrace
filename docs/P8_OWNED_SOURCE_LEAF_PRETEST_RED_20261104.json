@@ -1,0 +1,37 @@
+{
+  "status": "RED_BEFORE_IMPLEMENTATION",
+  "parent": "866734bbd18a45ac740f2b22869f78639b1ebc04",
+  "candidateSHA256": "321f87827ecb6ee3271983959a160aad80e2328dcf28da6d67f0fd6d5f1a767d",
+  "pure": {
+    "command": "fnm exec --using=.node-version node --test tests/trace-owned-source-leaf-retention.test.mjs tests/trace-owned-source-producer.test.mjs tests/trace-owned-source-lifecycle.test.mjs tests/trace-owned-source-comparison.test.mjs",
+    "pass": 58,
+    "fail": 25,
+    "skip": 0,
+    "todo": 0,
+    "failures": "final assertions: missing leaf release/null path, M formula, descriptor first-error overwrite; no API/setup failures"
+  },
+  "native": {
+    "environment": "outside Codex sandbox, network-outbound denied except localhost",
+    "command": "fnm exec --using=.node-version node --test tests/browser/owned-source-authority.test.mjs",
+    "pass": 0,
+    "fail": 1,
+    "actual": 3280,
+    "expected": 3136,
+    "failure": "final retainedBefore assertion; browser setup passed"
+  },
+  "testHashes": {
+    "tests/trace-owned-source-leaf-retention.test.mjs": "bce1a9b07dbef9027abbf903511ba482e126c52b0c384d311d6791fa31d22661",
+    "tests/trace-owned-source-producer.test.mjs": "61ced87f6d98e0675cd982391f0e9cd72cbc4e416204ee24ee79c8ce1bfe42fc",
+    "tests/trace-owned-source-lifecycle.test.mjs": "1bba2ab05831af432341ff646e962529db4edbb969468249c4e97bc34305e288",
+    "tests/browser/owned-source-authority.test.mjs": "e1f3a9efa918bf640162ecb2db170f16926a72a2e6fb133e5bfe29e176f0951c"
+  },
+  "oracleCorrectionsBeforeFreeze": [
+    "object descriptor64 precedes slot16; array slot8 precedes descriptor64",
+    "typed length intrinsic has no length-descriptor debit",
+    "trace snapshot taken before revoke; first intended divergence is missing OPS release72"
+  ],
+  "limitsChanged": false,
+  "remoteCI": false,
+  "merged": false,
+  "deployed": false
+}

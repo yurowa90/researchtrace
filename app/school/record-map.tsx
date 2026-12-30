@@ -23,12 +23,20 @@ import {
   type MapView,
 } from "@/lib/trace/record-map-model";
 import type { ReviewView } from "@/lib/trace/review-model";
+import { evidencePaths } from "@/lib/trace/g36-evidence-paths";
 import { mapNeighborhood } from "@/lib/trace/record-map-neighborhood";
 import { evidencePerspectives } from "@/lib/trace/evidence-perspectives";
 import { filterMapNodes } from "@/lib/trace/map-review-filters";
+import type { ResearchNote } from "@/lib/trace/inquiry-links";
+import { verdicts } from "./inquiry-judgment";
+import { catalog } from "@/lib/trace/inquiry-links";
+import { InquiryPerspectives } from "./inquiry-perspectives";
+import { InquiryLinks } from "./inquiry-links";
 import "./record-map.css";
 
 type Props = {
+  onAccessLost?: (expired: boolean) => void;
+  notes?: ResearchNote[];
   view: ReviewView;
   disabled?: boolean;
   onDirty?: (dirty: boolean) => void;
@@ -57,6 +65,7 @@ const blank = (revision: number): MapLayerInput => ({
 });
 const draftOf = (layer: MapLayer): MapLayerInput => ({
   id: layer.id,
+  ...(layer.judgments ? { judgments: layer.judgments.map((item) => ({ ...item })) } : {}),
   title: layer.title,
   dataRevision: layer.dataRevision,
   status: layer.status,
@@ -136,7 +145,7 @@ export function RecordMap(props: Props) {
     />
   );
 }
-function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
+function MapWorkspace({ notes, view, disabled, onDirty, onEvidence, onAccessLost }: Props) {
   const [board, setBoard] = useState<MapView | null>(null),
     [draft, setDraft] = useState<MapLayerInput | null>(null);
   const [layerId, setLayerId] = useState(""),
@@ -146,6 +155,9 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [conflict, setConflict] = useState(false);
+  const baseline = useRef("");
+  const [diverged, setDiverged] = useState(false);
+  const [explore, setExplore] = useState(false);
   const [mode, setMode] = useState<Mode>("map"),
     [selected, setSelected] = useState<Selection>(null),
     [query, setQuery] = useState(""),
@@ -156,7 +168,8 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
   const [zoom, setZoom] = useState(1),
     [showList, setShowList] = useState(false),
     [compare, setCompare] = useState<string[]>([]);
-  const [commentNode, setCommentNode] = useState(""),
+  const [commentLayer, setCommentLayer] = useState(""),
+    [commentNode, setCommentNode] = useState(""),
     [commentBody, setCommentBody] = useState("");
   const draftRef = useRef<MapLayerInput | null>(null),
     dirtyRef = useRef(false),
@@ -184,12 +197,15 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
   );
   const clearPrivate = useCallback(() => {
     setBoard(null);
+    baseline.current = "";
+    setDiverged(false);
     setDraft(null);
     draftRef.current = null;
     setDirty(false);
     dirtyRef.current = false;
     setCommentBody("");
     setCommentNode("");
+    setCommentLayer("");
     setCompare([]);
     setSelected(null);
     setStatusFilter("");
@@ -227,11 +243,27 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
           const target = current || own;
           const value = target ? draftOf(target) : blank(next.dataRevision);
+          baseline.current = target ? JSON.stringify(value) : "";
+          setDiverged(false);
           draftRef.current = value;
           setDraft(value);
           selectedLayerRef.current = target?.id || "";
           setLayerId(target?.id || "");
           revisionRef.current = next.revision;
+        } else if (selectedLayerRef.current) {
+          const prior = next.layers.find((l) => l.id === selectedLayerRef.current);
+          if (
+            !prior ||
+            prior.authorId !== next.viewer.id ||
+            JSON.stringify(draftOf(prior)) !== baseline.current
+          ) {
+            setDiverged(true);
+            setConflict(true);
+            setNotice("");
+            setError("다른 창에서 이 지도를 수정했습니다. 기존 저장본을 덮어쓸 수 없습니다.");
+            return;
+          }
+          if (rebase) revisionRef.current = next.revision;
         } else if (rebase) revisionRef.current = next.revision;
         if (rebase) {
           setConflict(false);
@@ -241,14 +273,16 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
         }
       } catch (caught) {
         if (!alive.current || seq !== sequence.current || abort.signal.aborted) return;
-        if (caught instanceof MapRequestError && [401, 403, 404].includes(caught.status))
+        if (caught instanceof MapRequestError && [401, 403, 404].includes(caught.status)) {
+          onAccessLost?.(caught.status === 401);
           clearPrivate();
+        }
         setError(caught instanceof Error ? caught.message : "기록 지도를 불러오지 못했습니다.");
       } finally {
         if (alive.current && seq === sequence.current) setLoading(false);
       }
     },
-    [view.student.id, view.student.status, view.viewer.id, clearPrivate],
+    [view.student.id, view.student.status, view.viewer.id, clearPrivate, onAccessLost],
   );
   useEffect(() => {
     alive.current = true;
@@ -275,6 +309,11 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
   const currentLayer = board?.layers.find((layer) => layer.id === layerId);
+  // A refresh may fall back to the viewer's own layer. Never move their draft with it.
+  const targetMissing = Boolean(
+    (commentLayer && commentLayer !== layerId) ||
+    (commentNode && !currentLayer?.nodes.some((node) => node.id === commentNode)),
+  );
   const isOwn = !currentLayer || currentLayer.authorId === view.viewer.id;
   const sourceMismatch = Boolean(board && board.dataRevision !== view.dataRevision);
   const old = Boolean(
@@ -308,6 +347,8 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
       return;
     const layer = board.layers.find((item) => item.id === id);
     const next = layer ? draftOf(layer) : blank(board.dataRevision);
+    baseline.current = layer ? JSON.stringify(next) : "";
+    setDiverged(false);
     setDraft(next);
     draftRef.current = next;
     setLayerId(id);
@@ -317,6 +358,7 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
     setSelected(null);
     setCommentBody("");
     setCommentNode("");
+    setCommentLayer("");
     setConflict(false);
     setNotice("");
     setError("");
@@ -337,6 +379,7 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          viewerId: view.viewer.id,
           requestId: receipt.current.id,
           studentId: view.student.id,
           action,
@@ -351,7 +394,11 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
       if (action === "saveLayer") {
         dirtyRef.current = false;
         setDirty(false);
-      } else setCommentBody("");
+      } else {
+        setCommentBody("");
+        setCommentNode("");
+        setCommentLayer("");
+      }
       receipt.current = null;
       setConflict(false);
       setNotice(action === "saveLayer" ? "기록 지도를 저장했습니다." : "토론 의견을 등록했습니다.");
@@ -359,8 +406,10 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
     } catch (caught) {
       if (!alive.current) return;
       if (caught instanceof MapRequestError && caught.status === 409) setConflict(true);
-      if (caught instanceof MapRequestError && [401, 403, 404].includes(caught.status))
+      if (caught instanceof MapRequestError && [401, 403, 404].includes(caught.status)) {
+        onAccessLost?.(caught.status === 401);
         clearPrivate();
+      }
       setError(
         caught instanceof Error
           ? caught.message
@@ -373,6 +422,10 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
   };
   const save = (status: "draft" | "shared") => {
     if (!draft || locked || conflict) return;
+    if (draft.judgments?.some((j) => !j.reason.trim())) {
+      setError("탐구 연결의 검토한 활동에서 판단 이유를 입력하거나 해당 판단을 지워 주세요.");
+      return;
+    }
     if (!draft.title.trim() || draft.nodes.some((node) => !node.label.trim())) {
       setError("지도 제목과 모든 항목의 이름을 입력해 주세요.");
       return;
@@ -501,6 +554,9 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
       [];
   const observations =
     draft?.nodes.filter((node) => reviewed(node) && node.evidenceIds.length).slice(0, 5) || [];
+  const comparedLayers = compare
+    .map((id) => board?.layers.find((layer) => layer.id === id))
+    .filter((layer): layer is MapLayer => Boolean(layer));
   const sharedComments = board?.comments.filter((comment) => comment.layerId === layerId) || [];
   return (
     <section className="record-map" aria-label="학생부 기록 지도">
@@ -522,11 +578,41 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
       {error && (
         <div className="map-alert" role="alert">
           {error}
-          {conflict && (
-            <p>
-              다른 변경과 충돌했습니다. 입력은 유지됩니다. ‘지도 새로 불러오기’로 최신 저장본과
-              대조한 뒤 저장하세요.
-            </p>
+          {diverged && board && draft ? (
+            <>
+              {!old && isOwn && (
+                <button
+                  type="button"
+                  disabled={blocked || !!commentBody.trim()}
+                  onClick={() => {
+                    const next = { ...draft, status: "draft" as const };
+                    delete next.id;
+                    setLayerId("");
+                    selectedLayerRef.current = "";
+                    baseline.current = "";
+                    revisionRef.current = board.revision;
+                    receipt.current = null;
+                    setDiverged(false);
+                    setConflict(false);
+                    setError("");
+                    update(next);
+                    setNotice("새 비공개 초안으로 분리했습니다. 저장하면 두 지도 모두 남습니다.");
+                  }}
+                >
+                  내 입력을 새 초안으로 분리
+                </button>
+              )}
+              <button type="button" disabled={blocked} onClick={() => chooseLayer(layerId)}>
+                저장본 다시 열기
+              </button>
+            </>
+          ) : (
+            conflict && (
+              <p>
+                다른 변경과 충돌했습니다. 입력은 유지됩니다. ‘지도 새로 불러오기’로 최신 저장본과
+                대조한 뒤 저장하세요.
+              </p>
+            )
           )}
         </div>
       )}
@@ -628,13 +714,49 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
               </Empty>
             )}
           </section>
+          {!old && !board.readOnly && !board.maintenance && !view.readOnly && !view.maintenance && (
+            <>
+              <button type="button" aria-expanded={explore} onClick={() => setExplore(!explore)}>
+                탐구 연결
+              </button>
+              {explore && (
+                <InquiryLinks
+                  key={JSON.stringify([layerId, draft.dataRevision, board.revision])}
+                  rows={view.data.activities}
+                  notes={notes ?? []}
+                  draft={draft}
+                  locked={locked}
+                  open={onEvidence}
+                  update={update}
+                  add={(next) => {
+                    if (locked) return;
+                    update(next);
+                    setQuery("");
+                    setTypeFilter("");
+                    setGradeFilter("");
+                    setStatusFilter("");
+                    setEvidenceFilter("");
+                    setSelected({ kind: "node", id: next.nodes[next.nodes.length - 1].id });
+                    setMode("map");
+                    setExplore(false);
+                    setNotice(
+                      "미검토 항목 3개와 연결 2개를 추가했습니다. 비공개 초안을 저장해 주세요.",
+                    );
+                  }}
+                />
+              )}
+            </>
+          )}
           <div className="map-modes" aria-label="기록 지도 보기 방식">
             {modes.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 aria-pressed={mode === item.id}
-                onClick={() => setMode(item.id)}
+                onClick={() => {
+                  setExplore(false);
+                  setMode(item.id);
+                }}
               >
                 {item.label}
               </button>
@@ -763,6 +885,7 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
                 </>
               ) : mode === "wiki" ? (
                 <EvidenceWiki
+                  data={old || currentLayer?.retracted || view.retracted ? null : view.data}
                   nodes={visibleNodes}
                   edges={visibleEdges}
                   selection={selected}
@@ -1074,13 +1197,33 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
           </div>
           {isOwn && (
             <div className="map-actions">
+              {!!draft.judgments?.length && (
+                <p className="map-muted">
+                  검토한 활동 {draft.judgments.length}개 · 지도를 공유하면 판단 이유와 상담 질문도
+                  담당 교사에게 공개됩니다.
+                </p>
+              )}
+              {old && currentLayer?.status === "shared" && (
+                <button
+                  type="button"
+                  disabled={blocked || conflict || unsaved}
+                  onClick={() =>
+                    void mutate("saveLayer", {
+                      revision: board.revision,
+                      layer: { ...draftOf(currentLayer), status: "draft" },
+                    })
+                  }
+                >
+                  이전 판본 공유 철회
+                </button>
+              )}
               <button type="button" disabled={locked || conflict} onClick={() => save("draft")}>
                 {draft.status === "shared" ? "공유 철회하고 초안 저장" : "비공개 초안 저장"}
               </button>
               <button
                 type="button"
                 className="map-primary"
-                disabled={locked || conflict || !draft.nodes.length}
+                disabled={locked || conflict || (!draft.nodes.length && !draft.judgments?.length)}
                 onClick={() => save("shared")}
               >
                 담당 교사와 지도 공유
@@ -1121,24 +1264,40 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
                 </Field>
               ))}
             </div>
-            <EvidencePerspectiveComparison
-              layers={compare
-                .map((id) => board.layers.find((layer) => layer.id === id))
-                .filter((layer): layer is MapLayer => Boolean(layer))}
-              open={onEvidence}
-            />
+            <InquiryPerspectives layers={comparedLayers} open={onEvidence} />
+            <EvidencePerspectiveComparison layers={comparedLayers} open={onEvidence} />
             <div className="map-compare-grid">
-              {compare
-                .map((id) => board.layers.find((layer) => layer.id === id))
-                .filter((layer): layer is MapLayer => Boolean(layer))
-                .map((layer) => (
-                  <LayerComparison key={layer.id} layer={layer} open={onEvidence} />
-                ))}
+              {comparedLayers.map((layer) => (
+                <LayerComparison key={layer.id} layer={layer} open={onEvidence} />
+              ))}
             </div>
           </section>
           <section className="map-discussion">
             <h4>이 지도에 대한 교사 토론</h4>
-            {currentLayer?.status === "shared" ? (
+            {commentBody.trim() &&
+            (commentLayer !== layerId || currentLayer?.status !== "shared") ? (
+              <>
+                <p role="status">
+                  이전 지도의 공유가 종료되었습니다. 등록하지 않은 의견은 이 화면에만 남아 있으니
+                  필요하면 복사하세요.
+                </p>
+                <Field label="보관한 기록 지도 토론 의견">
+                  <textarea value={commentBody} readOnly />
+                </Field>
+                <button
+                  type="button"
+                  disabled={blocked}
+                  onClick={() => {
+                    if (!window.confirm("등록하지 않은 토론 의견을 지우시겠습니까?")) return;
+                    setCommentBody("");
+                    setCommentNode("");
+                    setCommentLayer("");
+                  }}
+                >
+                  의견 지우기
+                </button>
+              </>
+            ) : currentLayer?.status === "shared" ? (
               <>
                 <p className="map-muted">
                   {currentLayer.authorName} 선생님의 ‘{currentLayer.title}’에 남기는 의견입니다.
@@ -1163,10 +1322,18 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
                 </div>
                 <Field label="토론 대상 항목">
                   <select
-                    value={commentNode}
+                    value={targetMissing ? ":missing:" : commentNode}
                     disabled={blocked || old}
-                    onChange={(event) => setCommentNode(event.target.value)}
+                    onChange={(event) => {
+                      setCommentNode(event.target.value);
+                      setCommentLayer(layerId);
+                    }}
                   >
+                    {targetMissing && (
+                      <option value=":missing:" disabled>
+                        대상을 다시 선택하세요
+                      </option>
+                    )}
                     <option value="">지도 전체</option>
                     {currentLayer.nodes.map((node) => (
                       <option key={node.id} value={node.id}>
@@ -1180,12 +1347,15 @@ function MapWorkspace({ view, disabled, onDirty, onEvidence }: Props) {
                     value={commentBody}
                     maxLength={2000}
                     disabled={blocked || old}
-                    onChange={(event) => setCommentBody(event.target.value)}
+                    onChange={(event) => {
+                      setCommentBody(event.target.value);
+                      if (!commentLayer) setCommentLayer(layerId);
+                    }}
                   />
                 </Field>
                 <button
                   type="button"
-                  disabled={blocked || old || conflict || !commentBody.trim()}
+                  disabled={blocked || old || conflict || targetMissing || !commentBody.trim()}
                   onClick={() =>
                     void mutate("addComment", {
                       revision: board.revision,
@@ -1349,6 +1519,7 @@ function MapList({
   );
 }
 function EvidenceWiki({
+  data,
   nodes,
   edges,
   selection,
@@ -1356,6 +1527,7 @@ function EvidenceWiki({
   revision,
   open,
 }: {
+  data: ReviewView["data"] | null;
   nodes: MapNode[];
   edges: MapEdge[];
   selection: Selection;
@@ -1366,6 +1538,7 @@ function EvidenceWiki({
   const node = selection?.kind === "node" ? nodes.find((n) => n.id === selection.id) : null;
   const prefix = useId();
   const neighborhood = mapNeighborhood(nodes, edges, node?.id || null);
+  const paths = node && data ? evidencePaths(nodes, edges, node.id, data) : [];
   return (
     <section className="map-wiki" aria-label="기록 근거 위키">
       <p className="map-muted">
@@ -1393,6 +1566,67 @@ function EvidenceWiki({
             {node.semester ? ` ${node.semester}학기` : ""}
           </p>
           <Badge status={node.reviewStatus} />
+          {data && node.reviewStatus !== "excluded" && (
+            <section className="map-paths" aria-label="교과·탐구·진로 경로">
+              <h5>교과·탐구·진로 경로</h5>
+              <p className="map-muted">
+                현재 보이는 항목에서 세 단계까지 따라갑니다. 화살표는 교사가 연결한 방향입니다.
+                관심사와 탐구 질문은 교사의 해석이나 제안입니다. 학생의 실제 활동은 원문에서
+                확인하세요.
+              </p>
+              {!paths.length && (
+                <p>이 범위에 교과·세특·진로활동 원문이나 탐구 질문, 관심사가 없습니다.</p>
+              )}
+              {paths.map(({ node: target, steps, reviewed, sources }) => (
+                <div className="map-path" key={target.id}>
+                  <div className="map-path-heading">
+                    <strong>
+                      {mapNodeTypes[target.type]} ·{" "}
+                      {steps.length ? steps.length + "단계" : "선택 항목"}
+                    </strong>
+                    <span className={reviewed ? "map-state-confirmed" : "map-state-unreviewed"}>
+                      {reviewed ? "교사 검토 완료" : "검토 필요"}
+                    </span>
+                  </div>
+                  <div className="map-path-steps">
+                    <span>{node.label || "이름 미입력"}</span>
+                    {steps.map((step) => (
+                      <span key={step.edge.id}>
+                        <span>
+                          {step.reverse ? "←" : "→"} {mapRelations[step.edge.relation]}
+                        </span>{" "}
+                        <button
+                          type="button"
+                          onClick={() => select({ kind: "node", id: step.node.id })}
+                        >
+                          {step.node.label || "이름 미입력"}
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  {steps.length > 0 && (
+                    <details>
+                      <summary>단계별 연결 이유</summary>
+                      {steps.map(({ edge }, index) => (
+                        <p key={edge.id}>
+                          {index + 1}단계 · {mapReviewStates[edge.reviewStatus]} ·{" "}
+                          {edge.rationale || "연결 이유 미입력"}
+                        </p>
+                      ))}
+                    </details>
+                  )}
+                  {sources.map((source) => (
+                    <button key={source.id} type="button" onClick={() => open(revision, source.id)}>
+                      {source.label} 원문
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <p className="map-muted">
+                원문은 가장 가까운 항목에 한 번씩 표시합니다. 제외된 항목과 연결은 건너뜁니다.
+              </p>
+            </section>
+          )}
           <section aria-label="선택 항목 주변 연결">
             <h5>주변 연결 그림</h5>
             <p className="map-muted">
@@ -1618,6 +1852,19 @@ function LayerComparison({ layer, open }: { layer: MapLayer; open: Props["onEvid
       <p className="map-muted">
         자료 v{layer.dataRevision} · {layer.status === "shared" ? "교사 공유" : "비공개 초안"}
       </p>
+      {layer.retracted && <p className="map-info">철회된 판본의 판단은 비교에서 제외했습니다.</p>}
+      {!layer.retracted &&
+        layer.judgments?.map((j) => (
+          <section key={JSON.stringify([j.activityId, j.evidenceId])}>
+            <strong>
+              {j.activityId} {catalog.find((a) => a.id === j.activityId)?.title} ·{" "}
+              {verdicts[j.verdict]}
+            </strong>
+            <p>{j.reason}</p>
+            {j.question && <p>후속 상담 질문 · {j.question}</p>}
+            <EvidenceButtons ids={[j.evidenceId]} revision={layer.dataRevision} open={open} />
+          </section>
+        ))}
       {layer.nodes.map((node) => (
         <section key={node.id}>
           <strong>{node.label}</strong>
@@ -1627,7 +1874,7 @@ function LayerComparison({ layer, open }: { layer: MapLayer; open: Props["onEvid
           <EvidenceButtons ids={node.evidenceIds} revision={layer.dataRevision} open={open} />
         </section>
       ))}
-      <h5>연결 이유</h5>
+      {layer.edges.length > 0 && <h5>연결 이유</h5>}
       {layer.edges.map((edge) => (
         <section key={edge.id}>
           <strong>
@@ -1641,7 +1888,7 @@ function LayerComparison({ layer, open }: { layer: MapLayer; open: Props["onEvid
           <EvidenceButtons ids={edge.evidenceIds} revision={layer.dataRevision} open={open} />
         </section>
       ))}
-      {!layer.nodes.length && <Empty>작성된 항목이 없습니다.</Empty>}
+      {!layer.nodes.length && !layer.judgments?.length && <Empty>작성된 항목이 없습니다.</Empty>}
     </article>
   );
 }

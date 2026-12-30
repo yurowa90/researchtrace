@@ -1,0 +1,74 @@
+{
+  "scope": "pure local unverified attendance candidate, not operational attendance DTO",
+  "pretests": {
+    "commit": "1b896d6",
+    "API_ABSENT": 59,
+    "behavioralRed": 0
+  },
+  "testCorrection": "expected row-key list sorted like actual list; requirements unchanged",
+  "blockingRegression": {
+    "pretest": "c7a7c5e",
+    "genuineRed": 2,
+    "fixed": [
+      "numeric-shaped identifier/multiple-token raw reflection",
+      "body span collision leaks next-row candidate"
+    ]
+  },
+  "localTests": {
+    "pass": 61,
+    "fail": 0,
+    "skip": 0
+  },
+  "localServerSuite": {
+    "pass": 3831,
+    "fail": 0,
+    "skip": 0
+  },
+  "typecheck": "PASS including compile-only negative operational type contracts",
+  "scopedLint": "PASS",
+  "scopedFormat": "PASS",
+  "astraFollowup": {
+    "syntheticAssertions": 30,
+    "pass": 30,
+    "blockers": 0,
+    "actualStudentDataProvided": false
+  },
+  "officialOpus": "PASS_STATIC_SCOPE",
+  "actualRawIRValues": {
+    "documents": 25,
+    "tables": 25,
+    "rows": 50,
+    "directFields": 700,
+    "derivedSums": 200,
+    "mismatches": 0,
+    "missingFieldsPreserved": 520,
+    "invalidFields": 0,
+    "operationalWrites": 0
+  },
+  "actualIndependentPDFGrid": {
+    "initialStrictComparisonFailures": 25,
+    "diagnosed": "one exact public section-title row plus an entirely empty split column in independent PDF table grid",
+    "comparatorSyntheticPositivePass": 1,
+    "comparatorSyntheticNegativePass": 4,
+    "normalization": "NFC/whitespace, optional exact public section-title row and entirely empty split columns; numeric14 only; notes excluded",
+    "documents": 25,
+    "uniqueGridMatches": 25,
+    "bodyRows": 50,
+    "numericPositionsMatched": 700,
+    "failures": 0,
+    "notPixelOrManualApproval": true
+  },
+  "limitations": [
+    "no UI or operational save mapping",
+    "raw diagnostic errors only short numeric groups; not a general anonymizer",
+    "unknown summary labels may remain flagged invalid candidates",
+    "summaryRows reserved zero",
+    "bounded JSON helper copy maintenance limit",
+    "duplicate JSON keys canonicalize last-wins",
+    "missing source counts not automatically zero"
+  ],
+  "remoteCI": "HELD_BY_USER",
+  "merge": false,
+  "deploy": false,
+  "operationalDataChanged": false
+}

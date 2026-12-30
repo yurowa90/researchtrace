@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-01",
+  "baseCommit": "65e5ae74cad620ac09053971401ad064d93eeeb7",
+  "scope": "Selected narrative body text-layer occurrence and full IR table bounding-box relationship; not body-cell or semantic approval.",
+  "execution": {
+    "environment": "macOS local with sandbox-exec deny network",
+    "python": "3.12.12",
+    "pymupdf": "1.26.5",
+    "kordocExistingIRVersion": "4.21.31",
+    "newKordocExtraction": false,
+    "browserRunThisDiagnostic": false
+  },
+  "algorithm": {
+    "sourceFirst": true,
+    "normalization": "Per frozen line NFC and whitespace removal; Python code points; no cross-line NFC",
+    "geometry": "Rotation zero, equal media/crop/page rectangles with origin zero, PDF to top-down transform verified for every page",
+    "primaryTolerancePt": 0,
+    "secondaryTolerancePt": 0.5,
+    "fullTableBoxNotBodyCell": true,
+    "allOccurrencesPreservedBeforeUniqueSelection": true,
+    "syntheticSanityAssertionsPassed": 12
+  },
+  "counts": {
+    "sourcePages": 269,
+    "supportedSourceGeometryPages": 269,
+    "selectedHeaderTables": 270,
+    "selectedBodies": 270,
+    "uniqueBodies": 270,
+    "missingBodies": 0,
+    "multipleBodies": 0,
+    "normalizedChars": 228732,
+    "fullLines": 5296,
+    "partialLines": 0,
+    "fullInsideExact": 5274,
+    "fullInsideHalfPoint": 5274,
+    "fullOverlapping": 5296,
+    "fullDisjoint": 0,
+    "partialInsideExact": 0,
+    "partialInsideHalfPoint": 0,
+    "partialOverlapping": 0,
+    "partialDisjoint": 0,
+    "allFullInsideExactWithPositiveDenominator": 248,
+    "allMatchedLineBoxesInsideExact": 248,
+    "backwardTopTransitions": 0,
+    "bodiesWithNoFullLines": 0,
+    "bodiesWithFullLineDisjoint": 0,
+    "bodiesWithAnyFullOutsideExact": 22,
+    "bodiesWithAnyFullOutsideHalfPoint": 22,
+    "bodiesWithPartialLineDisjoint": 0,
+    "bodiesWithBackwardTopTransitions": 0,
+    "irHashesUnchanged": 25,
+    "sourceHashesUnchanged": 25,
+    "documents": 25,
+    "coordinatePremiseFailures": 0,
+    "invalidIRTableBoxes": 0
+  },
+  "identityAndOutlierCounts": {
+    "documentsWithSameSelectedTableIDs": 25,
+    "additionalSelectedTableIDs": 0,
+    "missingSelectedTableIDs": 0,
+    "flatPhysicalCells": 540,
+    "nonUnitPhysicalSpans": 0,
+    "tableBoxPageMatches": 270,
+    "outlierLines": 22,
+    "outlier_left": 0,
+    "outlier_top": 0,
+    "outlier_right": 22,
+    "outlier_bottom": 0,
+    "outlierIsFirstBodyLine": 0,
+    "outlierIsLastBodyLine": 22,
+    "outlierSpanOriginsInsideTable": 22,
+    "sourceHashesUnchanged": 25,
+    "irHashesUnchanged": 25,
+    "documents": 25
+  },
+  "overhangPt": {
+    "minimum": 1.9699780273437,
+    "maximum": 1.9699780273437,
+    "interpretation": "Text-line bounding boxes extend right; not a painted-ink or clipping measurement."
+  },
+  "invariants": {
+    "bodyClassificationConservation": true,
+    "fullLineClassificationConservation": true,
+    "selectedIDsMatchPreviousContextForEveryDocument": true
+  },
+  "codeProvenance": {
+    "auditSha256": "c3edf9b5cd7d0f6f0589ebed339b85c086cab3ad5f956d57e1ad04ae13086c0e",
+    "classificationSha256": "ebfa2d0621c091eda7c7ba3478b6cc894ab518b7c91e46c5c086fe0ffb094d9f",
+    "kordocTextLineSourceSha256": "ab5bbfdc58d1402107bcb4a2b752684791e673387bb1a01e7829848ab9ad1ae4"
+  },
+  "review": {
+    "astra": "No blocking finding in generic location audit code only; actual inputs and outputs not provided",
+    "sol": "No promotion of unverified subject/year/link to verified in existing display code; static read only",
+    "opusFinal": "not performed"
+  },
+  "privacy": {
+    "sourceHashesUnchanged": 25,
+    "irHashesUnchanged": 25,
+    "humanApprovalsAdded": 0,
+    "operationalWrites": 0,
+    "productCodeChanges": 0,
+    "realDataTransmittedToModels": 0,
+    "individualLocationsOrHashesIncluded": false
+  },
+  "remaining": [
+    "Human visual review remains 1 of 269 pages as last observed; no new approval",
+    "Subject, year and continuation semantic verification",
+    "Curriculum and roster identity confirmation",
+    "Normal PDF reader completion and remaining legacy browser tests",
+    "Final Opus and full local validation"
+  ],
+  "held": ["remote CI", "push", "merge", "deployment", "operational data changes"]
+}

@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "source": "public synthetic P1 frozen reference",
+  "capturedDate": "2026-11-01",
+  "harnessSha256": "e4c002f05a8177cd0ec4f36737d9be8b3a565eafb8aa30cd745ecf52042a3909",
+  "chromium": "151.0.7922.34",
+  "sourceHash": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+  "cases": [
+    {
+      "id": "sparse-both-e0",
+      "file": "sparse-both-e0.json.gz",
+      "jsonBytes": 12289070,
+      "compressedBytes": 643789,
+      "sha256": "6a6bebd530082fb8914389185f73e412c426b4a7e37a8e09e84bb78f1d294f92",
+      "uncompressedSha256": "3b0c59773a182ac29b9b8091628ad568c290b7db51d6052610ea53c17937dcb3",
+      "chargeCount": 34957,
+      "leaves": 258,
+      "pixels": 1804,
+      "readCount": 1034
+    },
+    {
+      "id": "sparse-visits-e0",
+      "file": "sparse-visits-e0.json.gz",
+      "jsonBytes": 11766028,
+      "compressedBytes": 605124,
+      "sha256": "6a9d191207fa37bc60b2db220937798f79aceb4e16a2a2ee48d53e0efc79dcb5",
+      "uncompressedSha256": "4a18332f65d408ef4e1ceaf5ae65534219830d426fe0390e429925e1acf38758",
+      "chargeCount": 32889,
+      "leaves": 258,
+      "pixels": 1804,
+      "readCount": 1034
+    },
+    {
+      "id": "sparse-off-e0",
+      "file": "sparse-off-e0.json.gz",
+      "jsonBytes": 2161548,
+      "compressedBytes": 117340,
+      "sha256": "c5ab3eaa0fc4a1230d424503f4a56a173ecd88934dd3ac3067ab0ffe794066b9",
+      "uncompressedSha256": "105c999e5cc95b8ca0cf07f791e1e6401fe698b73b156d534589d7a8a3a9d980",
+      "chargeCount": 0,
+      "leaves": 258,
+      "pixels": 1804,
+      "readCount": 1034
+    },
+    {
+      "id": "mixed-both-rb4",
+      "file": "mixed-both-rb4.json.gz",
+      "jsonBytes": 87342091,
+      "compressedBytes": 4370602,
+      "sha256": "36db947ebdf81984a040cc1fa61dab081aa709f4753973e5b3d307a01c3a1535",
+      "uncompressedSha256": "81a10334b0aac38bd0c3bd78430c60c20e4d2bbf4cab23b75c3861c02ec07a97",
+      "chargeCount": 246080,
+      "leaves": 258,
+      "pixels": 13708,
+      "readCount": 6518
+    },
+    {
+      "id": "tall-both-rb16",
+      "file": "tall-both-rb16.json.gz",
+      "jsonBytes": 50733950,
+      "compressedBytes": 2756771,
+      "sha256": "377173fcf4bb6cb2c1a6eee8ad72fde029f39a603db33bdfcb8a1a74c1c143b2",
+      "uncompressedSha256": "a04f14599f20077215949b3d8af55d1a8ecb16555ec4232745a336c5782e5104",
+      "chargeCount": 130190,
+      "leaves": 258,
+      "pixels": 15480,
+      "readCount": 5420
+    },
+    {
+      "id": "mixed-both-e0",
+      "file": "mixed-both-e0.json.gz",
+      "jsonBytes": 102438987,
+      "compressedBytes": 5052018,
+      "sha256": "f61d54eaa81a51277e6c39907db6d049465ec422c08c81b9be767237bbeb32ee",
+      "uncompressedSha256": "6ace55c7b50c2ac2e620a42feb64ae0179cfc638b3f44f37fdbfcbd2734f1cab",
+      "chargeCount": 239322,
+      "leaves": 258,
+      "pixels": 13708,
+      "readCount": 6518
+    }
+  ],
+  "purpose": "independent complete visit-manifest oracle; not candidate output",
+  "noRealStudentMaterial": true,
+  "caseNamingNote": "tall-both-rb16 is a historical alias for default planner cap16; original readbackRows is absent (e=0). mixed-both-rb4 is explicit readbackRows=4 (e=1). Use captured metadata, never the filename, for semantics."
+}

@@ -1,0 +1,195 @@
+{
+  "scope": "public synthetic fixture and pixel index preflight tests; static review only",
+  "inputSha256": "66e1a69b15f3f432e04cba4b426c62f7cc3667ff1bd62befd22f2510a8f3e9ec",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off immediately before review preparation",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 247.335
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 46746,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 24003,
+    "output_tokens_details": {
+      "thinking_tokens": 18690
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 46746,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 24003,
+        "cache_read_input_tokens": 1511,
+        "cache_creation_input_tokens": 46746,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 46746
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "reviewedFiles": {
+    "scripts/generate-mode2-marker-minimal-fixtures.mjs": "bae1774824ef080ae4cc7cdad783eb21cdd2a54022ba43c8d7f0cec27a1af710",
+    "tests/fixtures/record-extract/mode2-marker-minimal-corpus.mjs": "b4a58cad62659023e306c2f4df5ece46fe660f485c7c7fce8e0694c60ca8c28e",
+    "tests/browser/mode2-marker-minimal-pretests.test.mjs": "dc26a15951cd60cfd150f93c9c00a597fa12bb062ef913bafb3e985c1ee729a2",
+    "tests/trace-mode2-marker-halfcover-fixture.test.mjs": "e7215c51d633d5b46037104089abf5e778df392b84d535250469eec34bfcd785",
+    "tests/trace-marker-support-preconditions.test.mjs": "6f697db05b0b8070a739fc838b4c52ce122e46e30c50ca60a0dd40f900e714a6",
+    "lib/trace/record-extract/pixel-region-index.ts": "d3f0f3a2ef98b352389123c1b4de3e789277e7cf2c631c70e8664a2881177f05",
+    "docs/P8_MARKER_SUPPORT_PREFLIGHT_20261104.md": "b5e5e3f6349c4a99925d9de8ba12e2a4765ae51113b5629e4abee75ddf75ec1d",
+    "docs/P8_MARKER_SUPPORT_DESIGN_20261104.json": "e9813760a3a2066769d7389fba9a955f99ac6ab2aeb94b0b853800523653b845"
+  },
+  "review": {
+    "verdict": "SCOPED_PASS (정적 검토 한정)",
+    "scope": "공개 합성 테스트 정적 검토. 대상은 half-covered fixture와 generator 분기, 공유 browser harness의 half-covered 분기, fixture 무결성 6개, pixel-index preflight 13개(RP0×4, RP4×3, RP5×6). 실행·도구·편집·네트워크는 없었다. 제품 코드 정확성, merge/deploy 승인, 실제 자료 판독은 범위 밖이다.",
+    "blockers": [],
+    "verifiedByStaticReading": [
+      {
+        "item": "덮개 좌표 고정",
+        "location": "scripts/generate-mode2-marker-minimal-fixtures.mjs `if spec and spec.get('mode2HalfCovered')` 분기",
+        "finding": "덮개는 x=0.04·750−4=26, (1−0.075)·1050−5.25=966, 15+8=23, 높이 9.25이다. full [26,956.75,23,18.5]의 PDF y-up 상단 절반이 맞다. 상수 산술로만 정해지며 ink나 alpha를 보고 고르지 않는다. browser에서는 constructPath minMax [26,966,49,975.25]와 eoFill(f*)을 정확히 1개 요구하고, 그 order가 텍스트 3개 뒤에 와야 한다. 이로써 PDF 수준에서 독립적으로 결속된다. Node 테스트는 같은 식을 JS로 재계산할 뿐이므로, PDF 결속의 근거는 browser 쪽 검사다."
+      },
+      {
+        "item": "setTextMatrix 수정",
+        "location": "tests/browser/mode2-marker-minimal-pretests.test.mjs textRows / `HALF_COVER_SOURCE_TEXT_CHANGED`",
+        "finding": "인자 형태를 [Float32Array(6)]로 엄격히 요구하고, 기대값은 generator 상수 650.475의 Math.fround로 정한다. 관측값에서 기대값을 만들지 않으며 허용오차도 늘리지 않았다. 30과 960.75는 float32로 정확히 표현된다."
+      },
+      {
+        "item": "부분 덮임 premise의 독립성",
+        "location": "같은 파일 `independent-partial-cover-premise` 단계",
+        "finding": "다음 기대값은 모두 PDF.js 원본 전체 프레임 렌더에서 나오며, 제품의 group, assessment, inspection 값은 쓰지 않는다. D_normal, D_half, 원본 간 차이, 덮개 밖 차이 0, 투명 alpha의 위·아래 개수, noFirst 창 alpha 0, twin D 불변이 여기에 해당한다. 제품 결과(groupResults)는 omission D>0과 비교되는 피검 대상으로만 쓰인다. 방향이 올바르다."
+      },
+      {
+        "item": "투명 alpha 전제의 자기검증",
+        "finding": "background 옵션이 무시되면 noFirst의 alpha가 255가 되어 HALF_COVER_ALPHA_OTHER_SOURCE로 실패한다. 즉 전제는 fail-closed다. 상·하 경계는 device y=84로, 덮개 하단(PDF 966)과 정확히 같은 정수 행이다. 관측 upper9+lower25=34=normalD, halfD25=lower25, originalDiff9=upper9는 서로 정합한다."
+      },
+      {
+        "item": "native 호출 index 결속",
+        "finding": "생략할 index는 half PDF의 observed pass event에서 얻어 normal PDF baseline에 적용한다. 이 적용은 `HALF_COVER_NORMAL_CALLS_CHANGED`(호출 열 동일), counter.calls 동일, skipped===2로 보호된다. 잘못된 glyph를 골랐다면 noFirst의 창 alpha가 0이 아니거나 twin D가 변하므로 fail-closed로 실패한다."
+      },
+      {
+        "item": "기존 4개 경로 회귀",
+        "finding": "추가 hook은 `globalThis.__PUBLIC_MODE2_HALF_ORDER__?.(...)` optional call이다. hook이 없으면 인자를 평가하지 않는다. 나머지 추가 코드는 모두 `mode === \"half-covered\"` 분기 안에 있다. old fixture JSON에는 `mode2HalfCovered` 키가 추가되지 않으므로 hash가 보존된다. 4-mode 본문은 hash로 고정되어 있다."
+      },
+      {
+        "item": "cleanup",
+        "finding": "half hash 검사는 bridge, budget, document 생성 이전에 수행되므로 실패해도 누수가 없다. finally는 HALF_ORDER hook을 삭제하고, normalLoading→loading→baselineLoading 순서로 try/finally destroy하며, canvas 크기를 0으로 만든다. revoked, inspectionRevoked, groupQueryRevoked, retained=0, borrowedReleased는 half 테스트에서도 assert한다."
+      },
+      {
+        "item": "RP0",
+        "finding": "closedSquareHits는 proposedPixels와 독립된 oracle이다. 1296개 case(9개 좌표에서 a<b 쌍 36×36)의 범위가 수학적으로 맞다. 표적 [180,509.25,390,556.5]은 x 179..390(212), y 509..556(48)이며 envelope 안에 있다."
+      },
+      {
+        "item": "RP4/RP5",
+        "finding": "제품의 visit은 열린 교차를 쓴다(`runs[i+2] > x`). 따라서 x179 run은 [180,…] 질의에서 빠지고 [179,…] 질의에서 잡힌다. 질의 한도 N, visits 한도 charged와 charged−1, getter 전 한도 검사, sentinel 정체성 보존, 재진입 시 inner release 후 outer guard 실패, 콜백 중 dispose의 idempotency를 정적으로 추적한 결과 모두 assert와 일치한다."
+      }
+    ],
+    "nonblockingSuggestions": [
+      {
+        "id": "N1-vacuity-ctm",
+        "location": "tests/browser/mode2-marker-minimal-pretests.test.mjs, test `C3 minimal partial cover…`",
+        "issue": "half 테스트는 mismatches=[]와 missingBinding=0만 assert한다. hook이 한 번도 불리지 않아도 통과하므로 공허(vacuous)할 수 있다. 같은 harness의 4-mode 테스트가 hook 발화를 보이지만, half 실행 자체에 대한 증거는 아니다.",
+        "suggest": "`before.every(n=>n>0)`, `deepEqual(mirrors,before)`, `support[0]>0`, `baseline.opaque===true`, `capability===true`를 half 테스트에도 추가한다."
+      },
+      {
+        "id": "N2-independent-call-index",
+        "location": "같은 파일 `members` 선택 / `HALF_COVER_TWIN_SOURCE_JOIN`",
+        "issue": "생략할 native 호출 index는 제품 instrumentation(events, sourceGroups)에서 나온다. 물리 결과 검사가 fail-closed로 막아 주지만, index 자체는 독립적으로 도출되지 않는다.",
+        "suggest": "baseline.calls에서 PDF.js 원본 호출 순서만으로 첫 showText의 fill→stroke 두 호출 index와 그 인자(문자, 좌표)를 독립적으로 구한다. 그 값이 members[0].pair의 nativeCallIndex와 같은지 교차 확인한다."
+      },
+      {
+        "id": "N3-twin-mask",
+        "location": "같은 파일 `twin.halfDifferentPixels === twin.normalDifferentPixels`",
+        "issue": "twin 비교는 개수(29/29)만 같으면 통과한다. 차이 픽셀의 위치는 확인하지 않는다.",
+        "suggest": "두 diff의 pixel mask(좌표 집합)가 같은지도 비교한다."
+      },
+      {
+        "id": "N4-alpha-window-completeness",
+        "location": "같은 파일 alphaHalves 루프",
+        "issue": "창 바깥에 첫 glyph의 ink가 없다는 사실을 alpha 합과 normalD의 개수 동일로만 간접 확인한다.",
+        "suggest": "alpha와 noFirst(투명)의 전체 프레임 차이가 창 [26..48]×[74..93] 안에만 있는지 직접 검사한다."
+      },
+      {
+        "id": "N5-render-options-parity",
+        "location": "`raster`(background 미지정) 대 `normalRaster`(background 'rgb(255,255,255)')",
+        "issue": "두 경로의 렌더 옵션이 다르다. 현재는 originalOutsideCover==0이 차이를 잡아내지만, 혼선의 여지가 있다.",
+        "suggest": "동일한 render 옵션을 쓰도록 맞춘다."
+      },
+      {
+        "id": "N6-hook-throw",
+        "location": "`__PUBLIC_MODE2_HALF_ORDER__` 안의 `HALF_COVER_ORDER_LIMIT` throw",
+        "issue": "제품 paint 루프 안에서 throw하므로, 제품 catch가 이 오류를 다른 거부로 바꿔 진단을 잃을 수 있다. fail-closed이긴 하다.",
+        "suggest": "throw 대신 overflow flag를 기록하고, 테스트 쪽에서 assert한다."
+      },
+      {
+        "id": "N7-marker-binding",
+        "location": "`HALF_COVER_NATIVE_PAINT_ORDER` 검사의 marker 행",
+        "issue": "'cover 뒤 첫 geometry-stroke'가 report.markerPaintId와 같은 paint인지 결속하지 않는다.",
+        "suggest": "paintId로 결속한다."
+      },
+      {
+        "id": "N8-fixture-tests",
+        "location": "tests/trace-mode2-marker-halfcover-fixture.test.mjs",
+        "issue": "(a) 새 PDF의 SHA 18f698…는 browser에서만 검사한다. (b) mutation 테스트의 `deepEqual(fresh, second)`는 base가 borders 배열을 공유하면 공허하게 통과한다. 뒤이은 원본 hash 검사가 이를 잡아 준다. (c) 4-mode 본문 hash 4a81…은 같은 파일 안에서 자기참조로 고정되어 있다. 따라서 변경 전 원본과의 동일성은 별도 기록(이전 commit 등)과 대조해야 한다.",
+        "suggest": "(a) Node 무결성 테스트에 half PDF의 SHA를 추가한다. (b) half fixture JSON hash를 사전 고정한다. (c) 4-mode 본문 hash의 출처를 문서에 남긴다."
+      },
+      {
+        "id": "N9-naming",
+        "location": "docs/P8_MARKER_SUPPORT_PREFLIGHT_20261104.md 부분 덮임 절",
+        "issue": "'half'는 덮개 직사각형의 절반이라는 뜻이다. 실제 glyph ink 기준으로는 34픽셀 중 9픽셀, 약 26%만 덮인다.",
+        "suggest": "50% 가림으로 오독되지 않도록 문서에 명시한다."
+      },
+      {
+        "id": "N10-RP0-page-edge",
+        "location": "tests/trace-marker-support-preconditions.test.mjs, RP0 page-edge 테스트",
+        "issue": "`insideOnly`의 `x<2 && y<2` 조건은 페이지 경계가 아니라 임의의 우·하 절단이다. 또한 이 테스트는 index가 음수 rect를 거부한다는 것만 보이며, 'upstream 미확정 유지'를 증명하지는 않는다.",
+        "suggest": "주석을 조정하고, 질의 rect를 proposedPixels에서 도출하도록 바꾼다(RP4의 [1,1,4,4]도 같다)."
+      },
+      {
+        "id": "N11-using-finally",
+        "location": "같은 파일 `using` helper",
+        "issue": "finally 안의 assert가 실패하면 run의 원래 오류를 가릴 수 있다.",
+        "suggest": "원래 오류를 우선 보고하도록 순서를 조정한다."
+      },
+      {
+        "id": "N12-stage-label",
+        "location": "browser harness, normal reference 구간",
+        "issue": "normal reference 구간에서 stage가 'independent-baseline'으로 남아, 실패 위치가 모호해진다.",
+        "suggest": "별도 stage 이름을 둔다."
+      }
+    ],
+    "evidenceLimits": [
+      "검토자는 아무것도 실행하지 않았다. 19/19 Node, Chromium 5/5, 각 D 값, alpha, SHA 수치는 총괄이 관측한 값이며 검증하지 않았다. SOURCE_MANIFEST 해시도 대조하지 않았다.",
+      "pinned PDF.js 6.3.289의 setTextMatrix Float32Array 형태, constructPath minMax 형식, background 옵션 동작은 총괄 보고와 코드 내 fail-closed 검사에 근거한다. 라이브러리 소스는 확인하지 않았다.",
+      "normal reference 문서가 bridge 생성 뒤에 추가로 열리므로, 제품의 font 환경이 4-mode 실행과 다를 수 있다. half의 inspection 결과(verified)는 이 조건에서 얻은 특성화이며 assert되지 않는다(status는 세 값 모두 허용).",
+      "통과한 테스트는 현재 동작의 특성화일 뿐이다. 제품 정확성, 가독성, 실제 자료 정합성, mask17 원인을 보증하지 않는다.",
+      "RP0은 순수 산술이며 정규화 왕복 오차(B5)를 다루지 않는다. RP4는 합성 index 채널만 다루며 native의 unclipped 의미(B6)를 보이지 않는다. RP5는 현재 index API만 다루며, bridge/source/font/abort 통합과 독립 CPU 계측은 범위 밖이다. RP5의 visits 한도 charged는 제품 자체의 계산에서 도출된다.",
+      "B1 owner와 B2 도달성 runtime preflight는 별도로 남은 미완 과제이며, 이번 검토는 이를 다루지 않았다. source bbox 설계는 계속 IMPLEMENTATION HOLD 상태다.",
+      "merge, deploy, push, 원격 CI 승인은 없다. 제품의 hard reject 변경은 요구하지 않는다."
+    ]
+  }
+}

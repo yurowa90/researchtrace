@@ -1,0 +1,392 @@
+{
+  "date": "2026-11-04",
+  "sourceCommit": "966faec56e714707b9c05f910f457e7da3d10343",
+  "characterizationCommit": "390d074cac8dfcc12ea19a6ac092a2f5cac1bfcd",
+  "scope": "untransformed public-source behavior RED, product unchanged",
+  "environment": "outside-sandbox local Chromium; Node 24.19.0",
+  "command": "fnm exec --using=.node-version node --test tests/browser/single-fill-edge-red.test.mjs",
+  "testSha256": "1ddcaecc8c8a334ad45c77e43ebfd27c6a78ce61d312426b0c75597c586b4b13",
+  "tests": 6,
+  "pass": 5,
+  "fail": 1,
+  "skip": 0,
+  "expectedFailure": "SINGLETON_EDGE_CONTRIBUTION_RED",
+  "failureStage": "last product status assertion after independent full RGBA and row/flag/cleanup assertions",
+  "actual": "refuse",
+  "expected": "verified",
+  "actualReason": "glyph-contribution-not-verified",
+  "rawTotals": [
+    "ℹ tests 6",
+    "ℹ suites 0",
+    "ℹ pass 5",
+    "ℹ fail 1",
+    "ℹ cancelled 0",
+    "ℹ skipped 0",
+    "ℹ todo 0",
+    "ℹ duration_ms 4883.667542"
+  ],
+  "cases": [
+    {
+      "kind": "apart",
+      "originalRGBA": "c8aacdd7b5da69650f66c2468827e3c44b25da5fcfbeba95045c047bfcb492c7",
+      "productRGBA": [
+        "c8aacdd7b5da69650f66c2468827e3c44b25da5fcfbeba95045c047bfcb492c7",
+        "c8aacdd7b5da69650f66c2468827e3c44b25da5fcfbeba95045c047bfcb492c7"
+      ],
+      "finalFrameVerified": true,
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "partial",
+      "originalRGBA": "de14489cd098c5f7267e91c146288175bfcbc720da105cf450723cf3e33da13c",
+      "productRGBA": [
+        "de14489cd098c5f7267e91c146288175bfcbc720da105cf450723cf3e33da13c",
+        "de14489cd098c5f7267e91c146288175bfcbc720da105cf450723cf3e33da13c"
+      ],
+      "finalFrameVerified": true,
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 20,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "covered",
+      "originalRGBA": "4a308902cd7dedd4d12391d8fa86c66e4eacfee5986bdf24d6d39f30870a8263",
+      "productRGBA": [
+        "4a308902cd7dedd4d12391d8fa86c66e4eacfee5986bdf24d6d39f30870a8263",
+        "4a308902cd7dedd4d12391d8fa86c66e4eacfee5986bdf24d6d39f30870a8263"
+      ],
+      "finalFrameVerified": true,
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 9,
+          "clipLoss": 0,
+          "occludedSameColor": 20,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "edge-earlier-nontext",
+      "originalRGBA": "bd31c92a55d4f568c648ae1402664933240595801758b5a347ddad07867089e3",
+      "productRGBA": [
+        "bd31c92a55d4f568c648ae1402664933240595801758b5a347ddad07867089e3",
+        "bd31c92a55d4f568c648ae1402664933240595801758b5a347ddad07867089e3"
+      ],
+      "finalFrameVerified": true,
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 34,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 9,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 9,
+          "source": {
+            "paintId": 9,
+            "operatorOrder": 44,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "edge-later-cover",
+      "originalRGBA": "bdc8f4ccacd7de29cb2d50b3935304eb5506af90d4a795508668d8620db0438c",
+      "productRGBA": [
+        "bdc8f4ccacd7de29cb2d50b3935304eb5506af90d4a795508668d8620db0438c",
+        "bdc8f4ccacd7de29cb2d50b3935304eb5506af90d4a795508668d8620db0438c"
+      ],
+      "finalFrameVerified": true,
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    },
+    {
+      "kind": "edge",
+      "originalRGBA": "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed",
+      "productRGBA": [
+        "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed",
+        "a2de90e906ac77cf7792e72cd6ba44ebfa3671e8b241888de9e6f457a41eb9ed"
+      ],
+      "finalFrameVerified": true,
+      "rows": [
+        {
+          "slot": 0,
+          "paintId": 7,
+          "source": {
+            "paintId": 7,
+            "operatorOrder": 30,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": false,
+          "disturbedAt": 8,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        },
+        {
+          "slot": 1,
+          "paintId": 8,
+          "source": {
+            "paintId": 8,
+            "operatorOrder": 40,
+            "callOrdinal": 0,
+            "glyphOrdinal": 0,
+            "kind": "text-fill"
+          },
+          "verified": true,
+          "disturbedAt": null,
+          "clipLoss": 0,
+          "occludedSameColor": 0,
+          "boundaryContact": false,
+          "composedText": false,
+          "glyphGroupContribution": false
+        }
+      ],
+      "inspection": {
+        "status": "refuse",
+        "reason": "glyph-contribution-not-verified"
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    }
+  ],
+  "productChanged": false,
+  "realStudentRerun": false,
+  "externalRequests": 0,
+  "writes": 0,
+  "review": {
+    "actualModel": "claude-opus-5-5",
+    "testVerdict": "valid",
+    "testBlockers": 0,
+    "contractImplementationApproved": false,
+    "inputSha256": "4da1878a01b5d6efecf13611e09fbaa1db8489b88728f647c4b25fd14e177c57"
+  },
+  "holds": [
+    "product implementation until contract review",
+    "remote CI",
+    "push",
+    "merge",
+    "deploy",
+    "operational writes"
+  ],
+  "independentStaticReview": "Astra no blocking test findings; runtime evidence belongs to coordinator"
+}

@@ -1,0 +1,47 @@
+{
+  "scope": "public code and synthetic design only; no student data or secrets",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "cli": "2.1.332",
+  "review": "design recheck 1",
+  "inputSHA256": "d07257b7414d9f537d54c5b377cc70bf1cfdbfba6ad20478fc050b67ff0bad32",
+  "isError": false,
+  "reviewResult": {
+    "verdict": "PASS_DESIGN",
+    "scope": "Design recheck only. Not approval for implementation merge, product, CI, push, deploy, or the real-data step. No tools run, no data used.",
+    "blockers_resolved": {
+      "B1": "RESOLVED. The factory regenerates upstream through the same compact factory with all four flags true and pins it. Vite order is compact then sharing, both enforce:'pre'. Enabled mode checks canonical id, query, hash, single application, and input === regenerated upstream, so raw input is rejected implicitly. Disabled mode returns undefined from transform, has manifest {enabled:false}, and does no file I/O. The manifest records raw, input, inverse, output and composed inverse.",
+      "B2": "RESOLVED. Sharing happens inside the existing retirePaint: one amount, one guard, then mutation, then a single resident -= amount and retiredBytes += amount. The alias is assigned only after the guard. Borrowed charges are kept and prefix whole paints are not shared.",
+      "B3": "RESOLVED. The design explicitly includes the empty case (0 === 0, 32 B credited in the suffix) and requires a direct alias identity check rather than inferring sharing from length.",
+      "B4": "RESOLVED. The design separates 'past peaks are not rewritten' from 'final stats.peakBytes may drop'. A previous LIMIT becoming a success is declared an allowed resource-domain advance. The metamorphic property is stated: previous success implies new success with the same outcome, visits, branch and rows, and peak_new <= peak_prev."
+    },
+    "remaining_blockers": [],
+    "required_wording_fixes_nonblocking": [
+      {
+        "id": "W1",
+        "where": "Completion criterion 5, 'D/R/available ... 같음'",
+        "issue": "R is not equal. It increases by Σ own(L) over shares, so this contradicts criterion 1. 'resident+R 등식' is also underspecified.",
+        "fix": "Require D_new === D_prev and available_new === available_prev. Require R_new === R_prev + Σ own(L_j) and resident_new === resident_prev − Σ own(L_j). The invariant is resident + D + R === raw resident at every completed paint. Dense/band choice and rows must be equal."
+      },
+      {
+        "id": "W2",
+        "where": "'단일paint peak는 공유전 투영에서 발생하므로 동일해야 한다'",
+        "issue": "This is true only for n=1 inputs. Those always take the no-candidate path, and the retirement credit of at least 64 B covers charge(64). In multi-paint inputs, the peak while projecting paint k can drop because earlier paints were shared.",
+        "fix": "Restrict the claim to inputs with exactly one paint. Elsewhere, rely on the stated peak_new <= peak_prev bound."
+      },
+      {
+        "id": "W3",
+        "where": "Empty-case inclusion",
+        "fix": "State explicitly that existing pinned ledgers are re-pinned as RED with +32 per empty suffix paint. Affected cases: single(0) R 64→96, the 'empty' first-text variant, empty suffix geometry, and the no-candidate early return."
+      }
+    ],
+    "nonblocking_notes": [
+      "In the non-whole branch, retirePaint now reads livePixels(opaque) and livePixels(support). Any existing hook-forced test that tombstones opaque or support before a suffix retirement would change from success to reject. This path is unreachable in real execution, so either re-pin such a test or confirm none exists.",
+      "The sharing factory's internal compact instance exists only for regeneration and pinning. It must not be the instance placed in the Vite pipeline, or the applied flag would be shared. Sharing should also enforce configResolved hmr === false and assertApplied, matching the compact plugin.",
+      "Non-matching ids should return undefined in enabled mode as well.",
+      "Earlier fixture numbers remain hypotheses until the root baseline RED run pins them: 352/544, 1120, 1942/66, 736/480, and the derived V_B−1 cap. The independent small nonoverlap band exact-cap baselines are baseline facts, not candidate success claims."
+    ],
+    "next": "Apply W1–W3 to the doc, which needs no re-review if the wording matches the above. Then the lead runs RED and makes a local commit, implementation follows, then pure, type and virtual-browser tests, then the official final review."
+  },
+  "rootDisposition": "W1-W3 wording corrected; proceed RED commit, implementation and validation. No remote CI, push, merge or deployment."
+}

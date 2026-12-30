@@ -1,0 +1,48 @@
+{
+  "date": "2026-10-27",
+  "productCommit": "181dd38523c24abdf83e0f057f6db90a801737fe",
+  "bridgeSHA256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+  "rootVerified": {
+    "node": "24.19.0",
+    "pnpm": "11.25.0",
+    "server": {
+      "pass": 3608,
+      "fail": 0,
+      "skip": 0
+    },
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "format": "PASS",
+    "browserEnvironment": "outside-sandbox local Chromium",
+    "newBrowser": {
+      "pass": 36,
+      "fail": 0,
+      "skip": 0
+    },
+    "adjacentBrowser": {
+      "pass": 6,
+      "fail": 0,
+      "skip": 0
+    },
+    "builds": {
+      "google": "PASS",
+      "googleArtifact": "PASS",
+      "d1": "PASS",
+      "d1Artifact": "PASS",
+      "legacy": "PASS"
+    },
+    "scope": "New suite and selected existing adjacent regressions; not the whole test:e2e suite"
+  },
+  "actualSingleLocalRecheck": {
+    "status": "refused PDF_RASTER_LIMIT",
+    "documents": 1,
+    "accepted": 0,
+    "profile": "approved isolated local comparison: 1536MiB reads/native64M/shared128M/300s, existing memory caps unchanged; not production defaults",
+    "originals": "unchanged, digest match1, external/write0",
+    "fieldReconciliation": "not started",
+    "followupDiagnostic": "Idle P returned; next candidate reserve(backdropPool) rejects before helper construction; timing perturbed diagnosis only"
+  },
+  "officialFinalStatic": "PASS_STATIC_SCOPE, blockers0; code scope only",
+  "remoteCI": "deferred explicitly by user; no push/CI/merge/deploy",
+  "wholeP8": "incomplete; 25-document field reconciliation not yet completed"
+}

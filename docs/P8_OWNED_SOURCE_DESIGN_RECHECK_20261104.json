@@ -1,0 +1,177 @@
+{
+  "status": "DESIGN_RESOLVED_PRETEST_FIRST_IMPLEMENTATION_ALLOWED",
+  "requestedModel": "claude-opus-5-5",
+  "actualModels": [
+    "claude-opus-5-5"
+  ],
+  "cliVersion": "2.1.318 (Claude Code)",
+  "effort": "medium",
+  "durationSeconds": 65.832,
+  "auth": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "inputManifest": {
+    "files": [
+      {
+        "path": "docs/P8_OWNED_SOURCE_MINIMAL_DESIGN.md",
+        "sha256": "eba5b8ca836f3d270baf3ddc44ab33dad002bcdc77988d098334d24613bc8636",
+        "ranges": "full"
+      },
+      {
+        "path": "scripts/p8-source-font-byte-candidate.mjs",
+        "sha256": "43d0ac22f85ff3200085903790e97d98c4a536c2f2589bf85f3df8ce0ca7bd9a",
+        "ranges": "full"
+      },
+      {
+        "path": "tests/fixtures/record-extract/source-font-byte-proposal.mjs",
+        "sha256": "430e23e7d41257759b6204d49f03e1376c9ddb5c0887fe60c5623b8d48bd30a6",
+        "ranges": "full"
+      },
+      {
+        "path": "scripts/p8-marker-byte-candidate.mjs",
+        "sha256": "5fc1cba491e22276eaa68510ad30ab7c21a22d2021c153a616e9cc5783d45b12",
+        "ranges": "full"
+      },
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+        "ranges": [
+          [
+            435,
+            455
+          ],
+          [
+            575,
+            615
+          ],
+          [
+            755,
+            775
+          ],
+          [
+            1520,
+            1580
+          ],
+          [
+            1835,
+            1882
+          ],
+          [
+            3118,
+            3190
+          ],
+          [
+            3590,
+            3695
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "sha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+        "ranges": [
+          [
+            275,
+            381
+          ],
+          [
+            482,
+            545
+          ],
+          [
+            835,
+            865
+          ],
+          [
+            1625,
+            1730
+          ]
+        ]
+      }
+    ],
+    "bytes": 85135,
+    "sha256": "ddec67d46e882c12a6d1649c9d1ab139e17e9e18762883aa2bb8b930bb54ffb9",
+    "privateInputs": 0
+  },
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 35208,
+    "cache_read_input_tokens": 1511,
+    "output_tokens": 6370,
+    "output_tokens_details": {
+      "thinking_tokens": 3509
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 35208,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 6370,
+        "cache_read_input_tokens": 1511,
+        "cache_creation_input_tokens": 35208,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 35208
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "usageBeforePercent": 69,
+  "usageAfterPercent": 69,
+  "usageObservation": "before/after separate official same-directory safe-mode CLI /usage; rounded percentages, not per-call consumption evidence",
+  "credits": "off observed before/after",
+  "apiFallback": false,
+  "review": {
+    "verdict": "DESIGN_LEVEL_RESOLVED_WITH_CONDITIONS — B1–B4 차단은 설계 수준에서 닫혔다. 문서는 계속 DRAFT다. 실행하지 않은 코드와 테스트는 PASS로 보지 않는다.",
+    "blockerDispositions": {
+      "B1": "해소. 이전 검토는 raw reader 686만 보고 판단했다. 이번에 B8 전체를 보니 glyph 모듈 IIFE의 private `closed` WeakSet이 실제 출처다. reader의 `createClosedSourceAccounting(reserveSource)`와 bridge의 `createClosedMarkerAccounting`(captured `addClosed`) 모두 이 WeakSet에 등록된다. `closedComparison = isClosedSourceAccounting(requested)`는 호출마다 지역 `let`으로 선언되고, `checkingSourceFonts = true` 직후·`reserve(256)`과 wrapper 생성 전에 계산된다. wrapper는 brand되지 않는다. 따라서 이전 repair('requested 존재'로 완화)는 철회한다. 'closedComparison ∧ 유효 page binding ∧ exact 3 roots' 조건을 유지하는 것이 올바르다. 새 brand·predicate·WeakSet이나 두 번째 runtime import가 없으므로 새 증명을 발명하지 않는다. 비closed·무accounting 호출은 기존 same()을 쓴다. dead binding은 generic fallback 없이 거부하며, 이는 이미 승인된 수용 차이다.",
+      "B2": "해소. 생산 1회당 null-prototype template 하나를 만들고, 생성 전에 working 64를 예약한다. own 필드는 value/writable/enumerable/configurable 네 개뿐이다. value는 재귀 완료 뒤에 설정하므로 중첩 재귀가 덮어쓰지 않는다. null-prototype이라 ToPropertyDescriptor가 상속된 get/set을 읽을 수 없다. 입력 descriptor 판정은 captured `Object.hasOwn`만 쓰고 `in` 사용은 금지된다. 발급 전에 참조를 해제하고 M에서 제외한다. 이전 repair와 일치한다.",
+      "B3": "해소. 단일 `let ownedSourcePage`를 583보다 먼저 선언하므로 TDZ가 없다. producer 성공 후에만 대입하고, releaseStrokeBuffers 진입 시 local로 옮긴 뒤 변수를 undefined로 만들고 revoke한다. revoke는 dead 표시 → 참조 해제 → lease와 working M을 1회 해제하는 순서이며 멱등이다. sourceLeases는 사용하지 않는다. 기존 세 호출 지점(3164/3607/3678)을 재사용하므로 새 lifecycle 지름길이 없다.",
+      "B4": "해소. 순서는 'working 선예약 → 할당 → 복사·동결 완료 → 같은 regionBudget에서 retained M을 정확히 1회 획득 → 발급'이다. 실패 시 성공한 working 예약 전액을 1회 해제하고 미발급으로 끝난다. field별 lease는 없다. 배열 성장은 nominal 8에 포함된다고 명시했다(heap 보증 아님). 현재 페이지의 nowRetained에서는 M을 제외하고, 후속 페이지 priorRegionRetained에는 포함한다. 문서 누적 reserveSource는 환급하지 않는다."
+    },
+    "remainingBlockers": [],
+    "conditions": [
+      "C1 B8 합성 pin: B8 composer의 transform은 `code === raw`를 요구한다. 따라서 별도 Vite pre 플러그인을 체인하면 B8이 실패하거나 순서가 불확정해진다. owned 후보는 B8 composer의 prepared 출력 위에 가역 layer로 얹는다. post-B8 SHA를 pin하고 역변환 시 raw로 복귀하는지, enabled=false일 때 출력이 B8 출력과 바이트 동일한지 검증한다. 순서 오류는 premise 에러로 처리하고 fallback하지 않는다.",
+      "C2 visit 위치: guard당 추가 scope visit 1은 1671 직후·1677 이전에 wrapper `accounting.visit()`(invoke 경유)로 청구한다. 이렇게 해야 callbackFailure·latch·첫 thrown 값이 유지된다. enrollment의 +1도 실제 작업 전에 청구한다.",
+      "C3 intrinsic 캡처 범위: intrinsic은 모듈 평가 시점에 캡처한다. 오염 내성 주장은 로드 후 오염(Object.prototype의 get/set/value, Array index setter)에 한정한다. 로드 전 intrinsic 변조 방어는 주장하지 않는다.",
+      "C4 revoke 견고성: 닫힌 budget(3601의 revokeClosedBudget 이후)이나 lease dispose가 throw해도 authority는 이미 dead여야 하고 재진입 시 이중 해제가 없어야 한다. owned 해제를 releaseStrokeBuffers 선두에 두거나 개별 try로 감싼다. session.revoke에서 pageRegion.dispose가 throw하는 기존 경로도 선테스트로 기록한다.",
+      "C5 working M 반환: 성공한 페이지가 반환된 뒤 revoke에서 release(M)이 완료된 page 계정을 underflow시키거나 재개하지 않는지, 기존 counter 의미를 깨지 않는지 선테스트로 확인한다.",
+      "C6 adapter 바이트 일치, same()/snapshot()/원래 factory·observed-read 64MiB 불변, null-proto roots에 대한 bridge 소비자(String()/in 등)는 P7에서 확인한다.",
+      "C7 비용 RED 재현: 총괄 보고(7680 K9 glyph × 8 비교, 6회 완료, 7회차 64B reserve 실패, 8M 미도달)는 산식과 정합한다. 9,891,840B/회 기준 64MiB ≈ 6.78회다. 다만 이는 총괄 단독 실행이며 본 검토는 실행하지 않았다. pure 비용 RED일 뿐 native·full-PDF capacity 증거가 아니다."
+    ],
+    "scope": "B1–B4의 설계 재확인에 한정한다. 제공된 발췌와 SHA를 전제로 하며 도구·실행 없이 검토했다. 수용 차이(own __proto__/accessor/상속 index/SAB·RAB·detached view 거부, dead guard 거부)와 모든 원래 검사·상한 유지 조건은 이전 결정 그대로다. 새 PDF는 필수가 아니다. A staged gate는 유지된다. capacity 효과 주장은 보류한다. 3쪽 GREEN은 정합성 증거일 뿐이다.",
+    "implementationSequenceAllowed": {
+      "allowed": true,
+      "sequence": [
+        "1 선테스트 파일 3개 작성: P1–P7과 B1–B4 및 C1–C5 항목 포함. 기존 test 파일은 import하지 않는다.",
+        "2 실패(RED) 상태로 커밋하고 실패 출력을 기록한다.",
+        "3 기본 off 후보를 B8 위 가역 layer로 구현한다(제품 디스크 무변경).",
+        "4 pure 테스트를 실행하고 결과를 그대로 보고한다.",
+        "5 기존 3쪽 native off/on/off gate를 실행한다.",
+        "6 공식 최종 검토와 총괄 판단을 받은 뒤 승인된 실제 1건 로컬 비교를 수행한다."
+      ],
+      "notAuthorized": "원격 CI, merge, deploy, 제품 기본값 변경, PASS 선언(미실행), capacity 효과 주장"
+    }
+  },
+  "coordinatorAdjudication": [
+    "Design only: P1 cost RED committed eda5c61; remaining P2-P7 pretests, opt-in candidate, native gates, final Opus and real local comparison are not completed.",
+    "C7 reviewer quotes the glyph-only9,891,840B/pass. Root observed full graph is9,892,176B/pass because root object contributes336B. Both support the stated six-complete/seventh-fails result; do not replace the exact root oracle with the simplified figure.",
+    "B1 previous suggested removal of closed-accounting condition was withdrawn after actual B8 source was supplied. Keep the same private runtime and closedComparison.",
+    "C1 requires composition on B8 prepared output, not uncontrolled chaining of independent pre plugins.",
+    "Remote CI, push, merge, deployment and production changes remain withheld."
+  ]
+}

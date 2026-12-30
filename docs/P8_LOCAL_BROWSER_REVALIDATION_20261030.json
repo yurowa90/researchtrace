@@ -1,0 +1,484 @@
+{
+  "date": "2026-10-30",
+  "baseCommit": "3b358d773d9a51996c6dda4dfa792e021168619c",
+  "scope": "local test harness repairs and unresolved failure audit; no product change",
+  "fullBaseline": {
+    "state": "finished",
+    "commit": "3b358d773d9a51996c6dda4dfa792e021168619c",
+    "trackedFiles": 1276,
+    "browserFiles": 119,
+    "untrackedFilesExcluded": true,
+    "privateDataIncluded": false,
+    "command": "fnm exec --using=.node-version pnpm test:e2e",
+    "environment": "outside sandbox local Chromium / Node24.19.0 / pnpm11.25.0",
+    "finalVerdict": "FAIL",
+    "passed": 1112,
+    "failed": 74,
+    "cancelled": 0,
+    "skipped": 0,
+    "total": 1186,
+    "durationMs": 4087900.593917,
+    "exitCode": 1,
+    "failureCountsByFile": {
+      "tests/browser/bridge-mode2-glyph-group-pretests.test.mjs": 3,
+      "tests/browser/mode2-marker-peak-diagnostic.test.mjs": 1,
+      "tests/browser/native-transform-pdf-lifetime-pretests.test.mjs": 6,
+      "tests/browser/native-transform-resource-policy-pretests.test.mjs": 1,
+      "tests/browser/p8-marker-observation-pretests.test.mjs": 23,
+      "tests/browser/p8-pixel-observer.test.mjs": 8,
+      "tests/browser/page-support-leaf-grouping-pretests.test.mjs": 4,
+      "tests/browser/reader-noop-background-policy.test.mjs": 13,
+      "tests/browser/reader-stroke-cap-policy.test.mjs": 15
+    },
+    "followup": "test-only instrumentation repairs and separate unresolved behavior/pretest audit in progress; no blanket assertion relaxation"
+  },
+  "nativeRerun": {
+    "state": "finished",
+    "environment": "outside-sandbox local Chromium",
+    "files": {
+      "tests/browser/mode2-marker-peak-diagnostic.test.mjs": "a2c082c3c049b3ca9bf393e45cf1f4820418db33bf4796114d0088fb11295403",
+      "tests/browser/native-transform-pdf-lifetime-pretests.test.mjs": "b50e7ac1b16dd0e8019ae8e9c199a62d1558b445ed14c5566a37ebeb76cd2459",
+      "tests/browser/p8-marker-observation-pretests.test.mjs": "341a29a592fab2fd03458ddc3047a1d74083a0f3a2a9f2ec504b5fecb9f7b26a",
+      "tests/browser/reader-noop-background-policy.test.mjs": "123b7553f4f0d17c76ae03a246b7324122e6264b89b2093a6d905068b7ea72e5",
+      "tests/browser/reader-stroke-cap-policy.test.mjs": "98ec4b18ef02dc153fa7d9f2ad00c44cca186cd599acd9c57711bdafb324ad56"
+    },
+    "command": [
+      "fnm",
+      "exec",
+      "--using=.node-version",
+      "node",
+      "--test",
+      "--test-concurrency=1",
+      "tests/browser/mode2-marker-peak-diagnostic.test.mjs",
+      "tests/browser/native-transform-pdf-lifetime-pretests.test.mjs",
+      "tests/browser/p8-marker-observation-pretests.test.mjs",
+      "tests/browser/reader-noop-background-policy.test.mjs",
+      "tests/browser/reader-stroke-cap-policy.test.mjs"
+    ],
+    "exitCode": 1,
+    "passed": 57,
+    "failed": 1,
+    "total": 58,
+    "cancelled": 0,
+    "skipped": 0,
+    "durationMs": 1405206.278208,
+    "residualFailure": "mixed-path exact diagnostic predicate mismatch; source safely refused"
+  },
+  "staticChecks": {
+    "readerTransforms": 10,
+    "lifetimeMarkerTransforms": 11,
+    "outsideTransformBytesIdentical": true,
+    "duplicateAnchorsRejected": true,
+    "firstFailureIdentityAndProvenanceProbe": "PASS",
+    "productCodeChanged": false,
+    "outsideTransformBytesIdenticalScope": "initial five-hook patch only; final mixed-path branch has reviewed explicit predicate migration",
+    "namedFinalEslint": "PASS",
+    "namedFinalPrettier": "PASS"
+  },
+  "builds": {
+    "legacy": "PASS",
+    "schoolGoogle": "PASS",
+    "schoolD1": "PASS",
+    "schoolArtifactGoogle": "PASS",
+    "schoolArtifactD1": "PASS",
+    "scope": "tracked-only frozen base before browser patches"
+  },
+  "officialOpus": {
+    "verdict": "PASS_STATIC_SCOPE",
+    "model": "claude-opus-5-5",
+    "cli": "2.1.314",
+    "effort": "medium",
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max",
+    "providerOverrideNames": [],
+    "reviewType": "confirmatory static code review",
+    "blindStatus": "not_performed",
+    "inputBytes": 67797,
+    "inputSha256": "a8500a17d6c6c576ae630522a02bd8704603b2f14f41990e4e6d5619ff146fb9",
+    "outputSha256": "c08db5820a202eb48989ca4b922ebafce88e886aabe42f6e7b4e17554d71b541",
+    "durationMs": 104475,
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 2,
+        "outputTokens": 10634,
+        "cacheReadInputTokens": 649,
+        "cacheCreationInputTokens": 29529,
+        "webSearchRequests": 0,
+        "costUSD": 0.4490498,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 7037,
+        "cacheCreationEphemeral5mInputTokens": 0,
+        "cacheCreationEphemeral1hInputTokens": 29529,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "usage": {
+      "input_tokens": 2,
+      "cache_creation_input_tokens": 29529,
+      "cache_read_input_tokens": 649,
+      "output_tokens": 10634,
+      "output_tokens_details": {
+        "thinking_tokens": 7037
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 29529,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 10634,
+          "cache_read_input_tokens": 649,
+          "cache_creation_input_tokens": 29529,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 29529
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "listCostIsActualBillingEvidence": false,
+    "actualStudentDataProvided": false,
+    "toolsEnabled": false,
+    "startUsage": {
+      "sessionUsedPercent": 56,
+      "allWeekUsedPercent": 81,
+      "source": "separate official interactive usage screen before print call"
+    },
+    "endUsage": {
+      "sessionUsedPercent": 65,
+      "allWeekUsedPercent": 83,
+      "source": "separate same-directory official interactive usage screen after review; initial64 refreshed65; not print-call billing proof"
+    },
+    "rootFollowups": {
+      "cursorScope": "confirmed lexical declaration at sparse-pixel-provenance.ts:204; same producer closure",
+      "diagnosticOrdering": "sparse first/second are asserted; no direct glyph first-latch ordering assertion; actual runtime rerun pending"
+    }
+  },
+  "remainingAudit": {
+    "budgetPremiseDrift": 0,
+    "legacyApiMigration": 8,
+    "unimplementedGeneralLeafPretests": 4,
+    "allSixteenProductRegressionsConfirmed": false,
+    "generalP1IsSeparateFromImplementedP11": true,
+    "previousBudgetFailuresVerifiedResolved": 4,
+    "followupKnownFailures": 12
+  },
+  "actualIrUI": {
+    "evidenceDate": "2026-10-29",
+    "documents": 25,
+    "analysisAndReloadAndContextExact": 25,
+    "rollback": 25,
+    "storage": "component-lifetime memory only",
+    "additionalHumanApproval": 0,
+    "rerunToday": false
+  },
+  "remaining": [
+    "human visual approval1/269 pages",
+    "teacher curriculum approval",
+    "normal reader actual25 acceptance",
+    "final full P8 review",
+    "remote CI held"
+  ],
+  "remoteCiRun": false,
+  "push": false,
+  "merge": false,
+  "deploy": false,
+  "operationalWrites": 0,
+  "budgetPremiseMigration": {
+    "productChanged": false,
+    "existingAssertionsPreserved": 146,
+    "currentAssertions": 167,
+    "fixedGlobalReadMiB": 768,
+    "fixedSubordinateReadMiB": 512,
+    "callerVisits": 16000000,
+    "constructorMaxVisits": 32000000,
+    "replayMaxVisits": 8000000,
+    "candidateFiles": {
+      "tests/browser/bridge-mode2-glyph-group-pretests.test.mjs": "eb5079a565fef68fe536e004144abd1ac57948c526a1292b462618019e55d385",
+      "tests/browser/native-transform-resource-policy-pretests.test.mjs": "cc80de2450929a568c94ac5c0369ef00c62d11fa25f18edacdfe6f257042fc1b"
+    },
+    "native": {
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 111913.971958,
+      "environment": "outside sandbox local Chromium; distinct workspace/cache",
+      "command": [
+        "fnm",
+        "exec",
+        "--using=.node-version",
+        "node",
+        "--test",
+        "--test-concurrency=1",
+        "tests/browser/bridge-mode2-glyph-group-pretests.test.mjs",
+        "tests/browser/native-transform-resource-policy-pretests.test.mjs"
+      ]
+    },
+    "officialOpus": {
+      "verdict": "PASS_STATIC_SCOPE",
+      "model": "claude-opus-5-5",
+      "cli": "2.1.314",
+      "effort": "medium",
+      "authMethod": "claude.ai",
+      "provider": "firstParty",
+      "reviewType": "confirmatory static code review",
+      "blindStatus": "not_performed",
+      "actualStudentDataProvided": false,
+      "inputBytes": 89826,
+      "inputSha256": "943a3adf973312f4e1ba65da7a9593fdcb5b81119d74100b9d2d85535a7f045d",
+      "outputSha256": "b0511b9be0bc6e176089dc29c52287e9fca602071fa304ac02c5a8208c25784b",
+      "durationMs": 94298,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 39215,
+        "cache_read_input_tokens": 1598,
+        "output_tokens": 9716,
+        "output_tokens_details": {
+          "thinking_tokens": 6372
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 39215,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 9716,
+            "cache_read_input_tokens": 1598,
+            "cache_creation_input_tokens": 39215,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 39215
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "modelUsage": {
+        "claude-opus-5-5": {
+          "inputTokens": 2,
+          "outputTokens": 9716,
+          "cacheReadInputTokens": 1598,
+          "cacheCreationInputTokens": 39215,
+          "webSearchRequests": 0,
+          "costUSD": 0.5083676,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 6372,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 39215,
+          "canonicalModel": "claude-opus-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "listCostIsActualBillingEvidence": false,
+      "usageStart": {
+        "sessionPercent": 65,
+        "weekPercent": 83
+      },
+      "usageEnd": {
+        "sessionUsedPercent": 68,
+        "allWeekUsedPercent": 84,
+        "source": "separate same-directory official interactive usage screen after both later reviews; not per-print billing proof"
+      },
+      "rootFollowups": "native13/13 confirms ledger.resident available and undefined serialization preserved"
+    }
+  },
+  "paddingDiagnosticMigration": {
+    "productChanged": false,
+    "reason": "padding-separated guard predates this patch; stale owned-pixel diagnostic no longer witnesses outside-support pixel",
+    "sourceProductSha256": "7779dc9cca25d76f059940277f79aa915c2753d31390d10cb17aa8cd72be1025",
+    "candidateFiles": {
+      "tests/browser/p8-marker-observation-pretests.test.mjs": "5bcc8c4cd299ad0b512a3182fb477e64721157cfa47c77962bb4414aad6bd038"
+    },
+    "syntheticActualTransformProbes": [
+      {
+        "name": "unchanged-padding",
+        "pass": true
+      },
+      {
+        "name": "changed-padding",
+        "pass": true
+      },
+      {
+        "name": "owned-outside-clip",
+        "pass": true
+      },
+      {
+        "name": "earlier-owned-guard",
+        "pass": true
+      },
+      {
+        "name": "earlier-continuity",
+        "pass": true
+      },
+      {
+        "name": "diagnostic-throw",
+        "pass": true
+      },
+      {
+        "name": "diagnostic-reentry-throw",
+        "pass": true
+      }
+    ],
+    "native": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "cancelled": 0,
+      "durationMs": 131923.884625,
+      "environment": "outside sandbox local Chromium",
+      "command": [
+        "fnm",
+        "exec",
+        "--using=.node-version",
+        "node",
+        "--test",
+        "--test-name-pattern=P8 observation safely rejects (mixed-path|clip-marker) before marker authority",
+        "tests/browser/p8-marker-observation-pretests.test.mjs"
+      ],
+      "includesNormalControl": true
+    },
+    "observedSyntheticWitness": {
+      "stage": "sparse:changed-padding-outside-support",
+      "pixel": 391001,
+      "before": 4294967295,
+      "after": 4294901502,
+      "cursor": 633,
+      "paintId": 633,
+      "operatorOrder": 1063,
+      "inSupport": false,
+      "inClipped": false,
+      "inBackdropChanges": false,
+      "registryCount": 0,
+      "parseCalls": 0,
+      "canvasesReleased": true
+    },
+    "officialOpus": {
+      "verdict": "PASS_STATIC_SCOPE",
+      "model": "claude-opus-5-5",
+      "cli": "2.1.314",
+      "effort": "medium",
+      "authMethod": "claude.ai",
+      "provider": "firstParty",
+      "toolsEnabled": false,
+      "actualStudentDataProvided": false,
+      "reviewType": "confirmatory static code review",
+      "blindStatus": "not_performed",
+      "inputBytes": 71857,
+      "inputSha256": "7aafe289c9da32d06cfc3a70f4c7b494042bfb263a6c419ebdb86d4c85cdee25",
+      "outputSha256": "d4fd85e5271637377ef071064344f1d679fcf004e6e7619bc2f400c216b68c13",
+      "durationMs": 42430,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 30627,
+        "cache_read_input_tokens": 1598,
+        "output_tokens": 4213,
+        "output_tokens_details": {
+          "thinking_tokens": 2447
+        },
+        "server_tool_use": {
+          "web_search_requests": 0,
+          "web_fetch_requests": 0
+        },
+        "service_tier": "standard",
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 30627,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "inference_geo": "global",
+        "iterations": [
+          {
+            "input_tokens": 2,
+            "output_tokens": 4213,
+            "cache_read_input_tokens": 1598,
+            "cache_creation_input_tokens": 30627,
+            "cache_creation": {
+              "ephemeral_5m_input_tokens": 0,
+              "ephemeral_1h_input_tokens": 30627
+            },
+            "type": "message"
+          }
+        ],
+        "speed": "standard",
+        "fallback_credit": null
+      },
+      "modelUsage": {
+        "claude-opus-5-5": {
+          "inputTokens": 2,
+          "outputTokens": 4213,
+          "cacheReadInputTokens": 1598,
+          "cacheCreationInputTokens": 30627,
+          "webSearchRequests": 0,
+          "costUSD": 0.3296036,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 2447,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 30627,
+          "canonicalModel": "claude-opus-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      },
+      "listCostIsActualBillingEvidence": false,
+      "latestPriorUsageObservation": {
+        "sessionPercent": 65,
+        "weekPercent": 83,
+        "scope": "prior shared-directory interactive observation, not exact per-call meter"
+      },
+      "usageEnd": {
+        "sessionUsedPercent": 68,
+        "allWeekUsedPercent": 84,
+        "source": "separate same-directory official interactive usage screen after both later reviews; not per-print billing proof"
+      },
+      "rootFollowups": [
+        "membership flags are consistency checks on owned arrays, not independent evidence",
+        "native2/2 confirms render2 phase and exact source join",
+        "paintId>0 is specific to native fixture; product permits0",
+        "extra actual-transform owned-guard-before-padding probe PASS after review"
+      ]
+    }
+  },
+  "wholeSuiteRerunAfterPatches": false,
+  "wholeReleaseGate": "NOT_PASS: legacy8 and generalP1 4 unresolved; full final run not executed",
+  "orchestration": {
+    "sol": "two hook editors plus budget premise editor; scoped files, all settled/released",
+    "astra": "residual16 audit and mixed-path source-map audit; read-only, settled/released",
+    "chief": "source/diff/body/guard review, actual local browsers, evidence and docs",
+    "opus": "official separate public-only confirmatory static reviews"
+  },
+  "finalTestFileHashes": {
+    "tests/browser/bridge-mode2-glyph-group-pretests.test.mjs": "eb5079a565fef68fe536e004144abd1ac57948c526a1292b462618019e55d385",
+    "tests/browser/mode2-marker-peak-diagnostic.test.mjs": "a2c082c3c049b3ca9bf393e45cf1f4820418db33bf4796114d0088fb11295403",
+    "tests/browser/native-transform-pdf-lifetime-pretests.test.mjs": "b50e7ac1b16dd0e8019ae8e9c199a62d1558b445ed14c5566a37ebeb76cd2459",
+    "tests/browser/native-transform-resource-policy-pretests.test.mjs": "cc80de2450929a568c94ac5c0369ef00c62d11fa25f18edacdfe6f257042fc1b",
+    "tests/browser/p8-marker-observation-pretests.test.mjs": "5bcc8c4cd299ad0b512a3182fb477e64721157cfa47c77962bb4414aad6bd038",
+    "tests/browser/reader-noop-background-policy.test.mjs": "123b7553f4f0d17c76ae03a246b7324122e6264b89b2093a6d905068b7ea72e5",
+    "tests/browser/reader-stroke-cap-policy.test.mjs": "98ec4b18ef02dc153fa7d9f2ad00c44cca186cd599acd9c57711bdafb324ad56"
+  }
+}

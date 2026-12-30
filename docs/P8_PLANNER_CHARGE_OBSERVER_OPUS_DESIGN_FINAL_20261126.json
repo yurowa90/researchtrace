@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-26",
+  "type": "design-recheck-2",
+  "model": "claude-opus-5-5",
+  "inputSHA256": "c556bc54273719229f1121c99cb1f8963cba420ad4b03844e19dbfd79eceec7f",
+  "metadata": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.332 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 47,
+    "additionalCredits": "off observed in same directory interactive /usage 2026-11-26",
+    "apiFallback": false,
+    "exitCode": 0,
+    "timedOut": false,
+    "durationSeconds": 68.574
+  },
+  "review": {
+    "verdict": "PASS_DESIGN",
+    "scope_note": "Design recheck 2 only. Nothing was executed. I checked N1/N2 against the frozen raw source you pasted. The current-variant counts were not checkable here because its source was not provided, so they stay provisional until the static-inventory pretest confirms them. This PASS allows the sequence frozen pretest commit -> implementation -> test/native checks -> separate final source review. It is not implementation approval, and the conditions below are checked at the final source review.",
+    "closed": [
+      "N1: The fix follows the B2 pattern. The guard expression and its single evaluation are unchanged. A replaced or throwing Number.isSafeInteger, or a RangeError at that call, leaves refused=false with resident/peak unchanged, so it becomes failKind 3 and never CHARGE_REFUSED. A Math.max throw comes after `resident += bytes`, so it becomes failKind 2. `resident += bytes` on numeric locals cannot throw. Both observer calls sit outside the original try in their own swallowing try. The error is rethrown unchanged. There is exactly one attempt record per invocation, and a zero-byte charge counts as accepted. Short-circuiting means a non-number `bytes` is never coerced. D/R in current are top-level `let` declarations that exist before `charge`, so there is no TDZ.",
+      "N2: The raw inventory matches the pasted source. charge has 14 calls: envelope, end descriptor, empty, dense ws, dense shared, band ws, band shared, queue, included, pair and final are the 11 literals, and object, string and array forward the other 3. array has 7 calls: origin, advance, end copy, tjBefore, fontMatrix and deviceTextMatrix carry literals, and the pixels inner call forwards. object has 5 (slot 7, tj 3, state 11, paint 8, source 5), string has 3 (kind, signature, fontRef) and pixels has 4. The literal roles total 11+6+5+3+4 = 29, one per role, which matches the 29-role table. In raw, the forwarded array call in pixels is a direct argument of the pixels body, not inside the item closure, so 'immediately enclosing parameter' holds. `role` does not occur anywhere in raw, so the new parameter collides with nothing. A required parameter after `typed = false` is legal in TS, and the diagnostics-multiset pretest will confirm it."
+    ],
+    "blockers": [],
+    "conditions_for_final_source_review": [
+      "C1 (N1 residual): Mark refused only after the Error exists: `{ const limitError = new Error(LIMIT); refused = true; throw limitError; }`. As written, `refused = true` runs before `new Error(LIMIT)`. A stack-exhaustion RangeError or a tampered Error constructor at that point would be reported as failKind 1 / CHARGE_REFUSED even though no PDF_RASTER_LIMIT is thrown. That is the same class as N1. The hoisted form keeps the evaluation order and error identity. Stacks are not compared.",
+      "C2: Update the contract row field 24 to 0 none / 1 guard / 2 foreign-after-mutation / 3 foreign-before-mutation. The current text still lists only 0/1/2. Only 1 sets CHARGE_REFUSED. Only 2 suspends the accepted−R==resident check.",
+      "C3: The returned bit uses a hoisted `const r = Object.freeze(...)` at both raw return sites, the empty-result return and the final return, and at the corresponding current sites. The pair-loop freezes are not returns and stay untouched."
+    ],
+    "essential_advisories": [
+      "Protocol violations have no header counter. The fixed 12-field header has no protocolViolations slot. Either state that invalidEvents counts conflicting terminals (for example a second charge failure in one row, or bit 2 with any of 4/8/16), or set a row-level marker. Do not resolve the conflict silently, and do not add a header field.",
+      "sinkFailures reliability: the inline `catch {}` cannot reach the sink. Either the fixed sink catches its own internal faults and counts them, or document that a sink which throws past its own guard is not counted. Do not present the header value as complete.",
+      "Capture the sink once at planner entry inside a protected try, using a globalThis property read so that an absent init does not raise ReferenceError. The read must not be able to change planner control flow.",
+      "visitCap: no header field was added, so document that visits at the step mark equals visitLimit by derivation (guard `visits >= visitLimit`, increments of +1 from 0).",
+      "The current counts (charge 15 = 11 + 4, array 6, object 5, string 3, pixels 4) and the site15 coverage of the ordinary fallback are unverified in this review. The static-inventory pretest must assert them against the frozen current output hash before RED is committed.",
+      "In the scope check, the inserted identifiers (refused, preResident, prePeak, preVisits, limitError, error, role, row, capturedSink, nShadow, completed) must resolve via getSymbolAtLocation to the inserted declarations. Shadowing must be checked specifically for the block-local `const pixels` in current.",
+      "Add a test-only mutation for C1 that throws from Error construction after the guard refuses. The expected result is failKind 3, not CHARGE_REFUSED."
+    ]
+  },
+  "studentDataIncluded": false,
+  "scope": "Allows pretest commit and implementation only; not implementation PASS"
+}

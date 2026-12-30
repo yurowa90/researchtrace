@@ -1,0 +1,64 @@
+{
+  "scope": "source-edge catalogue binding diagnostic; no product UI or storage change",
+  "requestedModel": "claude-opus-5-5",
+  "actualModel": ["claude-opus-5-5"],
+  "effort": "medium",
+  "cliVersion": "2.1.317 (Claude Code)",
+  "auth": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "apiProvider": "firstParty",
+    "subscriptionType": "max"
+  },
+  "apiFallback": false,
+  "studentDataOrSecretsSent": false,
+  "toolsEnabled": false,
+  "customizationsDisabled": true,
+  "reviewIsBlindResearchAudit": false,
+  "initialVerdict": "CHANGES_REQUIRED",
+  "initialBlocker": "EDGE-B1-OUT-OF-WIDTH-BAND-OCCUPANT",
+  "repair": "Count all original rectangles intersecting the residual open y-band, regardless of horizontal position.",
+  "finalVerdict": "PASS_SCOPED",
+  "finalBlockingFindings": 0,
+  "staticReviewOnly": true,
+  "reviewerExecutedTests": false,
+  "durationSeconds": 129.83,
+  "reviewedFiles": {
+    "scripts/p8_catalogue_source_edges.py": "2fb99feaa33113227e44a28db66e50be1b5dc475aa97f0332d3bef87a69148a1",
+    "scripts/p8_narrative_catalogue_binding.py": "812ac2ba34fa8c514758249843d874b919a6382c34536c7c839e3902422b7bac",
+    "scripts/p8_narrative_catalogue_audit.py": "0140737f1c2733984d6bee058d445c4ade1d30ae25c0b344f8171a8b39b3bc62",
+    "tests/test_p8_catalogue_source_edges.py": "600136a330c30877bb85987c09d06b46fc63b917e5a00c71e3f7da8f2e05e9c0",
+    "tests/test_p8_narrative_catalogue_binding.py": "8f290a92afeaf825d38f8f7f3ecd2121464993ee5f00f4c24c3b73b663e3c101",
+    "tests/test_p8_narrative_catalogue_audit.py": "b45c6454530048c10c633e76e470438e2c85c3fbb51c793abaf9f2321cb7e8b7",
+    "scripts/p8_grade_range_audit.py": "ece026119f8c28dd5bf876dde83f45d0a65ff21ffa889c9f46e8ab503d954edf",
+    "scripts/p8_narrative_source_audit.py": "3b1b6d0bca0b57a9cd89b3d7059e6cc3d31b7a28446976004292c67da6a5707c"
+  },
+  "reviewOutputSha256": "7487ba127b122f51ee71097f662601461a8ef2870207927fa55ccd06b1ded3d9",
+  "usage": {
+    "weeklyBeforePercent": 67,
+    "weeklyAfterPercent": 67,
+    "creditsBefore": "off",
+    "creditsAfter": "off",
+    "observedVia": "same-directory official Claude Code /usage",
+    "listEstimateUSD": 0.5964541999999999,
+    "estimateIsBillingReceipt": false
+  },
+  "afterReviewChanges": {
+    "newTestMethods": 3,
+    "existingReuseTestNowChecksBothOrders": true,
+    "leadingGeometryOnlyRowReachesOwnerCheck": true,
+    "horizontalFilterMutantIncorrectlyAccepts": true,
+    "reviewerReadTheseFinalTests": false,
+    "implementationBytesStillMatchReview": true
+  },
+  "nonblocking": {
+    "L1": "Added geometry-only leading-row test and horizontal-filter mutant check after review.",
+    "L2": "Table-local exclusivity limitation documented.",
+    "L3": "Compared private details and prior preserved locations; did not infer correctness from aggregates alone.",
+    "L4": "Edge reason telemetry for unselected bands remains deferred.",
+    "L5": "Exact float width retained.",
+    "L6": "Both reuse orders and leading multi-cell binder cases now covered after review.",
+    "L7": "Older module-level whole-table docstrings retained to preserve reviewed implementation bytes; function contract and this document describe bands."
+  },
+  "holds": ["remote CI", "push", "merge", "deploy", "operational data writes"]
+}

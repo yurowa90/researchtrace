@@ -1,0 +1,214 @@
+{
+  "date": "2026-11-04",
+  "scope": "local singleton edge contribution and bounded selection candidate",
+  "implementationCommits": [
+    "bfa8c8f1a9d4b8f260786e1d44523c76b7d8f18d",
+    "145ae72873fdb9a33015b35389211067981c0d26",
+    "fd1aa3e499f63b23286491d05c0010b4ab59e0bf"
+  ],
+  "finalHarnessCommit": "0da3fb62c28010ba4e35cab15f57c3daebfab28b",
+  "bridgeSha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+  "browserEnvironment": "outside-sandbox local Chromium; loopback GET only",
+  "checks": {
+    "nodeOverlapAndIndex": {
+      "tests": 21,
+      "pass": 21,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 583.647042
+    },
+    "existingNode": {
+      "tests": 62,
+      "pass": 62,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 106.368417
+    },
+    "browserFinal": {
+      "tests": 63,
+      "pass": 63,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 351321.783333
+    },
+    "oldDenseCost": {
+      "pass": 1,
+      "fail": 0
+    }
+  },
+  "typecheck": "PASS",
+  "targetLint": "PASS",
+  "officialReview": "no code blockers; R1-R4 runtime gates passed",
+  "nativeCosts": {
+    "PUBLIC_SINGLE_FILL_DENSE_COST": {
+      "glyphs": 308,
+      "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "productRGBA": [
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+      ],
+      "bridgeSourceSha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+      "markerVisitsBeforeInspection": 1504096,
+      "markerVisitsAfterInspection": 1507710,
+      "markerVisitsInspectionDelta": 3614,
+      "pixelStats": {
+        "readBytes": 198004640,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 414080
+      },
+      "regionStats": {
+        "retainedBytes": 639648,
+        "peakBytes": 1966608,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      },
+      "rowsSha256": "2c0768419a527c570f1100ad2053e274cb3714582147ece03c3f34391676208a"
+    },
+    "PUBLIC_SINGLE_FILL_TABLE_FILL": {
+      "glyphs": 308,
+      "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "productRGBA": [
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+      ],
+      "bridgeSourceSha256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+      "planCost": {
+        "buildBound": 609745,
+        "queryBound": 84900,
+        "overlapBound": 2154120,
+        "eligibilityBound": 345816,
+        "eligibleCount": 308,
+        "possibleProofs": 0,
+        "addedVisitUpper": 3194581
+      },
+      "markerVisitsBeforeInspection": 1869947,
+      "markerVisitsAfterInspection": 1873562,
+      "markerVisitsInspectionDelta": 3615,
+      "pixelStats": {
+        "readBytes": 556534340,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 422392
+      },
+      "regionStats": {
+        "retainedBytes": 648001,
+        "peakBytes": 5866593,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      },
+      "rowsSha256": "9c0223a56782ac67556c21dbc1a428f65c037b383337b4416e208014b5d9f595"
+    },
+    "oldDenseFinalHarness": {
+      "glyphs": 308,
+      "originalRGBA": "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+      "productRGBA": [
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572",
+        "84324b59b5ec363c7f0792a5f0ccb4750db9e2b0ef6c7455f7e40a40cbee7572"
+      ],
+      "bridgeSourceSha256": "31ad767b55872c3f9a2dae690f3dffa02d03d1aa3e740ef8f65509e7c74cd090",
+      "markerVisitsBeforeInspection": 1017607,
+      "markerVisitsAfterInspection": 1021221,
+      "markerVisitsInspectionDelta": 3614,
+      "pixelStats": {
+        "readBytes": 198004640,
+        "peakBytes": 134217728,
+        "accounting": "observer-working-buffers-reserved-pool",
+        "regionRetainedBytes": 414080
+      },
+      "regionStats": {
+        "retainedBytes": 639648,
+        "peakBytes": 1966608,
+        "queries": 0,
+        "visits": 0,
+        "accounting": "observer-working-buffers"
+      },
+      "inspection": {
+        "status": "verified",
+        "reason": null
+      },
+      "cleanup": {
+        "retainedBytes": 0,
+        "inspectionRevoked": true,
+        "canvasReleased": true,
+        "contextsRestored": true
+      }
+    }
+  },
+  "sourceAndCostLimitsChangedByThisFix": false,
+  "tableCostBoundInterpretation": "old frozen-input measured marker visits 1021227 + input-derived additional selection upper 3194581 = 4215808; observed 1873562. Planning-cost check only; does not independently prove source pixels.",
+  "nonblocking": [
+    "Full-page opaque source was already PDF_RASTER_LIMIT in old baseline.",
+    "Diagnostic stats seam plus one plan hook; read-only by convention, byte-reversal verified.",
+    "Diagnostic hook assertion can be recoded by bridge catch; public diagnostic limitation only.",
+    "No early termination in candidate callback and no additional builder id assertion; trusted producer contract unchanged.",
+    "Proof work on dense actual pages can still exceed existing caps; do not silently drop proof.",
+    "Source bbox exception remains separate HOLD."
+  ],
+  "actualOneLocalComparison": {
+    "documents": 1,
+    "readAccepted": 1,
+    "readRefused": 0,
+    "identityMatched": 1,
+    "documentsWithoutBlocking": 0,
+    "grades": 0,
+    "attendance": 0,
+    "activities": 0,
+    "externalRequests": 0,
+    "writeRequests": 0,
+    "pageErrors": 0,
+    "apiReads": 1,
+    "productUnchanged": true,
+    "originalsUnchanged": true,
+    "sourceHashesMatched": 1,
+    "closedPathObserved": true,
+    "durationMs": 134841.582334,
+    "blockingIssues": 283,
+    "issueCount": 285,
+    "pageCount": 10,
+    "exactJsonEqualToPrior": true,
+    "normalExtractionSucceeded": false,
+    "fieldReconciliation": false,
+    "sourceByteUnit": 8,
+    "documentTimeoutMs": 300000,
+    "nativeVisitsLimit": 64000000,
+    "sharedVisitsLimit": 128000000
+  },
+  "completed25NormalReaderComparisons": 0,
+  "realStudentDataSentToReviewer": false,
+  "operationalWrites": false,
+  "remoteCi": "held",
+  "push": "held",
+  "merge": "held",
+  "deploy": "held",
+  "remaining": [
+    "Normal extraction still returns zero fields; previous JSON unchanged.",
+    "Determine which singleton candidate precondition is absent on the actual refused glyph; source bbox gate is separately unresolved.",
+    "Do not expand to 25 normal-reader comparisons until one normal extraction and original-field comparison succeeds.",
+    "Keep existing kordoc/local adapter evidence separate from normal reader.",
+    "Full human visual review, persistent save/requery and role validation remain separate.",
+    "Remote CI, push, merge and deploy remain held."
+  ]
+}

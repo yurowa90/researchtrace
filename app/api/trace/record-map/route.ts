@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TraceError } from "@/lib/trace/model";
 import {
   context,
   failure,
@@ -11,7 +12,13 @@ import {
 import { RecordMapService } from "@/lib/trace/record-map-service";
 
 const envelope = z
-  .object({ requestId: z.string(), studentId: z.string(), action: z.string(), input: z.unknown() })
+  .object({
+    viewerId: z.string().min(1),
+    requestId: z.string(),
+    studentId: z.string(),
+    action: z.string(),
+    input: z.unknown(),
+  })
   .strict();
 export async function GET(request: Request) {
   try {
@@ -35,6 +42,8 @@ export async function POST(request: Request) {
     const { auth, store, config } = context(),
       actor = await auth.session(readCookie(request, sessionCookie));
     const data = envelope.parse(await parseBody(request, 1024 * 1024));
+    if (data.viewerId !== actor.id)
+      throw new TraceError("계정이 바뀌었습니다. 기록 지도를 다시 열어 주세요.", 403);
     return json(
       await new RecordMapService(store, config.secret).write(
         actor.id,

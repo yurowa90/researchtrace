@@ -1,0 +1,160 @@
+{
+  "scope": "Local selection diagnostic code and public synthetic pretests only",
+  "actualModel": ["claude-opus-5-5"],
+  "isError": false,
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.318 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "medium",
+    "lastObservedWeeklyUsedPercent": 69,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: 69% weekly used and usage credits off freshly verified before this call",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 180.586,
+    "endingWeeklyUsage": "unknown"
+  },
+  "inputManifest": {
+    "files": [
+      {
+        "file": "scripts/p8-single-fill-selection-candidate.mjs",
+        "sha256": "70b3b59e2e48f4f4541b870f8cedfb0575e8e7905aaf7c9dccf4aa40574e2529"
+      },
+      {
+        "file": "scripts/p8-single-fill-counter-candidate.mjs",
+        "sha256": "f6615c7abc4ce25fd7841dad4bd39b0abbf7610773f8bb28b26c90fb9b0d78d6"
+      },
+      {
+        "file": "tests/trace-single-fill-selection-diagnostic.test.mjs",
+        "sha256": "f38e234323266471af6ba08a52ec4454efb7d16cc2cfc39ff5dcf36a0df1db45"
+      },
+      {
+        "file": "tests/browser/single-fill-selection-diagnostic.test.mjs",
+        "sha256": "fb86c6b6a562276a74d8c6fac00ca3530a9a77fc75d93f9018c1a5c3c7a1acd9"
+      },
+      {
+        "file": "docs/P8_SINGLE_FILL_SELECTION_DIAGNOSTIC_20261104.md",
+        "sha256": "b80e42214d120dfe3deade9639665fe5e4c8c990c47afe54518a495def2a44ff"
+      }
+    ],
+    "inputSha256": "5ffd5ded135337b2bbbdde268e550e4fe9801f779022b3c0824bb7dd330dcde9",
+    "bytes": 84433
+  },
+  "review": {
+    "verdict": {
+      "status": "PASS_WITH_ADVISORIES",
+      "summary": "제공된 발췌(bridge 310-439, 2506-2605)와 diagnostic 코드, 테스트 범위 안에서는 B1~B5가 해소되었습니다. 이 판정을 막을 차단 사항은 없습니다. 근거는 다음과 같습니다. 원본 predicate를 다시 호출하지 않고, 원래 short-circuit 순서를 따르며, pending은 forEach가 정상 반환한 뒤에만 확정됩니다. 미완결·불균형·overflow·봉인 위반은 모두 valid=false로 동결됩니다. 이 판정은 제품 전체의 안전성 검토가 아닙니다. 아래 advisory의 호스트 조건(A3·A4·A5·A12)을 지키는 경우에 한해 root의 개인 로컬 실제 1건 실행으로 진행할 수 있다는 의미입니다.",
+      "priorBlockers": {
+        "B1": "해소. callback 안에서는 pending(1~5)만 기록하고, after 블록이 forEach 정상 반환 뒤 원래 `if(!isolated||rear<0)` 바로 앞에서만 사유를 확정합니다. 거부 후 visitMarker·accounting.visit·overlaps 내부에서 예외가 나는 경우와 거부 전에 예외가 나는 경우를 나눠 보면 다음과 같습니다. (a) pending이 남으면 marker 진입, candidate 시작, read에서 무효가 됩니다. (b) pending 0인 채 중단되면 candidate가 outcome 합보다 커서 read에서 무효가 됩니다. 정상 완료된 후보마다 outcome이 정확히 1회 증가하므로 불균형이 다른 경로로 상쇄될 수 없습니다. 선택 구간은 발췌상 동기 실행이라 pending이 다른 후보와 교차 오염될 수도 없습니다.",
+        "B2": "해소(관측 범위 한정). overwrite는 3분기이고 same/비정수/불일치는 무효입니다. support는 원문 순서인 `other.id<=front → !eligible[other.id] → rear!==-1`를 따르며 셋 다 거짓이면 무효입니다. idGuard는 id/other.id/front에 대해 number, 정수, 0 이상, 2^53-1 이하, id===other.id, other.id!==front를 확인합니다. VM에서 2,3,NaN,Infinity,1.5,-1,true,\"1\",2^53 값이 모두 invalid가 되는 것으로 검증됩니다. 문자열 id가 eligible에 통과해 rear가 되는 경로는 after 블록의 `typeof rear` 검사에서 막힙니다.",
+        "B3": "해소. (a)안으로 고정했습니다. 불일치, pending 잔존, overflow, sealed 상태, 잘못된 boolean, 두 번째 read는 모두 valid=false이고 숫자는 동결됩니다. '합이 같다고 완료된 것은 아니다'라는 해석 규칙은 문서, 파일 주석, 'selected 후 reserve 실패' VM 테스트에 명시되어 있습니다.",
+        "B4": "해소. support 정렬은 유지하고 합성 forEach의 방문 순서만 바꿉니다. 독립 집합 오라클 selectable()과 순서 불변 근거 주석이 있습니다. 실제 tile broad phase가 F의 tile과 만나는 모든 행을 3채널 bucket으로 방문하므로, 원문 판정이 순서에 불변이라는 논증은 타당합니다. 다만 아래 A1을 참고하세요.",
+        "B5": "해소. 새 prefix와 marker comment가 고유하고, 원본에 신·구 문자열이 모두 없는지 검사합니다. 두 plugin을 양방향으로 연쇄 transform하면 `value===source` 불일치로 throw하는 것이 테스트로 확인됩니다. enabled는 detail 옵션과 함께 켤 수 없고, HMR!==false이면 configResolved에서 거부됩니다."
+      },
+      "reviewAxes": {
+        "원문": "삽입 6곳의 바이트를 제거하면 SHA 9a66이 복원되는 것을 plugin 내부와 테스트에서 각각 독립적으로 확인합니다. 삽입부에 Call/New/함수/반복/객체·배열 literal/throw가 없고, 할당 대상이 prefix 식별자뿐이라는 것은 정적 테스트로 확인됩니다. 추가로 읽는 값은 이미 읽힌 other.id, Uint8Array eligible, 지역 변수, singleFillObservations뿐입니다.",
+        "shortcircuit": "overwrite 판정이 support 판정보다 먼저이고, support 내부 3조건의 순서도 원문과 같습니다. 재평가하는 것은 부수효과 없는 비교와 typed array 읽기뿐이며, 원문 조건과 재평가 사이에 상태 변경이 없습니다.",
+        "최초오류": "bridge 경로에서 삽입부는 throw하지 않습니다. 브라우저 harness는 hostFailed일 때 reader 오류를 삼키고 원래 오류를 SELECTION_HOST_PARTIAL의 cause로 보존합니다. 단, 아래 A5의 예외가 있습니다.",
+        "정리": "off/on/off 세 번에서 full RGBA Buffer가 완전히 일치하고, pixelStats/regionStats/rows/inspection/cleanup(retainedBytes 0, canvas 해제, context 복원, inspection revoke)의 deepEqual 비교도 통과한 것으로 보고되었습니다. 공개 7종 범위에서는 삽입부가 accounting 단위를 추가로 쓰지 않았다는 간접 근거가 됩니다.",
+        "진단수치오인": "가장 큰 위험은 해석에 있습니다. 사유는 '방문 순서상 첫 종료 callback'일 뿐 유일한 원인이나 가림 원인이 아닙니다. selected는 관측·증명이 성공했다는 뜻이 아닙니다. 수치는 모듈 수명 전체의 누적값입니다(A3, A6)."
+      }
+    },
+    "blockers": [],
+    "advisories": [
+      {
+        "id": "A1_order_test_strength",
+        "issue": "순서 테스트는 두 순서 모두 '비선정'인 경우만 보여줍니다. 순서가 바뀌어도 선정이 유지되는 반대 방향, 즉 selected 픽스처를 여러 순열로 돌리는 경우는 없습니다. 또 합성 order [1,3,1,4,2]에는 중복 방문이 있는데, 실제 forEach는 queryCandidates stamp로 중복을 제거합니다. 결과에는 해가 없지만 실제 경로를 대표하지는 않습니다.",
+        "suggestion": "selected·noRear 픽스처를 모든 순열로 돌려 selectable()과 같은지 확인하는 테스트를 추가하세요. 합성 order는 실제 forEach처럼 중복 없는 순열로 두는 것이 좋습니다."
+      },
+      {
+        "id": "A2_id_guard_scope",
+        "issue": "말씀하신 대로 idGuard는 거부 분기에서만 관측합니다. 비교차 return, rear 대입, noRear/selected 경로에서는 id!==other.id 불일치를 보지 못합니다. 따라서 selected/noRear는 제품 불변식 support.paints[id].id===id를 신뢰한 값입니다.",
+        "suggestion": "보고서에 'selected/noRear는 ID 불변식을 관측하지 않음'을 한 줄 명시하세요."
+      },
+      {
+        "id": "A3_module_lifetime_aggregation",
+        "issue": "카운터는 module-level let입니다. 같은 모듈 인스턴스 안의 여러 페이지, 여러 bridge, 재시도, 재관측이 모두 누적됩니다. read가 작업 완료 전에 호출되면 그 시점 receipt는 valid=true로 남고, 이후 갱신으로 생기는 무효는 이미 반환된 receipt에 반영되지 않습니다(late update 테스트가 이를 확인함).",
+        "suggestion": "실제 1건 host에서 다음을 지키세요: 새 브라우저 context, 문서의 모든 observePage가 settle되고 bridge가 dispose된 뒤 정확히 1회 read, 재시도 경로가 있으면 그 횟수를 따로 기록. candidate를 페이지 수나 글자 수로 환산하지 마세요."
+      },
+      {
+        "id": "A4_multipage_singleFillObservations_scope",
+        "issue": "marker 진입 guard의 `singleFillObservations !== undefined`가 맞으려면 이 변수가 페이지(observePage) 단위로 초기화되어야 합니다. 발췌만으로는 선언 범위를 확인할 수 없습니다. 공개 fixture가 모두 1페이지라 다중 페이지 경로는 검증되지 않았습니다. bridge 단위 변수라면 두 번째 marker 페이지에서 valid=false가 됩니다. 오보고가 아니라 fail-closed 무효이지만 실제 1건이 무효로 끝날 수 있습니다.",
+        "suggestion": "실행 전 원본에서 선언 위치를 읽기 전용으로 확인하세요. 실제 1건이 invalid로 나오면 먼저 이 원인을 의심하세요."
+      },
+      {
+        "id": "A5_first_error_in_host_finally",
+        "issue": "브라우저 harness의 finally에서 bridge.dispose(), api.getPixelRegionStats(), disposePixelRegionBudget, loading.destroy()가 throw하면 원래 예외가 대체됩니다. reader 오류만 hostFailed 분기로 보호됩니다.",
+        "suggestion": "실제 host에서는 정리 단계 예외를 별도 슬롯에 담고, 원래 오류를 우선 보존하세요. 어느 쪽이든 partial로 분류하면 됩니다."
+      },
+      {
+        "id": "A6_reason_naming",
+        "issue": "earlierOverwrite는 paintId상 F보다 앞선, 즉 F 아래에 그려진 opaque/clear paint와 교차한다는 뜻이지 F를 가렸다는 뜻이 아닙니다. earlierSupport는 guard 때문에 사실상 other.id<front입니다. 한 후보가 여러 사유를 동시에 가질 수 있어도 첫 사유 하나만 셉니다.",
+        "suggestion": "문서 표에 'paint 순서상 위치 관계이며 시각적 가림·인과가 아님'과 '사유 간 배타 분류가 아닌 첫 종료 분류'를 추가하세요."
+      },
+      {
+        "id": "A7_collision_guard_untested",
+        "issue": "prefix 충돌 테스트의 변이 입력은 transform 단계에서 `value===source` 불일치로 거부됩니다. instrument() 안의 문자열 충돌 검사 자체는 실행되지 않습니다. SHA pin이 이를 대신 보장하므로 안전성에는 영향이 없습니다.",
+        "suggestion": "테스트 이름이나 주석을 'pin 불일치로 거부'로 정확히 고치세요."
+      },
+      {
+        "id": "A8_hmr_check_ordering",
+        "issue": "transform이 configResolved 실행 여부를 확인하지 않습니다. Vite는 configResolved를 보장하지만, plugin을 직접 호출하는 다른 host라면 HMR 검사를 우회할 수 있습니다.",
+        "suggestion": "선택 사항입니다. configResolved에서 플래그를 세우고 transform과 assertApplied에서 그 플래그를 요구하세요."
+      },
+      {
+        "id": "A9_sourcemap_null",
+        "issue": "map:null이라 on 모드의 stack trace 줄 번호가 원본과 어긋납니다.",
+        "suggestion": "off/on의 오류 위치는 비교하지 말고 오류 code와 message만 비교하세요."
+      },
+      {
+        "id": "A10_vm_overlap_standin",
+        "issue": "VM은 Set 기반 overlaps와 합성 visitMarker를 씁니다. 실제 singleFillSupportsOverlap의 예산 소비나 예외 시점은 VM에서 다루지 않습니다. 이는 공개 7종 브라우저 stats 일치로만 간접 확인됩니다.",
+        "suggestion": "현재 주장 범위(VM은 삽입부와 원 callback 의미만 확인)를 유지하세요."
+      },
+      {
+        "id": "A11_query_instance",
+        "issue": "assertApplied는 '정확한 경로가 1회 이상 transform되었다'만 증명합니다. query가 붙은 경로로 계측되지 않은 두 번째 인스턴스가 공존하는지는 막지 않습니다. 브라우저 테스트는 query URL abort와 canonical identity 검사로 이를 막고 있습니다.",
+        "suggestion": "실제 host에도 같은 route 차단(url.search 거부)과 module identity 검사를 그대로 두세요."
+      },
+      {
+        "id": "A12_cdp_exclusivity_procedural",
+        "issue": "counter plugin과의 배타는 SHA pin으로 코드에서 강제됩니다. CDP 진단과의 배타는 코드로 강제되지 않는 host 절차입니다.",
+        "suggestion": "실제 실행 기록에 CDP를 사용하지 않았다는 확인을 남기세요."
+      },
+      {
+        "id": "A13_doc_status",
+        "issue": "문서 마지막 문장이 '현재는 설계·선 테스트 단계'로 남아 있어 구현과 검증 상태와 맞지 않습니다.",
+        "suggestion": "검증 기록을 갱신할 때 상태 문구도 함께 고치세요."
+      }
+    ],
+    "scopeLimits": [
+      "제품 bridge는 발췌(310-439, 2506-2605)만 검토했습니다. 나머지 불변 helper는 raw SHA 9a66 대조 범위로만 인정합니다. 제품 전체 안전성 검토가 아닙니다.",
+      "읽기 전용 검토이며 도구 실행, 재위임, 수정을 하지 않았습니다. Node 24/24, native 7종 off/on/off(27.795초), typecheck/lint/format/diff PASS, RED commit fdd06475는 보고된 내용을 받아들인 것이며 직접 재현하지 않았습니다.",
+      "markerVisits, native 호출 횟수, 계측 CPU 비용은 측정되지 않았습니다. full RGBA, public stats, cleanup 비교 범위만 인정합니다.",
+      "singleFillObservations 선언 범위, 선택 구간 이후 코드(requiredReads 등), 실제 reader host 코드는 검토 대상이 아니었습니다.",
+      "실제 자료와 결과는 검토하지 않았습니다. 실제 1건은 이 검토 뒤 root가 개인 로컬에서만 실행하며, 원격 CI, push, merge, deploy, 운영 변경은 이 판정에 포함되지 않습니다.",
+      "callback 방문 순서상 첫 사유가 시간상 최초 원인이거나 유일 원인이라는 주장은 검토하지 않았고 지지하지도 않습니다."
+    ]
+  },
+  "coordinatorFollowup": {
+    "A1": "Additional 15th test: selected/noRear each120 permutations, total240. Root final new+existing Node25/25 PASS. Implementation unchanged.",
+    "A2": "No selected/noRear ID consistency observation claim.",
+    "A3": "Cold context, one document/read, settled read+session destroy, one canonical-module diagnostic read.",
+    "A4": "Read-only source confirmed singleFillObservations declared inside observePage at line660; close resets to undefined at669.",
+    "A5": "Actual local host separately captures cleanup failure and preserves a prior read error including thrown undefined; host error means partial. Public harness first-error cleanup advisory remains a nonblocking limitation. Root control-flow-only synthetic5/5 PASS, not native injected-fault verification.",
+    "A6": "Reason order is paint-ID/tile traversal, not occlusion causality.",
+    "A7": "Pin refusal, not direct exercise of prefix collision branch.",
+    "A8": "Local host is Vite; configResolved enforced by Vite lifecycle.",
+    "A9": "No source-line equality claim for inserted module.",
+    "A10": "VM uses independent Set oracle; real visit/forwarding count unmeasured.",
+    "A11": "Actual host blocks query module URLs and verifies canonical module object identity. PDF mock query is separately allowlisted.",
+    "A12": "No CDP created or attached.",
+    "A13": "Status updated in validation record."
+  }
+}

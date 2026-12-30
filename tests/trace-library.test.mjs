@@ -68,7 +68,10 @@ test("publication is immutable and lost responses reuse the same copy and versio
     requestId: randomUUID(),
   });
   assert.equal(rpc(s.account, { action: "list" }).items.length, 0);
-  await assert.rejects(() => requireCitations(h.store, s.account, [{ id: source.id, number: 1 }]));
+  await assert.rejects(
+    () => requireCitations(h.store, s.account, [{ id: source.id, number: 1 }]),
+    (e) => e.status === 404 && e.code === "CITATION_UNAVAILABLE",
+  );
   assert.throws(() => rpc(s.account, { action: "file", id: source.id, number: 1 }), /MISSING_FILE/);
   assert.equal(rpc(f.admin, { action: "file", id: source.id, number: 1 }).number, 1);
 });

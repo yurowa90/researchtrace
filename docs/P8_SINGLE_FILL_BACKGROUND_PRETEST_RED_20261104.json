@@ -1,0 +1,43 @@
+{
+  "stage": "preimplementation RED, not acceptance",
+  "baseCommit": "ff30c24a76884adc5c825f41bca2181a0d00a2bb",
+  "productBridgeSHA256": "9a66e68d5d62421ff18bfe98a9a8761a82c3caf3479b55450efcb9935a0b34d8",
+  "node": {
+    "tests": 13,
+    "passed": 0,
+    "failed": 13,
+    "reason": "API_ABSENT for the new candidate",
+    "command": "fnm exec --using=.node-version node --test --test-reporter=tap tests/trace-single-fill-background.test.mjs",
+    "testSHA256": "c333108bebc7c14369ebcd3f0a0226afb613bc5da8c42b6535adafe372cc7335"
+  },
+  "browserPrerequisite": {
+    "tests": 10,
+    "passed": 0,
+    "failed": 10,
+    "reason": "ERR_MODULE_NOT_FOUND before browser launch; not behavior RED",
+    "testSHA256": "dfe431cadbc7df634698ad25409ea2fd10e0892017c7df0a01700feadeec9385"
+  },
+  "untransformedBehavior": {
+    "tests": 10,
+    "passed": 9,
+    "failed": 1,
+    "failedCase": "white",
+    "expected": "verified",
+    "actual": {
+      "status": "refuse",
+      "reason": "glyph-contribution-not-verified"
+    },
+    "durationMs": 21041.795416,
+    "environment": "local Chromium outside sandbox",
+    "threeTrialsAllUntransformed": true,
+    "candidateApplied": false,
+    "diagnosticSHA256": "f5054f433d79abdac77724254f6090a36dee363ea589097245274d1a4ec38db2",
+    "construction": "Copied the candidate behavior harness into ignored work. Replaced only the candidate module import with an explicit identity Vite plugin; adjusted root and fixture import paths for work. All behavioral assertions unchanged. Every trial used the untransformed product, including the middle trial labeled enabled.",
+    "originalFullRGBAAndPublicMetadataAndCleanupCompared": true
+  },
+  "remoteCI": false,
+  "push": false,
+  "merge": false,
+  "deployment": false,
+  "actualStudentDataIncluded": false
+}

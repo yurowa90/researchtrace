@@ -1,0 +1,33 @@
+{
+  "sourceSha256": "03f62c9da795e0b9409d1f2e67a52a43070049aaf9b2b08b4c24866bd514eebc",
+  "date": "2026-10-27",
+  "relatedTests": {
+    "total": 145,
+    "pass": 145,
+    "skip": 0
+  },
+  "fullServer": {
+    "total": 3465,
+    "pass": 3465,
+    "skip": 0
+  },
+  "fullLint": "PASS",
+  "typecheck": "PASS",
+  "fullFormat": "PASS",
+  "googleBuildAndArtifact": "PASS",
+  "d1BuildAndArtifact": "PASS",
+  "wholeBrowserSuite": "NOT_RUN_UNRESOLVED_PRIOR_DEBT",
+  "exactHeadCI": "NOT_RUN",
+  "finalOpus": "NO_BLOCKERS_FOUND_SCOPED_STATIC_REVIEW",
+  "realAccepted": 0,
+  "merge": false,
+  "deployment": false,
+  "legacyBuild": "PASS",
+  "relatedBrowser": {
+    "total": 6,
+    "pass": 6,
+    "skip": 0,
+    "environment": "outside-sandbox local Chromium",
+    "command": "node --test --test-concurrency=1 tests/browser/bridge-sparse-lifetime-budget.test.mjs tests/browser/sparse-finish-reservation-native-pretests.test.mjs"
+  }
+}

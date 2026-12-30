@@ -1,0 +1,30 @@
+{
+  "sourceSHA": "8bd1d18a90164b0dd869bac1e4ae911a438d036e2fb6c956fd8fc899af60ef99",
+  "rootScoped": {
+    "command": "node --import ./tests/register.mjs --test <3 sparse new files and4 prior regression files>",
+    "tests": 148,
+    "pass": 148,
+    "fail": 0
+  },
+  "fullServer": {
+    "command": "pnpm test",
+    "tests": 3432,
+    "pass": 3432,
+    "fail": 0,
+    "skipped": 0
+  },
+  "typecheck": "PASS",
+  "lint": "PASS",
+  "format": "PASS",
+  "schoolBuild": "PASS",
+  "schoolArtifact": "PASS Google authentication; no D1/R2 bindings; no extra build-time variables",
+  "browser": {
+    "publicNormalSmoke": "PASS4 grades/2 attendance/7 activities",
+    "realOne": "REFUSED PDF_TEXT; not field verification"
+  },
+  "remoteFinalCI": "not run for current candidate",
+  "merge": false,
+  "deployment": false,
+  "d1Build": "PASS",
+  "d1Artifact": "PASS isolated local D1; Google authentication; no secrets in build settings; no live cutover"
+}

@@ -1,0 +1,66 @@
+{
+  "verdict": "PASS",
+  "scope": "F1 only: a caller-supplied replay ceiling refusal on a current-observation token must not authenticate as exhaustion of the observation's own resource budget. Also checks that undefined-first ordering and provenance stay intact.",
+  "summary": "The diff changes one throw site. In lib/trace/record-extract/native-transform-recipe.ts:521, the caller-ceiling refusal now throws an error from callerReplayErrors (line 10) instead of t.resourceError(). That error goes to the catch at line 571 and then t.fail(error) (248-251). latch (125-131) sets hasFailure and calls report(error). For an owned glyph tracker, report is channel.report (internal-resource-error.ts:47-49), which calls sink(error, producer.owns(error)). The channel producer (line 43) is not callerReplayErrors, so owns is false. glyph-ink-observer.ts:728-734 then records firstResource=false, and the observation fails closed through rejectFailure() -> reject() at 1474 or 1805, giving PDF_GLYPH_INK_NOT_VERIFIED. All genuine tracker guards still use the owned resourceError: initial reservation 201, charge 220-221, visit 240-241, save depth 370/450, node/depth 377. replayNativeTransform still calls t.visit(cost) (522) and t.charge(replayBytes) (530) after the ceiling check, so real tracker exhaustion during a replay is still authenticated as a resource failure.",
+  "checks": [
+    {
+      "item": "No false resource authentication",
+      "result": "pass",
+      "detail": "callerReplayErrors.owns is never queried anywhere. The glyph channel producer, the bridge per-invocation born set (two-pass-pixel-bridge.ts:301-319) and legacyProducer (internal-resource-error.ts:67-73) are separate private WeakSets, so a caller-ceiling error cannot pass any owns() check. The direct glyph path does not register render; invokeRegisteredBridgeFunction falls through to a plain apply at line 134, so the error never reaches a resource=true sink. The replay-current test asserts this end to end: refusal caught, debt unchanged, error PDF_GLYPH_INK_NOT_VERIFIED."
+    },
+    {
+      "item": "No downgrade of genuine tracker exhaustion",
+      "result": "pass",
+      "detail": "Only the caller-ceiling site changed. If the ceiling and the tracker budget would both fail, the ceiling refusal fires first, before any debt is spent (temporary=0, so no refund and no visit). The tracker is not actually exhausted at that point, so generic classification is correct. Because latch keeps only the first failure, a later genuine guard cannot upgrade it, which matches the generic-first policy."
+    },
+    {
+      "item": "First-failure / undefined-first ordering",
+      "result": "pass",
+      "detail": "Both latches still use boolean flags (hasFailure at recipe 124-131, failed at glyph 728-734), so a thrown undefined still wins as the first failure. That code is unchanged by this diff. The native-undefined-first and native-invalid-first tests are unaffected."
+    },
+    {
+      "item": "Provenance channel",
+      "result": "pass",
+      "detail": "registerOwnedNativeFailureChannel and the single-claim claimOwnedNativeFailureChannel (internal-resource-error.ts:40-63) are unchanged. The channel close at glyph 1803/1807 is unchanged."
+    },
+    {
+      "item": "Cleanup / CTM / accounting",
+      "result": "pass",
+      "detail": "t.busy is set at 499 and reset in the finally at 575. No bytes are charged before the ceiling check, so there is no refund imbalance. After t.fail the tracker is latched, so glyph skips lifetime.accept (1779) and disposeSource releases transformTracker and bitmapBytes (696-707), giving held=0. The test confirms nativeEqual, actualCalls===baselineCalls and descriptorsRestored. The CTM of the original context is untouched because the refusal happens before any target or native call."
+    },
+    {
+      "item": "Public donor premise",
+      "result": "pass",
+      "detail": "The caller-ceiling error still has message PDF_RASTER_LIMIT, so the reuse-* donor premise (counterexamples test 217-223) still holds. A donor tracker without a channel latches locally, as it did before the change."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "info",
+      "file": "lib/trace/record-extract/native-transform-recipe.ts",
+      "line": 10,
+      "repro": "Read only: callerReplayErrors.owns() has no callers.",
+      "detail": "The producer is used only to mint errors; a plain new Error(\"PDF_RASTER_LIMIT\") would behave the same. This is harmless and not a defect. The producer may be useful for future auditability, but its WeakSet registration gives it no authority."
+    },
+    {
+      "severity": "info",
+      "file": "lib/trace/record-extract/native-transform-recipe.ts",
+      "line": 521,
+      "repro": "Read only: the !Number.isSafeInteger(cost) branch is now also classified as generic.",
+      "detail": "With limits capped at 8M depth and nodes, cost cannot become unsafe, so this is unreachable in practice. If it were reached, generic is the fail-closed direction. No action needed."
+    },
+    {
+      "severity": "low",
+      "file": "tests/browser/glyph-resource-review-counterexamples.test.mjs",
+      "line": 807,
+      "repro": "Coverage gap only: no test calls replayNativeTransform on a current token with a sufficient ceiling while the observation's own tracker is near exhaustion, so that t.visit(cost) at line 522 refuses.",
+      "detail": "Reading the source shows that path still uses the owned resourceError and should end in PDF_RASTER_LIMIT, but no test proves the positive side of the split. Optional: add a replay-current-tracker-exhaust mode that asserts error PDF_RASTER_LIMIT and debt===limit."
+    }
+  ],
+  "limitations": [
+    "Static review of the supplied excerpts only. I executed nothing. I am relying on your report that the provenance tests (23/23, new test RED->GREEN), the recipe tests (10/10), the native/component/shared tests (12/12), the server tests (3346/3346) and typecheck all pass.",
+    "Out of scope: the bridge classifies errors by message (two-pass-pixel-bridge.ts:480, 704, 3061 compare error.message to LIMIT). The bridge never calls replayNativeTransform, so it does not affect F1, but it is a separate message-based classification surface.",
+    "Still unresolved and outside this verdict: the old resource-policy constructor assertion (16M+1 vs the 32M source in e91647e), normal25 accepted0 (19 resource / 5 timeout / 1 text), unreconciled fields, witness-finally masking, the legacy8 module imports, and full E2E and remote CI.",
+    "This PASS applies only to F1. It is not P8 final approval."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "status": "PASS_PUBLIC_CONTROLS_ONLY",
+  "sourceHead": "76017bb",
+  "command": "fnm exec --using=.node-version node --test --test-name-pattern='captured native group equivalence:' tests/browser/native-captured-group-pretests.test.mjs",
+  "actualNamePattern": "captured native group equivalence:",
+  "environment": "outside sandbox local Chromium",
+  "passed": 3,
+  "failed": 0,
+  "cases": [
+    "normal",
+    "black-nochange",
+    "different-colors"
+  ],
+  "scope": "identity-CTM existing public controls; not real PDF mismatch reproduction; nativeTransforms true recipe branch unproven",
+  "privateInput": false,
+  "deployment": false
+}

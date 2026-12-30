@@ -1,0 +1,28 @@
+{
+  "sourceCommit": "374eaee",
+  "productSourceSha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+  "pretestSha256": "b0354d36f5ad0f95315471ad850e14074d151b5b8f0de7e9aefb9fd985ddec55",
+  "node": "24.19.0",
+  "chromium": "151.0.7922.34",
+  "execution": "chief unrestricted local Chromium",
+  "result": "genuine RED at P11_WITNESS_LEAF_GROUPING_RED after prerequisites",
+  "tests": {
+    "pass": 0,
+    "fail": 1,
+    "skip": 0
+  },
+  "prerequisites": {
+    "nativeIndependentAndAdaptiveWitnessEqual": true,
+    "authenticatedClippedOracleEqual": true,
+    "physicalAndChargedReadBytes": 89248,
+    "peakBytes": 89504,
+    "actualAlphaReads": 4240,
+    "eligibleLeafPairsWithinHighWater": 399,
+    "receiptRevokedAndScratchReleased": true
+  },
+  "productModified": false,
+  "limitations": [
+    "Only positive witness grouping pretest; fault and poison/peak boundary matrices incomplete.",
+    "Not product implementation or real25 success."
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "sourceCommit": "278bf45",
+  "productSourceSha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+  "node": "24.19.0",
+  "execution": "chief unrestricted local Chromium",
+  "testsPassedBeforeStop": 9,
+  "plannedTests": 10,
+  "passedCases": [
+    "P0/P1 fragmented accounting=false",
+    "P0/P1 fragmented accounting=true",
+    "P0/P1 twin accounting=false",
+    "P0/P1 twin accounting=true",
+    "P0/P1 widthStep accounting=false",
+    "P0/P1 widthStep accounting=true",
+    "P0/P1 gap accounting=false",
+    "P0/P1 gap accounting=true",
+    "P0/P1 fullwidth accounting=false"
+  ],
+  "complete": false,
+  "baselineArtifactPublished": false,
+  "stoppedByChief": true,
+  "reason": "Host-side observation processing showed high memory use/GC while product browser was idle; stopped only this verified owned worker. Not an observation-timeout restart.",
+  "productChanged": false,
+  "next": "lossless event storage with exact sequence verification; no weaker assertions"
+}

@@ -18,7 +18,6 @@ import {
   reviewCriteria,
   reviewTemplateVersion,
   type BenchmarkRow,
-  type GradeRow,
   type GradeScope,
   type MockEvaluation,
   type ReviewActivity,
@@ -27,7 +26,9 @@ import {
   type ReviewView,
 } from "@/lib/trace/review-model";
 import { ReviewRestore } from "./review-restore";
+import type { ResearchNote } from "@/lib/trace/inquiry-links";
 import { RecordMap } from "./record-map";
+import { initialCourseSelection, projectCourseAnalysis } from "@/lib/trace/course-analysis";
 import { CourseAnalysis } from "./course-analysis";
 import { EvidenceDrawer } from "./review-evidence";
 import "./document-review.css";
@@ -35,6 +36,8 @@ import "./document-review.css";
 const EvidenceContext = createContext<(revision: number, id: string) => void>(() => {});
 
 type Props = {
+  onAccessLost?: (expired: boolean) => void;
+  notes?: ResearchNote[];
   studentId: string;
   viewerId: string;
   archive?: boolean;
@@ -163,6 +166,8 @@ export function DocumentReview(props: Props) {
   );
 }
 function ReviewWorkspace({
+  onAccessLost,
+  notes,
   studentId,
   viewerId,
   archive,
@@ -170,6 +175,7 @@ function ReviewWorkspace({
   DataManagement,
   onDirty,
 }: Props) {
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [view, setView] = useState<ReviewView | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [mapVisited, setMapVisited] = useState(false),
@@ -225,6 +231,7 @@ function ReviewWorkspace({
           !["admin", "teacher"].includes(next.viewer?.role)
         )
           throw new RequestError("자료 접근 권한을 확인하지 못했습니다.", 403);
+        setRefreshFailed(false);
         setView(next);
         if (!draftRef.current || !dirtyRef.current) {
           const own = next.evaluations
@@ -243,8 +250,13 @@ function ReviewWorkspace({
         }
       } catch (caught) {
         if (!alive.current || seq !== sequence.current || abort.signal.aborted) return;
-        setView(null);
+        // Hide a stale view during outages but keep the map editor mounted for retry.
+        setEvidence(null);
+        setRefreshFailed(true);
         if (caught instanceof RequestError && [401, 403, 404].includes(caught.status)) {
+          onAccessLost?.(caught.status === 401);
+          setView(null);
+          setMapDirty(false);
           draftRef.current = null;
           dirtyRef.current = false;
           setDraft(null);
@@ -260,7 +272,7 @@ function ReviewWorkspace({
         if (alive.current && seq === sequence.current) setLoading(false);
       }
     },
-    [studentId, viewerId, archive],
+    [studentId, viewerId, archive, onAccessLost],
   );
   useEffect(() => {
     alive.current = true;
@@ -303,7 +315,9 @@ function ReviewWorkspace({
         ratings: draft.ratings.map((r) => (r.criterionId === id ? { ...r, ...value } : r)),
       });
   };
-  const locked = Boolean(disabled || busy || loading || !view || view.readOnly || view.maintenance);
+  const locked = Boolean(
+    disabled || busy || loading || refreshFailed || !view || view.readOnly || view.maintenance,
+  );
   const oldDraft = Boolean(view && draft && draft.dataRevision !== view.dataRevision);
   const chooseDraft = (id: string) => {
     if (
@@ -364,6 +378,7 @@ function ReviewWorkspace({
       if (!alive.current) return;
       if (caught instanceof RequestError && caught.status === 409) setConflict(true);
       if (caught instanceof RequestError && [401, 403, 404].includes(caught.status)) {
+        onAccessLost?.(caught.status === 401);
         setView(null);
         draftRef.current = null;
         dirtyRef.current = false;
@@ -430,6 +445,11 @@ function ReviewWorkspace({
           </p>
         )}
         {loading && <p role="status">자료를 불러오는 중입니다…</p>}
+        {view && refreshFailed && (
+          <Notice>
+            연결을 확인한 뒤 ‘평가 자료 새로 불러오기’를 눌러 작성 중인 내용을 확인하세요.
+          </Notice>
+        )}
         {!view ? (
           !loading && (
             <Notice>
@@ -437,7 +457,7 @@ function ReviewWorkspace({
             </Notice>
           )
         ) : (
-          <>
+          <div style={{ display: refreshFailed ? "none" : "contents" }}>
             <div className="review-student">
               <strong>{view.student.name}</strong>
               <span>
@@ -575,6 +595,8 @@ function ReviewWorkspace({
             >
               {mapVisited && (
                 <RecordMap
+                  onAccessLost={onAccessLost}
+                  notes={notes}
                   view={view}
                   disabled={locked}
                   onDirty={setMapDirty}
@@ -875,10 +897,11 @@ function ReviewWorkspace({
                 revision={evidence.revision}
                 evidenceId={evidence.id}
                 archive={archive}
+                onAccessLost={onAccessLost}
                 onClose={() => setEvidence(null)}
               />
             )}
-          </>
+          </div>
         )}
       </section>
     </EvidenceContext.Provider>
@@ -1099,46 +1122,42 @@ function Overview({
 }) {
   const [scope, setScope] = useState<GradeScope>("all"),
     [chosenScale, setScale] = useState<"rank9" | "rank5" | null>(null);
-  const availableScales = view.data.grades
-    .filter((row) => row.scale !== "achievement")
-    .map((row) => row.scale as "rank9" | "rank5");
-  const scale =
-    chosenScale && availableScales.includes(chosenScale)
-      ? chosenScale
-      : availableScales[0] || "rank9";
   const rows = view.data.grades.filter((row) => scope === "all" || row[scope]);
-  const averageExclusion = (row: GradeRow) =>
-    row.achievement.trim().toUpperCase() === "P"
-      ? "P 과목"
-      : row.scale !== scale
-        ? "선택한 척도와 다름"
-        : row.rank === null
-          ? "등급 미기재"
-          : row.credits <= 0 ||
-              row.creditUnit === null ||
-              (row.valueStates?.credits !== undefined && row.valueStates.credits !== "value")
-            ? "학점·단위 미확인"
-            : row.valueStates?.rank !== undefined && row.valueStates.rank !== "value"
-              ? "등급 상태 미확인"
-              : "";
-  const points = semesterLabels.map((_, index) => {
-    const subjects = rows.filter(
-      (row) =>
-        row.grade === Math.floor(index / 2) + 1 &&
-        row.semester === (index % 2) + 1 &&
-        !averageExclusion(row),
-    );
-    const credits = subjects.reduce((sum, row) => sum + row.credits, 0);
-    return {
-      value: credits
-        ? subjects.reduce((sum, row) => sum + row.rank! * row.credits, 0) / credits
-        : null,
-      credits,
-      count: subjects.length,
-    };
-  });
+  const initial = initialCourseSelection(view.data.grades);
+  const scale = chosenScale ?? initial.scale;
+  const projection = projectCourseAnalysis(rows, { ...initial, scale });
+  const points = projection.semesters.map(({ all }) => ({
+    value: all.mean,
+    display: all.display,
+    held: all.held,
+    credits: all.averageCredits,
+    count: all.averageCount,
+  }));
+  const provenance =
+    view.data.format === "TRACE-review-data-v2" ? view.data.extractionProvenance : undefined;
+  const heldRows = view.data.grades.filter((r) => r.remarkState === "unresolved").length;
+  const periods = new Set(view.data.grades.map((r) => r.grade + "-" + r.semester)).size;
   return (
     <>
+      {provenance && view.data.grades.length > 0 && (
+        <section className="review-card" aria-label="성적 대시보드">
+          <h3>성적 대시보드</h3>
+          <p>
+            검수한 학생부 PDF · 판본 v{view.dataRevision} · 성적 {view.data.grades.length}행 ·{" "}
+            {periods}개 학기
+          </p>
+          <p className="review-source">
+            판독 버전 {provenance.extractorVersion} · 검수한 성적을 불러왔습니다. 학생에게
+            공개하려면 별도 승인이 필요합니다.
+          </p>
+          {heldRows > 0 && (
+            <Notice>
+              비고 미확인 {heldRows}행이 있어 해당 과목을 포함한 학기 평균과 이수량 계산을
+              보류합니다. 과목별 원문 쪽수를 확인하세요.
+            </Notice>
+          )}
+        </section>
+      )}
       <CourseAnalysis
         key={`${view.student.id}:${view.dataRevision}`}
         rows={view.data.grades}
@@ -1152,8 +1171,9 @@ function Overview({
       <section className="review-card">
         <h3>학업 기초 · 6학기 추이</h3>
         <p className="review-source">
-          등록된 석차등급에 이수 학점을 곱한 가중평균입니다. 성취도와 등급 미기재 과목은 평균에서
-          제외합니다. 5등급제와 9등급제는 서로 환산하지 않습니다.
+          등록된 석차등급에 이수량을 곱한 가중평균입니다.{" "}
+          {initial.unit === "unit" ? "단위" : "학점"} 기록만 계산합니다. 성취도와 등급 미기재 과목은
+          평균에서 제외합니다. 5등급제와 9등급제는 서로 환산하지 않습니다.
         </p>
         <div className="review-filter-row">
           <Field label="교과 범위">
@@ -1198,19 +1218,21 @@ function Overview({
               <tr>
                 <th>가중평균 등급</th>
                 {points.map((point, i) => (
-                  <td key={i}>{format(point.value)}</td>
+                  <td key={i}>
+                    {point.value === null && !point.held ? "자료 없음" : point.display}
+                  </td>
                 ))}
               </tr>
               <tr>
                 <th>산정 학점</th>
                 {points.map((point, i) => (
-                  <td key={i}>{point.credits || "—"}</td>
+                  <td key={i}>{point.held ? "보류" : point.credits || "—"}</td>
                 ))}
               </tr>
               <tr>
                 <th>산정 과목 수</th>
                 {points.map((point, i) => (
-                  <td key={i}>{point.count || "—"}</td>
+                  <td key={i}>{point.held ? "보류" : point.count || "—"}</td>
                 ))}
               </tr>
             </tbody>
@@ -1232,7 +1254,7 @@ function Overview({
           </Notice>
         ) : (
           <div className="review-table-wrap">
-            <table>
+            <table className="review-subject-grades">
               <caption>{scopes.find((item) => item.id === scope)?.label} 성적 원자료</caption>
               <thead>
                 <tr>
@@ -1253,7 +1275,7 @@ function Overview({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row: GradeRow) => (
+                {projection.rows.map(({ row, held, averageExclusion }) => (
                   <tr key={row.id}>
                     <td>
                       {row.grade}-{row.semester}
@@ -1306,7 +1328,13 @@ function Overview({
                         "미입력"}
                       <EvidenceLabel id={row.id} view={view} />
                     </td>
-                    <td>{averageExclusion(row) ? `제외 · ${averageExclusion(row)}` : "포함"}</td>
+                    <td>
+                      {held
+                        ? "비고 미확인 · 보류"
+                        : averageExclusion
+                          ? `제외 · ${averageExclusion}`
+                          : "포함"}
+                    </td>
                     <td>
                       <EvidenceButton
                         id={row.id}

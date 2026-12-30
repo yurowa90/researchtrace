@@ -1,0 +1,69 @@
+.inq-timeline {
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.inq-years {
+  max-height: 18rem;
+  overflow: auto;
+  margin: 10px 0;
+  padding: 4px;
+}
+.inq-year {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 8px;
+  position: relative;
+  padding-left: 16px;
+  border-left: 2px solid var(--map-line);
+}
+.inq-year strong {
+  color: #12595c;
+  font-size: 14px;
+  padding-top: 8px;
+}
+.inq-year::before {
+  position: absolute;
+  content: "";
+  left: -6px;
+  top: 14px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #12645a;
+}
+.inq-timeline label {
+  margin-bottom: 10px;
+}
+@container (max-width: 480px) {
+  .inq-year {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.inq-question-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.inq-question-chips button[aria-pressed="true"]:hover {
+  background: #12595c;
+  color: white;
+}
+.inq-question-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+.inq-question-pair p {
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.75;
+  overflow: auto;
+  max-height: 14rem;
+}
+@container (max-width: 660px) {
+  .inq-question-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

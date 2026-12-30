@@ -1,0 +1,108 @@
+{
+  "scope": "final static review 2; public code and synthetic tests only",
+  "inputSha256": "68a050452f21003dd06af2d01fdfda315957633944137ef7bc5a96ec831a4418",
+  "execution": {
+    "auth": {
+      "loggedIn": true,
+      "authMethod": "claude.ai",
+      "apiProvider": "firstParty",
+      "subscriptionType": "max"
+    },
+    "cliVersion": "2.1.317 (Claude Code)",
+    "requestedModel": "claude-opus-5-5",
+    "effort": "high",
+    "lastObservedWeeklyUsedPercent": 68,
+    "weeklyUsageFreshlyCheckedForThisCall": true,
+    "additionalCredits": "official same-directory CLI /usage: credits off immediately before review preparation",
+    "apiFallback": false,
+    "exitCode": 0,
+    "durationSeconds": 109.096
+  },
+  "actualModels": ["claude-opus-5-5"],
+  "review": {
+    "verdict": "PASS",
+    "scope": "최종 독립 정적 검토(2회차). 제공된 공개 코드와 가상 테스트만 검토함. 도구 실행, 해시 재계산, 테스트 실행, 모델 재호출은 하지 않음. opt-in 로컬 숫자 진단 범위에 한정됨. 제품 로직 승인, quota 완화, 추출 성공, 병합, 원격 CI, 배포 승인이 아님.",
+    "blocking": [],
+    "resolved": [
+      {
+        "id": "N1",
+        "판정": "해결됨",
+        "근거": [
+          "`assertCoveredNativeParity`가 세 실행(off/on/off) 각각에서 다음을 단언함: `frames.length > 0`, native 페이지 열 `[1,1,2,2,3,3]`, independent 페이지 열 `[1,2,3]`, 모든 native frame과 같은 페이지 independent frame의 deepEqual.",
+          "페이지 열을 정확히 고정했으므로 빈 배열로 공허하게 통과하는 경우와 independent에만 있는 페이지를 놓치는 경우가 모두 막힘.",
+          "off 두 실행 각각에 대해 `on.independent.frames`와 `off.independent.frames`를 deepEqual로 비교함. 리뷰 1의 권고 사항까지 반영됨."
+        ]
+      },
+      {
+        "id": "N2",
+        "판정": "해결됨",
+        "근거": [
+          "`rgbaOnlyReference`는 `renderSourceOracle(bytes, !rgbaOnlyReference)`로 page 2의 operator 및 text 기하 해석만 끔. 렌더, RGBA 해시, canvas 해제 경로는 그대로 유지됨.",
+          "세 실행 모두에서 `released`, `restored`, `report.ready`, `report.valid`, `report.stopped`, `errors===[]`, `compiledSha256` 형식, `observedCompiledSha256` 형식을 단언함.",
+          "옵트아웃 경계가 유지됨: 파일명과 SHA가 모두 일치하지 않으면 `PUBLIC_RGBA_REFERENCE_PREMISE`. 플래그는 `=== true`로 엄격히 검사함. 기존 케이스는 계속 `assertOracle`을 사용함."
+        ]
+      },
+      {
+        "id": "AST",
+        "판정": "해결됨 (현재 고정된 두 기대식에 대해)",
+        "근거": [
+          "`sameExpression`은 `ParenthesizedExpression`만 재귀적으로 벗겨냄. 나머지 노드는 `kind`와 `getChildren` 구조로 비교하고, leaf 토큰은 원문 텍스트까지 비교함. 따라서 연산자 결합 구조, 연산자 토큰, 리터럴 원문(따옴표 포함)이 보존됨. 의미 있는 괄호는 트리 구조 차이로 나타나므로 재묶음 변형은 거부됨.",
+          "괄호를 벗겨도 의미가 바뀌는 경우는 TS AST에서 optional chain 종결(`(a?.b).c`, `(a?.b)()`)뿐임. 두 고정 기대식의 optional chain은 `composedFlags?.[…]`와 `glyphGroupFlags?.[…]`이고, 둘 다 바로 `===`의 피연산자임. 뒤에 이어지는 접근이나 호출이 없으므로 현재 고정본에서는 의미가 다른 식이 같은 트리로 합쳐질 수 없음.",
+          "이름 결속(B2), 4문장 본문, kind guard, call은 lexical scanner 기반 `compact`로 비교함. 리터럴 내부 공백은 보존되고 trivia만 제거됨. `e7b8e6d` 회귀 테스트(\"text- fill\")는 TS 원본과 transpile 출력 모두에서 PREMISE를 단언함.",
+          "Node 테스트 'redundant expression parentheses removed by Vite'가 두 가지를 확인함: guard와 composed의 중복 괄호를 제거한 변형이 통과하고 span이 독립 oracle의 `calls[8]`과 일치함. guard를 재묶음한 변형은 PREMISE로 거부됨."
+        ]
+      }
+    ],
+    "nonblocking": [
+      {
+        "구분": "현재 고정 소스 테스트 공백 (안전성 영향 없음)",
+        "내용": "재묶음 거부 변형은 guard에만 있음. composed 초기화식을 재묶음한 변형(예: `A && (B || C) && D`)과 `?.[`를 `[`로 바꾼 변형은 Node 테스트에 없음. 구조 비교로 거부될 것이 정적으로 분명하지만, 회귀 방지를 위해 한 줄 변형 추가를 권고함."
+      },
+      {
+        "구분": "현재 고정 소스 테스트 공백 (런타임으로 보완됨)",
+        "내용": "Node 테스트의 '서빙 JS'는 여전히 `ts.transpileModule` 출력과 수작업 괄호 제거 변형임. 실제 Vite 산출물은 Node 고정 테스트에 없음. 실제 Vite 산출물에서 PREMISE 없이 설치되는지는 총괄 런타임 증거(native on 실행에서 reason13 도달, mask17=1)에만 의존함."
+      },
+      {
+        "구분": "현재 고정 소스 fail-closed 특성",
+        "내용": "leaf 텍스트 비교는 리터럴 원문(따옴표 종류, 이스케이프, 숫자 표기)에 민감함. 변환기가 리터럴을 재표기하면 오분류가 아니라 PREMISE로 실패함. 수용 가능함."
+      },
+      {
+        "구분": "현재 고정 소스 경미 사항",
+        "내용": "`assertCoveredNativeParity`는 `bridgeCompiledSha256` 형식을 단언하지 않음. 다만 `start()`가 `bridgeCode === expectedBridge`를 요구하고, ready/valid 단언으로 간접 보장되므로 차단 사항은 아님."
+      },
+      {
+        "구분": "현재 구현 정책 (리뷰 1에서 이월, 문서화됨)",
+        "내용": "`report().valid`는 `stopped`를 포함하지 않음. 진단 문서에 '보고는 ready/valid/stopped가 모두 true이고 errors가 없을 때만 해석한다'고 명시되어 수용함. 첫 거부 행만 기록한다는 점, bit1=0의 모호성, masks[17] 전제의 출처도 문서와 테스트 메시지에 반영됨."
+      },
+      {
+        "구분": "비고정 가상 소스 변경",
+        "내용": "`sameExpression`은 범용 함수처럼 보이지만 optional chain 종결 괄호를 구분하지 못함. 향후 기대식에 `?.` 뒤 접근이나 호출이 추가되면 의미가 다른 식이 같은 트리로 판정될 수 있으므로 재검토가 필요함. `compact` 스캐너가 template과 regex를 reScan하지 않는 점, `binding()`과 `scope()`의 근사도 리뷰 1과 동일하게 현재 고정본에는 영향이 없음."
+      },
+      {
+        "구분": "비고정 가상 런타임",
+        "내용": "순수 getter, Object.prototype 오염, 적대적 Vite 서버는 호출 없는 식으로 배제할 수 없음. 기존 limits를 유지함. V8 테스트 'pure getter limitation'이 이 한계를 명시적으로 특성화함."
+      }
+    ],
+    "limits": [
+      "정적 검토만 수행함. 도구 실행, 해시 재계산, 테스트 실행은 없음. 제공된 본문이 manifest SHA와 일치하는지 검증하지 않음.",
+      "글리프 Node 파일의 test 선언은 정적으로 25개(리뷰 1의 24개에 괄호 회귀 1개 추가)로 셈. 나머지 3개 파일은 제공되지 않아 '4파일 91/91'의 합계는 확인할 수 없음.",
+      "총괄 런타임 증거는 리뷰어가 관찰하지 않은 제출자 진술로 구분함: Node 91/91, 표적 lint PASS, V8 5개와 native covered off/on/off 1개로 6/6 PASS(79.1초), mask17=1, events 304, ebfcd99 RED 후 해결, e7b8e6d 통과, Astra 정적 PASS.",
+      "fakeCDP 기반 Node 테스트는 실제 V8 실행 위치, native 도달성, page-target 소유를 증명하지 않음.",
+      "mask는 첫 거부 행의 개별 predicate 분포일 뿐임. 원인의 정당성, composed 근거, 전체 글자 수, P8 성공을 의미하지 않음.",
+      "원본 제품 파일과 quota가 변경되지 않았다는 점은 PARSER_SHA256, OBSERVED_SHA256, BRIDGE_SHA256 등 고정값과 제출자 진술에 의존함.",
+      "실제 학생부 재확인과 frozen1 비공개 재실행은 이 리뷰 범위 밖이며 리뷰어가 보지 않음."
+    ],
+    "reviewedSha256": {
+      "주의": "제출자가 제공한 값을 그대로 옮김. 리뷰어가 재계산하지 않았음.",
+      "docs/P8_MARKER_GLYPH_DESIGN_20261104.json": "de10d33fd7f6d07fad302c977bc9d141dfd094ede6c1011e05be9521610a910c",
+      "docs/P8_MARKER_GLYPH_REVIEW_1_20261104.json": "2e79dd9b49dbe69e62c850a4e9cfadbae3259f95fd911b0a8c27d42daffff9ef",
+      "docs/P8_MARKER_GLYPH_DIAGNOSTIC_20261104.md": "c9b6e66c8435dee948430db460e9c64108805db23bc2c53ed851f516f2235e80",
+      "scripts/p8-marker-glyph-plan.mjs": "5f523d9adc34ad5bbf81086632395aa22eebbc4ac584a3c7ae40d0877222850f",
+      "scripts/p8-parser-breakpoint-diagnostic.mjs": "9c1bb9d688a7914885cfd9a92272ce0e085ecc1b7ca30dff3c8709e7dbe7bee4",
+      "scripts/p8-marker-cause-plan.mjs": "45509549e984a1a82cca1cd268aeac2e502bbd32313c738217783f879d806f73",
+      "tests/trace-marker-glyph-diagnostic.test.mjs": "315284c724253bcc1cdeaa8e14b8db1a43c0eb649d91e306f56a53168857193d",
+      "tests/browser/marker-glyph-expression.test.mjs": "0bd85b96274d0d808d9045d1d19724f8d89c0981ac5be8b8e0bc8f72d15444ee",
+      "tests/browser/marker-registration-characterization.test.mjs": "2341552b6547ce647606b25281c0e55ccca53cb820bbfebea0a71db12187da32"
+    }
+  }
+}

@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    />
+    <title>TRACE · 가상 학생부 시범 기록표</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: light;
+        --ink: #153f3b;
+        --green: #11685b;
+        --fine: #48675f;
+        --line: #d5e2dc;
+      }
+      body {
+        max-width: 940px;
+        padding: 0 clamp(14px, 3vw, 30px) 36px;
+        margin: auto;
+        background: #f4f7f4;
+        color: var(--ink);
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+        word-break: keep-all;
+        scroll-padding-top: 86px;
+      }
+      header,
+      footer,
+      .actions,
+      li {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        position: sticky;
+        z-index: 1;
+        top: 0;
+        padding: 14px 0;
+        background: #f4f7f4;
+        border-bottom: 1px solid var(--line);
+      }
+      strong {
+        color: var(--green);
+      }
+      header strong {
+        letter-spacing: 0.08em;
+      }
+      header span {
+        margin-left: 0.8em;
+        font-size: 14px;
+        color: var(--fine);
+      }
+      main {
+        margin-top: 24px;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0 0 0.5em;
+      }
+      h1,
+      h2 {
+        font-size: clamp(24px, 4vw, 34px);
+        letter-spacing: -0.04em;
+        line-height: 1.35;
+      }
+      p {
+        color: var(--fine);
+      }
+      aside {
+        border-left: 3px solid #a5621e;
+        padding: 5px 12px;
+        margin: 16px 0 24px;
+        color: #714319;
+        font-size: 15px;
+      }
+      .devices,
+      .choices {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .devices {
+        margin-bottom: 20px;
+      }
+      label,
+      legend {
+        font-weight: 650;
+      }
+      button,
+      select,
+      .choices label {
+        font: inherit;
+        font-weight: 600;
+        border: 1px solid #a6bfb6;
+        color: var(--ink);
+        border-radius: 9px;
+        background: white;
+        cursor: pointer;
+        padding: 9px 14px;
+        min-height: 44px;
+      }
+      select {
+        width: 100%;
+        margin-top: 6px;
+        font-weight: 500;
+        padding: 9px;
+      }
+      :focus-visible {
+        outline: 3px solid #b1661c;
+        outline-offset: 3px;
+      }
+      button:disabled,
+      select:disabled {
+        cursor: not-allowed;
+        color: #5e706d;
+        background: #e6ede9;
+        border-color: var(--line);
+      }
+      #stop {
+        border-color: #c89176;
+        color: #993a16;
+      }
+      #finish:enabled {
+        background: var(--green);
+        color: white;
+        border-color: var(--green);
+      }
+      .guide {
+        color: var(--ink);
+        font-size: 15px;
+      }
+      fieldset,
+      #report {
+        min-width: 0;
+        margin: 16px 0;
+        padding: clamp(14px, 3vw, 24px);
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+      }
+      fieldset legend {
+        float: left;
+        width: 100%;
+        font-size: 19px;
+        letter-spacing: -0.02em;
+        padding: 0;
+      }
+      fieldset p {
+        clear: both;
+        padding-top: 6px;
+      }
+      .choices {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+        margin-top: 15px;
+      }
+      .choices label {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 8px 3px;
+      }
+      .choices label:has(:checked) {
+        background: #def3ec;
+        border-color: var(--green);
+      }
+      input {
+        margin: 0;
+        width: 16px;
+        height: 16px;
+        accent-color: var(--green);
+      }
+      .timing {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+      .timing p {
+        font-size: 14px;
+        padding-top: 4px;
+      }
+      .actions {
+        flex-wrap: wrap;
+        margin-top: 18px;
+      }
+      #guide {
+        flex: 1 1 210px;
+        margin: 0;
+        font-size: 15px;
+      }
+      #totals {
+        color: var(--ink);
+        font-weight: bold;
+        padding: 14px;
+        border-radius: 10px;
+        background: #e4f3ed;
+      }
+      ol {
+        padding: 0;
+        margin: 18px 0;
+      }
+      li {
+        border-bottom: 1px solid var(--line);
+        padding: 12px 0;
+      }
+      li strong {
+        flex-shrink: 0;
+      }
+      footer {
+        color: var(--fine);
+        font-size: 14px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        margin-top: 22px;
+      }
+      #clear {
+        flex-shrink: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 560px) {
+        .choices {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .actions button {
+          width: 100%;
+        }
+        header span {
+          margin-left: 6px;
+          font-size: 13px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div><strong>TRACE</strong><span>교내 시범 · 진행자용</span></div>
+      <button id="stop">즉시 중지</button>
+    </header>
+    <main>
+      <section id="trial">
+        <h1 tabindex="-1">가상 학생부 검수와 재조회</h1>
+        <p>
+          기기 한 대에서 가상 PDF 한 건을 확인하는 기록표입니다. 옆 창에 준비한 로컬 시험용
+          TRACE에서 직접 조작하고, 진행자가 관찰한 결과를 선택하세요.
+        </p>
+        <aside>
+          <b>가상 자료만 사용하세요.</b> 실명, 실제 학생부, 로그인 요청이 보이면 두 창의 작업을 즉시
+          멈추세요. 이 기록표는 TRACE와 연결되어 있지 않아 다른 창의 작업을 중단할 수 없습니다.
+        </aside>
+        <div class="devices">
+          <div>
+            <label for="device">기기 종류</label>
+            <select id="device" autocomplete="off">
+              <option value="">선택</option>
+              <option>학교 PC</option>
+              <option>노트북</option>
+              <option>태블릿</option>
+              <option>휴대전화</option>
+              <option>기타</option>
+            </select>
+          </div>
+          <div>
+            <label for="browser">브라우저</label>
+            <select id="browser" autocomplete="off">
+              <option value="">선택</option>
+              <option>Chrome</option>
+              <option>Edge</option>
+              <option>Safari</option>
+              <option>Firefox</option>
+              <option>기타</option>
+            </select>
+          </div>
+        </div>
+        <p class="guide">
+          스스로 마치면 <strong>성공</strong>, 안내를 받고 마치면 <strong>도움</strong>, 시도했지만
+          마치지 못하면 <strong>실패</strong>를 고르세요. 사진만 보거나 시도하지 않은 과제는
+          <strong>미실시</strong>입니다.
+        </p>
+        <fieldset>
+          <legend>01　PDF 판독</legend>
+          <p>
+            가상 관리자 화면에서 ‘성적·활동 추출’을 열고 교육과정을 고르세요. ‘PDF 읽기’를 누른
+            순간부터 첫 확인 항목이 나타날 때까지 별도 초시계로 재세요.
+          </p>
+          <div class="choices"></div>
+          <div class="timing">
+            <label for="time">PDF 판독 시간</label>
+            <p id="when">
+              판독에 성공하거나 도움을 받아 마쳤을 때만 선택하세요. 정확히 60초면 ‘60초 이내’입니다.
+              시간 초과로 중단됐다면 ‘실패’입니다.
+            </p>
+            <select id="time" aria-describedby="when" autocomplete="off" disabled>
+              <option value="">선택</option>
+              <option>60초 이내</option>
+              <option>60초 초과</option>
+              <option>미측정</option>
+            </select>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>02　경고와 원문 대조</legend>
+          <p>
+            ‘남은 검수 항목’에서 ‘다음 미확인 경고’를 누르세요. 해당 쪽이 열리는지, 직접 확인하기
+            전에는 건수가 줄지 않는지 확인하세요. 좁은 화면에서도 글자와 버튼이 보여야 합니다.
+          </p>
+          <div class="choices"></div>
+        </fieldset>
+        <fieldset>
+          <legend>03　검수 결과 반영</legend>
+          <p>
+            가상 학생의 신원과 원문 항목, 경고·비고, 지정 표본을 모두 대조한 뒤 ‘확인한 자료 반영’을
+            한 번만 누르세요. 저장 결과를 확인하세요. 원문과 다르면 반영하지 마세요.
+          </p>
+          <div class="choices"></div>
+        </fieldset>
+        <fieldset>
+          <legend>04　담당 교사로 재조회</legend>
+          <p>
+            별도로 준비한 가상 담당 교사 창을 새로고침하세요. 같은 학생의 ‘검수한 성적 대시보드
+            열기’에서 방금 반영한 과목·출결·세특이 일치하는지 확인하세요.
+          </p>
+          <div class="choices"></div>
+        </fieldset>
+        <div class="actions">
+          <p id="guide" role="status"></p>
+          <button id="finish" disabled>기록 마치기</button>
+        </div>
+      </section>
+      <section id="report" aria-label="관찰 결과" hidden>
+        <h2 tabindex="-1"></h2>
+        <p id="category"></p>
+        <p id="duration"></p>
+        <p id="totals"></p>
+        <ol></ol>
+        <p id="note"></p>
+      </section>
+    </main>
+    <footer>
+      <span
+        >이 기록표는 선택한 결과를 저장하거나 전송하지 않습니다. 초기화하거나 새로고침하면 선택이
+        모두 사라집니다.</span
+      >
+      <button id="clear">초기화</button>
+    </footer>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      const tasks = [...document.querySelectorAll("fieldset")];
+      const labels = ["성공", "도움", "실패", "미실시"];
+      const device = byId("device"),
+        browser = byId("browser"),
+        time = byId("time");
+      const trial = byId("trial"),
+        report = byId("report"),
+        finish = byId("finish");
+      tasks.forEach((task, index) => {
+        for (const text of labels) {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = "task-" + index;
+          input.value = text;
+          input.autocomplete = "off";
+          label.append(input, text);
+          task.querySelector(".choices").append(label);
+        }
+      });
+      function choices() {
+        return tasks.map((task) => task.querySelector(":checked[type=radio]")?.value || "미판정");
+      }
+      function refresh() {
+        const selected = choices();
+        const remaining = selected.filter((value) => value === "미판정").length;
+        time.disabled = !["성공", "도움"].includes(selected[0]);
+        if (time.disabled) time.value = "";
+        const missing = [];
+        if (!device.value || !browser.value) missing.push("기기와 브라우저");
+        if (!time.disabled && !time.value) missing.push("판독 시간");
+        if (remaining) missing.push("과제 " + remaining + "건");
+        finish.disabled = missing.length !== 0;
+        byId("guide").textContent = missing.length
+          ? "선택할 항목　" + missing.join(" · ")
+          : "선택을 확인한 뒤 기록을 마치세요.";
+      }
+      function showResults(stopped) {
+        if (trial.hidden || (!stopped && finish.disabled)) return;
+        const selected = choices();
+        report.querySelector("h2").textContent = stopped ? "기록 중지" : "이번 회차의 관찰 결과";
+        byId("category").textContent = [
+          device.value || "기기 미선택",
+          browser.value || "브라우저 미선택",
+        ].join(" · ");
+        byId("duration").textContent =
+          "PDF 판독 시간　" + (time.value || (time.disabled ? "판독 완료 기록 없음" : "미선택"));
+        byId("totals").textContent = [...labels, "미판정"]
+          .map((text) => text + " " + selected.filter((s) => s === text).length)
+          .join(" · ");
+        const list = report.querySelector("ol");
+        tasks.forEach((task, index) => {
+          const row = document.createElement("li"),
+            value = document.createElement("strong");
+          value.textContent = selected[index];
+          row.append(task.querySelector("legend").textContent, value);
+          list.append(row);
+        });
+        byId("note").textContent = stopped
+          ? "중지한 회차는 성과 집계에서 제외하세요. 선택하지 않은 과제는 미판정으로 남습니다."
+          : "이 기록은 한 번의 관찰 결과입니다. 실제 자료 처리나 학교 배포 여부는 별도로 검토하세요.";
+        trial.hidden = byId("stop").hidden = true;
+        report.hidden = false;
+        report.querySelector("h2").focus();
+      }
+      function reset() {
+        for (const input of trial.querySelectorAll("input")) input.checked = false;
+        device.value = browser.value = time.value = "";
+        report.querySelector("ol").replaceChildren();
+        for (const node of report.querySelectorAll("h2,p")) node.textContent = "";
+        report.hidden = true;
+        trial.hidden = byId("stop").hidden = false;
+        refresh();
+      }
+      trial.addEventListener("change", refresh);
+      byId("stop").onclick = () => showResults(true);
+      finish.onclick = () => showResults(false);
+      byId("clear").onclick = () => {
+        reset();
+        trial.querySelector("h1").focus();
+      };
+      window.addEventListener("pageshow", reset);
+      reset();
+    </script>
+  </body>
+</html>

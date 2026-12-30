@@ -1,0 +1,106 @@
+{
+  "scope": "pure unverified grade candidate; no UI or operational mapping",
+  "pretestCommit": "4cf3afd",
+  "regressions": {
+    "red": 3,
+    "green": 3,
+    "cases": [
+      "unknown heading closes grade scope",
+      "observed cells budget checked independently of declared size",
+      "explicit standard deviation survives scale conflict"
+    ]
+  },
+  "localSemanticTests": {
+    "pass": 42,
+    "fail": 0
+  },
+  "localServerTests": {
+    "pass": 3770,
+    "fail": 0,
+    "skip": 0
+  },
+  "typecheck": "PASS",
+  "scopedLint": "PASS",
+  "independentFollowup": "blocking findings corrected and official static scope passed; nonblocking heuristic/normalization limits retained",
+  "officialOpusFinal": "PASS_STATIC_SCOPE; B1/B2 followup1 and B3 followup2; pure unverified grade candidate only",
+  "actualSemanticFieldReconciliation": "PENDING",
+  "browser": "NOT_RUN_FOR_PURE_MODULE; existing adapter UI unchanged",
+  "remoteCI": "HELD_BY_USER",
+  "merge": false,
+  "deploy": false,
+  "operationalDataChanged": false,
+  "followupRegressions": {
+    "pretests": [
+      "767ee15",
+      "82d2a2f"
+    ],
+    "red": 3,
+    "green": 3,
+    "scope": [
+      "rank state independent of scale resolution",
+      "absent rank structural state",
+      "exact list section scope boundaries"
+    ]
+  },
+  "actualContextSensitivity": {
+    "documents": 25,
+    "scenarios": 50,
+    "tablesRecognizedPerScenario": 161,
+    "curriculum2015CandidateRows": 200,
+    "curriculum2022CandidateRows": 752,
+    "notApproval": true,
+    "curriculum2022GridInvalidTables": 0,
+    "remaining": "context confirmation, 11 total warnings, 2 remark warnings, actual manual signoff"
+  },
+  "summarySuffixRegression": {
+    "pretest": "f24bbd7",
+    "red": true,
+    "green": true,
+    "retainedGuards": [
+      "out-of-bounds",
+      "covered-cell text",
+      "row-span",
+      "overlap"
+    ]
+  },
+  "rawIRFieldComparison": {
+    "context": "2022 sensitivity only; not confirmed curriculum",
+    "documents": 25,
+    "courseRows": 752,
+    "numericRows": 527,
+    "rankAbsentRows": 225,
+    "mismatches": 0,
+    "sourceLayer": "raw IR; independent full PDF grid reconciliation recorded separately"
+  },
+  "liberalPassRegression": {
+    "pretest": "c22bd4d",
+    "red": true,
+    "green": true,
+    "predicate": "existing parser exact liberal pass row; raw tokens and input references retained"
+  },
+  "creditTotalDiagnosis": {
+    "warnings": 11,
+    "sameGradeProfileSplitSumMatches": 10,
+    "unmatched": 1,
+    "automaticApproval": false,
+    "warningsRetained": true
+  },
+  "sourcePDFDigestMatches": {
+    "documents": 25,
+    "matches": 25
+  },
+  "officialRegressions": {
+    "pretest": "0566b6a",
+    "red": 5,
+    "green": 5,
+    "inlineEnrollment": "retain existing parser raw/value behavior with grade-affecting warning; not silent",
+    "noncompletion": "explicit grade-affecting warning, no free remark reflection",
+    "unreadableTablesAndContext": "partial coverage, code-only diagnostics"
+  },
+  "b3ResidualRegressions": {
+    "pretest": "6c3fbab",
+    "red": 3,
+    "green": 3,
+    "preserved": "selected malformed table ledger; unknown malformed table partial; decimal-safe boundary; excluded malformed context issue"
+  }
+}

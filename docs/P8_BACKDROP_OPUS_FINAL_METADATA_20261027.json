@@ -1,0 +1,127 @@
+{
+  "date": "2026-10-27",
+  "cliVersion": "2.1.310",
+  "effort": "high",
+  "permissionMode": "plan",
+  "modelIds": [
+    "claude-opus-5-5"
+  ],
+  "isError": false,
+  "durationMs": 149378,
+  "numTurns": 1,
+  "authMethod": "claude.ai",
+  "provider": "firstParty",
+  "subscription": "max",
+  "weeklyBefore": 25,
+  "weeklyAfter": 25,
+  "usageCredits": "off",
+  "costBasis": "list, not actual billing evidence",
+  "inputManifest": {
+    "files": [
+      {
+        "path": "lib/trace/record-extract/two-pass-pixel-bridge.ts",
+        "sha256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+        "bytes": 128602
+      },
+      {
+        "path": "tests/browser/bridge-backdrop-lease.test.mjs",
+        "sha256": "bad3a693a9cca196b6d73001914f540863ec312ec6afdf69035d961229d5c40a",
+        "bytes": 52415
+      },
+      {
+        "path": "tests/trace-backdrop-lease-contract.test.mjs",
+        "sha256": "100ca84cd1012a0a2f23a2f3737e1cdae615651817ee6935c41ca4d89f3a502a",
+        "bytes": 27510
+      },
+      {
+        "path": "docs/P8_BACKDROP_OPUS_REPAIR1_20261027.md",
+        "sha256": "29b4630bde740f47c09a8c4f5b7a51e71ed0792a600e5a2ef7a8861ec0bf5090",
+        "bytes": 21398
+      },
+      {
+        "path": "docs/P8_BACKDROP_REPAIR1_STATIC_PINS_20261027.md",
+        "sha256": "e638bd9d9f329431c6d3cbe55e0ecc2e94080fc3364b94c099c3921471a1dece",
+        "bytes": 8640
+      },
+      {
+        "path": "lib/trace/record-extract/page-support.ts",
+        "fullSha256": "6d6ff3a2ce265e6670afc1cdd1866e89ca84371f587be100848cdbae4e1566c1",
+        "ranges": [
+          [
+            235,
+            266
+          ],
+          [
+            790,
+            845
+          ],
+          [
+            940,
+            990
+          ],
+          [
+            1125,
+            1185
+          ],
+          [
+            1258,
+            1435
+          ],
+          [
+            1440,
+            1632
+          ],
+          [
+            2068,
+            2395
+          ]
+        ]
+      },
+      {
+        "path": "lib/trace/record-extract/glyph-ink-observer.ts",
+        "fullSha256": "b6f02ae4d72399123338c3a5b34a1dda9e66eafc9203fc01922775aca0a9fe64",
+        "ranges": [
+          [
+            725,
+            745
+          ],
+          [
+            790,
+            810
+          ],
+          [
+            1130,
+            1155
+          ],
+          [
+            1410,
+            1445
+          ],
+          [
+            1465,
+            1485
+          ],
+          [
+            1790,
+            1812
+          ]
+        ]
+      }
+    ],
+    "bytes": 288215,
+    "privateData": false,
+    "inputBytes": 290867,
+    "inputSHA256": "e4d7a5de0576159e011ecfb14634a7096f220a69d2f53e13a5f1a66b86ca849f",
+    "rootNewBrowserPass": 36,
+    "rootServerPass": 3608,
+    "preflightAuth": "claude.ai/firstParty/max",
+    "weeklyBefore": 25,
+    "usageCredits": "off"
+  },
+  "rawResultSHA256": "375f628a75baa5683bda7e1667c74ef0f2073c3a3b452416a599a9c5083511be",
+  "savedVerbatimSHA256": "e029fa173d075dad1950ff1629c466436be6202caf53f049409433afa0b86ce4",
+  "parsedResultSHA256": "7e4d76ea8a6fb1cb0ff67442eb94e62883d10cc38065aa3b8e5c426a587b9223",
+  "scope": "Backdrop lifecycle source diff only, not whole P8/actual25/release/CI",
+  "rootBoundBridgeSHA256": "0f24739a7850c4b8ab473fbb4a73dccde4f8fb151cdd48e2468c539b95b52da9",
+  "privateDataSent": false
+}
