@@ -1101,13 +1101,24 @@ async function prepare({ product, assets, pdfPath, pdfSHA, capturePNG }) {
       need(
         PAGE === 3 &&
           pdfSHA === "7da9b278dbb5dc9d1c86d2fa89c01244ace0ebda30c1a2d90660e18fe11ec528" &&
-          report.firstPair?.front === 363 &&
-          report.firstPair.rear === 364,
-        "FIXED_PUBLIC_PLAN_TARGET_MATCHES_SELECTED_PAIR",
+          report.firstPair !== null,
+        "FIXED_PUBLIC_PLAN_FIXTURE",
       );
       const observedPlan = report.planObservation,
         events = observedPlan.events;
-      for (const target of [report.selected[0], rearTarget]) {
+      // The earliest disturbed glyph depends on the host raster. Bind the
+      // fixed probe directly to the two original text calls on this page.
+      report.fixedTargets = [];
+      for (const paintId of [363, 364]) {
+        const matches = body.filter(({ row }) => row.paintId === paintId);
+        need(matches.length === 1, "FIXED_PLAN_BODY_GLYPH_UNIQUE");
+        const [{ row, glyph }] = matches;
+        const target = { paintId, ...callSource(row, glyph) };
+        report.fixedTargets.push({
+          ...target,
+          callHash: await hashObject(lookup(calls[0], target)),
+          sourceHash: await sourceHash(target.operatorOrder, target.glyphOrdinal),
+        });
         const rows = events.filter((event) => event[0] === 2 && event[1] === target.paintId);
         need(
           rows.length === 1 &&
@@ -1160,9 +1171,11 @@ async function prepare({ product, assets, pdfPath, pdfSHA, capturePNG }) {
         publicConsumerCalls: events.filter((event) => event[0] === 16).length,
         markerConsumerCalls: events.filter((event) => event[0] === 17).length,
       };
-      report.firstPair.internalPlan = "observed-test-probe";
-      report.firstPair.markerSingleFillProof =
-        "issuance-stage-observed; consumption-unobserved-unless-event17";
+      if (report.firstPair.front === 363 && report.firstPair.rear === 364) {
+        report.firstPair.internalPlan = "observed-test-probe";
+        report.firstPair.markerSingleFillProof =
+          "issuance-stage-observed; consumption-unobserved-unless-event17";
+      }
       report.bodyRows = body.length;
       report.disturbedRows = disturbed.length;
       report.paintCount = pixels.paintCount;
@@ -1481,6 +1494,25 @@ test(
       assert.equal(product.planObservation.hookFault, false);
       assert.equal(product.planObservation.complete, true);
       assert.equal(planProbeApplied, true);
+      assert.deepEqual(
+        await original.page.evaluate(
+          (targets) => globalThis.__P8_SOURCE_ROW_SESSION__.match(targets),
+          product.fixedTargets,
+        ),
+        [363, 364],
+      );
+      const hostPair = process.platform === "linux" ? [276, 277] : [363, 364];
+      assert.deepEqual([product.firstPair.front, product.firstPair.rear], hostPair);
+      assert.equal(
+        product.firstPair.internalPlan,
+        hostPair[0] === 363 ? "observed-test-probe" : "unobserved-private",
+      );
+      assert.equal(
+        product.firstPair.markerSingleFillProof,
+        hostPair[0] === 363
+          ? "issuance-stage-observed; consumption-unobserved-unless-event17"
+          : "unobserved-private",
+      );
       assert.ok(
         Buffer.from(baseline.frame, "base64").equals(Buffer.from(product.frame, "base64")),
         "ORIGINAL_AND_BOTH_BRIDGE_FULL_RGBA_EXACT",

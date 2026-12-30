@@ -1,5 +1,6 @@
 // Public synthetic PDF fixtures only; current pinned two-pass API. No records.
 import { test, before, after } from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -364,12 +365,30 @@ test("P8 aborted observation cancels and settles native task, withholding eviden
   assert.equal(r.cutCancels, 1);
   assert.equal(r.cutSettled, true);
 });
-test("P8 every synthetic text paint is per-glyph, contained and verified", () => {
+test("P8 per-glyph verification matches native contributions and rejects the Linux overlap", () => {
   console.log("PUBLIC_GLYPH_CONTRIBUTION_DIAGNOSTIC=" + JSON.stringify(r.contributionDiagnostic));
   assert.ok(r.texts >= 32);
   assert.equal(r.perGlyph, true);
   assert.equal(r.changedInSupport, r.texts);
-  assert.equal(r.verified, r.texts);
+  assert.equal(r.texts, 523);
+  if (process.platform === "linux") {
+    // The dual-platform prefix test independently omits this glyph and
+    // verifies A+B == B on shared pixels. Pin all diagnostic RGBA here.
+    const diagnostic = r.contributionDiagnostic;
+    assert.equal(diagnostic.candidates.length, 1);
+    const [{ assessment }] = diagnostic.candidates;
+    assert.equal(assessment.paintId, 826);
+    assert.equal(assessment.disturbedAt, 827);
+    assert.equal(assessment.effectiveVerified, false);
+    assert.equal(
+      createHash("sha256").update(JSON.stringify(diagnostic)).digest("hex"),
+      "efabf59142b4e622763908183cbbc8c5b90c1261281c7b2b1fa6734ed093d05c",
+    );
+    assert.equal(r.verified, r.texts - 1);
+  } else {
+    assert.equal(r.verified, r.texts);
+    assert.deepEqual(r.contributionDiagnostic.candidates, []);
+  }
 });
 test("P8 every non-white final pixel is explained by an observed support", () =>
   assert.equal(r.unexplained, 0));

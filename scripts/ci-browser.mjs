@@ -1,35 +1,52 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 
-// The positive pixel fixtures use pinned Darwin arm64 font and overlap geometry.
-// Run the independent native contribution and frozen reference on BOTH engines.
-const macGroups = [
-  ["bridge-backdrop-active-peak"],
-  ["bridge-backdrop-lease"],
+// These original pixel positions, digests and memory schedules were captured on
+// Darwin ARM. Keep their exact assertions together on one standard runner.
+const macOnly = new Set(
   [
+    "bridge-backdrop-active-peak",
+    "bridge-backdrop-lease",
     "bridge-composition-budget",
     "bridge-source-faithful-overhang",
     "captured-group-witness-leaf-grouping-pretests",
     "reader-stroke-cap-policy",
     "reader-noop-background-policy",
-  ],
-  [
-    "bridge-prefix-background",
-    "bridge-composition-stage-budget",
-    "captured-group-witness-frozen-reference",
-  ],
-].map((group) => group.map((name) => name + ".test.mjs"));
+    "captured-group-witness-leaf-fault-controls",
+    "single-fill-table-fill",
+    "single-fill-dense-cost",
+    "single-fill-negative",
+    "single-fill-proof-fault",
+  ].map((name) => name + ".test.mjs"),
+);
+const dual = [
+  "bridge-prefix-background",
+  "bridge-composition-stage-budget",
+  "captured-group-witness-frozen-reference",
+  "p8-pixel-observer-pdfjs",
+  "source-row-contribution",
+].map((name) => name + ".test.mjs");
+
+// Assign the longest native and school suites first, one per Linux host.
+// New files still participate automatically via the sorted remainder.
+const longSuites = [
+  "p8-marker-observation-pretests",
+  "marker-registration-characterization",
+  "school",
+  "record-session",
+  "single-fill-counter-diagnostic",
+  "p1-frozen-manifest-premises",
+  "p1-current-candidate-pretests",
+].map((name) => name + ".test.mjs");
 
 export function browserGroups(files) {
-  for (const name of macGroups.flat())
-    if (!files.includes(name)) throw Error("Missing pixel fixture " + name);
-  const macOnly = new Set(macGroups.slice(0, -1).flat());
+  const macFiles = [...macOnly, ...dual];
+  for (const name of [...macFiles, ...longSuites])
+    if (!files.includes(name)) throw Error("Missing browser fixture " + name);
   const linux = Array.from({ length: 12 }, () => []);
-  [...files]
-    .sort()
-    .filter((name) => !macOnly.has(name))
-    .forEach((name, i) => linux[i % linux.length].push(name));
-  return { linux, darwin: macGroups };
+  const rest = files.filter((name) => !macOnly.has(name) && !longSuites.includes(name)).sort();
+  [...longSuites, ...rest].forEach((name, i) => linux[i % linux.length].push(name));
+  return { linux, darwin: [macFiles] };
 }
 
 if (import.meta.main) {

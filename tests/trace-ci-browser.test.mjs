@@ -26,11 +26,42 @@ test("CI runs every browser file with all render controls and no empty shards", 
   for (const name of [
     "bridge-composition-stage-budget",
     "bridge-prefix-background",
+    "p8-pixel-observer-pdfjs",
+    "source-row-contribution",
     "captured-group-witness-frozen-reference",
   ]) {
     for (const list of [linux, mac]) assert.ok(list.includes(name + ".test.mjs"));
   }
-  assert.ok(mac.includes("bridge-source-faithful-overhang.test.mjs"));
+  // Keep the immutable Darwin-native pixel hashes, row target and byte counts.
+  for (const pinned of [
+    "bridge-source-faithful-overhang",
+    "single-fill-table-fill",
+    "single-fill-dense-cost",
+    "single-fill-negative",
+    "single-fill-proof-fault",
+    "captured-group-witness-leaf-fault-controls",
+  ]) {
+    assert.ok(mac.includes(pinned + ".test.mjs"), pinned);
+  }
+  assert.equal(groups.darwin.length, 1, "one standard ARM runner for the serial pixel suite");
+  const serial = [
+    "marker-registration-characterization",
+    "p8-marker-observation-pretests",
+    "school",
+    "record-session",
+    "single-fill-counter-diagnostic",
+    "p1-frozen-manifest-premises",
+    "p1-current-candidate-pretests",
+  ];
+  const positions = serial.map((name) =>
+    groups.linux.findIndex((shard) => shard.includes(name + ".test.mjs")),
+  );
+  assert.ok(!positions.includes(-1));
+  assert.equal(
+    new Set(positions).size,
+    serial.length,
+    "long native and portal suites run on independent hosts",
+  );
   assert.ok(linux.includes("g45-mask.test.mjs"));
   assert.ok(
     browserGroups([...files, "new.test.mjs"])

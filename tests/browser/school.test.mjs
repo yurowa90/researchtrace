@@ -5332,14 +5332,20 @@ async function openRecordExtraction(page, alreadyOnFiles = false) {
   const panel = page.getByRole("region", { name: "학생부 추출 검토", exact: true });
   await panel.getByRole("combobox", { name: "교육과정", exact: true }).selectOption("2022");
   await panel.getByRole("button", { name: "PDF 읽기", exact: true }).click();
-  await panel
-    .locator('[data-extract-field$="/rawScore"]')
+  // Allow the real 60 s session deadline and UI cleanup to settle.
+  // Never print extracted fields or alert text in public CI.
+  const scores = panel.locator('[data-extract-field$="/rawScore"]');
+  await scores
     .first()
-    .waitFor({ timeout: 30000 })
-    .catch(async () => {
+    .waitFor({ timeout: 65_000 })
+    .catch(async (error) => {
+      const [fields, alerts, busy] = await Promise.all([
+        scores.count(),
+        panel.getByRole("alert").count(),
+        panel.getByRole("status").filter({ hasText: "PDF 읽기 또는 자료 반영 중" }).count(),
+      ]);
       throw new Error(
-        "Synthetic extraction did not open: " +
-          (await panel.getByRole("alert").allTextContents()).join(" | "),
+        `Synthetic extraction did not open (${error.name}, fields=${fields}, alerts=${alerts}, busy=${busy})`,
       );
     });
   return panel;
